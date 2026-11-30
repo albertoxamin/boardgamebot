@@ -513,6 +513,38 @@ def test_lobby_has_how_to_play_button():
     assert "atHowTo" in js
 
 
+def test_artichokes_cards_not_crushed_by_altay_css():
+    # FB-0175: the Artichokes Mini App showed no cards — Altay's global
+    # `.atcard` rule (62x87, Altay sprite background, later in flip7.html)
+    # overrode Artichokes' own `.atcard` (140x210), so every card rendered
+    # as an illegible sliver with the name/desc bars covering the art.
+    # Altay's rules must be scoped to #altay; the unscoped `.atcard` left
+    # must be Artichokes' own 140x210 one.
+    html = open(os.path.join(ROOT, "assets", "shared", "flip7.html")).read()
+    # No unscoped rule may set .atcard/.atrow: Altay's global `.atcard`
+    # (62x87) once overrode Artichokes' own `.atcard` (140x210). The
+    # Artichokes rules (.atcard 140x210, .atcard.clickable, .atcard.atsel)
+    # are the only unscoped ones allowed.
+    for line in html.splitlines():
+        stripped = line.strip()
+        if "{" not in stripped:
+            continue
+        selectors = stripped.split("{", 1)[0].split(",")
+        for sel in selectors:
+            sel = sel.strip()
+            if sel == ".atcard" and "width:62px" in stripped:
+                raise AssertionError(f"unscoped Altay .atcard rule still present: {stripped[:80]}")
+            if sel in (".atcard.atclick", ".atrow") or sel.startswith(".atcard.atclick:"):
+                raise AssertionError(f"unscoped Altay rule still present: {stripped[:80]}")
+    assert ".atcard{width:140px;height:210px" in html
+    assert "#altay .atcard{width:62px;height:87px" in html
+    assert ".athandcard{width:126px;height:189px" in html
+    js = open(os.path.join(ROOT, "assets", "artichokes", "scripts", "artichokes.js")).read()
+    assert "artichokes_cards/'" in js
+    import bot as BOT
+    assert BOT.WEB_VER == 119
+
+
 if __name__ == "__main__":
     tests = [(name, fn) for name, fn in sorted(globals().items()) if name.startswith("test_") and callable(fn)]
     for name, fn in tests:

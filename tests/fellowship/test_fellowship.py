@@ -303,7 +303,7 @@ def test_hand_cards_enlarge_on_hover_and_show_description():
     assert ".ftr-card.big{" in html
     assert "fellowship.js?v=7" in html
     import bot as BOT
-    assert BOT.WEB_VER == 118
+    assert BOT.WEB_VER == 119
 
 
 if __name__ == "__main__":

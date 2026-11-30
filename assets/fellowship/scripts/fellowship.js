@@ -77,6 +77,15 @@ function ftrCardName(code) {
   let info = FTR_CARD_SUITS[text[0]];
   return info ? `${text.slice(1)} - ${info.name}` : text;
 }
+// FB-0174: what the card is, shown under it in the hand. Fellowship cards
+// have no printed text beyond rank + suit; the One Ring is the exception.
+function ftrCardDesc(code) {
+  if (code === 'R1') return '1 - Ring · the One Ring, wins any trick';
+  return ftrCardName(code);
+}
+function ftrCardWithDesc(code, dim, click) {
+  return `<span class="ftr-cardwrap">${ftrCard(code, dim, click)}<span class="ftr-carddesc">${ftrEsc(ftrCardDesc(code))}</span></span>`;
+}
 function ftrCard(code, dim, click) {
   let text = String(code || '');
   let info = FTR_CARD_SUITS[text[0]];
@@ -227,15 +236,15 @@ function ftrRender() {
     let canExchangeBack = b.phase === 'setup' && b.pending && b.pending.kind === 'exchange_in' && isPendingMine;
     handHtml = '<b>My hand (' + hand.length + ')</b><div class="pile">' + hand.map(c => {
       let clickable = (canPlay && legal.includes(c)) || canExchangeOut || canExchangeBack;
-      let attr = clickable ? `onclick="ftrCardClick('${c}')"` : '';
-      return ftrCard(c, !clickable, attr);
+      let attr = clickable ? `onclick="ftrCardClick('${c}')"` : `onclick="ftrShowCard('${c}')"`;
+      return ftrCardWithDesc(c, !clickable, attr);
     }).join('') + '</div>';
   } else if (b.current_is_npc && (b.current_legal || []).length) {
     handHtml = '<div class="small">🤖 NPC legal cards (anyone may tap):</div><div class="pile">' +
-      (b.current_legal || []).map(c => ftrCard(c, false, `onclick="ftrMove('play',{card:'${c}'})"`)).join('') + '</div>';
+      (b.current_legal || []).map(c => ftrCardWithDesc(c, false, `onclick="ftrMove('play',{card:'${c}'})"`)).join('') + '</div>';
   } else if (b.pending_hand && b.pending_hand.length) {
     handHtml = '<div class="small">🤖 NPC exchange hand (anyone may tap):</div><div class="pile">' +
-      b.pending_hand.map(c => ftrCard(c, false, `onclick="ftrNpcExchange('${c}')"`)).join('') + '</div>';
+      b.pending_hand.map(c => ftrCardWithDesc(c, false, `onclick="ftrNpcExchange('${c}')"`)).join('') + '</div>';
   }
   document.getElementById('ftrHand').innerHTML = handHtml;
 
@@ -255,6 +264,19 @@ window.ftrShowArt = function (key) {
   let card = document.getElementById('ftrLightboxCard');
   if (!box || !card) return;
   card.innerHTML = ftrChar(key, 'full');
+  box.classList.remove('hidden');
+};
+// FB-0174: tap a card you cannot play right now to see it enlarged
+// (on touch there is no hover; playable cards play on tap instead).
+window.ftrShowCard = function (code) {
+  let box = document.getElementById('ftrLightbox');
+  let card = document.getElementById('ftrLightboxCard');
+  if (!box || !card) return;
+  let text = String(code || '');
+  let info = FTR_CARD_SUITS[text[0]];
+  let style = info ? ftrSpriteStyle(FTR_CARD_SHEET, 8, 5, info.row * 8 + parseInt(text.slice(1), 10) - 1) : '';
+  card.innerHTML = `<span class="ftr-card big" style="${style}" aria-label="${ftrEsc(ftrCardDesc(code))}"></span>` +
+    `<div class="small">${ftrEsc(ftrCardDesc(code))}</div>`;
   box.classList.remove('hidden');
 };
 window.ftrCloseArt = function () {

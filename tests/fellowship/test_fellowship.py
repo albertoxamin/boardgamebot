@@ -284,6 +284,28 @@ def test_lobby_has_how_to_play_button():
     assert "🎥 How to play" in html
 
 
+def test_hand_cards_enlarge_on_hover_and_show_description():
+    # FB-0174: hovering a card enlarges it, every hand card shows its
+    # description underneath, and tapping a card you cannot play opens it
+    # large (on touch there is no hover; playable cards play on tap).
+    js = open(os.path.join(ROOT, "assets", "fellowship", "scripts", "fellowship.js")).read()
+    assert "ftrCardDesc" in js
+    assert "ftrCardWithDesc" in js
+    assert "ftrShowCard" in js
+    assert "the One Ring, wins any trick" in js
+    assert "ftr-cardwrap" in js
+    assert "ftr-carddesc" in js
+    assert "ftrShowCard('${c}')" in js
+    html = open(os.path.join(ROOT, "assets", "shared", "flip7.html")).read()
+    assert ".ftr-card:hover{transform:scale(2)" in html
+    assert ".ftr-cardwrap{" in html
+    assert ".ftr-carddesc{" in html
+    assert ".ftr-card.big{" in html
+    assert "fellowship.js?v=7" in html
+    import bot as BOT
+    assert BOT.WEB_VER == 118
+
+
 if __name__ == "__main__":
     fns = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
     for fn in fns:

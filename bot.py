@@ -43,7 +43,7 @@ STATE_FILE = os.environ.get("FLIP7_STATE") or os.path.join(
 #                     -> legacy Telegram HTML5 Game; currently unused (no
 #                     /play command sends a game message)
 WEB_URL = os.environ.get("FLIP7_WEB_URL", "")
-WEB_VER = 116
+WEB_VER = 117
 GAME_URL = os.environ.get("FLIP7_GAME_URL", "")
 GAME_SHORT_NAME = os.environ.get("FLIP7_GAME_SHORT_NAME", "")
 # Mini App assets: per-game scripts in assets/<game>/scripts/, per-game
@@ -8898,7 +8898,11 @@ def start_web_server(state):
                     "/assets/fadenfroh/images/fadenfroh-scoring.webp", "/assets/fadenfroh/images/fadenfroh-threads.webp",
                     "/assets/fadenfroh/images/fadenfroh-needle.webp", "/assets/fadenfroh/images/fadenfroh-thimble.webp",
                     "/assets/fadenfroh/images/fadenfroh-round.webp", "/assets/fadenfroh/images/fadenfroh-marker.webp",
-                    "/assets/popcorn/images/popcorn-board.webp"):
+                    "/assets/popcorn/images/popcorn-board.webp",
+                    "/assets/popcorn/images/popcorn-movies.webp", "/assets/popcorn/images/popcorn-theaters.webp",
+                    "/assets/popcorn/images/popcorn-guests.webp", "/assets/popcorn/images/popcorn-boards.webp",
+                    "/assets/popcorn/images/popcorn-awards.webp", "/assets/popcorn/images/popcorn-ads.webp",
+                    "/assets/popcorn/images/popcorn-bg.webp"):
                 p = os.path.join(ASSETS_DIR, u.path.lstrip("/").removeprefix("assets/"))
 
                 if os.path.exists(p):

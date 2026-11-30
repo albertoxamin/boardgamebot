@@ -65,14 +65,52 @@ async function pcMove(action,extra){
  if(r.game){PC.board=r.game;pcRender();}
 }
 function pcColor(c){return ({red:'🔴',blue:'🔵',yellow:'🟡',green:'🟢',white:'⚪'}[c]||'·');}
+// FB-0173: BGA sprite-sheet positions. background-size is cols*100% x
+// rows*100%, so a cell's position is col/(cols-1) x row/(rows-1) in %.
+function pcSpritePos(cols,rows,idx){
+ const c=idx%cols,r=Math.floor(idx/cols);
+ const x=cols>1?(c/(cols-1)*100):0,y=rows>1?(r/(rows-1)*100):0;
+ return x.toFixed(2)+'% '+y.toFixed(2)+'%';
+}
+const PC_GUEST={blue:0,yellow:1,green:2,red:3,white:4};
+// Seat centres (percent of the 168px theater tile) measured off
+// POP_Theaters.png: 1 seat centred, 2 seats side by side, 3 seats
+// one on top and two below.
+const PC_SEATS={1:[[50,52]],2:[[27,52],[73,52]],3:[[50,31],[28,68],[72,68]]};
+function pcMeeple(color,cls){
+ const gi=PC_GUEST[color];if(gi===undefined)return '';
+ return '<span class="pcmeeple '+(cls||'')+'" style="background-position:'+(gi/5*100)+'% 0"></span>';
+}
 function pcCard(c){
  const extra=(c.row==='premiers'?2:0),cost=(c.cost||0)+extra;
- return '<span class="pccard" style="border-color:'+({red:'#f87171',blue:'#60a5fa',yellow:'#facc15',green:'#4ade80'}[c.color]||'#94a3b8')+'" title="'+escapeHtml(c.title||'')+'">'+
-  '<b>'+pcColor(c.color)+'</b> '+escapeHtml(c.title||'')+'<small>$'+cost+' · '+c.seats+'-seat</small></span>';
+ // The card's "seats" is the theater size that triggers its showing
+ // bonus (0 = no bonus) — show it only when there is one.
+ const bonus=c.seats?(' · '+c.seats+'-seat bonus'):'';
+ return '<span class="pcmovie"><span class="pcposter" style="background-position:'+pcSpritePos(6,9,c.id)+'" title="'+escapeHtml(c.title||'')+'"></span>'+
+  '<small>'+escapeHtml(c.title||'')+' · $'+cost+bonus+'</small></span>';
+}
+function pcTileArt(t,small){
+ // The starting theater has no tile art (it is printed on the cinema
+ // board), but its seated Guests still need their meeples. Market tiles
+ // carry their sheet index as id (board_json has no tile key there),
+ // so fall back to id — otherwise the "Theaters for sale" row renders
+ // blank placeholders.
+ const seats=(PC_SEATS[t.size]||[]).map((xy,si)=>{
+  const s=(t.seats||[])[si];
+  if(!s||!s.guest)return '';
+  const gi=PC_GUEST[s.guest];if(gi===undefined)return '';
+  return '<span class="pcmeeple" style="left:'+xy[0]+'%;top:'+xy[1]+'%;background-position:'+(gi/5*100)+'% 0"></span>';
+ }).join('');
+ const idx=(t.tile!==null&&t.tile!==undefined)?t.tile:t.id;
+ if(idx===null||idx===undefined)
+  return '<span class="pctile pcstart'+(small?' pctile-sm':'')+'">'+seats+'</span>';
+ return '<span class="pctile'+(small?' pctile-sm':'')+'" style="background-position:'+pcSpritePos(4,8,idx)+'">'+seats+'</span>';
 }
 function pcTheater(t,i){
- const seats=(t.seats||[]).map(s=>'<span class="pcseat" style="color:'+(s.c==='gray'?'#94a3b8':'')+'">'+(s.guest?pcColor(s.guest):'·')+'</span>').join('');
- return '<div class="pctheater"><b>T'+(i+1)+'</b> '+t.size+' seats · '+escapeHtml(t.movie||'Empty')+' '+seats+'</div>';
+ const poster=(typeof t.movie_id==='number')
+  ?'<span class="pcposter pcposter-sm" style="background-position:'+pcSpritePos(6,9,t.movie_id)+'" title="'+escapeHtml(t.movie||'')+'"></span>':'';
+ const cap='T'+(i+1)+' · '+t.size+'-seat'+(t.cost?' · $'+t.cost:'');
+ return '<div class="pctheater">'+poster+pcTileArt(t)+'<span class="pccap">'+cap+'</span></div>';
 }
 function pcButton(label,fn){
  const b=document.createElement('button');b.type='button';b.className='primary';b.textContent=label;
@@ -96,12 +134,19 @@ function pcRender(){
  market.innerHTML=g.phase==='lobby'?'':'<div class="pclabel">🎞️ Features</div>'+
   (g.market.features||[]).map(c=>pcCard(Object.assign({row:'features'},c))).join('')+
   '<div class="pclabel">🌟 Premiers (+$2)</div>'+
-  (g.market.premiers||[]).map(c=>pcCard(Object.assign({row:'premiers'},c))).join('');
- players.innerHTML=g.phase==='lobby'?'':g.players.map(p=>
-  '<div class="pcplayer"><b>'+escapeHtml(p.name)+'</b> · 🍿'+p.popcorn+' 💵'+p.money+
-  ' 📈'+p.audience+' 🎟️'+p.bag_count+' 🚪'+p.exit.length+' 📣'+(p.ads_board||[]).length+
-  ' 🏆'+(p.awards||[]).map(escapeHtml).join(', ')+
-  '<div>'+(p.theaters||[]).map(pcTheater).join('')+'</div></div>').join('');
+  (g.market.premiers||[]).map(c=>pcCard(Object.assign({row:'premiers'},c))).join('')+
+  '<div class="pclabel">🏛️ Theaters for sale</div>'+
+  [1,2,3].map(s=>(g.market.tiles||{})[s]||[]).map(ts=>ts.map(t=>
+   '<span class="pctilewrap">'+pcTileArt(t,true)+'<small>'+t.size+'-seat · $'+t.cost+'</small></span>').join('')).join('');
+ players.innerHTML=g.phase==='lobby'?'':g.players.map((p,pi)=>{
+  // Cinema board per player: orange, teal, pink, green (cells 0, 1, 4, 5).
+  const boardCell=[0,1,4,5][pi%4];
+  return '<div class="pcplayer" style="background-position:'+pcSpritePos(4,2,boardCell)+'"><b>'+escapeHtml(p.name)+'</b> · 🍿'+p.popcorn+' 💵'+p.money+
+  ' 📈'+p.audience+' 🎟️'+p.bag_count+' 📣'+(p.ads_board||[]).length+
+  ((p.ads_board||[]).length?'<span class="pcads" title="Advertising board"></span>':'')+
+  ' 🏆'+(p.awards||[]).map(a=>'<span class="pcaward" style="background-position:'+pcSpritePos(3,9,a.id+1)+'" title="'+escapeHtml(a.name)+'"></span>').join('')+
+  '<div>🚪 '+(p.exit||[]).map(c=>pcMeeple(c,'pcmeeple-sm')).join('')+'</div>'+
+  '<div>'+(p.theaters||[]).map(pcTheater).join('')+'</div></div>';}).join('');
  if(g.phase==='lobby'){
   // Join is for non-players (a player is already in); showing it only to
   // players was inverted — same fix as Fadenfroh's Join button.

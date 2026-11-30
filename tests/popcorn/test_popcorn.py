@@ -158,12 +158,83 @@ class ScoringTests(unittest.TestCase):
         self.assertIn(g["winner"], (0, 1))
 
     def test_award_score_helpers(self):
+        # FB-0173: the real 26 award cards (rulebook p.12).
         g, _ = two_player_game()
         p = g["players"][0]
-        p.update(money=12, audience=5, popcorn=3, archived=["a"])
-        self.assertEqual(PC._award_score(g, {"kind": "money"}, p), 12)
-        self.assertEqual(PC._award_score(g, {"kind": "audience"}, p), 5)
-        self.assertEqual(PC._award_score(g, {"kind": "archives"}, p), -1)
+        # Red & Blue Films: 1 red showing + 1 blue archived = 1 pair x2.
+        p["theaters"] = [{"size": 1, "cost": 0, "tile": None, "seats": [],
+                          "movie": PC._movie_from_data(1), "slider": 0, "used": []}]
+        p["archived"] = [3]  # Rosebud (blue)
+        self.assertEqual(PC._award_score(g, PC.AWARDS[0], p), 2)
+        # Small Crowd: 4 Guests in bag+exit -> 5.
+        p["bag"] = ["red"] * 3
+        p["exit"] = ["blue"]
+        self.assertEqual(PC._award_score(g, PC.AWARDS[10], p), 5)
+        # Cheap Films: $0/$1 movies, starting movies do not count.
+        p["archived"] = [6]  # Kangaroo Man, $1
+        self.assertEqual(PC._award_score(g, PC.AWARDS[11], p), 1)
+        # Big Audience: audience 5 -> 0, 6 -> 4.
+        p.update(audience=5)
+        self.assertEqual(PC._award_score(g, PC.AWARDS[19], p), 0)
+        p.update(audience=6)
+        self.assertEqual(PC._award_score(g, PC.AWARDS[19], p), 4)
+        # No White Guests: 0 white -> 7, 1-2 -> 4.
+        p["bag"] = ["red"] * 4
+        p["exit"] = []
+        self.assertEqual(PC._award_score(g, PC.AWARDS[20], p), 7)
+        p["bag"] = ["red"] * 3 + ["white"]
+        self.assertEqual(PC._award_score(g, PC.AWARDS[20], p), 4)
+
+    def test_awards_score_per_player_not_contested(self):
+        # FB-0173: each player scores their own awards (rulebook p.11-12);
+        # the old best-only scoring gave the points to one player.
+        g, _ = two_player_game()
+        for p in g["players"]:
+            p["theaters"] = [{"size": 1, "cost": 0, "tile": None, "seats": [],
+                              "movie": PC._movie_from_data(1), "slider": 0, "used": []}]
+            p["archived"] = [3]  # Rosebud (blue) -> 1 red/blue pair each
+            p["awards"] = [0]  # Red & Blue Films, 2 Popcorn per pair
+            p["popcorn"] = 0
+            p["money"] = 0
+        ev = []
+        PC._finish_game(g, ev)
+        self.assertEqual([p["popcorn"] for p in g["players"]], [2, 2])
+
+    def test_recover_returns_exit_guest_to_bag(self):
+        # FB-0173: the recover action (exit -> bag) exists on real cards.
+        g, _ = two_player_game()
+        p = g["players"][0]
+        p["exit"] = ["red", "blue"]
+        before = len(p["bag"])
+        t = p["theaters"][0]
+        PC._apply_action(g, 0, {"k": "recover", "n": 0}, 0, t, [])
+        self.assertEqual(p["exit"], ["blue"])
+        self.assertEqual(len(p["bag"]), before + 1)
+
+    def test_four_action_movie_keeps_fourth_action(self):
+        # FB-0173: a 4-action movie has all 4 actions available at
+        # slider 0 (the old code hard-coded 3) and the slider covers
+        # one more per round from the bottom of the strip.
+        g, _ = two_player_game()
+        t = {"movie": PC._movie_from_data(6), "slider": 0, "used": []}  # Kangaroo Man
+        self.assertEqual(len(PC._available_movie_actions(t)), 4)
+        t["slider"] = 2
+        avail = PC._available_movie_actions(t)
+        self.assertEqual([a["k"] for _, a in avail], ["money", "popcorn"])
+
+    def test_show_guests_return_to_exit(self):
+        # FB-0173: activated Guests move to the exit zone (rulebook),
+        # so the bag can be refilled — they used to vanish.
+        g, _ = two_player_game()
+        p = g["players"][0]
+        p["theaters"] = [{"size": 1, "cost": 0, "tile": None,
+                          "seats": [{"c": "gray", "a": {"k": "money", "n": 1},
+                                     "guest": "red"}],
+                          "movie": PC._movie_from_data(1), "slider": 0, "used": []}]
+        p["exit"] = ["blue"]
+        PC._resolve_show(g, 0, [])
+        self.assertIsNone(p["theaters"][0]["seats"][0]["guest"])
+        self.assertEqual(p["exit"], ["blue", "red"])
 
 
 class FlowTests(unittest.TestCase):
@@ -192,6 +263,49 @@ class FlowTests(unittest.TestCase):
         self.assertEqual((action, params["movie"], params["slot"]), ("movie", "12", "1"))
         action, params = PC.parse_code("pred:2")
         self.assertEqual((action, params), ("place", {"color": "red", "slot": "2"}))
+
+
+class RealDataTests(unittest.TestCase):
+    # FB-0173: the engine uses the real BGA cards/tiles/awards, so the
+    # Mini App can show them by sheet index (movie id = POP_Movies.jpg
+    # cell, theater id = POP_Theaters.png cell, award id + 1 = cell).
+    def test_market_deck_is_the_real_44_cards(self):
+        cards = PC._build_movies(random.Random(1))
+        self.assertEqual(len(cards), 44)
+        self.assertEqual({c["id"] for c in cards}, set(range(4, 48)))
+        kangaroo = next(c for c in cards if c["id"] == 6)
+        self.assertEqual((kangaroo["title"], kangaroo["color"], kangaroo["cost"]),
+                         ("Kangaroo Man", "yellow", 1))
+        self.assertEqual(kangaroo["seats"], 1)
+        self.assertEqual(kangaroo["bonus"], {"k": "audience", "n": 0})
+
+    def test_starting_movies_are_the_real_four(self):
+        self.assertEqual({m["title"] for m in PC.STARTING_MOVIES.values()},
+                         {"Modern Love", "It's My War!", "End of the World", "Rosebud"})
+        self.assertEqual(PC.STARTING_MOVIES["yellow"]["id"], 0)
+        self.assertEqual(PC.STARTING_MOVIES["red"]["id"], 1)
+
+    def test_theater_tiles_are_the_real_28(self):
+        tiles = PC._build_theater_tiles(random.Random(2))
+        self.assertEqual([len(tiles[s]) for s in (1, 2, 3)], [8, 12, 8])
+        all_tiles = [t for s in (1, 2, 3) for t in tiles[s]]
+        self.assertEqual({t["id"] for t in all_tiles}, set(range(28)))
+        big = next(t for t in all_tiles if t["id"] == 20)
+        self.assertEqual((big["size"], big["cost"]), (3, 8))
+        self.assertEqual([(s["c"], s["a"]["k"]) for s in big["seats"]],
+                         [("blue", "money"), ("gray", "reserve"), ("gray", "extra")])
+
+    def test_board_json_carries_sprite_ids(self):
+        g, _ = two_player_game()
+        board = PC.board_json(g, 1)
+        t = board["players"][0]["theaters"][0]
+        self.assertIsNone(t["tile"])  # starting theater has no tile art
+        self.assertEqual(t["movie_id"], 1)  # Alice starts red: It's My War!
+        self.assertTrue(all(isinstance(x["id"], int) and 0 <= x["id"] < 28
+                            for s in ("1", "2", "3")
+                            for x in board["market"]["tiles"][s]))
+        self.assertTrue(all(isinstance(a["id"], int)
+                            for p in board["players"] for a in p["awards"]))
 
 
 class BgaAssetsTests(unittest.TestCase):

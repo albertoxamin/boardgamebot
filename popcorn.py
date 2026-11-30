@@ -15,7 +15,7 @@ COLOR_ICONS = {"red": "🔴", "blue": "🔵", "yellow": "🟡", "green": "🟢",
 ACTION_ICONS = {
     "money": "💵", "popcorn": "🍿", "audience": "📈", "ad": "📣",
     "extra": "🎬", "guest": "🎟️", "reserve": "↩️", "award": "🏆",
-    "any": "🎲", "white": "⚪",
+    "any": "🎲", "white": "⚪", "recover": "🔄",
 }
 ACTION_NAMES = {
     "money": "gain ${n}", "popcorn": "gain {n} Popcorn",
@@ -23,51 +23,225 @@ ACTION_NAMES = {
     "extra": "use another Movie action", "guest": "draw a Guest to a seat",
     "reserve": "return a Guest to the reserve", "award": "draw 2 Awards, keep 1",
     "any": "gain a Guest of any color", "white": "give a white Guest to a bag",
+    "recover": "return a Guest from the exit to the bag",
 }
 
-MOVIE_TITLES = (
-    "The Last Reel", "Neon Nights", "Paper Planets", "Midnight Matinee",
-    "The Great Escape", "Velvet Riot", "Sunset Boulevard", "Cosmic Comedians",
-    "A Tale of Two Cities", "The Hidden Gate", "Static Gold", "Wildflowers",
-    "The Long Weekend", "Crystal Canyon", "Five Easy Pieces", "The Single Shadow",
-    "Echoes of Summer", "The Glass Orchestra", "Bright Horizon", "Desert Radio",
-    "The Quiet Signal", "Silver Harbor", "A Thousand Steps", "The Electric Dream",
-    "Fever Dream", "The Tiny Kingdom", "Northern Lights", "The Third Wish",
-    "Rocket Boys", "The Paper Tiger", "Blue Hour", "The Secret Garden",
-    "Lucky Seven", "The Iron Bird", "Golden Hour", "The Silent Partner",
-    "Carnival Road", "The Final Frame", "Ruby Tuesday", "The Open Door",
-    "After the Credits", "The Wild Type", "Starlight Cafe", "One More Show",
+# FB-0173: the real 48 movie cards from the BGA sheet (POP_Movies.jpg,
+# 6x9 grid, cell = sheet index). Indices 0-3 are the 4 Starting Movies
+# (one per colour, no price, no showing bonus); 4-47 are the market deck.
+# Each entry: (title, colour, cost, [(action, n), ...], (seats, action, n)
+# showing bonus or None). Actions read off the cards' left strips, bonuses
+# off the bottom bars; French Kiss's bonus (gain a Guest of its colour)
+# cross-checked against the rulebook's worked example (p.10).
+# Action kinds: money, popcorn, audience, extra (filmstrip), guest (draw
+# and seat), recover (exit -> bag), reserve (cinema -> reserve, red X),
+# award, ad (megaphone), any (gain a Guest of the movie's colour),
+# white (white Guest to a bag).
+_MOVIE_DATA = (
+    ("Modern Love", "yellow", 0,
+     (("audience", 0), ("any", 0), ("money", 2)), None),
+    ("It's My War!", "red", 0,
+     (("audience", 0), ("any", 0), ("money", 2)), None),
+    ("End of the World", "green", 0,
+     (("audience", 0), ("any", 0), ("money", 2)), None),
+    ("Rosebud", "blue", 0,
+     (("audience", 0), ("any", 0), ("money", 2)), None),
+    ("Mister Giggles", "yellow", 0,
+     (("reserve", 0), ("popcorn", 1), ("audience", 0)), None),
+    ("Melancholy Charlie", "yellow", 0,
+     (("popcorn", 1), ("any", 0), ("audience", 0)), None),
+    ("Kangaroo Man", "yellow", 1,
+     (("money", 1), ("popcorn", 1), ("any", 0), ("money", 2)),
+     (1, "audience", 0)),
+    ("The Kids", "yellow", 1,
+     (("white", 0), ("any", 0), ("money", 2), ("audience", 0)),
+     (2, "popcorn", 1)),
+    ("What a Bunch of Idiots 3", "yellow", 2,
+     (("money", 1), ("popcorn", 2), ("reserve", 0), ("audience", 0)),
+     (2, "any", 0)),
+    ("School of Zombies", "yellow", 2,
+     (("any", 0), ("money", 1), ("popcorn", 2), ("award", 0)),
+     (1, "recover", 0)),
+    ("Do Re Mi Fa So", "yellow", 3,
+     (("popcorn", 1), ("recover", 0), ("any", 0), ("audience", 0)),
+     (2, "money", 1)),
+    ("French Kiss", "yellow", 3,
+     (("money", 2), ("popcorn", 2), ("recover", 0), ("audience", 0)),
+     (1, "any", 0)),
+    ("28 in the Family", "yellow", 4,
+     (("guest", 0), ("popcorn", 2), ("audience", 0), ("money", 2)),
+     (3, "award", 0)),
+    ("Pew Pew", "yellow", 4,
+     (("money", 3), ("guest", 0), ("award", 0), ("any", 0)),
+     (3, "audience", 0)),
+    ("The Fire Princess", "yellow", 5,
+     (("money", 3), ("audience", 0), ("popcorn", 3), ("any", 0)),
+     (3, "popcorn", 2)),
+    ("The Man with the Money", "red", 0,
+     (("money", 1), ("any", 0), ("popcorn", 3)), None),
+    ("Barbacus", "red", 0,
+     (("guest", 0), ("money", 1), ("award", 0)), None),
+    ("The Fury of the Serpent", "red", 1,
+     (("recover", 0), ("popcorn", 2), ("money", 2), ("audience", 0)),
+     (1, "popcorn", 1)),
+    ("The Cursed Package", "red", 1,
+     (("popcorn", 2), ("recover", 0), ("money", 2), ("any", 0)),
+     (2, "reserve", 0)),
+    ("The World After", "red", 2,
+     (("money", 1), ("any", 0), ("popcorn", 2), ("audience", 0)),
+     (1, "money", 1)),
+    ("The Volcano", "red", 2,
+     (("money", 2), ("any", 0), ("guest", 0), ("popcorn", 2)),
+     (2, "audience", 0)),
+    ("Unknown Destination", "red", 3,
+     (("reserve", 0), ("popcorn", 2), ("any", 0), ("money", 2)),
+     (2, "award", 0)),
+    ("Gentleman Driver", "red", 3,
+     (("popcorn", 1), ("white", 0), ("popcorn", 3), ("any", 0)),
+     (1, "popcorn", 2)),
+    ("Final Laps", "red", 4,
+     (("white", 0), ("popcorn", 2), ("money", 3), ("award", 0)),
+     (3, "popcorn", 2)),
+    ("Elite Pilot", "red", 4,
+     (("reserve", 0), ("popcorn", 3), ("guest", 0), ("any", 0)),
+     (3, "audience", 0)),
+    ("Vroom 8", "red", 5,
+     (("money", 4), ("any", 0), ("popcorn", 2), ("popcorn", 4)),
+     (3, "recover", 0)),
+    ("Frank & Einstein", "green", 0,
+     (("white", 0), ("money", 2), ("any", 0)), None),
+    ("The Barbarian", "green", 0,
+     (("guest", 0), ("money", 2), ("reserve", 0)), None),
+    ("Revenge of the Diplodocus", "green", 1,
+     (("money", 2), ("popcorn", 1), ("reserve", 0), ("audience", 0)),
+     (2, "recover", 0)),
+    ("Mountain Hotel", "green", 1,
+     (("white", 0), ("recover", 0), ("any", 0), ("popcorn", 1)),
+     (1, "money", 2)),
+    ("Badman", "green", 2,
+     (("recover", 0), ("money", 3), ("reserve", 0), ("popcorn", 2)),
+     (1, "any", 0)),
+    ("King of Tokyo", "green", 2,
+     (("popcorn", 1), ("white", 0), ("money", 3), ("any", 0)),
+     (2, "popcorn", 3)),
+    ("Monster in the Ship", "green", 3,
+     (("reserve", 0), ("popcorn", 2), ("money", 4), ("any", 0)),
+     (1, "audience", 0)),
+    ("Witches Cheerleaders", "green", 3,
+     (("any", 0), ("money", 3), ("audience", 0), ("white", 0)),
+     (2, "award", 0)),
+    ("Abracadab'", "green", 4,
+     (("guest", 0), ("popcorn", 2), ("any", 0), ("money", 3)),
+     (3, "money", 2)),
+    ("Eliminator 4", "green", 4,
+     (("guest", 0), ("money", 3), ("audience", 0), ("popcorn", 3)),
+     (3, "award", 0)),
+    ("Intergalactic", "green", 5,
+     (("recover", 0), ("popcorn", 2), ("award", 0), ("money", 4)),
+     (3, "popcorn", 4)),
+    ("Henrietta", "blue", 0,
+     (("money", 2), ("any", 0), ("white", 0)), None),
+    ("Me", "blue", 0,
+     (("reserve", 0), ("guest", 0), ("money", 4)), None),
+    ("5, 6, 7, 8...", "blue", 1,
+     (("popcorn", 1), ("money", 2), ("any", 0), ("guest", 0)),
+     (1, "audience", 0)),
+    ("Joe Joe", "blue", 1,
+     (("popcorn", 1), ("any", 0), ("money", 3), ("award", 0)),
+     (2, "popcorn", 2)),
+    ("The Neurotic Detective", "blue", 2,
+     (("money", 1), ("popcorn", 1), ("popcorn", 3), ("award", 0)),
+     (1, "any", 0)),
+    ("Objection!", "blue", 2,
+     (("reserve", 0), ("money", 2), ("any", 0), ("money", 4)),
+     (2, "award", 0)),
+    ("Big Spenders", "blue", 3,
+     (("money", 2), ("popcorn", 2), ("recover", 0), ("award", 0)),
+     (1, "money", 2)),
+    ("Control Z", "blue", 3,
+     (("any", 0), ("money", 3), ("award", 0), ("white", 0)),
+     (2, "audience", 0)),
+    ("Rohan & Yuna", "blue", 4,
+     (("any", 0), ("popcorn", 3), ("award", 0), ("audience", 0)),
+     (3, "money", 2)),
+    ("Adrian", "blue", 4,
+     (("money", 3), ("popcorn", 2), ("audience", 0), ("award", 0)),
+     (3, "any", 0)),
+    ("The Godmother", "blue", 5,
+     (("recover", 0), ("award", 0), ("money", 3), ("audience", 0)),
+     (3, "popcorn", 3)),
 )
 
-THEATER_COSTS = {1: (3, 4, 6), 2: (6, 8, 9), 3: (9, 12, 15)}
+# FB-0173: the real 28 theater tiles from the BGA sheet (POP_Theaters.png,
+# 4x8 grid, cell = sheet index). Entry: (size, cost, [(seat colour, kind, n)]).
+# Seat kinds use the same vocabulary as movie actions. Real costs: 1-seat
+# $2-$5, 2-seat $4-$6, 3-seat $7-$9 (8/12/8 tiles).
+THEATER_TILES = (
+    (1, 3, (("gray", "money", 2),)),
+    (1, 2, (("gray", "popcorn", 1),)),
+    (1, 3, (("red", "popcorn", 2),)),
+    (1, 2, (("yellow", "guest", 0),)),
+    (1, 2, (("blue", "money", 3),)),
+    (1, 3, (("green", "reserve", 0),)),
+    (1, 5, (("gray", "money", 3),)),
+    (1, 2, (("gray", "money", 1),)),
+    (2, 5, (("green", "money", 2), ("gray", "extra", 0))),
+    (2, 6, (("yellow", "popcorn", 2), ("gray", "extra", 0))),
+    (2, 6, (("blue", "popcorn", 2), ("gray", "extra", 0))),
+    (2, 5, (("red", "money", 2), ("gray", "extra", 0))),
+    (2, 4, (("blue", "popcorn", 1), ("gray", "money", 2))),
+    (2, 6, (("red", "guest", 0), ("gray", "extra", 0))),
+    (2, 4, (("yellow", "reserve", 0), ("gray", "money", 2))),
+    (2, 5, (("green", "guest", 0), ("gray", "extra", 0))),
+    (2, 4, (("yellow", "extra", 0), ("yellow", "money", 2))),
+    (2, 5, (("red", "extra", 0), ("red", "popcorn", 2))),
+    (2, 4, (("blue", "extra", 0), ("green", "recover", 0))),
+    (2, 5, (("green", "extra", 0), ("blue", "popcorn", 2))),
+    (3, 8, (("blue", "money", 3), ("gray", "reserve", 0), ("gray", "extra", 0))),
+    (3, 8, (("green", "recover", 0), ("gray", "money", 2), ("gray", "extra", 0))),
+    (3, 9, (("red", "guest", 0), ("gray", "extra", 0), ("gray", "popcorn", 1))),
+    (3, 9, (("yellow", "popcorn", 2), ("gray", "extra", 0), ("gray", "money", 2))),
+    (3, 7, (("yellow", "recover", 0), ("red", "money", 3), ("gray", "extra", 0))),
+    (3, 8, (("green", "popcorn", 1), ("green", "popcorn", 2), ("gray", "extra", 0))),
+    (3, 7, (("yellow", "money", 3), ("red", "reserve", 0), ("gray", "extra", 0))),
+    (3, 8, (("blue", "guest", 0), ("blue", "popcorn", 2), ("gray", "extra", 0))),
+)
 
+# FB-0173: the real 26 award cards from the rulebook (p.12) and the BGA
+# sheet (POP_Awards.jpg, 3x9 grid; sheet cell = id + 1, cell 0 is the back).
+# Entry: (code, name, kind, value, points). Points are per unit for the
+# counting kinds; _award_score returns the total Popcorn the award is worth
+# for that player (awards score per player, not contested). "movies" below
+# means all movies the player owns (archived + showing, starting movies
+# included except where the rulebook says otherwise); "guests" means bag +
+# exit; "seats" means coloured seats on the player's theater tiles.
 AWARD_KINDS = (
-    ("theater1", "Best Single Screen", "theater_size", 1, 4),
-    ("theater2", "Best Double Screen", "theater_size", 2, 5),
-    ("theater3", "Best Multiplex", "theater_size", 3, 6),
-    ("theaters", "Most Theaters", "theaters", None, 4),
-    ("audience", "Biggest Audience", "audience", None, 4),
-    ("money", "Fullest Wallet", "money", None, 4),
-    ("popcorn", "Popcorn Lover", "popcorn", None, 4),
-    ("archives", "Clean Archives", "archives", None, 3),
-    ("red", "Action Fan", "movies", "red", 4),
-    ("blue", "Drama Fan", "movies", "blue", 4),
-    ("yellow", "Comedy Fan", "movies", "yellow", 4),
-    ("green", "Sci-Fi Fan", "movies", "green", 4),
-    ("redguests", "Red Regulars", "guests", "red", 3),
-    ("blueguests", "Blue Regulars", "guests", "blue", 3),
-    ("yellowguests", "Yellow Regulars", "guests", "yellow", 3),
-    ("greenguests", "Green Regulars", "guests", "green", 3),
-    ("whiteguests", "White Regulars", "guests", "white", 3),
-    ("ads", "Advertising Pro", "ads", None, 3),
-    ("action", "Action Movies", "movie_action", "red", 3),
-    ("comedy", "Comedy Movies", "movie_action", "yellow", 3),
-    ("drama", "Drama Movies", "movie_action", "blue", 3),
-    ("scifi", "Sci-Fi Movies", "movie_action", "green", 3),
-    ("rich", "Box Office", "money", None, 5),
-    ("crowd", "Crowd Pleaser", "guests", None, 3),
-    ("classic", "Classic Cinema", "archives", None, 5),
-    ("premier", "Premiere Nights", "premiers", None, 4),
+    ("filmpair_rb", "Red & Blue Films", "film_pair", ("red", "blue"), 2),
+    ("filmpair_gb", "Green & Blue Films", "film_pair", ("green", "blue"), 2),
+    ("filmpair_gy", "Green & Yellow Films", "film_pair", ("green", "yellow"), 2),
+    ("filmpair_ry", "Red & Yellow Films", "film_pair", ("red", "yellow"), 2),
+    ("filmset4", "Four Genres", "film_set4", None, 4),
+    ("guestpair_gr", "Green & Red Guests", "guest_pair", ("green", "red"), 2),
+    ("guestpair_yb", "Yellow & Blue Guests", "guest_pair", ("yellow", "blue"), 2),
+    ("guestpair_gb", "Green & Blue Guests", "guest_pair", ("green", "blue"), 2),
+    ("guestpair_ry", "Red & Yellow Guests", "guest_pair", ("red", "yellow"), 2),
+    ("guestset4", "Full House", "guest_set4", None, 5),
+    ("guestsfew", "Small Crowd", "guests_few", None, 0),
+    ("cheapfilm", "Cheap Films", "cheap_film", None, 1),
+    ("priceyfilm", "Expensive Films", "pricey_film", None, 2),
+    ("theater3", "Big Theaters", "theater3", None, 2),
+    ("seatpair_gy", "Green & Yellow Seats", "seat_pair", ("green", "yellow"), 3),
+    ("seatpair_gr", "Green & Red Seats", "seat_pair", ("green", "red"), 3),
+    ("seatpair_br", "Blue & Red Seats", "seat_pair", ("blue", "red"), 3),
+    ("seatpair_by", "Blue & Yellow Seats", "seat_pair", ("blue", "yellow"), 3),
+    ("seatset4", "Four Seats", "seat_set4", None, 6),
+    ("audience6", "Big Audience", "audience6", None, 4),
+    ("whiteguests", "No White Guests", "white_guests", None, 0),
+    ("set_blue", "Blue Set", "colour_set", "blue", 4),
+    ("set_red", "Red Set", "colour_set", "red", 4),
+    ("set_green", "Green Set", "colour_set", "green", 4),
+    ("set_yellow", "Yellow Set", "colour_set", "yellow", 4),
+    ("filmsame4", "Same Colour Films", "film_same4", None, 5),
 )
 AWARDS = tuple({"id": i, "code": code, "name": name, "kind": kind,
                 "value": value, "points": points}
@@ -80,45 +254,34 @@ RULES = """🍿 <b>Popcorn rules</b> (2-4 players, bag-building): run a cinema, 
 • <b>Scoring:</b> kept Popcorn + 1 Popcorn per $5 + Theater trophies (highest total cost of 3 theaters: 5/3 Popcorn with 3-4 players, 3 with 2 players) + Award cards. Ties: fewest archived movies, then shared victory.
 • Commands: /popcorn (create), /popcorn_join, /popcorn_join_npc, /popcorn_start, /popcorn_move &lt;button-code&gt;, /popcorn_rules, /popcorn_cancel, /popcorn_rematch. Moves use the board buttons or the Mini App; the 🎥 How to play button opens the video tutorial."""
 
-_COLOR_POOL = {
-    "red": ("money", "popcorn", "ad", "extra", "guest", "reserve", "award", "money", "popcorn"),
-    "blue": ("money", "award", "ad", "any", "guest", "reserve", "money", "popcorn", "audience"),
-    "yellow": ("audience", "money", "guest", "ad", "extra", "popcorn", "audience", "guest", "any"),
-    "green": ("guest", "reserve", "white", "ad", "audience", "money", "guest", "popcorn", "award"),
-}
-
 
 def _action(kind, n=0):
     return {"k": kind, "n": int(n)}
 
 
+def _movie_from_data(i):
+    title, color, cost, actions, bonus = _MOVIE_DATA[i]
+    return {"id": i, "title": title, "color": color, "cost": cost,
+            "seats": bonus[0] if bonus else 0,
+            "actions": [_action(k, n) for k, n in actions],
+            "bonus": _action(bonus[1], bonus[2]) if bonus else _action("money", 0),
+            "starting": i < 4}
+
+
 def _build_movies(rnd):
-    cards = []
-    colors = list(COLORS)
-    rnd.shuffle(colors)
-    for i, title in enumerate(MOVIE_TITLES):
-        color = colors[i % 4]
-        pool = _COLOR_POOL[color]
-        actions = [_action(pool[(i + j * 3 + j // 3) % len(pool)],
-                           (i + j) % 3 + 1 if pool[(i + j * 3 + j // 3) % len(pool)]
-                           in ("money", "popcorn") else 0)
-                   for j in range(3)]
-        bonus = _action(pool[(i * 2) % len(pool)],
-                        1 if pool[(i * 2) % len(pool)] not in ("reserve", "white") else 0)
-        cards.append({"id": i, "title": title, "color": color,
-                      "cost": 1 + (i * 5) % 9, "seats": 1 + (i // 5) % 3,
-                      "actions": actions, "bonus": bonus})
+    # FB-0173: the market deck is the real 44 cards (_MOVIE_DATA[4:]);
+    # indices 0-3 are the 4 Starting Movies, dealt separately.
+    cards = [_movie_from_data(i) for i in range(4, len(_MOVIE_DATA))]
     rnd.shuffle(cards)
     return cards
 
 
 def _build_starting_movies():
     out = {}
-    for i, color in enumerate(COLORS):
-        out[color] = {"id": f"start_{color}", "title": "Starting Movie", "color": color,
-                      "cost": 0, "seats": 1,
-                      "actions": [_action(_COLOR_POOL[color][i % len(_COLOR_POOL[color])], 1)],
-                      "bonus": _action("popcorn", 1), "starting": True}
+    for i in range(4):
+        card = _movie_from_data(i)
+        card["starting"] = True
+        out[card["color"]] = card
     return out
 
 
@@ -126,19 +289,17 @@ STARTING_MOVIES = _build_starting_movies()
 
 
 def _build_theater_tiles(rnd):
+    # FB-0173: the real 28 theater tiles (THEATER_TILES, sheet order =
+    # BGA cell index), grouped by size and shuffled within each size.
     tiles = {}
-    kinds = ("money", "popcorn", "ad", "guest", "reserve", "audience", "extra", "award")
     for size in (1, 2, 3):
         group = []
-        for i in range(10):
-            seats = []
-            for seat in range(size):
-                kind = kinds[(i * 3 + seat * 5 + size) % len(kinds)]
-                n = (i + seat) % 3 + 1 if kind in ("money", "popcorn") else 0
-                color = "gray" if (i + seat) % 3 else COLORS[(i + seat) % 4]
-                seats.append({"c": color, "a": _action(kind, n)})
-            group.append({"id": f"t{size}_{i}", "size": size,
-                          "cost": THEATER_COSTS[size][i % 3], "seats": seats})
+        for idx, (tsize, cost, seats) in enumerate(THEATER_TILES):
+            if tsize != size:
+                continue
+            group.append({"id": idx, "size": size, "cost": cost,
+                          "seats": [{"c": c, "a": _action(k, n)}
+                                    for c, k, n in seats]})
         rnd.shuffle(group)
         tiles[size] = group
     return tiles
@@ -230,32 +391,83 @@ def _draw_award(g):
     return g["awards"].pop()
 
 
+def _player_movies(g, p):
+    # All movies the player owns: showing + archived (starting movies
+    # included — only Cheap Films excludes them, per the rulebook).
+    movies = []
+    for t in p["theaters"]:
+        m = t.get("movie")
+        if isinstance(m, dict) and m.get("title"):
+            movies.append(m)
+    for mid in p.get("archived", []):
+        # Only real cards count: _card() invents a fallback for unknown
+        # ids, which would otherwise count as a red $1 movie.
+        if mid in g.get("movie_by_id", {}):
+            movies.append(_card(g, mid))
+    return movies
+
+
+def _player_guests(p):
+    return list(p["bag"]) + list(p["exit"])
+
+
+def _player_seats(p):
+    return [s["c"] for t in p["theaters"] for s in t.get("seats", [])]
+
+
 def _award_score(g, award, p):
+    # FB-0173: scoring for the real 26 award cards (rulebook p.12).
+    # "movies" = showing + archived, "guests" = bag + exit, "seats" =
+    # coloured seats on the player's theater tiles. Points are per unit
+    # (per pair / per set) unless the card says otherwise.
     kind = award["kind"]
-    if kind == "theater_size":
-        return sum(1 for t in p["theaters"] if t["size"] == award["value"])
-    if kind == "theaters":
-        return len(p["theaters"])
-    if kind == "audience":
-        return p["audience"]
-    if kind == "money":
-        return p["money"]
-    if kind == "popcorn":
-        return p["popcorn"]
-    if kind == "archives":
-        return -len(p["archived"])
-    if kind == "movies":
-        return sum(1 for t in p["theaters"] if _card(g, t["movie"]).get("color") == award["value"])
-    if kind == "guests":
-        colors = [award["value"]] if award["value"] else COLORS
-        return sum(p["bag"].count(c) + p["exit"].count(c) for c in colors)
-    if kind == "ads":
-        return p["ads"] + len(p["ads_board"])
-    if kind == "movie_action":
-        return sum(1 for t in p["theaters"] for a in _card(g, t["movie"]).get("actions", [])
-                   if a["k"] == award["value"])
-    if kind == "premiers":
-        return p["premiers"]
+    points = award.get("points", 0)
+    movies = _player_movies(g, p)
+    guests = _player_guests(p)
+    seats = _player_seats(p)
+
+    def count(items, color):
+        return sum(1 for x in items if x == color)
+
+    if kind == "film_pair":
+        c1, c2 = award["value"]
+        return min(count([m["color"] for m in movies], c1),
+                   count([m["color"] for m in movies], c2)) * points
+    if kind == "film_set4":
+        return min(count([m["color"] for m in movies], c) for c in COLORS) * points
+    if kind == "guest_pair":
+        c1, c2 = award["value"]
+        return min(count(guests, c1), count(guests, c2)) * points
+    if kind == "guest_set4":
+        return min(count(guests, c) // 2 for c in COLORS) * points
+    if kind == "guests_few":
+        n = len(guests)
+        return 5 if n <= 6 else 3 if n <= 8 else 0
+    if kind == "cheap_film":
+        return sum(1 for m in movies
+                   if m.get("cost", 99) <= 1 and not m.get("starting")) * points
+    if kind == "pricey_film":
+        return sum(1 for m in movies if m.get("cost", 0) >= 4) * points
+    if kind == "theater3":
+        return sum(1 for t in p["theaters"] if t["size"] == 3) * points
+    if kind == "seat_pair":
+        c1, c2 = award["value"]
+        return min(count(seats, c1), count(seats, c2)) * points
+    if kind == "seat_set4":
+        return min(count(seats, c) for c in COLORS) * points
+    if kind == "audience6":
+        return points if p["audience"] >= 6 else 0
+    if kind == "white_guests":
+        n = count(guests, "white")
+        return 7 if n == 0 else 4 if n <= 2 else 0
+    if kind == "colour_set":
+        c = award["value"]
+        return min(count(guests, c) // 2,
+                   count([m["color"] for m in movies], c) // 2,
+                   count(seats, c) // 2) * points
+    if kind == "film_same4":
+        return sum(count([m["color"] for m in movies], c) // 4
+                   for c in COLORS) * points
     return 0
 
 
@@ -318,7 +530,7 @@ def _start_game_setup(g, events, rnd):
         rnd.shuffle(bag)
         p["bag"] = bag
         p["exit"] = list(COLORS)
-        p["theaters"] = [{"size": 1, "seats": [{"c": "gray", "a": _action("money", 1)}],
+        p["theaters"] = [{"size": 1, "tile": None, "seats": [{"c": "gray", "a": _action("money", 1)}],
                           "movie": STARTING_MOVIES[start_color], "slider": 0,
                           "used": []}]
         _give_award(g, p, events)
@@ -449,8 +661,12 @@ def pending_options(g, idx=None):
 
 def _available_movie_actions(t):
     movie = t["movie"]
-    count = max(0, 3 - min(3, t.get("slider", 0)))
-    return [(i, a) for i, a in enumerate(movie.get("actions", [])[:count])
+    actions = movie.get("actions", [])
+    # FB-0173: movies have 3 or 4 actions; the lobby slider covers one
+    # more (from the bottom of the strip) each round, so the first
+    # len(actions) - slider actions are available.
+    count = max(0, len(actions) - min(len(actions), t.get("slider", 0)))
+    return [(i, a) for i, a in enumerate(actions[:count])
             if i not in t.get("used", [])]
 
 
@@ -499,6 +715,14 @@ def _apply_action(g, actor, action, n, t, events, depth=0):
         if victim:
             g["reserve"][victim] = g["reserve"].get(victim, 0) + 1
             events.append(f"↩️ {p['name']} returns a Guest to the reserve.")
+    elif kind == "recover":
+        # FB-0173: "Add 1 Guest from your exit zone to your bag"
+        # (rulebook). The engine takes the first one, as it does for
+        # the reserve action's automatic pick.
+        if p["exit"]:
+            got = p["exit"].pop(0)
+            p["bag"].append(got)
+            events.append(f"🔄 {p['name']} recovers a {COLOR_ICONS.get(got, '')} Guest to the bag.")
     elif kind == "award":
         _give_award(g, p, events)
     elif kind == "any":
@@ -565,6 +789,10 @@ def _resolve_show(g, idx, events):
                     t["used"].append(i)
                     _apply_action(g, idx, action, action.get("n", 0), t, events)
             seat["guest"] = None
+            # FB-0173: after activating, the Guest moves to the exit zone
+            # (rulebook) so the bag can be refilled from it — the old code
+            # dropped the Guest entirely and the bag ran dry.
+            p["exit"].append(guest)
         t.pop("current_seat", None)
     events.append(f"🎬 {p['name']}'s showing is over.")
 
@@ -573,7 +801,10 @@ def _end_round(g, events):
     for p in g["players"]:
         for t in p["theaters"]:
             if isinstance(t["movie"], dict):
-                t["slider"] = min(3, t.get("slider", 0) + 1)
+                # FB-0173: the slider moves one space per round with no
+                # cap — a movie showing long enough has all its actions
+                # (3 or 4) covered.
+                t["slider"] = t.get("slider", 0) + 1
                 t["used"] = []
     if g.get("final_round") == g["round"]:
         _finish_game(g, events)
@@ -615,16 +846,18 @@ def _finish_game(g, events):
             if len(second) == 1:
                 g["players"][second[0]]["popcorn"] += 3
                 events.append(f"🏅 {g['players'][second[0]]['name']} wins the second Theater trophy (+3).")
-    for aid in sorted({a for p in g["players"] for a in p["awards"] if a < len(AWARDS)}):
-        award = AWARDS[aid]
-        scores = [_award_score(g, award, p) for p in g["players"]]
-        best = max(scores)
-        if best <= 0:
-            continue
-        for i, sc in enumerate(scores):
-            if sc == best:
-                g["players"][i]["popcorn"] += award["points"]
-                events.append(f"🏆 {g['players'][i]['name']} scores {award['points']} from {award['name']}.")
+    for p in g["players"]:
+        # FB-0173: each player scores their OWN awards (rulebook p.11-12:
+        # "Reveal your seals and gain the corresponding Popcorn"). The old
+        # contested best-only scoring was wrong for the real award cards.
+        for aid in p["awards"]:
+            if aid >= len(AWARDS):
+                continue
+            award = AWARDS[aid]
+            value = _award_score(g, award, p)
+            if value > 0:
+                p["popcorn"] += value
+                events.append(f"🏆 {p['name']} scores {value} from {award['name']}.")
     best = max(p["popcorn"] for p in g["players"])
     tied = [i for i, p in enumerate(g["players"]) if p["popcorn"] == best]
     if len(tied) > 1:
@@ -715,7 +948,7 @@ def _buy_theater(g, actor, params, events):
     g["market"]["tiles"][size].remove(tile)
     first_right = slot == 2 and len(p["theaters"]) <= 2
     while len(p["theaters"]) <= slot:
-        p["theaters"].append({"size": 0, "cost": 0, "seats": [], "movie": None,
+        p["theaters"].append({"size": 0, "cost": 0, "tile": None, "seats": [], "movie": None,
                               "slider": 0, "used": []})
     old = p["theaters"][slot]
     movie = old["movie"] if old else None
@@ -724,8 +957,8 @@ def _buy_theater(g, actor, params, events):
     if isinstance(movie, dict) and not movie.get("starting"):
         p["archived"].append(movie["id"])
     seats = [{"c": seat["c"], "a": seat["a"], "guest": None} for seat in tile["seats"]]
-    theater = {"size": tile["size"], "cost": tile["cost"], "seats": seats,
-               "movie": movie, "slider": slider, "used": used}
+    theater = {"size": tile["size"], "cost": tile["cost"], "tile": tile["id"],
+               "seats": seats, "movie": movie, "slider": slider, "used": used}
     if old:
         p["theaters"][slot] = theater
     else:
@@ -1008,11 +1241,14 @@ def board_json(g, viewer_id=None):
             "bag_count": len(p["bag"]), "exit": list(p["exit"]),
             "bag": list(p["bag"]) if show_bag else [],
             "ads": p["ads"], "ads_board": list(p["ads_board"]),
-            "awards": [AWARDS[a]["name"] for a in p["awards"] if a < len(AWARDS)],
+            "awards": [{"id": a, "name": AWARDS[a]["name"]}
+                       for a in p["awards"] if a < len(AWARDS)],
             "archived": len(p["archived"]),
             "theaters": [{
                 "size": t["size"], "cost": t.get("cost", 0),
+                "tile": t.get("tile"),
                 "movie": _card(g, t["movie"])["title"],
+                "movie_id": _card(g, t["movie"]).get("id"),
                 "color": _card(g, t["movie"])["color"],
                 "slider": t.get("slider", 0),
                 "actions": [_action_text(a) for a in _card(g, t["movie"]).get("actions", [])],
@@ -1027,8 +1263,10 @@ def board_json(g, viewer_id=None):
         "market": {
             "features": [{"id": m, **_card(g, m)} for m in g["market"].get("features", [])],
             "premiers": [{"id": m, **_card(g, m)} for m in g["market"].get("premiers", [])],
-            "tiles": {str(s): [{"id": t["id"], "size": t["size"], "cost": t["cost"]}
-                               for t in g["market"].get("tiles", {}).get(s, [])]
+            "tiles": {str(s): [{"id": t["id"], "size": t["size"], "cost": t["cost"],
+                               "seats": [{"c": seat["c"], "a": seat["a"]}
+                                         for seat in t["seats"]]}
+                              for t in g["market"].get("tiles", {}).get(s, [])]
                       for s in (1, 2, 3)},
         },
         "pending": g.get("pending"),

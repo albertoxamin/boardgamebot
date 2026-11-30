@@ -268,7 +268,10 @@ GAME_SPECS = (
         min_players=2, max_players=4, npc_full="⛔ Popcorn is 2-4 players (full).",
         rematch_phases=("game_end",), cover="popcorn.jpg",
         module="popcorn", web_module="popcorn",
-        static_assets=("popcorn.js", "popcorn-board.webp"),
+        static_assets=("popcorn.js", "popcorn-board.webp", "popcorn-movies.webp",
+                       "popcorn-theaters.webp", "popcorn-guests.webp",
+                       "popcorn-boards.webp", "popcorn-awards.webp",
+                       "popcorn-ads.webp", "popcorn-bg.webp"),
     ),
 )
 

@@ -567,15 +567,27 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .ffneedle{position:absolute;width:18px;height:63px;background:url(/assets/fadenfroh/images/fadenfroh-needle.webp) center/16px 54px no-repeat;opacity:.85}
 .ffstart{position:absolute;width:44px;height:63px;background-image:url(/assets/fadenfroh/images/fadenfroh-starting.webp);background-size:352px 189px;border:2px solid #fbbf24;border-radius:3px}
 .ffactions button{max-width:100%}
-.pcboard{background:linear-gradient(#0f172ade,#0f172ade),url(/assets/popcorn/images/popcorn-board.webp) center/cover;border:1px solid #475569;border-radius:10px;padding:8px}
+.pcboard{background:linear-gradient(rgba(15,23,42,.55),rgba(15,23,42,.55)),url(/assets/popcorn/images/popcorn-bg.webp) center/cover;border:1px solid #475569;border-radius:10px;padding:8px}
 .pcturn{font-size:18px;font-weight:800;margin:6px 0}
 .pcmarket,.pcplayers,.pcactions{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0}
 .pcplayers{align-items:stretch}
 .pclabel{width:100%;font-size:13px;font-weight:800;color:#cbd5e1;margin-top:4px}
-.pccard{flex:1 1 130px;background:#0f172aee;border:2px solid #475569;border-radius:7px;padding:5px 7px;font-size:12px;font-weight:800}
-.pccard small{display:block;font-size:10px;font-weight:600;color:#94a3b8}
-.pcplayer{flex:1 1 280px;background:#0f172acc;border:1px solid #475569;border-radius:9px;padding:6px;min-width:260px;font-size:13px}
-.pctheater{background:#1e293b;border:1px solid #334155;border-radius:5px;padding:2px 5px;margin-top:3px;font-size:11px}
+.pcmovie{display:inline-flex;flex-direction:column;align-items:center;width:104px;flex:none}
+.pcmovie small{font-size:10px;font-weight:700;color:#e2e8f0;text-align:center;line-height:1.2;margin-top:2px}
+.pcposter{width:104px;aspect-ratio:1;background-image:url(/assets/popcorn/images/popcorn-movies.webp);background-size:600% 900%;background-repeat:no-repeat;border-radius:6px;border:2px solid #475569;box-shadow:1px 2px 4px #0009;flex:none}
+.pcposter-sm{width:64px}
+.pctile{position:relative;width:132px;aspect-ratio:1;background-image:url(/assets/popcorn/images/popcorn-theaters.webp);background-size:400% 800%;background-repeat:no-repeat;border-radius:6px;border:2px solid #475569;box-shadow:1px 2px 4px #0009;flex:none}
+.pctile-sm{width:88px}
+.pctile.pcstart{background:#1e293b}
+.pcmeeple{position:absolute;width:30%;aspect-ratio:188/200;background-image:url(/assets/popcorn/images/popcorn-guests.webp);background-size:600% 100%;background-repeat:no-repeat;transform:translate(-50%,-62%);pointer-events:none}
+.pcmeeple-sm{position:static;display:inline-block;width:16px;transform:none;vertical-align:-3px;margin-right:1px}
+.pctilewrap{display:inline-flex;flex-direction:column;align-items:center;width:88px;flex:none}
+.pctilewrap small{font-size:10px;font-weight:700;color:#e2e8f0;text-align:center;line-height:1.2;margin-top:2px}
+.pcplayer{flex:1 1 280px;background:linear-gradient(rgba(15,23,42,.60),rgba(15,23,42,.60)),url(/assets/popcorn/images/popcorn-boards.webp);background-size:400% 200%;background-repeat:no-repeat;border:1px solid #475569;border-radius:9px;padding:6px;min-width:260px;font-size:13px}
+.pctheater{display:flex;align-items:center;gap:6px;background:#1e293bcc;border:1px solid #334155;border-radius:5px;padding:3px 5px;margin-top:3px;font-size:11px}
+.pctheater .pccap{font-weight:700;color:#e2e8f0}
+.pcaward{display:inline-block;width:74px;aspect-ratio:247/172;background-image:url(/assets/popcorn/images/popcorn-awards.webp);background-size:300% 900%;background-repeat:no-repeat;border-radius:4px;border:1px solid #475569;margin:2px 2px 0 0;vertical-align:middle}
+.pcads{display:inline-block;width:25px;height:64px;background-image:url(/assets/popcorn/images/popcorn-ads.webp);background-size:cover;background-repeat:no-repeat;border-radius:3px;border:1px solid #475569;vertical-align:middle;margin-left:4px}
 .pcseat{display:inline-block;min-width:16px;text-align:center;font-size:14px}
 .pcactions button{max-width:100%}
 </style></head><body>
@@ -906,6 +918,6 @@ window.PXSCROLL={
 <script data-cfasync="false" src="/assets/blackflag/scripts/blackflag.js?v=3"></script>
 <script data-cfasync="false" src="/assets/rumblenation/scripts/rumblenation.js?v=3"></script>
 <script data-cfasync="false" src="/assets/fadenfroh/scripts/fadenfroh.js?v=6"></script>
-<script data-cfasync="false" src="/assets/popcorn/scripts/popcorn.js?v=4"></script>
+<script data-cfasync="false" src="/assets/popcorn/scripts/popcorn.js?v=5"></script>
 
 </body></html>

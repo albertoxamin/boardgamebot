@@ -304,7 +304,7 @@ def test_miniapp_row_numbers_npc_turn_and_autoplay_wiring():
     assert ".fgnumbadge{position:absolute;" in html
     # Rows are 9+9: 34px cards, 9x34 + 8x3 gap = 330 <= 336 panel width.
     assert ".fgrowcard{width:34px;height:68px}" in html
-    assert "fugu.js?v=3" in html
+    assert "fugu.js?v=4" in html
     # FB-0183: "the top cards are vertical and below the players hands" —
     # the centre-card class was 'fgcentre', the same class as the #fgCentre
     # container, so a width/height rule on it squeezed the container to

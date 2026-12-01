@@ -11,3 +11,4 @@ tunnel.log
 cloudflared-bin
 __pycache__/
 tests/e2e/screenshots/
+tests/e2e/recordings/

@@ -160,13 +160,17 @@ def test_fugu_miniapp_swap(server):
             SHOTS.mkdir(exist_ok=True)
             page.screenshot(path=str(SHOTS / "fugu-select.png"))
             # Tap a legal slot: the swap goes through the real API.
+            # Optimistic update: the placed card pops in at once, and the
+            # revealed centre card flips in once the server answers.
             page.locator(f'.fgrow[data-pi="0"] .fgslot[data-si="{slot}"]').click()
             page.wait_for_selector(
-                f'.fgrow[data-pi="0"] .fgslot[data-si="{slot}"] .fgnumbadge',
-                timeout=10000)
+                f'.fgcentrewrap[data-ci="{ci}"] .fgreveal', timeout=10000)
             assert page.locator(
                 f'.fgrow[data-pi="0"] .fgslot[data-si="{slot}"] .fgnumbadge'
                 ).inner_text() == str(placed)
+            assert page.locator(
+                f'.fgrow[data-pi="0"] .fgslot[data-si="{slot}"] .fgjustmoved'
+                ).count() == 1
             page.screenshot(path=str(SHOTS / "fugu-after.png"))
             # Stop the 3s poll before closing, or an in-flight fetch can
             # surface as a spurious console error.

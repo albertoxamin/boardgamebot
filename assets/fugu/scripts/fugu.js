@@ -73,15 +73,58 @@ async function fgRefresh() {
   else fgLoadFail('game');
 }
 async function fgMove(action, extra) {
+  // Optimistic update: one move in flight at a time — input locks while
+  // the server answers, and the board shows the move at once instead of
+  // waiting for the round trip.
+  if (FG_.pending) return;
+  const g = FG_.board;
   const body = Object.assign({chat_id: FG_.chat_id, action: action, init_data: FG_.init}, extra || {});
+  if (action === 'swap' && g && g.can_act && FG_.sel !== null) {
+    // Show the placed card face-up immediately; the centre slot shows a
+    // card back until the server reveals what was underneath (the number
+    // is hidden from the client, so it cannot be predicted).
+    const ci = extra.center, slot = extra.slot, anchor = !!extra.anchor;
+    const opt = JSON.parse(JSON.stringify(g));
+    opt.players[g.actor].row[slot] = {down: false, n: g.center[ci], anchor: anchor};
+    opt.center[ci] = null;
+    FG_.pending = {ci: ci, slot: slot, pi: g.actor};
+    FG_.board = opt;
+    FG_.sel = null;
+    fgRender();
+  } else if (action === 'pass') {
+    FG_.pending = {pass: true};
+    fgRender();
+  }
   let r;
   try {
     r = await fgApi('/api/fugu/move', {method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify(body)});
-  } catch (e) { fgLog('⛔ move failed — check your connection and try again'); return; }
+  } catch (e) {
+    FG_.pending = null; FG_.anim = null;
+    fgLog('⛔ move failed — check your connection and try again');
+    fgRefresh(); // roll back to the authoritative board
+    return;
+  }
   if (r.events) r.events.forEach(e => fgLog(e));
-  if (r.error) fgLog('⛔ ' + r.error);
-  if (r.game) { FG_.board = r.game; FG_.sel = null; fgRender(); }
+  if (r.error) {
+    FG_.pending = null; FG_.anim = null;
+    fgLog('⛔ ' + r.error);
+    fgRefresh(); // roll back
+    return;
+  }
+  if (r.game) {
+    // Keep the pop/flip animation on the authoritative board briefly,
+    // then clear it so the 3s poll does not replay it forever.
+    const anim = FG_.pending && !FG_.pending.pass
+      ? {ci: FG_.pending.ci, slot: FG_.pending.slot, pi: FG_.pending.pi} : null;
+    FG_.pending = null;
+    FG_.board = r.game; FG_.sel = null;
+    if (anim) {
+      FG_.anim = anim;
+      setTimeout(() => { FG_.anim = null; fgRender(); }, 800);
+    }
+    fgRender();
+  }
 }
 // Sprite sheet: 10 cols x 8 rows, cell 284x550. background-size is
 // cols*100% x rows*100%, so a cell's position is col/(cols-1) x
@@ -128,7 +171,8 @@ function fgRender() {
   } else {
     turn.innerHTML = '🐡 Fugu · ' + names + (npcTurn ? ' · <b>🤖 NPC\'s turn — playing by itself…</b>' :
       g.can_act ? ' · <b>your move</b>' :
-      (me ? ' · ' + escapeHtml(me.name) + '\'s turn' : ''));
+      (me ? ' · ' + escapeHtml(me.name) + '\'s turn' : '')) +
+      ((FG_.pending && FG_.pending.pass) ? ' · ⏳ Passing…' : '');
   }
   if (!g.is_player && g.phase !== 'lobby') {
     turn.innerHTML += '<br><span class="lobby-note">👁 Spectating — view only (join in Telegram to play)</span>';
@@ -139,13 +183,21 @@ function fgRender() {
     g.center.map((n, ci) => {
       const legal = (g.legal && g.legal[ci]) || [];
       const noFit = g.can_act && !g.anchor && legal.length === 0 && !g.can_anchor;
+      // Optimistic render: the centre slot is a shimmering card back
+      // until the server reveals what was underneath; the revealed card
+      // flips in once the authoritative board arrives.
+      const isPending = FG_.pending && FG_.pending.ci === ci;
+      const isReveal = FG_.anim && FG_.anim.ci === ci;
+      const card = (n === null || n === undefined)
+        ? fgBackHtml('fgcentrecard fgpending-centre')
+        : fgCardHtml(n, 'fgcentrecard' + (g.can_act ? ' fgtap' : '') + (isReveal ? ' fgreveal' : ''));
       return '<span class="fgcentrewrap' + (FG_.sel === ci ? ' fgsel' : '') + (noFit ? ' fgunplaceable' : '') + '" data-ci="' + ci + '">' +
-        fgCardHtml(n, 'fgcentrecard' + (g.can_act ? ' fgtap' : '')) + '</span>';
+        card + '</span>';
     }).join('');
   centre.querySelectorAll('.fgcentrewrap').forEach(wrap => {
     wrap.addEventListener('click', () => {
       const ci = parseInt(wrap.dataset.ci, 10);
-      if (!g.can_act || npcTurn) return;
+      if (!g.can_act || npcTurn || FG_.pending) return;
       FG_.sel = FG_.sel === ci ? null : ci;
       fgRender();
     });
@@ -161,7 +213,10 @@ function fgRender() {
         // FB-0182: the row cards are 34px wide and their printed numbers
         // are unreadable — but the numbers decide where the next card
         // fits (ascending order), so each face-up card wears its number.
-        inner = fgCardHtml(s.n, 'fgrowcard' + (s.anchor ? ' fganchor' : '')) +
+        // Optimistic: the just-placed card pops in and its slot glows.
+        const isMoved = ((FG_.pending && FG_.pending.slot === si && pi === FG_.pending.pi) ||
+          (FG_.anim && FG_.anim.slot === si && pi === FG_.anim.pi));
+        inner = fgCardHtml(s.n, 'fgrowcard' + (s.anchor ? ' fganchor' : '') + (isMoved ? ' fgjustmoved' : '')) +
           '<span class="fgnumbadge">' + s.n + '</span>';
       } else {
         const ok = legal.includes(si) || anchorable;
@@ -169,7 +224,9 @@ function fgRender() {
           (ok && FG_.sel !== null ? '<span class="fgghost" style="background-position:' +
             fgSpritePos((g.center[FG_.sel] - 1) % 10, Math.floor((g.center[FG_.sel] - 1) / 10)) + '"></span>' : '');
       }
-      return '<span class="fgslot" data-si="' + si + '">' + inner + '</span>';
+      const isMovedSlot = ((FG_.pending && FG_.pending.slot === si && pi === FG_.pending.pi) ||
+        (FG_.anim && FG_.anim.slot === si && pi === FG_.anim.pi));
+      return '<span class="fgslot' + (isMovedSlot ? ' fgmovedslot' : '') + '" data-si="' + si + '">' + inner + '</span>';
     }).join('');
     return '<div class="fgplayer' + (pi === g.actor && g.phase === 'play' ? ' fgcurrent' : '') + '">' +
       '<div class="fgseat"><b>' + escapeHtml(p.name) + '</b>' +
@@ -178,7 +235,7 @@ function fgRender() {
   }).join('');
   players.querySelectorAll('.fgrow').forEach(rowEl => {
     const pi = parseInt(rowEl.dataset.pi, 10);
-    if (pi !== g.actor || !g.can_act || npcTurn || FG_.sel === null) return;
+    if (pi !== g.actor || !g.can_act || npcTurn || FG_.sel === null || FG_.pending) return;
     rowEl.querySelectorAll('.fgslot').forEach(slotEl => {
       slotEl.addEventListener('click', () => {
         const si = parseInt(slotEl.dataset.si, 10);
@@ -207,6 +264,7 @@ function fgRender() {
   mode.className = 'primary';
   mode.textContent = FG_.anchor ? '⚓ Anchor-side up' : '🔢 Number-side up';
   mode.addEventListener('click', () => {
+    if (FG_.pending) return;
     if (!g.can_anchor && !FG_.anchor) {
       fgLog('⛔ The first card must go in number-side up — no anchoring yet.');
       return;

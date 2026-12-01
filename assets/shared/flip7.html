@@ -628,7 +628,13 @@ button:disabled{opacity:.45;cursor:not-allowed}
    the next card fits (ascending order) — each face-up card wears its
    number, same dark pill as Toy Battle's base numbers. */
 .fgnumbadge{position:absolute;left:-3px;top:-6px;z-index:4;background:#0f172a;color:#fff;border:1px solid #e2e8f0;border-radius:999px;font-size:10px;font-weight:800;line-height:1;padding:2px 5px;box-shadow:0 1px 3px #000a;pointer-events:none}
-.fgcentre{width:56px;height:112px;border-width:2px}
+/* FB-0183: the centre-card class MUST NOT be 'fgcentre' — that class is
+   also the #fgCentre container, so a width/height rule on it squeezed
+   the container to card size: the label wrapped word-per-line, the
+   three centre cards stacked vertically and overflowed the box down
+   over the player rows ("top cards are vertical and below the players
+   hands"). The card class is 'fgcentrecard'; the container keeps 'fgcentre'. */
+.fgcentrecard{width:56px;height:112px;border-width:2px}
 .fgcentrewrap{position:relative;display:inline-block;border-radius:6px}
 .fgcentrewrap.fgsel{outline:3px solid #fbbf24;outline-offset:2px}
 .fgcentrewrap.fgunplaceable{opacity:.45}
@@ -982,6 +988,6 @@ window.PXSCROLL={
 <script data-cfasync="false" src="/assets/rumblenation/scripts/rumblenation.js?v=3"></script>
 <script data-cfasync="false" src="/assets/fadenfroh/scripts/fadenfroh.js?v=6"></script>
 <script data-cfasync="false" src="/assets/popcorn/scripts/popcorn.js?v=5"></script>
-<script data-cfasync="false" src="/assets/fugu/scripts/fugu.js?v=2"></script>
+<script data-cfasync="false" src="/assets/fugu/scripts/fugu.js?v=3"></script>
 
 </body></html>

@@ -1,5 +1,5 @@
 """Run: python3 -m pytest test_fugu.py  OR  python3 test_fugu.py"""
-import os, random, sys
+import os, random, re, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import fugu as FG
@@ -304,7 +304,20 @@ def test_miniapp_row_numbers_npc_turn_and_autoplay_wiring():
     assert ".fgnumbadge{position:absolute;" in html
     # Rows are 9+9: 34px cards, 9x34 + 8x3 gap = 330 <= 336 panel width.
     assert ".fgrowcard{width:34px;height:68px}" in html
-    assert "fugu.js?v=2" in html
+    assert "fugu.js?v=3" in html
+    # FB-0183: "the top cards are vertical and below the players hands" —
+    # the centre-card class was 'fgcentre', the same class as the #fgCentre
+    # container, so a width/height rule on it squeezed the container to
+    # card size: the cards stacked vertically and overflowed the box down
+    # over the player rows. The card class must stay distinct from the
+    # container class, and no width/height rule may hit '.fgcentre'
+    # (comments stripped first, so the explanation above can't trip it).
+    assert "fgcentrecard" in js
+    assert ".fgcentrecard{width:56px;height:112px;border-width:2px}" in html
+    css = re.sub(r"/\*.*?\*/", "", html, flags=re.S)
+    assert re.search(r"\.fgcentre\{[^}]*width:", css) is None
+    assert re.search(r"\.fgcentre\{[^}]*height:", css) is None
+    # The centre row fits on one line: 3x56 + 2x6 gap = 180 <= 336.
     # The NPC plays by itself: engine autoplay + bot.py wiring + the
     # Mini App says so instead of "your move" on the NPC's turn.
     assert "def autoplay_npcs" in open(os.path.join(ROOT, "fugu.py")).read()

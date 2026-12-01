@@ -140,7 +140,7 @@ function fgRender() {
       const legal = (g.legal && g.legal[ci]) || [];
       const noFit = g.can_act && !g.anchor && legal.length === 0 && !g.can_anchor;
       return '<span class="fgcentrewrap' + (FG_.sel === ci ? ' fgsel' : '') + (noFit ? ' fgunplaceable' : '') + '" data-ci="' + ci + '">' +
-        fgCardHtml(n, 'fgcentre' + (g.can_act ? ' fgtap' : '')) + '</span>';
+        fgCardHtml(n, 'fgcentrecard' + (g.can_act ? ' fgtap' : '')) + '</span>';
     }).join('');
   centre.querySelectorAll('.fgcentrewrap').forEach(wrap => {
     wrap.addEventListener('click', () => {

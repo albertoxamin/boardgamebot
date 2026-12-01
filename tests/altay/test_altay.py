@@ -264,11 +264,11 @@ class AltayEngineTests(unittest.TestCase):
             js = f.read()
         self.assertIn("Use Engineering", js)
         self.assertIn("Use Mathematics", js)
-        self.assertIn("atMove('use'", js)
+        self.assertIn("alMove('use'", js)
         self.assertIn("★ VP", js)
         with open(os.path.join(ROOT, "assets", "shared", "flip7.html"), encoding="utf-8") as f:
             html = f.read()
-        self.assertIn("altay.js?v=8", html)
+        self.assertIn("altay.js?v=9", html)
 
     def test_market_limits_and_costs(self):
         game, events = self.new_game()
@@ -613,7 +613,7 @@ class AltayEngineTests(unittest.TestCase):
         with open(os.path.join(ROOT, "assets", "altay", "scripts", "altay.js"), encoding="utf-8") as f:
             js = f.read()
         self.assertIn("(idx * 100 / 3)", js)
-        self.assertIn("atFactionStyle(s.faction)", js)
+        self.assertIn("alFactionStyle(s.faction)", js)
         self.assertNotIn("background:' + s.color", js)
         with open(os.path.join(ROOT, "assets", "shared", "flip7.html"), encoding="utf-8") as f:
             html = f.read()
@@ -636,10 +636,10 @@ class AltayEngineTests(unittest.TestCase):
             js = f.read()
         # Client messages survive the 3s refresh instead of being wiped.
         self.assertIn("ATG.msgs", js)
-        self.assertIn("atRenderLog()", js)
+        self.assertIn("alRenderLog()", js)
         # Tapping Build/Attack (or a territory) with nothing available
         # explains what is missing instead of doing nothing.
-        self.assertIn("atWhy(mode)", js)
+        self.assertIn("alWhy(mode)", js)
         self.assertIn("play a card like Village", js)
         self.assertIn("play a card like Warrior", js)
         # Hint next to the buttons about playing hand cards first.
@@ -670,11 +670,11 @@ class AltayEngineTests(unittest.TestCase):
         base = ROOT
         with open(os.path.join(ROOT, "assets", "shared", "flip7.html"), encoding="utf-8") as f:
             html = f.read()
-        self.assertIn('src="/assets/altay/scripts/altay.js?v=8"', html)
+        self.assertIn('src="/assets/altay/scripts/altay.js?v=9"', html)
         self.assertIn("url(/assets/altay/images/altay-markers.webp?v=", html)
         with open(os.path.join(ROOT, "assets", "altay", "scripts", "altay.js"), encoding="utf-8") as f:
             js = f.read()
-        self.assertIn("atCheckVer", js)
+        self.assertIn("alCheckVer", js)
         self.assertIn("fetch('/healthz')", js)
         self.assertIn("ATG.webVer", js)
         self.assertIn("New version — reopen the Mini App", js)
@@ -881,9 +881,9 @@ class AltayEngineTests(unittest.TestCase):
         self.assertIn('id="aySea"', html)
         with open(os.path.join(ROOT, "assets", "altay", "scripts", "altay.js"), encoding="utf-8") as f:
             js = f.read()
-        self.assertIn("atSeaBadges", js)
-        self.assertIn("atMove('seafarers'", js)
-        self.assertIn("atMove('trade'", js)
+        self.assertIn("alSeaBadges", js)
+        self.assertIn("alMove('seafarers'", js)
+        self.assertIn("alMove('trade'", js)
         self.assertIn("index: shipwright", js)
         self.assertIn("action: 'resettle'", js)
 

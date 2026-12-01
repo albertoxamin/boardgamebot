@@ -542,7 +542,44 @@ def test_artichokes_cards_not_crushed_by_altay_css():
     js = open(os.path.join(ROOT, "assets", "artichokes", "scripts", "artichokes.js")).read()
     assert "artichokes_cards/'" in js
     import bot as BOT
-    assert BOT.WEB_VER == 128
+    assert BOT.WEB_VER == 129
+
+
+def test_no_shared_js_globals_between_games():
+    # FB-0184: "I can't see the game board" on Artichokes — same class of
+    # bug as FB-0175, but in JS: Altay's altay.js (loaded after
+    # artichokes.js) defined the same globals Artichokes uses — atLoad,
+    # atSelect, atRefresh, atMove, atRender, atCard, atLog, atApi,
+    # atChatId. Artichokes' atLoad awaits /api/artichokes/mygames, and by
+    # the time the fetch resolves Altay has overwritten those globals, so
+    # the continuation calls Altay's atSelect/atRefresh instead — the
+    # Artichokes board never renders (the only trace is a pair of
+    # /api/altay/game 404s). No two game scripts may define the same
+    # top-level function name.
+    import glob
+    import re
+    allowed = {
+        # leaves.js intentionally shadows flip7.js's tgInit (reads the
+        # user id from initDataUnsafe); same behaviour.
+        "tgInit",
+        # leaves.js redefines flip7.js's escapeHtml with a quote-less
+        # subset; lsd.js and spots.js both define the identical nameOf.
+        "escapeHtml", "nameOf",
+    }
+    owners = {}
+    for path in sorted(glob.glob(os.path.join(
+            ROOT, "assets", "*", "scripts", "*.js")) +
+            glob.glob(os.path.join(
+                ROOT, "assets", "shared", "scripts", "*.js"))):
+        src = open(path).read()
+        for name in re.findall(r"(?m)^(?:async )?function\s+([A-Za-z_$][\w$]*)\s*\(", src):
+            if name in allowed:
+                continue
+            prev = owners.setdefault(name, path)
+            assert prev == path, (
+                f"JS global {name} defined in both {prev} and {path} — "
+                "the later script in flip7.html wins and the earlier "
+                "game's Mini App breaks (FB-0184)")
 
 
 if __name__ == "__main__":

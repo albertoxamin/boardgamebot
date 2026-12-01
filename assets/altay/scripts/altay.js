@@ -2,7 +2,7 @@ const ATG = {user_id: 0, chat_id: null, board: null, timer: null, init: '', mode
 const AL_HOW_TO_PLAY_URL = 'https://www.youtube.com/watch?v=siN2PgEhtGA';
 const AL_HOW_TO_PLAY_SEAFARERS_URL = 'https://youtu.be/uc2jhm9Bx8s?si=eE3gEtbIm8kgC2DF&t=344';
 
-async function atCheckVer() {
+async function alCheckVer() {
   // FB-0026: the Mini App never reloads its own JS while open, and the
   // ?v= cache-buster on altay.js had not been bumped — so a fix could
   // be live on the server while the player still saw the old code with
@@ -15,35 +15,35 @@ async function atCheckVer() {
     const r = await fetch('/healthz').then(r => r.json());
     if (r.version && r.version !== ATG.webVer) {
       ATG.newVer = true;
-      atLog('🔄 New version available — close and reopen the Mini App to see the latest fixes.');
+      alLog('🔄 New version available — close and reopen the Mini App to see the latest fixes.');
     }
   } catch (e) {}
 }
 
-function atRenderLog() {
+function alRenderLog() {
   const e = document.getElementById('ayLog');
   if (!e) return;
   const server = ((ATG.board && ATG.board.log) || []).join('\n');
   const mine = ATG.msgs.join('\n');
   e.textContent = server + (server && mine ? '\n' : '') + mine;
 }
-function atLog(s) {
-  // FB-0022: client-side messages must survive the 3s refresh — atRender
+function alLog(s) {
+  // FB-0022: client-side messages must survive the 3s refresh — alRender
   // used to overwrite ayLog with the server log, wiping every error
   // (e.g. "You cannot afford that card.") within seconds, so the four
   // action buttons looked dead. Keep them in ATG.msgs and re-render.
   ATG.msgs.push(s);
   if (ATG.msgs.length > 8) ATG.msgs.shift();
-  atRenderLog();
+  alRenderLog();
 }
-function atApi(path, opts) { return fetch(path, opts).then(r => r.json()); }
-function atChatId(raw) {
+function alApi(path, opts) { return fetch(path, opts).then(r => r.json()); }
+function alChatId(raw) {
   let s = String(raw || '');
   if (s.startsWith('altay')) s = s.slice(5);
   const n = parseInt(s, 10);
   return isNaN(n) ? 0 : n;
 }
-async function atLoad() {
+async function alLoad() {
   const tg = tgInit();
   if (!tg.id) {
     document.getElementById('ayTurn').textContent = 'Open as Telegram Mini App via the bot link.';
@@ -53,46 +53,46 @@ async function atLoad() {
   ATG.init = tg.init;
   const qp = new URLSearchParams(location.search);
   ATG.webVer = parseInt(qp.get('v'), 10) || null;
-  const pref = atChatId(tg.start) || atChatId(qp.get('app')) ||
-               parseInt(qp.get('chat_id'), 10) || atChatId(tg.chat_instance);
-  const r = await atApi('/api/altay/mygames?init_data=' + encodeURIComponent(tg.init));
+  const pref = alChatId(tg.start) || alChatId(qp.get('app')) ||
+               parseInt(qp.get('chat_id'), 10) || alChatId(tg.chat_instance);
+  const r = await alApi('/api/altay/mygames?init_data=' + encodeURIComponent(tg.init));
   const mine = r.games || [];
   const pick = mine.find(g => g.chat_id === pref) || mine.find(g => g.phase !== 'over') || mine[0];
-  if (pick) atSelect(pick.chat_id);
+  if (pick) alSelect(pick.chat_id);
   else if (pref) {
-    const cr = await atApi('/api/altay/create', {
+    const cr = await alApi('/api/altay/create', {
       method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({init_data: tg.init, chat_id: pref})
     });
-    if (cr.game) atSelect(cr.game.chat_id);
-    else atLog('⛔ ' + (cr.error || 'create failed'));
+    if (cr.game) alSelect(cr.game.chat_id);
+    else alLog('⛔ ' + (cr.error || 'create failed'));
   } else {
     document.getElementById('ayTurn').textContent = 'No Altay game yet — send /altay in a chat.';
   }
 }
-async function atSelect(chat_id) {
+async function alSelect(chat_id) {
   ATG.chat_id = chat_id;
-  await atRefresh();
+  await alRefresh();
   if (ATG.timer) clearInterval(ATG.timer);
-  ATG.timer = setInterval(atRefresh, 3000);
+  ATG.timer = setInterval(alRefresh, 3000);
 }
-async function atRefresh() {
+async function alRefresh() {
   if (!ATG.chat_id) return;
-  atCheckVer();
+  alCheckVer();
   const q = '?chat_id=' + encodeURIComponent(ATG.chat_id) + '&init_data=' + encodeURIComponent(ATG.init);
-  const r = await atApi('/api/altay/game' + q);
-  if (r.game) { ATG.board = r.game; atRender(); }
+  const r = await alApi('/api/altay/game' + q);
+  if (r.game) { ATG.board = r.game; alRender(); }
 }
-async function atMove(action, extra) {
+async function alMove(action, extra) {
   const body = Object.assign({chat_id: ATG.chat_id, action: action, init_data: ATG.init}, extra || {});
-  const r = await atApi('/api/altay/move', {
+  const r = await alApi('/api/altay/move', {
     method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)
   });
-  if (r.events) r.events.forEach(e => atLog(e));
-  if (r.error) atLog('⛔ ' + r.error);
-  if (r.game) { ATG.board = r.game; ATG.mode = null; atRender(); }
+  if (r.events) r.events.forEach(e => alLog(e));
+  if (r.error) alLog('⛔ ' + r.error);
+  if (r.game) { ATG.board = r.game; ATG.mode = null; alRender(); }
 }
-function atFactionStyle(faction) {
+function alFactionStyle(faction) {
   // FB-0023: altay-tokens.webp holds the 4 faction settlement icons in
   // FACTION_ORDER (295px each, 1180px wide) — a 4-column sheet, so
   // background-size is 400% and the positions are 0/33.3/66.7/100%.
@@ -103,12 +103,12 @@ function atFactionStyle(faction) {
   const idx = Math.max(0, order.indexOf(faction));
   return 'background-position:' + (idx * 100 / 3) + '% 0';
 }
-function atResources(p) {
+function alResources(p) {
   const icons = ATG.board.resource_icons || {};
   return Object.entries(p.resources || {}).filter(([, n]) => n)
     .map(([k, n]) => (icons[k] || '') + ' ' + n).join('  ');
 }
-function atCard(card, clickable, attrs) {
+function alCard(card, clickable, attrs) {
   const sea = !!(ATG.board && ATG.board.seafarers);
   // FB-0056: the Seafarers actions sheet is 11 cols x 19 rows, not
   // 10 x 18 — the old 1000%/1800% background sliced every card across
@@ -124,16 +124,16 @@ function atCard(card, clickable, attrs) {
 // Card + a caption with its name and effect text: title tooltips never
 // show on touch, so the effect must be readable on the card itself
 // (FB-0013). `who` optionally prefixes the caption with the player.
-function atCardCell(card, clickable, attrs, who) {
+function alCardCell(card, clickable, attrs, who) {
   const cap = (who ? escapeHtml(who) + ' · ' : '') + '<b>' + escapeHtml(card.name) +
     '</b><br>' + escapeHtml(card.text || '');
   // FB-0022: the tap target is the whole card incl. its caption — the
   // data-* attribute used to sit on the card image only, so tapping the
   // name/effect text under it did nothing.
-  return '<div class="atcardwrap" ' + (attrs || '') + '>' + atCard(card, clickable) +
+  return '<div class="atcardwrap" ' + (attrs || '') + '>' + alCard(card, clickable) +
     '<div class="atcap">' + cap + '</div></div>';
 }
-function atAch(ach, index) {
+function alAch(ach, index) {
   const sea = !!(ATG.board && ATG.board.seafarers);
   // FB-0056: the Seafarers achievements sheet is 12 cols x 3 rows —
   // the old 4-row divisor (400% background) sliced each achievement
@@ -147,7 +147,7 @@ function atAch(ach, index) {
   const cost = Object.entries(ach.cost).map(([k, n]) => (ATG.board.resource_icons[k] || k) + n).join(' ');
   // FB-0020: description under each achievement card — title tooltips
   // never show on touch, so name, cost, VP and effect must be readable
-  // on the card itself (same pattern as atCardCell, FB-0013/FB-0016).
+  // on the card itself (same pattern as alCardCell, FB-0013/FB-0016).
   // Wonders have no fixed VP (vp is null) — their text scores them.
   const vpText = ach.vp === null || ach.vp === undefined ? '★ VP' : ach.vp + ' VP';
   const cap = '<b>' + escapeHtml(ach.name) + '</b><br>' +
@@ -159,7 +159,7 @@ function atAch(ach, index) {
     '"></div>' +
     '<div class="atcap">' + cap + '</div></div>';
 }
-function atRegion(region, g) {
+function alRegion(region, g) {
   const builds = (g.legal.build || []).map(String).includes(String(region.id));
   const attacks = (g.legal.attack || []).some(o => String(o.region) === String(region.id));
   const canBuild = g.can_act && ATG.mode === 'build' && builds;
@@ -179,14 +179,14 @@ function atRegion(region, g) {
   if (region.vp) html += '<span class="atvp" style="top:-9px;left:70%">★' + region.vp + '</span>';
   if (region.settlements.length) {
     // FB-0023: settlements are the faction's token icon from
-    // altay-tokens.webp (via atFactionStyle), not a plain coloured
+    // altay-tokens.webp (via alFactionStyle), not a plain coloured
     // square — the icon is what identifies the settlement on the map.
     html += '<span class="atsettles">' + region.settlements.map(s =>
-      '<span class="atsettle" style="' + atFactionStyle(s.faction) + '"></span>').join('') + '</span>';
+      '<span class="atsettle" style="' + alFactionStyle(s.faction) + '"></span>').join('') + '</span>';
   }
   return html + '</div>';
 }
-function atSeaBadges(g) {
+function alSeaBadges(g) {
   if (!g.seafarers) return '';
   const me = g.players[g.me] || {};
   // FB-0057: the badges used to be long pills ('🌊 A · 🚢0 · 👥0') sitting
@@ -201,7 +201,7 @@ function atSeaBadges(g) {
       '%">' + zone + ' 🚢' + ships + ' 👥' + crew + '</span>';
   }).join('');
 }
-function atHandIndex(id) {
+function alHandIndex(id) {
   const me = (ATG.board && ATG.board.players[ATG.board.me]) || {};
   return (me.hand || []).findIndex(c => c.id === id);
 }
@@ -210,7 +210,7 @@ function atHandIndex(id) {
 // discards them), so these actions only become possible after playing
 // hand cards. The Mini App used to stay silent, which read as "the
 // buttons do not work".
-function atWhy(mode) {
+function alWhy(mode) {
   const g = ATG.board;
   const me = (g && g.players[g.me]) || {};
   const res = me.resources || {};
@@ -225,7 +225,7 @@ function atWhy(mode) {
   }
   return '';
 }
-function atRender() {
+function alRender() {
   const g = ATG.board;
   if (!g) return;
   const turn = document.getElementById('ayTurn');
@@ -246,7 +246,7 @@ function atRender() {
   document.getElementById('altay').classList.toggle('atseaon', !!g.seafarers);
   [join, npc, sea, start, howto, howtoSea, rematch].forEach(el => el.classList.add('hidden'));
   [board, inv, hand, actions, market, achievements].forEach(el => { el.innerHTML = ''; });
-  atRenderLog();
+  alRenderLog();
   const names = g.players.map(p => escapeHtml(p.name) + (p.npc ? ' 🤖' : '') +
     ' <b style="color:' + p.color + '">' + p.score + ' VP</b>').join(' · ');
   turn.innerHTML = g.phase === 'lobby' ? '🏜️ Altay lobby — ' + g.players.length + '/' + (g.max_players || 2) + ' · ' + names :
@@ -256,9 +256,9 @@ function atRender() {
   if (ATG.newVer) turn.innerHTML += ' · 🔄 <b>New version — reopen the Mini App</b>';
   players.innerHTML = g.players.map((p, i) => '<div class="atplayer' +
     (i === g.current && g.phase !== 'lobby' ? ' atcurrent' : '') + '">' +
-    '<span class="atfaction" style="' + atFactionStyle(p.faction) + '"></span>' +
+    '<span class="atfaction" style="' + alFactionStyle(p.faction) + '"></span>' +
     '<b>' + escapeHtml(p.name) + '</b> · ' + escapeHtml(p.faction_name) + ' · ' + p.score + ' VP<br>' +
-    '<span class="atres">' + atResources(p) + '</span> · 🃏 ' + p.hand_count +
+    '<span class="atres">' + alResources(p) + '</span> · 🃏 ' + p.hand_count +
     ' · 🏠 ' + p.reserve + ' · ⚔️ ' + p.captured + ' · 🎯 ' + p.markers + '<br>' +
     (g.seafarers ? '<span class="atfleet">🪙 ' + (p.coins || 0) + ' ships ' +
       (g.sea_zones || []).map(z => z + ':' + ((p.ships || {})[z] || 0)).join(' ') +
@@ -280,18 +280,18 @@ function atRender() {
     return;
   }
   if (g.phase === 'over') rematch.classList.remove('hidden');
-  board.innerHTML = '<div class="atboard">' + g.regions.map(r => atRegion(r, g)).join('') +
-    atSeaBadges(g) + '</div>';
+  board.innerHTML = '<div class="atboard">' + g.regions.map(r => alRegion(r, g)).join('') +
+    alSeaBadges(g) + '</div>';
   board.querySelectorAll('[data-region]').forEach(el => el.addEventListener('click', () => {
     const region = Number(el.dataset.region);
     if (ATG.mode === 'build' && (g.legal.build || []).map(String).includes(String(region))) {
-      atMove('build', {region: region});
+      alMove('build', {region: region});
     } else if (ATG.mode === 'attack' && (g.legal.attack || []).some(o => o.region === region)) {
-      atMove('attack', {region: region});
+      alMove('attack', {region: region});
     } else if (ATG.mode === 'build' || ATG.mode === 'attack') {
       // FB-0022: tapping a territory that is not a legal target used to
       // do nothing at all — say why instead of looking broken.
-      atLog(atWhy(ATG.mode));
+      alLog(alWhy(ATG.mode));
     }
   }));
   const me = g.players[g.me] || {hand: []};
@@ -315,13 +315,13 @@ function atRender() {
   if (played.length) {
     inv.innerHTML += '<div class="atlabel">Played this turn — what each card did</div>' +
       '<div class="atrow">' + played.map(p =>
-        p.played.map(c => atCardCell(c, false, '', p.name)).join('')).join('') + '</div>';
+        p.played.map(c => alCardCell(c, false, '', p.name)).join('')).join('') + '</div>';
   }
   hand.innerHTML = '<div class="atlabel">Your hand</div>' + (me.hand.length
-    ? me.hand.map((c, i) => atCardCell(c, g.can_act, 'data-hand="' + i + '"')).join('')
+    ? me.hand.map((c, i) => alCardCell(c, g.can_act, 'data-hand="' + i + '"')).join('')
     : '<span class="atcardback"></span>'.repeat(Math.max(1, me.hand_count)));
   hand.querySelectorAll('[data-hand]').forEach(el => el.addEventListener('click', () => {
-    atMove('play', {index: Number(el.dataset.hand)});
+    alMove('play', {index: Number(el.dataset.hand)});
   }));
   const mkBtn = (label, mode) => {
     const b = document.createElement('button');
@@ -334,9 +334,9 @@ function atRender() {
       // nothing at all — explain what is missing instead.
       if (ATG.mode !== mode) {
         const legal = mode === 'build' ? (g.legal.build || []) : (g.legal.attack || []);
-        if (!legal.length) { atLog(atWhy(mode)); return; }
+        if (!legal.length) { alLog(alWhy(mode)); return; }
       }
-      ATG.mode = ATG.mode === mode ? null : mode; atRender();
+      ATG.mode = ATG.mode === mode ? null : mode; alRender();
     });
     return b;
   };
@@ -347,7 +347,7 @@ function atRender() {
   end.className = 'atbtn';
   end.textContent = '✅ End turn';
   end.disabled = !g.can_act;
-  end.addEventListener('click', () => atMove('end'));
+  end.addEventListener('click', () => alMove('end'));
   actions.appendChild(end);
   // FB-0022: Buy, Build, Attack and Develop all need what hand cards
   // give you — resources, builds, swords — and end_turn discards all
@@ -375,7 +375,7 @@ function atRender() {
         const b = document.createElement('button');
         b.type = 'button'; b.className = 'atbtn';
         b.textContent = a === 'engineering' ? '🗑️ Use Engineering' : '♻️ Use Mathematics';
-        b.addEventListener('click', () => atMove('use', {
+        b.addEventListener('click', () => alMove('use', {
           achievement: a, card: Number(row.querySelector('select').value)}));
         row.appendChild(b);
       });
@@ -385,32 +385,32 @@ function atRender() {
   if (g.seafarers && g.can_act) {
     const seaRow = document.createElement('div');
     seaRow.className = 'atrow';
-    const shipwright = atHandIndex('shipwright');
+    const shipwright = alHandIndex('shipwright');
     (g.ship_placements || []).forEach(zone => {
       if (shipwright < 0) return;
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'atbtn'; b.textContent = '🚢 Place ship ' + zone;
-      b.addEventListener('click', () => atMove('play', {index: shipwright, params: {zone: zone}}));
+      b.addEventListener('click', () => alMove('play', {index: shipwright, params: {zone: zone}}));
       seaRow.appendChild(b);
     });
-    const sailor = atHandIndex('sailor');
+    const sailor = alHandIndex('sailor');
     if (sailor >= 0) {
       (g.sea_zones || []).forEach(zone => {
         const b = document.createElement('button');
         b.type = 'button'; b.className = 'atbtn'; b.textContent = '👥 Crew ' + zone;
-        b.addEventListener('click', () => atMove('play', {
+        b.addEventListener('click', () => alMove('play', {
           index: sailor, params: {action: 'crew', zone: zone}}));
         seaRow.appendChild(b);
       });
       for (const [from, to] of [['A', 'B'], ['B', 'A']]) {
         const b = document.createElement('button');
         b.type = 'button'; b.className = 'atbtn'; b.textContent = '➡️ Ship ' + from + '→' + to;
-        b.addEventListener('click', () => atMove('play', {
+        b.addEventListener('click', () => alMove('play', {
           index: sailor, params: {action: 'move', from: from, to: to}}));
         seaRow.appendChild(b);
       }
     }
-    const explorer = atHandIndex('explorer');
+    const explorer = alHandIndex('explorer');
     const islands = (g.regions || []).filter(r => r.id >= 25 && !r.marker && !(r.settlements || []).length);
     if (explorer >= 0 && islands.length) {
       const wrap = document.createElement('span');
@@ -418,7 +418,7 @@ function atRender() {
         '<option value="' + r.id + '">🏝️ ' + escapeHtml(r.name) + '</option>').join('') + '</select>';
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'atbtn'; b.textContent = '🧭 Resettle';
-      b.addEventListener('click', () => atMove('play', {
+      b.addEventListener('click', () => alMove('play', {
         index: explorer, params: {action: 'resettle', region: Number(wrap.querySelector('select').value)}}));
       seaRow.appendChild(wrap);
       seaRow.appendChild(b);
@@ -437,31 +437,31 @@ function atRender() {
       const first = trade.querySelector('#ayGive1').value;
       const second = trade.querySelector('#ayGive2').value;
       const give = second ? {[first]: 1, [second]: 1} : {[first]: 3};
-      atMove('trade', {give: give, receive: trade.querySelector('#ayReceive').value});
+      alMove('trade', {give: give, receive: trade.querySelector('#ayReceive').value});
     });
   }
   market.innerHTML = '<div class="atlabel">Market — buy once per turn</div>' + (g.market || []).map(c => {
     const affordable = Object.entries(c.cost || {}).every(([k, n]) => (me.resources[k] || 0) >= n);
     const bought = (me.bought || []).includes(c.id);
     const clickable = g.can_act && affordable && !bought;
-    return atCardCell(c, clickable, 'data-buy="' + escapeHtml(c.id) + '"');
+    return alCardCell(c, clickable, 'data-buy="' + escapeHtml(c.id) + '"');
   }).join('');
   market.querySelectorAll('[data-buy]').forEach(el => el.addEventListener('click', () => {
     if (!g.can_act) return;
-    atMove('buy', {card: el.dataset.buy});
+    alMove('buy', {card: el.dataset.buy});
   }));
   achievements.innerHTML = '<div class="atlabel">Achievements — click to invest one resource</div>' +
-    (g.achievements || []).map(a => atAch(a, g.me === null ? 0 : g.me)).join('');
+    (g.achievements || []).map(a => alAch(a, g.me === null ? 0 : g.me)).join('');
   achievements.querySelectorAll('[data-ach]').forEach(el => el.addEventListener('click', () => {
     if (!g.can_act) return;
-    atMove('develop', {achievement: el.dataset.ach});
+    alMove('develop', {achievement: el.dataset.ach});
   }));
 }
-document.getElementById('ayJoin').addEventListener('click', () => atMove('join'));
-document.getElementById('ayNpc').addEventListener('click', () => atMove('npc'));
+document.getElementById('ayJoin').addEventListener('click', () => alMove('join'));
+document.getElementById('ayNpc').addEventListener('click', () => alMove('npc'));
 document.getElementById('aySea').addEventListener('click', () =>
-  atMove('seafarers', {enabled: !(ATG.board && ATG.board.seafarers)}));
-document.getElementById('ayStart').addEventListener('click', () => atMove('start'));
+  alMove('seafarers', {enabled: !(ATG.board && ATG.board.seafarers)}));
+document.getElementById('ayStart').addEventListener('click', () => alMove('start'));
 document.getElementById('ayHowTo').addEventListener('click', () => {
   try {
     if (window.Telegram && Telegram.WebApp && Telegram.WebApp.openLink)
@@ -476,5 +476,5 @@ document.getElementById('ayHowToSea').addEventListener('click', () => {
     else window.open(AL_HOW_TO_PLAY_SEAFARERS_URL, '_blank');
   } catch (e) { window.open(AL_HOW_TO_PLAY_SEAFARERS_URL, '_blank'); }
 });
-document.getElementById('ayRematch').addEventListener('click', () => atMove('rematch'));
-atLoad();
+document.getElementById('ayRematch').addEventListener('click', () => alMove('rematch'));
+alLoad();

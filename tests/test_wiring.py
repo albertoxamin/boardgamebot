@@ -124,6 +124,55 @@ class RegistryTests(unittest.TestCase):
         self.assertIn('id="pcHowTo"', markup)
         self.assertIn("🎥 How to play", markup)
 
+    def test_fugu_wiring_present(self):
+        self.assertIs(bot.RENDERERS["fugu"], bot.fugu_render)
+        self.assertIs(bot.RULES_BY_KEY["fugu"], bot.FUGU_RULES)
+        self.assertIn("/fugu_swap", GR.GAMES_BY_KEY["fugu"].help_commands)
+        self.assertIn("/fugu_pass", GR.GAMES_BY_KEY["fugu"].help_commands)
+        spec = GR.GAMES_BY_KEY["fugu"]
+        self.assertEqual((spec.min_players, spec.max_players), (2, 4))
+        self.assertEqual(spec.callback_prefix, "fg")
+        self.assertTrue(os.path.isfile(os.path.join(
+            ROOT, "assets", "fugu", "images", "fugu-cards.webp")))
+        self.assertTrue(os.path.isfile(os.path.join(
+            ROOT, "assets", "fugu", "rulebook.pdf")))
+        self.assertTrue(os.path.isfile(os.path.join(
+            ROOT, "assets", "shared", "images", "covers", "fugu.jpg")))
+
+    def test_fugu_api_move_swap_and_pass(self):
+        game = bot.FG.new_game(7, 42, "Ada")
+        self.assertIsNone(bot.add_npc("fugu", game))
+        self.assertTrue(game["players"][1]["npc"])
+        events = []
+        self.assertIsNone(bot.FG.start_game(game, events))
+        # Face-down numbers stay hidden from everyone, including the owner.
+        board = bot.fugu_board_json(game, 42)
+        self.assertTrue(board["can_act"])
+        self.assertEqual(len(board["center"]), 3)
+        for p in board["players"]:
+            self.assertEqual(len(p["row"]), 18)
+            self.assertTrue(all(s == {"down": True} for s in p["row"]))
+        self.assertTrue(board["legal"][0])  # empty row: every slot fits
+        self.assertFalse(board["can_anchor"])  # first card: no anchoring
+        state = {"fugu": {"7": game}}
+        with patch.object(bot, "send_board", return_value={"ok": False}):
+            _, err = bot.fugu_api_move(state, 7, 42,
+                                       {"action": "swap", "center": 0, "slot": 0})
+            self.assertIsNone(err)
+            self.assertEqual(game["current"], 1)
+            # The NPC seat is controllable by anyone.
+            self.assertEqual(bot.fugu_actor_idx(game, 42), 1)
+            _, err = bot.fugu_api_move(state, 7, 42, {"action": "pass"})
+            self.assertIsNone(err)
+            self.assertTrue(game["players"][1]["passed"])
+            # Back to Ada: pass too, and the game ends with scores.
+            _, err = bot.fugu_api_move(state, 7, 42, {"action": "pass"})
+            self.assertIsNone(err)
+        self.assertEqual(game["phase"], "game_end")
+        self.assertIsNotNone(game["winners"])
+        board = bot.fugu_board_json(game, 42)
+        self.assertIsNotNone(board["scores"])
+
     def test_popcorn_cover_is_display_photo(self):
         # FB-0163/FB-0164: the lobby cover was the tall 280x580 box shot,
         # which Telegram shrank; Annalisa picked display_0.jpg instead.

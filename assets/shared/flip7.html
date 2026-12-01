@@ -609,6 +609,27 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .pcads{display:inline-block;width:25px;height:64px;background-image:url(/assets/popcorn/images/popcorn-ads.webp);background-size:cover;background-repeat:no-repeat;border-radius:3px;border:1px solid #475569;vertical-align:middle;margin-left:4px}
 .pcseat{display:inline-block;min-width:16px;text-align:center;font-size:14px}
 .pcactions button{max-width:100%}
+/* Fugu: BGA card sprite sheet (10x8, cell 284x550). Rows wrap 9+9 on a
+   phone so every card stays fully visible and tappable. */
+.fgboard{background:linear-gradient(rgba(15,23,42,.45),rgba(15,23,42,.45)),url(/assets/fugu/images/front-parallax.webp?v=1) center/cover;border:1px solid #475569;border-radius:10px;padding:8px}
+.fgturn{font-size:18px;font-weight:800;margin:6px 0}
+.fglabel{width:100%;font-size:13px;font-weight:800;color:#cbd5e1;margin:4px 0}
+.fgcentre,.fgplayers,.fgactions{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0}
+.fgcard{display:inline-block;width:36px;height:72px;background-image:url(/assets/fugu/images/fugu-cards.webp);background-size:1000% 800%;background-repeat:no-repeat;border-radius:4px;border:1px solid #475569;box-shadow:1px 2px 3px #0009;flex:none}
+.fgcentre{width:56px;height:112px;border-width:2px}
+.fgcentrewrap{position:relative;display:inline-block;border-radius:6px}
+.fgcentrewrap.fgsel{outline:3px solid #fbbf24;outline-offset:2px}
+.fgcentrewrap.fgunplaceable{opacity:.45}
+.fgcentrewrap.fgunplaceable::after{content:'🚫';position:absolute;margin:-8px 0 0 -8px;font-size:14px}
+.fgplayer{width:100%;background:#1e293bcc;border:1px solid #334155;border-radius:8px;padding:6px;margin-top:6px}
+.fgplayer.fgcurrent{border-color:#fbbf24}
+.fgseat{font-size:13px;margin-bottom:4px}
+.fgrow{display:flex;flex-wrap:wrap;gap:3px}
+.fgslot{position:relative;display:inline-block}
+.fgcard.fganchor{transform:rotate(180deg)}
+.fgcard.fglegal{outline:2px solid #4ade80;outline-offset:1px;cursor:pointer}
+.fgghost{position:absolute;inset:0;background-image:url(/assets/fugu/images/fugu-cards.webp);background-size:1000% 800%;background-repeat:no-repeat;border-radius:4px;opacity:.45;pointer-events:none}
+.fghint{font-size:13px;color:#cbd5e1}
 </style></head><body>
 <h1>🎴 Flip 7</h1>
 <button id="guideBtn" class="guide-btn hidden" type="button" aria-label="How to play">?</button>
@@ -856,6 +877,17 @@ button:disabled{opacity:.45;cursor:not-allowed}
   <button class="primary hidden" id="pcRematch">🔄 Rematch!</button>
   <div class="log" id="pcLog"></div>
  </div>
+ <div id="fugu" class="hidden fgboard">
+  <div id="fgTurn" class="fgturn"></div>
+  <div id="fgCentre" class="fgcentre"></div>
+  <div id="fgPlayers" class="fgplayers"></div>
+  <div id="fgActions" class="fgactions"></div>
+  <button class="primary hidden" id="fgJoin">🙋 Join</button>
+  <button class="primary hidden" id="fgNpc">🤖 Add NPC</button>
+  <button class="primary hidden" id="fgStart">🎮 Start game</button>
+  <button class="primary hidden" id="fgRematch">🔄 Rematch!</button>
+  <div class="log" id="fgLog"></div>
+ </div>
 <div id="synced">
 
 <div id="syncBoard"></div>
@@ -938,5 +970,6 @@ window.PXSCROLL={
 <script data-cfasync="false" src="/assets/rumblenation/scripts/rumblenation.js?v=3"></script>
 <script data-cfasync="false" src="/assets/fadenfroh/scripts/fadenfroh.js?v=6"></script>
 <script data-cfasync="false" src="/assets/popcorn/scripts/popcorn.js?v=5"></script>
+<script data-cfasync="false" src="/assets/fugu/scripts/fugu.js?v=1"></script>
 
 </body></html>

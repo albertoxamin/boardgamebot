@@ -1,0 +1,234 @@
+const FG_ = {chat_id: null, init: '', board: null, timer: null, sel: null, anchor: false};
+// Fugu Mini App: the board is the UI (Albert's rule, FB-0126). Tap a
+// centre card, then tap a slot in your own row — the legal slots light
+// up with a ghost of where the card lands. One small mode switch
+// (number-side / anchor) while placing; Pass is the only other control.
+function fgLog(s) { const e = document.getElementById('fgLog'); if (e) e.textContent += s + '\n'; }
+function fgApi(path, opts) { return fetch(path, opts).then(r => r.json()); }
+function fgChatId(raw) {
+  let s = String(raw || '');
+  if (s.startsWith('fugu')) s = s.slice(4);
+  const n = parseInt(s, 10);
+  return isNaN(n) ? 0 : n;
+}
+async function fgLoad() {
+  const tg = tgInit();
+  if (!tg.id) {
+    document.getElementById('fgTurn').textContent = 'Open as Telegram Mini App via the bot link.';
+    return;
+  }
+  FG_.init = tg.init;
+  const qp = new URLSearchParams(location.search);
+  const pref = fgChatId(tg.start) || fgChatId(qp.get('app')) ||
+               parseInt(qp.get('chat_id'), 10) || fgChatId(tg.chat_instance);
+  let r;
+  try { r = await fgApi('/api/fugu/mygames?init_data=' + encodeURIComponent(tg.init)); }
+  catch (e) { fgLoadFail('mygames'); return; }
+  const mine = r.games || [];
+  let pick = mine.find(g => g.chat_id === pref) || mine.find(g => g.phase !== 'game_end') || mine[0];
+  if (!pick && pref) {
+    // Spectate the chat's game if one exists (Flip 7 / Odin pattern) —
+    // without this a spectator falls through to create and, after
+    // game_end, spawns a brand-new game in the group.
+    const spec = await fgApi('/api/fugu/game?chat_id=' + encodeURIComponent(pref) +
+      '&init_data=' + encodeURIComponent(tg.init));
+    if (spec.ok) pick = {chat_id: pref};
+  }
+  if (pick) fgSelect(pick.chat_id || pref);
+  else if (pref) {
+    let cr;
+    try {
+      cr = await fgApi('/api/fugu/create', {method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({init_data: tg.init, chat_id: pref})});
+    } catch (e) { fgLoadFail('create'); return; }
+    if (cr.game) fgSelect(cr.game.chat_id || pref);
+    else fgLog('⛔ ' + (cr.error || 'create failed'));
+  } else {
+    document.getElementById('fgTurn').textContent = 'No Fugu game yet — send /fugu in a chat.';
+  }
+}
+function fgLoadFail(what) {
+  document.getElementById('fgTurn').textContent = '⚠️ Couldn\'t load the Fugu game — retrying…';
+  fgLog('⛔ load failed (' + what + '), retrying in 5s');
+  if (FG_.retry) clearTimeout(FG_.retry);
+  FG_.retry = setTimeout(fgLoad, 5000);
+}
+async function fgSelect(chat_id) {
+  if (!chat_id) {
+    document.getElementById('fgTurn').textContent = '⚠️ Couldn\'t open the Fugu game — reopen it from the chat.';
+    return;
+  }
+  FG_.chat_id = chat_id;
+  if (FG_.timer) clearInterval(FG_.timer);
+  FG_.timer = setInterval(fgRefresh, 3000);
+  await fgRefresh();
+}
+async function fgRefresh() {
+  if (!FG_.chat_id) return;
+  const q = '?chat_id=' + encodeURIComponent(FG_.chat_id) + '&init_data=' + encodeURIComponent(FG_.init);
+  let r;
+  try { r = await fgApi('/api/fugu/game' + q); }
+  catch (e) { fgLoadFail('game'); return; }
+  if (r.game) { FG_.board = r.game; fgRender(); }
+  else fgLoadFail('game');
+}
+async function fgMove(action, extra) {
+  const body = Object.assign({chat_id: FG_.chat_id, action: action, init_data: FG_.init}, extra || {});
+  let r;
+  try {
+    r = await fgApi('/api/fugu/move', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(body)});
+  } catch (e) { fgLog('⛔ move failed — check your connection and try again'); return; }
+  if (r.events) r.events.forEach(e => fgLog(e));
+  if (r.error) fgLog('⛔ ' + r.error);
+  if (r.game) { FG_.board = r.game; FG_.sel = null; fgRender(); }
+}
+// Sprite sheet: 10 cols x 8 rows, cell 284x550. background-size is
+// cols*100% x rows*100%, so a cell's position is col/(cols-1) x
+// row/(rows-1) in % (same helper pattern as popcorn.js).
+function fgSpritePos(col, row) {
+  return (col / 9 * 100).toFixed(2) + '% ' + (row / 7 * 100).toFixed(2) + '%';
+}
+function fgCardHtml(n, cls) {
+  const col = (n - 1) % 10, row = Math.floor((n - 1) / 10);
+  return '<span class="fgcard ' + (cls || '') + '" style="background-position:' +
+    fgSpritePos(col, row) + '" title="' + n + '"></span>';
+}
+function fgBackHtml(cls) {
+  return '<span class="fgcard fgback ' + (cls || '') + '" style="background-position:' +
+    fgSpritePos(6, 7) + '"></span>';
+}
+function fgBreakdown(b) {
+  if (!b) return '';
+  return '🐠' + b.banner + ' 🐡' + b.puffer + ' 🐙' + b.octopus +
+    ' 🪸' + b.coral + ' ⚓' + b.anchor + ' = <b>' + b.total + '</b>';
+}
+function fgRender() {
+  const g = FG_.board;
+  if (!g) return;
+  const turn = document.getElementById('fgTurn'), centre = document.getElementById('fgCentre'),
+    players = document.getElementById('fgPlayers'), actions = document.getElementById('fgActions'),
+    join = document.getElementById('fgJoin'), npc = document.getElementById('fgNpc'),
+    start = document.getElementById('fgStart'), rematch = document.getElementById('fgRematch');
+  [join, npc, start, rematch].forEach(el => el.classList.add('hidden'));
+  actions.innerHTML = '';
+  document.getElementById('fgLog').textContent = (g.log || []).join('\n');
+  const me = g.players[g.actor];
+  const names = g.players.map((p, i) =>
+    escapeHtml(p.name) + ' <b>' + p.score + '</b>' +
+    (p.passed ? ' (done)' : '') + (i === g.actor ? ' · <b>turn</b>' : '')).join(' · ');
+  if (g.phase === 'lobby') {
+    turn.innerHTML = '🐡 Fugu lobby — ' + g.players.length + '/4 · ' + names;
+  } else if (g.phase === 'game_end') {
+    const winners = (g.winners || []).map(w => escapeHtml(g.players.find(p => p.user_id === w)?.name || '')).join(', ');
+    turn.innerHTML = '🏆 ' + winners + ' win' + ((g.winners || []).length > 1 ? '!' : 's!') + ' · ' + names;
+  } else {
+    turn.innerHTML = '🐡 Fugu · ' + names + (g.can_act ? ' · <b>your move</b>' :
+      (me ? ' · ' + escapeHtml(me.name) + '\'s turn' : ''));
+  }
+  if (!g.is_player && g.phase !== 'lobby') {
+    turn.innerHTML += '<br><span class="lobby-note">👁 Spectating — view only (join in Telegram to play)</span>';
+  }
+  // Centre display: tap a card to select it.
+  centre.innerHTML = g.phase === 'lobby' ? '' :
+    '<div class="fglabel">🎯 Centre — tap a card, then a slot in your row</div>' +
+    g.center.map((n, ci) => {
+      const legal = (g.legal && g.legal[ci]) || [];
+      const noFit = g.can_act && !g.anchor && legal.length === 0 && !g.can_anchor;
+      return '<span class="fgcentrewrap' + (FG_.sel === ci ? ' fgsel' : '') + (noFit ? ' fgunplaceable' : '') + '" data-ci="' + ci + '">' +
+        fgCardHtml(n, 'fgcentre' + (g.can_act ? ' fgtap' : '')) + '</span>';
+    }).join('');
+  centre.querySelectorAll('.fgcentrewrap').forEach(wrap => {
+    wrap.addEventListener('click', () => {
+      const ci = parseInt(wrap.dataset.ci, 10);
+      if (!g.can_act) return;
+      FG_.sel = FG_.sel === ci ? null : ci;
+      fgRender();
+    });
+  });
+  // Player rows: 18 slots each; face-down slots are tappable on your turn.
+  players.innerHTML = g.phase === 'lobby' ? '' : g.players.map((p, pi) => {
+    const isMe = pi === g.actor && g.can_act;
+    const legal = isMe && FG_.sel !== null && !FG_.anchor ? ((g.legal && g.legal[FG_.sel]) || []) : [];
+    const anchorable = isMe && FG_.sel !== null && FG_.anchor && g.can_anchor;
+    const row = p.row.map((s, si) => {
+      let inner;
+      if (!s.down) {
+        inner = fgCardHtml(s.n, 'fgrowcard' + (s.anchor ? ' fganchor' : ''));
+      } else {
+        const ok = legal.includes(si) || anchorable;
+        inner = fgBackHtml('fgrowcard' + (ok ? ' fglegal' : '')) +
+          (ok && FG_.sel !== null ? '<span class="fgghost" style="background-position:' +
+            fgSpritePos((g.center[FG_.sel] - 1) % 10, Math.floor((g.center[FG_.sel] - 1) / 10)) + '"></span>' : '');
+      }
+      return '<span class="fgslot" data-si="' + si + '">' + inner + '</span>';
+    }).join('');
+    return '<div class="fgplayer' + (pi === g.actor && g.phase === 'play' ? ' fgcurrent' : '') + '">' +
+      '<div class="fgseat"><b>' + escapeHtml(p.name) + '</b>' +
+      (p.passed ? ' (done)' : '') + ' · ' + fgBreakdown(p.breakdown) + '</div>' +
+      '<div class="fgrow" data-pi="' + pi + '">' + row + '</div></div>';
+  }).join('');
+  players.querySelectorAll('.fgrow').forEach(rowEl => {
+    const pi = parseInt(rowEl.dataset.pi, 10);
+    if (pi !== g.actor || !g.can_act || FG_.sel === null) return;
+    rowEl.querySelectorAll('.fgslot').forEach(slotEl => {
+      slotEl.addEventListener('click', () => {
+        const si = parseInt(slotEl.dataset.si, 10);
+        if (!g.players[pi].row[si].down) return; // only face-down slots
+        if (FG_.anchor && !g.can_anchor) return;
+        const legal = FG_.anchor ? true : ((g.legal && g.legal[FG_.sel]) || []).includes(si);
+        if (!legal) return;
+        fgMove('swap', {center: FG_.sel, slot: si, anchor: FG_.anchor});
+      });
+    });
+  });
+  if (g.phase === 'lobby') {
+    if (!g.is_player) join.classList.remove('hidden');
+    npc.classList.remove('hidden');
+    start.classList.remove('hidden');
+    return;
+  }
+  if (g.phase === 'game_end') {
+    rematch.classList.remove('hidden');
+    return;
+  }
+  if (!g.can_act) return;
+  // One mode switch + Pass — the only controls; the board does the rest.
+  const mode = document.createElement('button');
+  mode.type = 'button';
+  mode.className = 'primary';
+  mode.textContent = FG_.anchor ? '⚓ Anchor-side up' : '🔢 Number-side up';
+  mode.addEventListener('click', () => {
+    if (!g.can_anchor && !FG_.anchor) {
+      fgLog('⛔ The first card must go in number-side up — no anchoring yet.');
+      return;
+    }
+    FG_.anchor = !FG_.anchor;
+    fgRender();
+  });
+  actions.appendChild(mode);
+  const pass = document.createElement('button');
+  pass.type = 'button';
+  pass.className = 'primary';
+  pass.textContent = '⏭️ Pass (end my game)';
+  pass.addEventListener('click', () => fgMove('pass'));
+  actions.appendChild(pass);
+  if (FG_.sel === null) {
+    const hint = document.createElement('span');
+    hint.className = 'fghint';
+    hint.textContent = 'Tap a centre card first.';
+    actions.appendChild(hint);
+  } else if (!FG_.anchor) {
+    const n = ((g.legal && g.legal[FG_.sel]) || []).length;
+    const hint = document.createElement('span');
+    hint.className = 'fghint';
+    hint.textContent = n ? n + ' slot' + (n > 1 ? 's' : '') + ' fit — tap one.' :
+      'No slot fits number-side up — switch to ⚓ Anchor or pick another card.';
+    actions.appendChild(hint);
+  }
+}
+document.getElementById('fgJoin').addEventListener('click', () => fgMove('join'));
+document.getElementById('fgNpc').addEventListener('click', () => fgMove('join_npc'));
+document.getElementById('fgStart').addEventListener('click', () => fgMove('start'));
+document.getElementById('fgRematch').addEventListener('click', () => fgMove('rematch'));
+fgLoad();

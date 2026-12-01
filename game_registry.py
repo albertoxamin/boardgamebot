@@ -273,6 +273,19 @@ GAME_SPECS = (
                        "popcorn-boards.webp", "popcorn-awards.webp",
                        "popcorn-ads.webp", "popcorn-bg.webp"),
     ),
+    GameSpec(
+        key="fugu", name="🐡 Fugu", command="/fugu", join_command="/fugu_join",
+        description="reef card placement, ascending order",
+        help_commands=("/fugu_join", "/fugu_join_npc", "/fugu_start",
+                       "/fugu_swap", "/fugu_pass", "/fugu_rules",
+                       "/fugu_cancel", "/fugu_rematch"),
+        web_label="🎮 Play Fugu (HTML)", callback_prefix="fg",
+        min_players=2, max_players=4, npc_full="⛔ Fugu is 2-4 players (full).",
+        rematch_phases=("game_end",), cover="fugu.jpg",
+        module="fugu", web_module="fugu",
+        static_assets=("fugu.js", "fugu-cards.webp", "coral-icons.webp",
+                       "score-icons.webp", "victory-puff.webp"),
+    ),
 )
 
 

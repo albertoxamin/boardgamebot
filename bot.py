@@ -28,6 +28,7 @@ import blackflag as BF
 import rumblenation as RN
 import fadenfroh as FD
 import popcorn as PC
+import fugu as FG
 import game_registry as GR
 import web_assets
 from game_modules.leaves import LEAVES_MODULE
@@ -43,7 +44,7 @@ STATE_FILE = os.environ.get("FLIP7_STATE") or os.path.join(
 #                     -> legacy Telegram HTML5 Game; currently unused (no
 #                     /play command sends a game message)
 WEB_URL = os.environ.get("FLIP7_WEB_URL", "")
-WEB_VER = 123
+WEB_VER = 124
 GAME_URL = os.environ.get("FLIP7_GAME_URL", "")
 GAME_SHORT_NAME = os.environ.get("FLIP7_GAME_SHORT_NAME", "")
 # Mini App assets: per-game scripts in assets/<game>/scripts/, per-game
@@ -478,6 +479,7 @@ NPC_PLAYERS = {
     "rumblenation": lambda uid=NPC_ID, name="🤖 NPC": {**RN.new_player(uid, name), **_npc_player(uid, name)},
     "fadenfroh": lambda uid=NPC_ID, name="🤖 NPC": {**FD.new_player(uid, name), **_npc_player(uid, name)},
     "popcorn": lambda uid=NPC_ID, name="🤖 NPC": {**PC.new_player(uid, name), **_npc_player(uid, name)},
+    "fugu": lambda uid=NPC_ID, name="🤖 NPC": {**FG.new_player(uid, name), **_npc_player(uid, name)},
 }
 
 
@@ -5576,6 +5578,224 @@ def popcorn_api_move(state, chat_id, user_id, body):
     return ev, None
 
 
+FUGU_RULES = FG.RULES
+FG_LEN = 4
+
+
+def fugu_get(state, chat_id):
+    return state.setdefault("fugu", {}).get(str(chat_id))
+
+
+def fugu_actor_idx(g, uid):
+    if g["phase"] != "play":
+        return None
+    actor = g["current"]
+    p = g["players"][actor]
+    return actor if p["user_id"] == uid or _is_npc(p) else None
+
+
+def fugu_board_text(g):
+    lines = list(FG.board_lines(g))
+    if g["phase"] == "play":
+        lines.append("🎮 /fugu_swap &lt;centre 1-3&gt; &lt;slot 1-18&gt; [anchor] "
+                     "or /fugu_pass (or tap the board in the Mini App).")
+    return "\n".join(lines)
+
+
+def fugu_keyboard(g):
+    if g["phase"] == "game_end":
+        return [[{"text": "🔄 Rematch!", "callback_data": "fg:rematch"}]]
+    ct = g.get("chat_type") or ("supergroup" if int(g["chat_id"]) < 0 else "private")
+    wk = web_keyboard(ct, g["chat_id"], game="fugu")
+    if g["phase"] == "lobby":
+        kb = [[{"text": "🙋 Join Fugu", "callback_data": "fg:join"}]]
+        if can_add_npc("fugu", g):
+            kb.append([{"text": "🤖 Add NPC", "callback_data": "fg:npc"}])
+        kb.append([{"text": "▶️ Start game", "callback_data": "fg:start"}])
+        return kb + (wk or [])
+    kb = [[{"text": "⏭️ Pass (end my game)", "callback_data": "fg:pass"}]]
+    return kb + (wk or [])
+
+
+def fugu_render(g, events=None):
+    lines = [html.escape(e) for e in (events or [])]
+    if g["phase"] == "play":
+        p = g["players"][g["current"]]
+        if _is_npc(p):
+            lines.append("👉 🤖 NPC's turn - anyone can play for it!")
+        else:
+            lines.append(f"👉 {fugu_mention(g, p['user_id'])} - your move.")
+    text = "\n".join(lines + [fugu_board_text(g)])
+    r = send_board(g, "fugu", text, fugu_keyboard(g))
+    if r.get("ok"):
+        old = g.get("board_message_id")
+        g["board_message_id"] = r["result"]["message_id"]
+        if old:
+            api("deleteMessage", chat_id=g["chat_id"], message_id=old)
+
+
+def fugu_mention(g, user_id):
+    return (f'<a href="tg://user?id={user_id}">'
+            f'{html.escape(FG.name_of(g, user_id))}</a>')
+
+
+def handle_fugu(state, msg, cmd, text, uid, name):
+    chat_id = msg["chat"]["id"]
+    g = fugu_get(state, chat_id)
+    if cmd == "/fugu_rules":
+        send(chat_id, FUGU_RULES)
+        return True
+    if cmd == "/fugu":
+        if not g:
+            _name = msg.get("from", {}).get("first_name") or "Player"
+            g = FG.new_game(chat_id, uid, _name)
+            g["chat_type"] = msg.get("chat", {}).get("type", "private")
+            state.setdefault("fugu", {})[str(chat_id)] = g
+            fugu_render(g, [f"🐡 Fugu game created by {html.escape(_name)}!"])
+        else:
+            fugu_render(g)
+        return True
+    if not g:
+        send(chat_id, "No Fugu game here yet - send /fugu to create one.")
+        return True
+    g["chat_type"] = g.get("chat_type") or msg.get("chat", {}).get("type", "private")
+    if cmd == "/fugu_join_npc":
+        err = add_npc("fugu", g)
+        send(chat_id, err or "🤖 NPC joined - anyone can play for it!")
+        if not err:
+            fugu_render(g)
+        return True
+    if cmd == "/fugu_join":
+        if g["phase"] != "lobby":
+            send(chat_id, "⛔ Game already started.")
+        elif any(p["user_id"] == uid for p in g["players"]):
+            send(chat_id, "You're already in!")
+        elif len(g["players"]) >= FG_LEN:
+            send(chat_id, "⛔ Fugu is 2-4 players (full).")
+        else:
+            g["players"].append(FG.new_player(uid, msg.get("from", {}).get("first_name") or "Player"))
+            send(chat_id, f"🙋 <b>{name}</b> joined Fugu.")
+            fugu_render(g)
+        return True
+    if cmd == "/fugu_start":
+        if g["phase"] != "lobby":
+            send(chat_id, "Already started.")
+        else:
+            ev = []
+            err = FG.start_game(g, ev)
+            send(chat_id, f"⛔ {err}" if err else "🐡 Fugu started!")
+            if not err:
+                fugu_render(g, ev)
+        return True
+    if cmd == "/fugu_cancel":
+        if uid != g["created_by"]:
+            send(chat_id, "⛔ Only the creator can cancel.")
+        else:
+            del state["fugu"][str(chat_id)]
+            send(chat_id, "🗑 Fugu game cancelled.")
+        return True
+    if cmd == "/fugu_rematch":
+        ev, err = rematch_game(state, "fugu", chat_id, uid)
+        send(chat_id, f"⛔ {err}" if err else "🔄 Rematch!")
+        return True
+    idx = fugu_actor_idx(g, uid)
+    if idx is None:
+        send(chat_id, "⛔ You're not in this game (or it isn't your turn).")
+        return True
+    parts = text.split()[1:]
+    ev = []
+    if cmd == "/fugu_swap":
+        if len(parts) < 2 or not parts[0].isdigit() or not parts[1].isdigit():
+            err = "Usage: /fugu_swap &lt;centre 1-3&gt; &lt;slot 1-18&gt; [anchor]"
+        else:
+            anchor = len(parts) > 2 and parts[2].lower().startswith("a")
+            err = FG.swap(g, g["players"][idx]["user_id"], int(parts[0]) - 1,
+                          int(parts[1]) - 1, anchor, ev)
+    elif cmd == "/fugu_pass":
+        err = FG.pass_turn(g, g["players"][idx]["user_id"], ev)
+    else:
+        return False
+    if err:
+        send(chat_id, f"⛔ {err}")
+    else:
+        fugu_render(g, ev)
+    return True
+
+
+def fugu_board_json(g, viewer_id=None):
+    board = FG.board_json(g, viewer_id)
+    me_idx = next((i for i, p in enumerate(g["players"]) if p["user_id"] == viewer_id), None)
+    actor = g["current"] if g["phase"] == "play" else None
+    can_act = bool(actor is not None and me_idx is not None and
+                   (me_idx == actor or _is_npc(g["players"][actor])))
+    board.update({
+        "chat_id": g["chat_id"], "actor": actor, "can_act": can_act,
+        "is_player": me_idx is not None,
+        "log": (g.get("events") or [])[-12:],
+        "legal": {},
+        "can_anchor": False,
+    })
+    if can_act:
+        p = g["players"][actor]
+        board["legal"] = FG.legal_number_slots(g, p["user_id"])
+        board["can_anchor"] = p["first_placed"]
+    return board
+
+
+def fugu_api_move(state, chat_id, user_id, body):
+    g = fugu_get(state, chat_id)
+    if not g:
+        return [], "no Fugu game in that chat"
+    action = body.get("action")
+    ev = []
+    idx = next((i for i, p in enumerate(g["players"]) if p["user_id"] == user_id), None)
+    if action == "join":
+        if g["phase"] != "lobby":
+            return [], "game already started"
+        if idx is not None:
+            return ev, None
+        if len(g["players"]) >= FG_LEN:
+            return [], "full"
+        iu_name = (init_user(body.get("init_data", "")) or (None, "Player"))[1]
+        g["players"].append(FG.new_player(user_id, iu_name))
+        ev.append("🙋 joined Fugu.")
+    elif action == "join_npc":
+        if g["phase"] != "lobby":
+            return [], "game already started"
+        err = add_npc("fugu", g)
+        if err:
+            return [], err
+        ev.append("🤖 NPC joined Fugu.")
+    elif action == "start":
+        if g["phase"] != "lobby":
+            return [], "already started"
+        err = FG.start_game(g, ev)
+        if err:
+            return [], err
+    elif action == "rematch":
+        return rematch_game(state, "fugu", chat_id, user_id)
+    else:
+        actor = fugu_actor_idx(g, user_id)
+        if actor is None:
+            return [], "not in this game"
+        pid = g["players"][actor]["user_id"]
+        if action == "swap":
+            try:
+                ci = int(body.get("center", -1))
+                slot = int(body.get("slot", -1))
+            except (TypeError, ValueError):
+                return [], "bad swap"
+            err = FG.swap(g, pid, ci, slot, bool(body.get("anchor")), ev)
+        elif action == "pass":
+            err = FG.pass_turn(g, pid, ev)
+        else:
+            return [], "unknown action"
+        if err:
+            return [], err
+    fugu_render(g, ev)
+    return ev, None
+
+
 TOKAIDODUO_RULES = """🗾 <b>Tokaido Duo rules</b> (2 players, Shikoku): each player controls a Pilgrim, a Merchant and an Artist. Score Faith + Commerce + Culture; highest total wins (tie: more coins, then shared).
 • Each round the first picker rolls 3 dice (one per character). Draft is 1-2-1: first picker takes one, the other takes one, first picker takes the last. First picker alternates each round. A chosen character <b>must</b> move the exact die value.
 • <b>Pilgrim ⛩️</b> moves clockwise around the 37-station ring. May pass occupied stations, but may not land on one - jumps to the next empty station. Coastal Town: gain the boutique coins (2-4). Temple: +1 Temple (9 ends the game). Garden: +1 Garden (6 ends the game). Hot Spring: take the token (steal it from your opponent); use it on a future pick to repeat a move. Seashore: take a Wave tile from the board (or steal one).
@@ -6529,7 +6749,7 @@ RENDERERS = {"games": render, "regicide": rg_render, "odin": odin_render,
                  "altay": altay_render, "blackflag": blackflag_render,
                   "rumblenation": rumblenation_render,
                    "fadenfroh": fadenfroh_render,
-                   "popcorn": popcorn_render}
+                   "popcorn": popcorn_render, "fugu": fugu_render}
 
 
 RULES_BY_KEY = {"games": RULES, "regicide": REGICIDE_RULES, "odin": ODIN_RULES,
@@ -6542,7 +6762,7 @@ RULES_BY_KEY = {"games": RULES, "regicide": REGICIDE_RULES, "odin": ODIN_RULES,
                   "altay": ALTAY_RULES, "blackflag": BLACKFLAG_RULES,
                    "rumblenation": RUMBLENATION_RULES,
                     "fadenfroh": FADENFROH_RULES,
-                    "popcorn": POPCORN_RULES}
+                    "popcorn": POPCORN_RULES, "fugu": FUGU_RULES}
 
 
 
@@ -6577,6 +6797,7 @@ PLAYER_MAKERS = {
     "rumblenation": lambda u, n: RN.new_player(u, n),
     "fadenfroh": lambda u, n: FD.new_player(u, n),
     "popcorn": lambda u, n: PC.new_player(u, n),
+    "fugu": lambda u, n: FG.new_player(u, n),
 }
 
 GAME_MAKERS = {"games": G.new_game, "regicide": R.new_game, "odin": O.new_game,
@@ -6589,7 +6810,7 @@ GAME_MAKERS = {"games": G.new_game, "regicide": R.new_game, "odin": O.new_game,
                  "altay": AL.new_game, "blackflag": BF.new_game,
                   "rumblenation": RN.new_game,
                    "fadenfroh": FD.new_game,
-                   "popcorn": PC.new_game}
+                   "popcorn": PC.new_game, "fugu": FG.new_game}
 
 
 
@@ -6730,6 +6951,9 @@ def handle_command(state, msg):
         return
     if cmd.startswith("/popcorn"):
         handle_popcorn(state, msg, cmd, text, uid, name)
+        return
+    if cmd.startswith("/fugu"):
+        handle_fugu(state, msg, cmd, text, uid, name)
         return
     if cmd in ("/start", "/help", "/commands"):
         send(chat_id, HELP)
@@ -7376,6 +7600,55 @@ def handle_callback(state, cb):
         answer_cb(cb["id"], err or "Done")
         if not err:
             tokaidoduo_render(g, ev)
+        return
+    if data.startswith("fg:"):
+        g = fugu_get(state, chat_id)
+        if not g:
+            return answer_cb(cb["id"], "No Fugu game here.")
+        parts = data.split(":")
+        action = parts[1] if len(parts) > 1 else ""
+        ev = []
+        if action == "join":
+            if g["phase"] != "lobby":
+                return answer_cb(cb["id"], "Game already started.")
+            if any(p["user_id"] == uid for p in g["players"]):
+                return answer_cb(cb["id"], "Already in!")
+            if len(g["players"]) >= FG_LEN:
+                return answer_cb(cb["id"], "Game is full.")
+            g["players"].append(FG.new_player(uid, cb["from"].get("first_name") or "Player"))
+            answer_cb(cb["id"], "Joined!")
+            fugu_render(g, [f"🙋 {cb['from'].get('first_name')} joined Fugu."])
+            return
+        if action == "npc":
+            err = add_npc("fugu", g)
+            answer_cb(cb["id"], err or "🤖 NPC joined")
+            if not err:
+                fugu_render(g)
+            return
+        if action == "start":
+            if g["phase"] != "lobby":
+                return answer_cb(cb["id"], "Already started.")
+            err = FG.start_game(g, ev)
+            answer_cb(cb["id"], err or "Started")
+            if not err:
+                fugu_render(g, ev)
+            return
+        if action == "rematch":
+            ev, err = rematch_game(state, "fugu", chat_id, uid)
+            answer_cb(cb["id"], err or "Rematch!")
+            if not err:
+                save_state(state)
+            return
+        idx = fugu_actor_idx(g, uid)
+        if idx is None:
+            return answer_cb(cb["id"], "Not your turn.")
+        if action == "pass":
+            err = FG.pass_turn(g, g["players"][idx]["user_id"], ev)
+        else:
+            return answer_cb(cb["id"], "Unknown button.")
+        answer_cb(cb["id"], err or "Done")
+        if not err:
+            fugu_render(g, ev)
         return
     if data.startswith("lv:"):
         return handle_leaves_callback(state, cb, chat_id, uid)
@@ -8919,7 +9192,13 @@ def start_web_server(state):
                     "/assets/popcorn/images/popcorn-movies.webp", "/assets/popcorn/images/popcorn-theaters.webp",
                     "/assets/popcorn/images/popcorn-guests.webp", "/assets/popcorn/images/popcorn-boards.webp",
                     "/assets/popcorn/images/popcorn-awards.webp", "/assets/popcorn/images/popcorn-ads.webp",
-                    "/assets/popcorn/images/popcorn-bg.webp"):
+                    "/assets/popcorn/images/popcorn-bg.webp",
+                    "/assets/fugu/images/fugu-cards.webp",
+                    "/assets/fugu/images/coral-icons.webp",
+                    "/assets/fugu/images/score-icons.webp",
+                    "/assets/fugu/images/victory-puff.webp",
+                    "/assets/fugu/images/back-parallax.webp",
+                    "/assets/fugu/images/front-parallax.webp"):
                 p = os.path.join(ASSETS_DIR, u.path.lstrip("/").removeprefix("assets/"))
 
                 if os.path.exists(p):
@@ -9209,6 +9488,25 @@ def start_web_server(state):
                 with STATE_LOCK:
                     g = popcorn_get(state, chat_id)
                     board = popcorn_board_json(g, uid) if g else None
+                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+            if u.path == "/api/fugu/mygames":
+                q = urllib.parse.parse_qs(u.query)
+                uid = verify_init_data(q.get("init_data", [""])[0])
+                if uid is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                with STATE_LOCK:
+                    games = [fugu_board_json(g, uid) for g in state.get("fugu", {}).values()
+                             if any(p["user_id"] == uid for p in g["players"])]
+                return self._send(200, {"ok": True, "games": games})
+            if u.path == "/api/fugu/game":
+                q = urllib.parse.parse_qs(u.query)
+                uid = verify_init_data(q.get("init_data", [""])[0])
+                if uid is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                chat_id = q.get("chat_id", [""])[0]
+                with STATE_LOCK:
+                    g = fugu_get(state, chat_id)
+                    board = fugu_board_json(g, uid) if g else None
                 return self._send(200 if board else 404, {"ok": bool(board), "game": board})
             if u.path == "/api/tokaidoduo/mygames":
                 q = urllib.parse.parse_qs(u.query)
@@ -9943,6 +10241,52 @@ def start_web_server(state):
                     events, err = popcorn_api_move(state, chat_id, uid, body)
                     g = popcorn_get(state, chat_id)
                     board = popcorn_board_json(g, uid) if g else None
+                    save_state(state)
+                return self._send(200 if not err else 400,
+                                  {"ok": not err, "error": err, "events": events, "game": board})
+            if path in ("/api/fugu/create", "/api/fugu/move"):
+                try:
+                    body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+                except Exception:
+                    return self._send(400, {"ok": False, "error": "bad json"})
+                iu = init_user(body.get("init_data", ""))
+                if iu is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                uid, name, start_param, chat_instance = iu
+                if path == "/api/fugu/create":
+                    chat_id = None
+                    for cand in (start_param, str(body.get("chat_id") or ""), chat_instance):
+                        cand = str(cand)
+                        if cand.startswith("fugu"):
+                            cand = cand[len("fugu"):]
+                        try:
+                            chat_id = int(cand)
+                            break
+                        except (TypeError, ValueError):
+                            continue
+                    if not chat_id:
+                        return self._send(400, {"ok": False, "error": "open the Mini App from a chat (startapp link)"})
+                    with STATE_LOCK:
+                        g = fugu_get(state, chat_id)
+                        if g and g["phase"] != "game_end":
+                            return self._send(200, {"ok": True, "game": fugu_board_json(g, uid), "created": False})
+                        g = FG.new_game(chat_id, uid, name)
+                        g["chat_type"] = "supergroup" if chat_id < 0 else "private"
+                        state.setdefault("fugu", {})[str(chat_id)] = g
+                        fugu_render(g, [f"🐡 Fugu game created by {html.escape(name)} via Mini App!"])
+                        save_state(state)
+                        board = fugu_board_json(g, uid)
+                    return self._send(200, {"ok": True, "game": board, "created": True})
+                chat_id = body.get("chat_id")
+                if not chat_id and str(start_param).startswith("fugu"):
+                    try:
+                        chat_id = int(str(start_param)[len("fugu"):])
+                    except ValueError:
+                        pass
+                with STATE_LOCK:
+                    events, err = fugu_api_move(state, chat_id, uid, body)
+                    g = fugu_get(state, chat_id)
+                    board = fugu_board_json(g, uid) if g else None
                     save_state(state)
                 return self._send(200 if not err else 400,
                                   {"ok": not err, "error": err, "events": events, "game": board})

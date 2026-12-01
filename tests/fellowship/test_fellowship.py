@@ -301,9 +301,40 @@ def test_hand_cards_enlarge_on_hover_and_show_description():
     assert ".ftr-cardwrap{" in html
     assert ".ftr-carddesc{" in html
     assert ".ftr-card.big{" in html
-    assert "fellowship.js?v=7" in html
+    assert "fellowship.js?v=8" in html
     import bot as BOT
-    assert BOT.WEB_VER == 119
+    assert BOT.WEB_VER == 120
+
+
+def test_character_cards_show_description_and_enlarge_on_hover():
+    # FB-0176: the description (goal) is always shown under the character
+    # card in the seat, like under hand cards, and hovering a character
+    # card enlarges it x2. The board state already carries each seat's
+    # goal text; tapping the portrait still opens it large, now with the
+    # goal under it.
+    g, _ev = mk(2)
+    # Frodo is forced onto whoever holds the One Ring at the deal, so let
+    # the draft run itself: chapter 1 requires Frodo and Bilbo, both land.
+    pick_characters(g)
+    st = F.public_board(g, 10)
+    goals = {x["character"]: x["goal"] for x in st["goals"]}
+    assert goals["frodo"] == "Win 4+ Rings cards"
+    assert goals["bilbo"] == "Win 3+ tricks"
+    js = open(os.path.join(ROOT, "assets", "fellowship", "scripts", "fellowship.js")).read()
+    assert "ftrCharDesc" in js
+    assert "ftrCharWithDesc" in js
+    assert "ftr-charwrap" in js
+    assert "ftr-chardesc" in js
+    assert "g.goal" in js
+    assert "ftrShowArt('${p.character}')" in js
+    html = open(os.path.join(ROOT, "assets", "shared", "flip7.html")).read()
+    assert ".ftr-char:hover{transform:scale(2)" in html
+    assert ".ftr-charwrap{" in html
+    assert ".ftr-chardesc{" in html
+    assert ".ftr-seats:hover{overflow:visible}" in html
+    assert "fellowship.js?v=8" in html
+    import bot as BOT
+    assert BOT.WEB_VER == 120
 
 
 if __name__ == "__main__":

@@ -35,13 +35,21 @@ h1{font-size:22px;margin:6px 0} .card{background:#1e293b;border-radius:12px;padd
 .ftr-cardwrap{width:56px;flex:none;display:flex;flex-direction:column;align-items:center;gap:2px}
 .ftr-carddesc{font-size:10px;line-height:1.2;color:#cbd5e1;text-align:center}
 .ftr-card.big{width:min(72vw,252px);height:auto;aspect-ratio:42/59}
-.ftr-char{width:72px;height:101px;border-radius:6px;background-repeat:no-repeat;box-shadow:1px 2px 3px #0008;flex:none;display:inline-block;vertical-align:middle}
+.ftr-char{width:72px;height:101px;border-radius:6px;background-repeat:no-repeat;box-shadow:1px 2px 3px #0008;flex:none;display:inline-block;vertical-align:middle;transition:transform .12s ease-out}
 .ftr-char.small{width:66px;height:93px}.ftr-char.big{width:144px;height:203px}
 .ftr-char.fallback{background:#334155;color:#e2e8f0;font-size:15px;font-weight:800;display:inline-flex;align-items:center;justify-content:center;text-align:center;padding:2px;overflow:hidden}
 .ftr-char.tap{cursor:pointer}
+/* FB-0176: hovering a character card enlarges it x2, like hand cards. */
+.ftr-char:hover{transform:scale(2);transform-origin:50% 100%;z-index:20;position:relative}
+/* FB-0176: the character's goal under its portrait in the seat, always visible. */
+.ftr-charwrap{width:80px;flex:none;display:flex;flex-direction:column;align-items:center;gap:2px}
+.ftr-chardesc{font-size:10px;line-height:1.2;color:#cbd5e1;text-align:center}
 .ftr-char.full{width:min(86vw,360px);height:auto;aspect-ratio:5/7;border-radius:10px}
 .ftr-seat-body{display:flex;gap:8px;align-items:center}
 .ftr-seats{flex-direction:row;flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;-webkit-overflow-scrolling:touch}
+/* FB-0176: while hovering a seat, let the enlarged portrait paint outside
+   the row instead of being clipped by its horizontal-scroll container. */
+.ftr-seats:hover{overflow:visible}
 .ftr-seats .seat{flex:0 0 auto;min-height:0;padding:6px;min-width:0}
 .ftr-seats .seat-head{font-size:12px;gap:4px}
 .ftr-seats .seat-head span:first-child{overflow:hidden;text-overflow:ellipsis;max-width:90px;white-space:nowrap}
@@ -916,7 +924,7 @@ window.PXSCROLL={
 <script data-cfasync="false" src="/assets/castlecombo/scripts/castlecombo.js?v=7"></script>
 <script data-cfasync="false" src="/assets/tornado/scripts/tornado.js?v=5"></script>
 <script data-cfasync="false" src="/assets/artichokes/scripts/artichokes.js?v=14"></script>
-<script data-cfasync="false" src="/assets/fellowship/scripts/fellowship.js?v=7"></script>
+<script data-cfasync="false" src="/assets/fellowship/scripts/fellowship.js?v=8"></script>
 <script data-cfasync="false" src="/assets/azul/scripts/azul.js?v=6"></script>
 <script data-cfasync="false" src="/assets/toybattle/scripts/toybattle.js?v=2"></script>
 <script data-cfasync="false" src="/assets/tokaidoduo/scripts/tokaidoduo.js?v=7"></script>

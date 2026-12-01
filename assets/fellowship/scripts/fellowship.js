@@ -111,6 +111,14 @@ function ftrChar(key, cls, click) {
   let style = ftrSpriteStyle(FTR_CHAR_SHEETS[art.sheet], grid.w, grid.h, art.id % 100);
   return `<span class="ftr-char${extra}" style="${style}" title="${ftrEsc(art.name)}" aria-label="${ftrEsc(art.name)}"${attr}></span>`;
 }
+// FB-0176: the description of a character card is its goal — the text on
+// the card. Falls back to the name when the goal is not known yet.
+function ftrCharDesc(key, goal) {
+  return goal || ftrCharName(key);
+}
+function ftrCharWithDesc(key, cls, click, goal) {
+  return `<span class="ftr-charwrap">${ftrChar(key, cls, click)}<span class="ftr-chardesc">${ftrEsc(ftrCharDesc(key, goal))}</span></span>`;
+}
 async function ftrLoad() {
   let tg = ftrInit();
   if (!tg.id) {
@@ -193,7 +201,7 @@ function ftrRender() {
     let cls = 'seat' + (b.current === i || (b.pending && b.pending.actor === i) ? ' current' : '');
     let g = (b.goals || []).find(x => x.player === i);
     let goal = g ? (g.ok ? '✅' : '❌') : '';
-    let portrait = p.character ? ftrChar(p.character, 'small tap', `ftrShowArt('${p.character}')`) : '';
+    let portrait = p.character ? ftrCharWithDesc(p.character, 'small tap', `ftrShowArt('${p.character}')`, g ? g.goal : '') : '';
     return `<div class="${cls}"><div class="seat-head"><span>${p.npc ? '🤖 ' : ''}${ftrEsc(p.name)}${i === b.ring_holder ? ' 💍' : ''}</span><span class="score">${p.hand_count}</span></div>` +
       `<div class="ftr-seat-body">${portrait}<div class="small">${p.tricks} tricks<br>${p.won_count} cards ${goal}</div></div></div>`;
   }).join('') + '</div>';
@@ -263,7 +271,10 @@ window.ftrShowArt = function (key) {
   let box = document.getElementById('ftrLightbox');
   let card = document.getElementById('ftrLightboxCard');
   if (!box || !card) return;
-  card.innerHTML = ftrChar(key, 'full');
+  // FB-0176: show the character's goal under the enlarged card, like ftrShowCard does.
+  let goal = FTR.board && (FTR.board.goals || []).find(x => x.character === key);
+  card.innerHTML = ftrChar(key, 'full') +
+    `<div class="small">${ftrEsc(ftrCharDesc(key, goal && goal.goal))}</div>`;
   box.classList.remove('hidden');
 };
 // FB-0174: tap a card you cannot play right now to see it enlarged

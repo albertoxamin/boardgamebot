@@ -120,9 +120,14 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .spotbox{display:inline-flex;width:28px;height:28px;align-items:center;justify-content:center;margin:1px;opacity:.5}
 .spotbox.filled{opacity:1}
 .spotbox img{width:26px;height:26px}
-.tiley{display:inline-block;margin:3px;cursor:pointer;text-align:center}
+.tiley{display:inline-block;margin:3px;cursor:pointer;text-align:center;transition:transform .12s ease-out}
 .spots-actions{position:sticky;top:0;z-index:30;background:rgba(15,23,42,.96);border-radius:10px;padding:6px;margin-bottom:6px;box-shadow:0 4px 14px #000a}
 .tiley{position:relative}
+/* FB-0177: hovering a trick tile enlarges it x2 — grows up from its base so it stays over the tiles row. */
+.tiley:hover{transform:scale(2);transform-origin:50% 100%;z-index:20;position:relative}
+/* FB-0177: the trick's steps under its tile, always visible. */
+.tilewrap{width:140px;flex:none;display:inline-flex;flex-direction:column;align-items:center;gap:2px;margin:3px;vertical-align:top}
+.tiledesc{font-size:10px;line-height:1.25;color:#e2e8f0;text-align:center}
 .tiley img{height:96px;width:auto;border-radius:6px;box-shadow:1px 2px 3px #0008}
 .tiletreats{position:absolute;top:2px;right:2px;display:flex;gap:1px}
 .treatic{width:18px;height:19px}
@@ -917,7 +922,7 @@ window.PXSCROLL={
   <script data-cfasync="false" src="/assets/odin/scripts/odin.js?v=10"></script>
   <script data-cfasync="false" src="/assets/leaves/scripts/leaves.js?v=6"></script>
   <script data-cfasync="false" src="/assets/lsd/scripts/lsd.js?v=5"></script>
-  <script data-cfasync="false" src="/assets/spots/scripts/spots.js?v=15"></script>
+  <script data-cfasync="false" src="/assets/spots/scripts/spots.js?v=16"></script>
   <script data-cfasync="false" src="/assets/yahtzee/scripts/yahtzee.js?v=4"></script>
   <script data-cfasync="false" src="/assets/fliptoons/scripts/fliptoons.js?v=12"></script>
 <script data-cfasync="false" src="/assets/castlecombo/scripts/castlecombo-faces.js?v=2"></script>

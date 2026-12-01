@@ -1,6 +1,37 @@
 // Spots Mini App (synced, initData auto-login). Loaded by flip7.html router.
 
 const SPOTS_HOW_TO_PLAY_URL = 'https://youtu.be/I5c3HI46qpM?si=JeiYy8wfRDMUBAPG';
+// FB-0177: the steps printed on each trick tile, transcribed from the real
+// tile art in assets/spots/images/spots_tiles/ — shown under the tile so
+// the small print is readable without squinting at the card.
+const SP_TILE_DESC = {
+  'beg': "Take 1 treat. THEN Take 1 more treat for each 🐾 on your dog cards.",
+  'bolt': "Set aside 3-12 dice. THEN Roll 1 of these at a time. You may stop early if you have at least as many 🐾 as dice left to roll.",
+  'chase': "Roll 1 die. You may repeat this trick as many times as you want, but each time roll 1 more die than you just did (2, 3, 4…).",
+  'chew': "Double your treats. THEN Take 1 more treat.",
+  'dig': "For each 🐾 on your dog cards, you may raise or lower any player's buried die by 1. (Lowering a 1 discards the die.) THEN Roll 2 dice.",
+  'dogpile': "Roll 2 dice along with 1 more die taken from either your buried dice or dog cards. You may repeat this step as many times as you want.",
+  'fetch': "Roll 8 dice. Choose a number you rolled, and place or bury all dice of that number. Discard the rest.",
+  'gobble': "Take 7 treats. THEN Return 1 treat for each spot in your highest unfilled space.",
+  'guard': "Name a number and roll 4 dice. Discard any dice greater than the number you named. Place or bury the rest.",
+  'howl': "If you have fewer than 6 dog cards, draw the top card of the dog deck and add it to your pack. THEN Roll 1 die.",
+  'hunt': "Roll 2 dice along with 1 more die for each 🐾 on your dog cards. Place or bury 2 of the dice. Discard the rest.",
+  'play-dead': "Roll 1 die. THEN If you buried the die without busting, take 1 treat for each spot showing on the die.",
+  'retrieve': "Take 1 die and set it to any number shown on the top card of the dog deck. Place or bury it. THEN Roll 2 dice.",
+  'roll-over': "Roll all your buried dice and then place or rebury them. THEN You may roll 1 die.",
+  'run': "Roll 3 dice. THEN You may roll 1 die. You may repeat this second step as many times as you want.",
+  'scavenge': "Roll 4 dice. You may discard any dice lower than the total number of spots on all your buried dice. Place or bury the rest.",
+  'search': "Roll 7 dice. If you can, place or bury a set of dice showing a total of exactly 8 spots. Discard the rest.",
+  'sprint': "Roll 1 die for each of your dog cards that has an unfilled space. You may repeat this trick as many times as you want.",
+  'stay': "Take 1 treat for each facedown trick tile other than this one.",
+  'track': "Roll 3 dice. THEN If you spend treats to reroll the result, you may choose to reroll only some of the dice.",
+  'trot': "You may move 1 die on your dog cards to any other space, changing the number if needed. THEN Roll 2 dice.",
+  'walk': "Roll 2 dice. THEN You may roll 1 die."
+};
+function spTileName(slug) {
+  return String(slug || '').split('-').map(w => w ? w[0].toUpperCase() + w.slice(1) : w).join(' ');
+}
+function spTileDesc(slug) { return SP_TILE_DESC[slug] || String(slug || ''); }
 const SP={user_id:0,chat_id:null,board:null,timer:null,init:'',dieSel:null,rerollSel:new Set(),prev:null,flyInfo:null};
 function spCounts(b){let c={};(b.players||[]).forEach((p,i)=>{c['s:'+i+':score']=p.scored.length;c['s:'+i+':treats']=p.treats;});return c;}
 function spOldRects(){let dice={},yards={},spots={};
@@ -50,8 +81,8 @@ function spRender(){let b=SP.board; if(!b)return;
  SP.spectating=b.is_player===false&&!(cur&&cur.npc);
  let me=b.players.find(p=>p.user_id===SP.user_id);
  let cur=b.players[b.current_index]; let myTurn=(b.phase==='playing'&&cur&&(cur.user_id===SP.user_id||cur.npc)&&!b.pending);
- let tiles='<div class="small"><b>Trick tiles</b> (tap one to do it — the card shows its steps)</div><div>'
-  + b.tiles.map(t=>'<span class="tiley'+(t.faceup?'':' tilety')+'" data-slug="'+t.slug+'" title="'+escapeHtml(t.slug)+'"><img src="/assets/spots/images/spots_tiles/'+t.slug+'.jpg?v=2" alt="'+escapeHtml(t.slug)+'">'+(t.treat_on?'<div class="tiletreats">'+Array.from({length:t.treat_on},()=>'<img class="treatic" src="/assets/spots/images/treat.png" alt="treat">').join('')+'</div>':'')+'</span>').join('') + '</div>';
+ let tiles='<div class="small"><b>Trick tiles</b> (tap one to do it — hover to enlarge, steps under each card)</div><div>'
+  + b.tiles.map(t=>'<span class="tilewrap"><span class="tiley'+(t.faceup?'':' tilety')+'" data-slug="'+t.slug+'" title="'+escapeHtml(spTileName(t.slug)+' — '+spTileDesc(t.slug))+'"><img src="/assets/spots/images/spots_tiles/'+t.slug+'.jpg?v=2" alt="'+escapeHtml(t.slug)+'">'+(t.treat_on?'<div class="tiletreats">'+Array.from({length:t.treat_on},()=>'<img class="treatic" src="/assets/spots/images/treat.png" alt="treat">').join('')+'</div>':'')+'</span><span class="tiledesc"><b>'+escapeHtml(spTileName(t.slug))+'</b> — '+escapeHtml(spTileDesc(t.slug))+'</span></span>').join('') + '</div>';
  let seats=b.players.map((p,i)=>{
    let isTurn=b.current_index===i&&b.phase==='playing';
    return '<div class="lsdseat'+(isTurn?' current':'')+'"><div class="seat-head"><span><span class="avatar">'+escapeHtml(p.name.slice(0,1).toUpperCase())+'</span>'+escapeHtml(p.name)+'</span><span class="score"><span data-fx-count="s:'+i+':score">'+p.scored.length+'</span>/6🏅 · <span data-fx-count="s:'+i+':treats">'+p.treats+'</span>🦴</span></div>'

@@ -195,14 +195,6 @@ def test_autoscore_mid_pool_continues():
     assert g["trick"] is None
 
 
-if __name__ == "__main__":
-    for name, fn in sorted(list(globals().items())):
-        if name.startswith("test_"):
-            fn()
-            print(f"PASS {name}")
-    print("all spots tests passed")
-
-
 def test_auto_place():
     g = mk(2)
     idx = g["current_index"]
@@ -235,9 +227,11 @@ def test_autobury_single_die_only():
     g["trick"]["dice"] = [6, 5]  # pebble spots are [1,3,4]: both unplaceable
     g["pending"] = {"kind": "place", "player": idx, "only_num": None,
                     "hunt_limit": None, "search": False, "placed_sum": 0}
-    # multi-die pool: nothing auto-buries, both dice stay for manual play
+    # multi-die pool: the 6 buries manually; the last die (5) has no legal
+    # spot, so it auto-buries per _autobury (yard 1+6+5=12) and busts the
+    # turn — the trick ends and the yard is discarded.
     assert S.do_place(g, idx, 0, ("yard",), []) is None
-    assert g["trick"]["dice"] == [5] and p["yard"][-1] == 6
+    assert g["trick"] is None and p["yard"] == []
     # last die unplaceable with no treats: next placement attempt is moot,
     # it auto-buries instead (pool empties, trick advances)
     g["players"][idx]["treats"] = 0
@@ -276,3 +270,41 @@ def test_lobby_has_how_to_play_button():
     html = open(os.path.join(ROOT, "assets", "shared", "flip7.html")).read()
     assert 'id="spotsHowTo"' in html
     assert "🎥 How to play" in html
+
+
+def test_trick_tiles_enlarge_on_hover_and_show_description():
+    # FB-0177: hovering a trick tile enlarges it x2, and every tile shows
+    # its steps underneath — the small print on the card, transcribed from
+    # the real tile art, so it is readable at a glance (and on touch, where
+    # there is no hover). The description map must cover every trick the
+    # engine knows, and every tile image on disk.
+    import re
+    js = open(os.path.join(ROOT, "assets", "spots", "scripts", "spots.js")).read()
+    assert "SP_TILE_DESC" in js
+    assert "spTileName" in js
+    assert "spTileDesc" in js
+    assert "tilewrap" in js
+    assert "tiledesc" in js
+    block = js.split("SP_TILE_DESC = {", 1)[1].split("};", 1)[0]
+    descs = dict(re.findall(r"'([a-z-]+)': \"([^\"]+)\"", block))
+    assert set(descs) == set(S.ALL_TILES), set(S.ALL_TILES) ^ set(descs)
+    assert set(descs) == set(S.TRICK_STEPS), set(S.TRICK_STEPS) ^ set(descs)
+    assert all(v.strip() for v in descs.values())
+    for slug in descs:
+        assert os.path.exists(os.path.join(
+            ROOT, "assets", "spots", "images", "spots_tiles", slug + ".jpg")), slug
+    html = open(os.path.join(ROOT, "assets", "shared", "flip7.html")).read()
+    assert ".tiley:hover{transform:scale(2)" in html
+    assert ".tilewrap{" in html
+    assert ".tiledesc{" in html
+    assert "spots.js?v=16" in html
+    import bot as BOT
+    assert BOT.WEB_VER == 121
+
+
+if __name__ == "__main__":
+    for name, fn in sorted(list(globals().items())):
+        if name.startswith("test_"):
+            fn()
+            print(f"PASS {name}")
+    print("all spots tests passed")

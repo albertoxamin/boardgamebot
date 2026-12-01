@@ -6762,7 +6762,7 @@ def handle_command(state, msg):
             render(g)
         return
     if not g:
-        if cmd in ("/flip7_join", "/flip7_start", "/join_npc", "/npc_join", "/cancel"):
+        if cmd in ("/flip7_join", "/flip7_start", "/flip7_cancel", "/join_npc", "/npc_join", "/cancel"):
             # Recognised Flip 7 command, used when no game exists: point at /flip7.
             send(chat_id, "No Flip 7 game here yet - send /flip7 to create one, or open the Mini App via /games. /rules for how to play.")
         # Unknown command (e.g. meant for another bot in a shared group):
@@ -6793,6 +6793,16 @@ def handle_command(state, msg):
             g["phase"] = "dealing"
             advance(g, _ev)
             render(g, _ev)
+        return
+    if cmd == "/flip7_cancel":
+        # FB-0178: Flip 7 had no dedicated cancel command (only the generic
+        # reply-to-a-board /cancel); every other game has /<game>_cancel.
+        if uid != g["created_by"]:
+            send(chat_id, "⛔ Only the creator can cancel.")
+        else:
+            del state["games"][str(chat_id)]
+            save_state(state)
+            send(chat_id, "🗑 Flip 7 game cancelled.")
         return
     if cmd in ("/join_npc", "/npc_join"):
         err = add_npc("games", g)

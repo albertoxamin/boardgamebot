@@ -227,6 +227,34 @@ class RegistryTests(unittest.TestCase):
         send.assert_called_once()
         self.assertIn("No Flip 7 game here yet", send.call_args.args[1])
 
+    def test_flip7_cancel(self):
+        # FB-0178: /flip7_cancel cancels the Flip 7 game in this chat.
+        def _msg(text, uid=42):
+            return {"chat": {"id": 7, "type": "group"},
+                    "from": {"id": uid, "first_name": "A"}, "text": text}
+
+        state = {key: {} for key in GR.GAME_KEYS}
+        state["games"]["7"] = {"phase": "playing", "players": [],
+                               "created_by": 42, "chat_id": 7}
+        # Non-creator cannot cancel.
+        with patch.object(bot, "send") as send, \
+                patch.object(bot, "save_state") as save:
+            bot.handle_command(state, _msg("/flip7_cancel", uid=99))
+        self.assertIn("7", state["games"])
+        self.assertIn("Only the creator can cancel", send.call_args.args[1])
+        save.assert_not_called()
+        # Creator cancels: game removed, state saved.
+        with patch.object(bot, "send") as send, \
+                patch.object(bot, "save_state") as save:
+            bot.handle_command(state, _msg("/flip7_cancel"))
+        self.assertNotIn("7", state["games"])
+        self.assertIn("Flip 7 game cancelled", send.call_args.args[1])
+        save.assert_called_once()
+        # No game here: the usual Flip 7 hint, not silence.
+        with patch.object(bot, "send") as send:
+            bot.handle_command(state, _msg("/flip7_cancel"))
+        self.assertIn("No Flip 7 game here yet", send.call_args.args[1])
+
     def test_state_json_accept_sets(self):
         state = {"leaves": {"-1": {"passed": {1, 2}, "nested": {"x": {3}}}}}
         with tempfile.TemporaryDirectory() as tmp:

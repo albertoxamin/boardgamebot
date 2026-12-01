@@ -43,7 +43,7 @@ STATE_FILE = os.environ.get("FLIP7_STATE") or os.path.join(
 #                     -> legacy Telegram HTML5 Game; currently unused (no
 #                     /play command sends a game message)
 WEB_URL = os.environ.get("FLIP7_WEB_URL", "")
-WEB_VER = 121
+WEB_VER = 123
 GAME_URL = os.environ.get("FLIP7_GAME_URL", "")
 GAME_SHORT_NAME = os.environ.get("FLIP7_GAME_SHORT_NAME", "")
 # Mini App assets: per-game scripts in assets/<game>/scripts/, per-game
@@ -4658,7 +4658,7 @@ def handle_toybattle(state, msg, cmd, text, uid, name):
     g["chat_type"] = g.get("chat_type") or msg.get("chat", {}).get("type", "private")
     if cmd == "/toybattle_join_npc":
         err = add_npc("toybattle", g)
-        send(chat_id, err or "🤖 NPC joined - anyone can play for it!")
+        send(chat_id, err or "🤖 NPC joined - it plays by itself!")
         if not err:
             toybattle_render(g)
         return True
@@ -4682,6 +4682,7 @@ def handle_toybattle(state, msg, cmd, text, uid, name):
             err = TB.start_game(g, ev)
             send(chat_id, f"⛔ {err}" if err else "🎯 Toy Battle started!")
             if not err:
+                TB.autoplay_npcs(g, ev)
                 toybattle_render(g, ev)
         return True
     if cmd == "/toybattle_cancel":
@@ -4717,6 +4718,7 @@ def handle_toybattle(state, msg, cmd, text, uid, name):
         send(chat_id, f"⛔ {err}")
     else:
         g["selected"] = None
+        TB.autoplay_npcs(g, ev)
         toybattle_render(g, ev)
     return True
 
@@ -4797,6 +4799,7 @@ def toybattle_api_move(state, chat_id, user_id, body):
         err = TB.start_game(g, ev)
         if err:
             return [], err
+        TB.autoplay_npcs(g, ev)
     elif action == "rematch":
         return rematch_game(state, "toybattle", chat_id, user_id)
     else:
@@ -4816,6 +4819,7 @@ def toybattle_api_move(state, chat_id, user_id, body):
             return [], "unknown action"
         if err:
             return [], err
+        TB.autoplay_npcs(g, ev)
     g["selected"] = None
     toybattle_render(g, ev)
     return ev, None
@@ -7280,6 +7284,7 @@ def handle_callback(state, cb):
             err = TB.start_game(g, ev)
             answer_cb(cb["id"], err or "Started")
             if not err:
+                TB.autoplay_npcs(g, ev)
                 toybattle_render(g, ev)
             return
         if action == "rematch":
@@ -7315,6 +7320,8 @@ def handle_callback(state, cb):
         answer_cb(cb["id"], err or "Done")
         if not err:
             g["selected"] = None
+            if action in ("draw", "p", "c"):
+                TB.autoplay_npcs(g, ev)
             toybattle_render(g, ev)
         return
     if data.startswith("td:"):

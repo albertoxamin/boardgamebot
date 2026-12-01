@@ -395,6 +395,98 @@ def choose(g, pid, value, events, rng=None):
     return None
 
 
+def _npc_placement_score(g, pid, rack_idx, base):
+    """Score one candidate NPC placement: winning at once beats claiming
+    medals, which beats covering a valuable enemy troop."""
+    score = 0
+    if base == g["players"][1 - pid]["hq"]:
+        return 1000  # captures the enemy HQ and wins at once
+    for rid, (bases, worth) in REGIONS.items():
+        if g["claimed"].get(str(rid)) is not None or base not in bases:
+            continue
+        if all(b == base or stack_owner(g, b) == pid for b in bases):
+            score += 40 * worth
+    top = top_troop(g, base)
+    if top and top["owner"] != pid:
+        score += 10 + top["type"]
+    if is_special(base):
+        score += 2  # a recall choice follows, worth a little
+    return score
+
+
+def _npc_best_placement(g, pid):
+    """Best (rack_idx, base) for the NPC, or None with no legal placement.
+    Ties go to the lowest troop (save the strong ones) then the lowest base."""
+    legal = legal_placements(g, pid)
+    best = None
+    for idx, bases in legal.items():
+        t = g["players"][pid]["rack"][idx]
+        for b in bases:
+            key = (_npc_placement_score(g, pid, idx, b), -t, -b)
+            if best is None or key > best[0]:
+                best = (key, idx, b)
+    return (best[1], best[2]) if best else None
+
+
+def npc_move(g, events, rng=None):
+    """One NPC turn: resolve a pending choice, else place the best-scoring
+    troop — or draw when it has nothing worth placing and a thin rack.
+    Returns an error string, or None. (FB-0179: the NPC plays by itself;
+    before this, a human had to move for it.)"""
+    pid = g["current"]
+    if g["phase"] != "play" or not g["players"][pid].get("npc"):
+        return "not the NPC's turn"
+    pend = g.get("pending")
+    if pend:
+        if pend["by"] != pid:
+            return "pending choice belongs to the other player"
+        opts = [o for o in pending_options(g, pid) if o["value"] != "skip"]
+        if not opts:
+            return choose(g, pid, "skip", events, rng)
+        if pend["kind"] == "captain":
+            best = _npc_best_placement(g, pid)
+            if best is None:
+                return choose(g, pid, "skip", events, rng)
+            value = f"{best[0]}-{best[1]}"
+            if value not in {o["value"] for o in opts}:
+                value = opts[0]["value"]
+            return choose(g, pid, value, events, rng)
+        if pend["kind"] in ("jumbo", "recall"):
+            # Discard the most valuable adjacent enemy troop (jumbo), or
+            # return the most valuable own troop to the rack (recall).
+            value = max(opts, key=lambda o: (
+                (top_troop(g, int(o["value"])) or {}).get("type", 0),
+                -int(o["value"])))["value"]
+            return choose(g, pid, value, events, rng)
+        return choose(g, pid, "skip", events, rng)
+    best = _npc_best_placement(g, pid)
+    p = g["players"][pid]
+    if best is not None:
+        score = _npc_placement_score(g, pid, best[0], best[1])
+        # A thin rack and nothing worth placing: draw fresh troops instead
+        # of spending the turn on a pointless placement.
+        if score <= 0 and len(p["rack"]) <= 2 and p["reserve"] and len(p["rack"]) < RACK_LIMIT:
+            return draw(g, pid, events, rng)
+        return place(g, pid, best[0], best[1], events, rng)
+    return draw(g, pid, events, rng)
+
+
+def autoplay_npcs(g, events, rng=None):
+    """Keep playing NPC turns until a human must act (or the game ends) —
+    the same pattern as leaves.autoplay_npcs / tornado.autoplay_npcs."""
+    guard = 0
+    while g.get("phase") == "play" and guard < 50:
+        guard += 1
+        cur = g["players"][g["current"]]
+        if not cur.get("npc"):
+            break
+        err = npc_move(g, events, rng=rng)
+        if err:
+            events.append(f"⛔ NPC error: {err}")
+            break
+    return None
+
+
 def board_lines(g):
     if g["phase"] == "lobby":
         return [f"🎯 <b>Toy Battle lobby</b> - {len(g['players'])}/2 players. "

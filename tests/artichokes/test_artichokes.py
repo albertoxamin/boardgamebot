@@ -542,7 +542,7 @@ def test_artichokes_cards_not_crushed_by_altay_css():
     js = open(os.path.join(ROOT, "assets", "artichokes", "scripts", "artichokes.js")).read()
     assert "artichokes_cards/'" in js
     import bot as BOT
-    assert BOT.WEB_VER == 121
+    assert BOT.WEB_VER == 123
 
 
 if __name__ == "__main__":

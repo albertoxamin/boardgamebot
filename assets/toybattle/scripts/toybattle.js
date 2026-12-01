@@ -221,9 +221,9 @@ function tbRender() {
       banner.textContent = '👉 Tocca a te — your move!';
     } else if (npcTurn) {
       banner.className = 'tbbanner tbnpc';
-      banner.textContent = g.pending
-        ? '🤖 Tocca a NPC — scegli per lui qui sotto 👇'
-        : '🤖 Tocca a NPC — gioca per lui: 🎁 pesca o piazza un suo giocattolo';
+      // FB-0179: the NPC plays by itself now, so its turn resolves on
+      // the server — this banner only flashes while the board refreshes.
+      banner.textContent = '🤖 Tocca a NPC — sta giocando da solo…';
     } else {
       banner.className = 'tbbanner tbwait';
       banner.textContent = '⏳ Tocca a ' + actorName + ' — aspetta il tuo turno';
@@ -296,10 +296,9 @@ function tbRender() {
         actions.appendChild(b);
       });
     } else if (g.can_act) {
-      // 🎁 Draw stays available on the NPC's turn: the NPC has no AI, the
-      // viewer draws for it. Only the rack-selection buttons below need
-      // myTurn — a selection cannot exist off-turn any more.
-      draw.classList.remove('hidden');
+      // FB-0179: the NPC plays by itself now, so 🎁 Draw is only for the
+      // viewer's own turn — on the NPC's turn there is nothing to tap.
+      if (myTurn) draw.classList.remove('hidden');
       if (myTurn && TBG.selected !== null && (g.legal[String(TBG.selected)] || []).length) {
         const back = document.createElement('button');
         back.type = 'button';

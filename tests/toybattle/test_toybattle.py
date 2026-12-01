@@ -278,7 +278,7 @@ class EngineTests(unittest.TestCase):
         self.assertIn(".tbmedal{position:absolute;width:28px;height:28px;", html)
         self.assertIn(".tbmedal.tbunclaimed{box-shadow:0 0 0 2px #f8fafc", html)
         self.assertNotIn(".tbmedal.tbunclaimed{opacity", html)
-        self.assertIn("toybattle.js?v=2", html)
+        self.assertIn("toybattle.js?v=3", html)
 
 
     def test_miniapp_turn_banner_npc_log_rack_lock(self):
@@ -306,9 +306,11 @@ class EngineTests(unittest.TestCase):
         self.assertIn("if (TBG.selected === null || g.pending || !myTurn) return;", js)
         self.assertIn("if (!myTurn) TBG.selected = null;", js)
         self.assertIn("NPC\\'s turn", js)
-        # The 🎁 Draw button stays available on the NPC's turn: the NPC
-        # has no AI, the viewer draws for it.
-        self.assertIn("the NPC has no AI", js)
+        # FB-0179: the NPC plays by itself now — 🎁 Draw is only on the
+        # viewer's own turn, and the banner says the NPC is playing alone.
+        self.assertIn("sta giocando da solo", js)
+        self.assertIn("if (myTurn) draw.classList.remove('hidden');", js)
+        self.assertNotIn("the NPC has no AI", js)
 
     def test_board_json_can_act_true_on_npc_turn(self):
         # FB-0096 (c): bot.py reports can_act True while the NPC acts
@@ -328,6 +330,157 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(b["actor"], 1)
         self.assertTrue(b["players"][1]["npc"])
         self.assertEqual(b["players"][1]["rack"], g["players"][1]["rack"])
+
+
+class NpcTests(unittest.TestCase):
+    # FB-0179: the NPC plays by itself — npc_move/autoplay_npcs in the
+    # engine, wired into bot.py after every human move (commands,
+    # callbacks and the Mini App API).
+    def npc_game(self, seed=4):
+        g = TB.new_game(-7, 1, "Ada")
+        g["players"].append(TB.new_player(-1, "🤖 NPC"))
+        g["players"][1]["npc"] = True
+        ev = []
+        assert TB.start_game(g, ev, random.Random(seed)) is None
+        return g
+
+    def test_npc_plays_by_itself_after_human_move(self):
+        g = self.npc_game()
+        g["players"][0]["rack"] = [7]
+        ev = []
+        assert TB.place(g, 0, 0, 11, ev) is None
+        self.assertEqual(g["current"], 1)
+        TB.autoplay_npcs(g, ev)
+        self.assertEqual(g["phase"], "play")
+        self.assertEqual(g["current"], 0)
+        self.assertTrue(any(s and s[-1]["owner"] == 1
+                            for s in g["stacks"].values()))
+
+    def test_npc_takes_winning_hq(self):
+        g = self.npc_game()
+        for b in (24, 22, 20, 17, 15, 13, 11):
+            g["stacks"][str(b)].append({"type": 7, "owner": 1})
+        g["players"][1]["rack"] = [7]
+        g["current"] = 1
+        ev = []
+        self.assertIsNone(TB.npc_move(g, ev))
+        self.assertEqual((g["phase"], g["winner"], g["end_reason"]),
+                         ("game_end", 1, "hq"))
+
+    def test_npc_claims_region_medals(self):
+        g = self.npc_game()
+        for b in (24, 22, 20, 13, 15):
+            g["stacks"][str(b)].append({"type": 7, "owner": 1})
+        g["players"][1]["rack"] = [7]
+        g["current"] = 1
+        ev = []
+        self.assertIsNone(TB.npc_move(g, ev))
+        # Placing on 17 completes region 2 and region 6 at once.
+        self.assertEqual(g["players"][1]["medals"], 2)
+        self.assertEqual(g["claimed"]["2"], 1)
+        self.assertEqual(g["claimed"]["6"], 1)
+        self.assertEqual(g["current"], 0)
+
+    def test_npc_draws_when_no_placement(self):
+        g = self.npc_game()
+        g["stacks"]["24"].append({"type": 7, "owner": 0})
+        g["stacks"]["25"].append({"type": 7, "owner": 0})
+        g["players"][1]["rack"] = [1]
+        g["current"] = 1
+        ev = []
+        self.assertIsNone(TB.npc_move(g, ev, random.Random(3)))
+        self.assertEqual(len(g["players"][1]["rack"]), 3)
+        self.assertEqual(g["current"], 0)
+
+    def test_npc_resolves_captain_choice(self):
+        g = self.npc_game()
+        g["players"][1]["rack"] = [2, 7]
+        g["current"] = 1
+        ev = []
+        assert TB.place(g, 1, 0, 24, ev) is None
+        self.assertEqual(g["pending"]["kind"], "captain")
+        self.assertIsNone(TB.npc_move(g, ev))
+        self.assertIsNone(g["pending"])
+        self.assertEqual(sum(len(s) for s in g["stacks"].values()
+                             if s and s[-1]["owner"] == 1), 2)
+        self.assertEqual(g["current"], 0)
+
+    def test_npc_resolves_jumbo_choice(self):
+        g = self.npc_game()
+        g["stacks"]["22"].append({"type": 7, "owner": 0})
+        g["players"][1]["rack"] = [3]
+        g["current"] = 1
+        ev = []
+        assert TB.place(g, 1, 0, 24, ev) is None
+        self.assertEqual(g["pending"]["kind"], "jumbo")
+        self.assertIsNone(TB.npc_move(g, ev))
+        self.assertEqual(g["stacks"]["22"], [])
+        self.assertEqual(g["players"][0]["discard"], [7])
+        self.assertEqual(g["current"], 0)
+
+    def test_npc_resolves_recall_choice(self):
+        g = self.npc_game()
+        g["stacks"]["24"].append({"type": 6, "owner": 1})
+        g["stacks"]["22"].append({"type": 7, "owner": 1})
+        g["players"][1]["rack"] = [7]
+        g["current"] = 1
+        ev = []
+        assert TB.place(g, 1, 0, 20, ev) is None
+        self.assertEqual(g["pending"]["kind"], "recall")
+        self.assertIsNone(TB.npc_move(g, ev))
+        # The most valuable own troop (the 7 on 22) comes back to the rack.
+        self.assertEqual(g["stacks"]["22"], [])
+        self.assertEqual(g["players"][1]["rack"], [7])
+        self.assertEqual(g["current"], 0)
+
+    def test_full_game_human_vs_npc_ends(self):
+        # A whole game with a random human and the NPC: it must terminate
+        # (no stuck NPC turn, no autoplay loop).
+        g = self.npc_game(seed=11)
+        rng = random.Random(7)
+        ev = []
+        moves = 0
+        while g["phase"] == "play" and moves < 400:
+            moves += 1
+            if g["current"] != 0:
+                TB.autoplay_npcs(g, ev)
+                continue
+            if g.get("pending"):
+                opts = TB.pending_options(g, 0)
+                assert TB.choose(g, 0, rng.choice(opts)["value"], ev) is None
+            else:
+                legal = TB.legal_placements(g, 0)
+                if legal:
+                    idx = rng.choice(list(legal))
+                    assert TB.place(g, 0, idx, rng.choice(legal[idx]), ev) is None
+                else:
+                    assert TB.draw(g, 0, ev, rng) is None
+            TB.autoplay_npcs(g, ev)
+        self.assertEqual(g["phase"], "game_end")
+        self.assertIsNotNone(g["winner"])
+        self.assertLess(moves, 400)
+
+    def test_api_move_autoplays_npc(self):
+        # The Mini App path: a human place via toybattle_api_move already
+        # includes the NPC's reply before the board is rendered.
+        import bot as BOT
+        from unittest.mock import patch
+
+        state = {}
+        g = TB.new_game(-7, 100, "Annalisa")
+        assert BOT.add_npc("toybattle", g) is None
+        state["toybattle"] = {"-7": g}
+        g["chat_type"] = "private"
+        ev = []
+        assert TB.start_game(g, ev, random.Random(4)) is None
+        g["players"][0]["rack"] = [7]
+        with patch.object(BOT, "send_board", return_value={"ok": False}):
+            _ev, err = BOT.toybattle_api_move(
+                state, -7, 100, {"action": "place", "index": 0, "base": 11})
+        self.assertIsNone(err)
+        self.assertEqual(g["current"], 0)
+        self.assertTrue(any(s and s[-1]["owner"] == 1
+                            for s in g["stacks"].values()))
 
 
 if __name__ == "__main__":

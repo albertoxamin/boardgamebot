@@ -5631,7 +5631,12 @@ def fugu_render(g, events=None):
     r = send_board(g, "fugu", text, fugu_keyboard(g))
     if r.get("ok"):
         old = g.get("board_message_id")
-        g["board_message_id"] = r["result"]["message_id"]
+        # E2E caught this: an ok response without result.message_id used
+        # to raise KeyError here and kill the /api/fugu/move POST with an
+        # empty response. Never let the board render break the API reply.
+        mid = (r.get("result") or {}).get("message_id")
+        if mid:
+            g["board_message_id"] = mid
         if old:
             api("deleteMessage", chat_id=g["chat_id"], message_id=old)
 

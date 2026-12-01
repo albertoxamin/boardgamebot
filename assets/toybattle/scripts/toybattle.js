@@ -33,7 +33,8 @@ function tbInjectStyle() {
     '.tbrecent{background:#0f172a99;border:1px solid #334155;border-radius:10px;padding:7px 10px;' +
     'margin-bottom:8px;font-size:13px;line-height:1.45}.tbrecent b{display:block;font-size:12px;' +
     'color:#94a3b8;margin-bottom:2px}.tbackrow.tbnotmine .tbrack{opacity:.55}' +
-    '.tbwaitnote{font-size:12px;font-weight:700;color:#fbbf24;margin-top:5px}';
+    '.tbwaitnote{font-size:12px;font-weight:700;color:#fbbf24;margin-top:5px}' +
+    '.tbpendinghint{font-size:13px;font-weight:700;color:#fbbf24;margin:6px 0;line-height:1.4}';
   document.head.appendChild(st);
 }
 // The viewer is the actor only when the current/pending player is them.
@@ -112,18 +113,25 @@ function tbTile(type, owner, extraClass) {
 function tbBase(b, data, g) {
   const top = data.top;
   const legal = g.legal && Object.values(g.legal).some(list => list.map(String).includes(String(b)));
+  // FB-0180: during a jumbo/recall pending the option values are the
+  // target bases — those glow and are tappable on the board too.
+  const pendTargets = (g.pending && (g.pending.kind === 'jumbo' || g.pending.kind === 'recall'))
+    ? (g.options || []).map(o => String(o.value)) : [];
+  const isTarget = pendTargets.includes(String(b));
   const placeable = TBG.selected !== null &&
     (g.legal[String(TBG.selected)] || []).map(String).includes(String(b));
-  const cls = 'tbbase' + (legal ? ' tblegal' : '') + (data.special ? ' tbspecial' : '') +
-              (placeable ? ' tbplaceable' : '');
+  const cls = 'tbbase' + (legal || isTarget ? ' tblegal' : '') + (data.special ? ' tbspecial' : '') +
+              (placeable || isTarget ? ' tbplaceable' : '');
   let inner = '';
   if (top) inner = tbTile(top.type, top.owner, 'tbonboard') +
     (data.height > 1 ? '<span class="tbheight">' + data.height + '</span>' : '');
   else inner = '<span class="tbemptybase">' + (data.special ? '★' : '') + '</span>';
-  if (String(b) === '1' || String(b) === '41') inner += '<span class="tbhq">HQ</span>';
+  if (String(b) === '1' || String(b) === '41') inner += '<span class="tbhq">HQ ' + b + '</span>';
+  else inner += '<span class="tbbasenum">' + b + '</span>';
   const sel = placeable ? ' tbselected' : '';
   return '<div class="' + cls + sel + '" style="top:' + data.top_pos + '%;left:' + data.left_pos +
-         '%" data-base="' + b + '" title="Base ' + b + (placeable ? ' — tap to place here' : '') + '">' + inner + '</div>';
+         '%" data-base="' + b + '" title="Base ' + b + (placeable ? ' — tap to place here' : '') +
+         (isTarget ? ' — tap to choose this base' : '') + '">' + inner + '</div>';
 }
 function tbMedal(m, data) {
   // assets/toybattle/images/toybattle-medals.webp has two frames: gold star (claimed medal)
@@ -147,7 +155,13 @@ function tbRack(p, me, g, idx) {
     // FB-0096 (c): only the viewer's own turn makes their toys tappable.
     // During the NPC's turn (incl. its pending choice) the rack is plain
     // display — no buttons, no tap-to-place.
-    const can = me && myTurn && !g.pending && (g.legal[String(i)] || []).length;
+    // FB-0180: a captain pending ("place 1 extra troop") is the viewer's
+    // turn too — the rack stays tappable so the extra troop is picked by
+    // tapping it, then tapping a glowing base, instead of a wall of
+    // "Place X → N" buttons. g.legal is served during the pending and
+    // matches the captain option values (idx-base).
+    const captain = g.pending && g.pending.kind === 'captain';
+    const can = me && myTurn && (!g.pending || captain) && (g.legal[String(i)] || []).length;
     if (type === undefined) tiles.push('<span class="tback"></span>');
     else if (!me) tiles.push('<span class="track"><span class="tback"></span></span>');
     else {
@@ -279,22 +293,54 @@ function tbRender() {
       TBG.selected = Number(el.dataset.index); tbRender();
     }));
     // Tap-to-place (FB-0090): with a troop selected, tapping a legal base
-    // on the board places it there. The 📍 Base buttons below stay as-is.
+    // on the board places it there. FB-0180: the same tap resolves a
+    // pending choice — captain sends choose "idx-base", jumbo/recall send
+    // choose with the tapped base — so no option wall is needed.
     board.querySelectorAll('[data-base]').forEach(el => el.addEventListener('click', () => {
-      if (TBG.selected === null || g.pending || !myTurn) return;
+      if (!myTurn) return;
       const base = Number(el.dataset.base);
+      if (g.pending) {
+        if (g.pending.kind === 'captain') {
+          if (TBG.selected === null) return;
+          if ((g.legal[String(TBG.selected)] || []).map(Number).includes(base))
+            tbMove('choose', {value: TBG.selected + '-' + base});
+        } else if (g.pending.kind === 'jumbo' || g.pending.kind === 'recall') {
+          if ((g.options || []).map(o => String(o.value)).includes(String(base)))
+            tbMove('choose', {value: String(base)});
+        }
+        return;
+      }
+      if (TBG.selected === null) return;
       if ((g.legal[String(TBG.selected)] || []).map(Number).includes(base))
         tbMove('place', {index: TBG.selected, base: base});
     }));
     if (g.pending) {
-      g.options.forEach(o => {
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.className = 'primary';
-        b.textContent = o.label;
-        b.addEventListener('click', () => tbMove('choose', {value: o.value}));
-        actions.appendChild(b);
-      });
+      // FB-0180: no wall of "Place X → N" buttons — the choice is made by
+      // tapping on the board (troop, then glowing base for captain; the
+      // target troop's base for jumbo/recall). Only Skip stays a button.
+      const hint = document.createElement('div');
+      hint.className = 'tbpendinghint';
+      if (g.pending.kind === 'captain')
+        hint.textContent = '🎩 Cap\'N: piazza una truppa extra — tocca un tuo giocattolo, poi una base luminosa. / Tap a troop, then a glowing base.';
+      else if (g.pending.kind === 'jumbo')
+        hint.textContent = '🦣 Jumbo: tocca una truppa nemica adiacente da scartare. / Tap an adjacent enemy troop to discard it.';
+      else if (g.pending.kind === 'recall')
+        hint.textContent = '🏰 Base speciale: tocca una tua truppa da riprendere in mano. / Tap one of your troops to take it back.';
+      actions.appendChild(hint);
+      if (g.pending.kind === 'captain' && myTurn && TBG.selected !== null) {
+        const back = document.createElement('button');
+        back.type = 'button';
+        back.className = 'tbopt';
+        back.textContent = '↩️ Pick another troop';
+        back.addEventListener('click', () => { TBG.selected = null; tbRender(); });
+        actions.appendChild(back);
+      }
+      const skip = document.createElement('button');
+      skip.type = 'button';
+      skip.className = 'primary';
+      skip.textContent = 'Skip';
+      skip.addEventListener('click', () => tbMove('choose', {value: 'skip'}));
+      actions.appendChild(skip);
     } else if (g.can_act) {
       // FB-0179: the NPC plays by itself now, so 🎁 Draw is only for the
       // viewer's own turn — on the NPC's turn there is nothing to tap.

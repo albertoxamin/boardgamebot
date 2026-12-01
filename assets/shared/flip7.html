@@ -382,6 +382,12 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .tblegal{box-shadow:0 0 0 2px #22c55e}
 .tbselected{box-shadow:0 0 0 3px #f59e0b}
 .tbbase.tbplaceable{cursor:pointer}
+/* FB-0180: every base wears its number — the "Place Skully → 11" buttons
+   (and the chat board's "11:Skully") were meaningless because nothing on
+   the board said which space was 11. Small dark pill on the base's top
+   left corner, above the tile, so it reads on occupied bases too. */
+.tbbasenum{position:absolute;left:-5px;top:-8px;z-index:4;background:#0f172a;color:#fff;border:1px solid #e2e8f0;border-radius:999px;font-size:10px;font-weight:800;line-height:1;padding:2px 5px;box-shadow:0 1px 3px #000a;pointer-events:none}
+.tbbase.tbplaceable .tbbasenum{border-color:#f59e0b;color:#fde68a}
 .tbmedal{position:absolute;width:28px;height:28px;background:url(/assets/toybattle/images/toybattle-medals.webp) 0 0/200% 100%;transform:translate(-50%,-50%);z-index:3;border-radius:50%;box-shadow:0 1px 3px #000a}
 .tbmedal.tbclaimed.tbblue{box-shadow:0 0 0 2px #38bdf8,0 1px 3px #000a}
 .tbmedal.tbclaimed.tbred{box-shadow:0 0 0 2px #f87171,0 1px 3px #000a}
@@ -963,7 +969,7 @@ window.PXSCROLL={
 <script data-cfasync="false" src="/assets/artichokes/scripts/artichokes.js?v=14"></script>
 <script data-cfasync="false" src="/assets/fellowship/scripts/fellowship.js?v=8"></script>
 <script data-cfasync="false" src="/assets/azul/scripts/azul.js?v=6"></script>
-<script data-cfasync="false" src="/assets/toybattle/scripts/toybattle.js?v=3"></script>
+<script data-cfasync="false" src="/assets/toybattle/scripts/toybattle.js?v=4"></script>
 <script data-cfasync="false" src="/assets/tokaidoduo/scripts/tokaidoduo.js?v=7"></script>
 <script data-cfasync="false" src="/assets/altay/scripts/altay.js?v=8"></script>
 <script data-cfasync="false" src="/assets/blackflag/scripts/blackflag.js?v=3"></script>

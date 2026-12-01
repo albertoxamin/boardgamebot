@@ -278,7 +278,7 @@ class EngineTests(unittest.TestCase):
         self.assertIn(".tbmedal{position:absolute;width:28px;height:28px;", html)
         self.assertIn(".tbmedal.tbunclaimed{box-shadow:0 0 0 2px #f8fafc", html)
         self.assertNotIn(".tbmedal.tbunclaimed{opacity", html)
-        self.assertIn("toybattle.js?v=3", html)
+        self.assertIn("toybattle.js?v=4", html)
 
 
     def test_miniapp_turn_banner_npc_log_rack_lock(self):
@@ -302,8 +302,12 @@ class EngineTests(unittest.TestCase):
         self.assertIn("tbwaitnote", js)
         self.assertIn("Aspetta il tuo turno", js)
         self.assertIn("tbIsMyTurn(g)", js)
-        self.assertIn("me && myTurn && !g.pending", js)
-        self.assertIn("if (TBG.selected === null || g.pending || !myTurn) return;", js)
+        # FB-0180: the rack stays tappable during the viewer's own captain
+        # pending (place 1 extra troop) — the old "!g.pending" gate locked
+        # it, which forced the "Place X → N" button wall. The NPC's pending
+        # still locks it: captain is only true for the viewer's own pending.
+        self.assertIn("const captain = g.pending && g.pending.kind === 'captain';", js)
+        self.assertIn("me && myTurn && (!g.pending || captain)", js)
         self.assertIn("if (!myTurn) TBG.selected = null;", js)
         self.assertIn("NPC\\'s turn", js)
         # FB-0179: the NPC plays by itself now — 🎁 Draw is only on the
@@ -311,6 +315,28 @@ class EngineTests(unittest.TestCase):
         self.assertIn("sta giocando da solo", js)
         self.assertIn("if (myTurn) draw.classList.remove('hidden');", js)
         self.assertNotIn("the NPC has no AI", js)
+
+    def test_miniapp_base_numbers_and_pending_tap_to_place(self):
+        # FB-0180: "su toybattle non si capisce cosa sono 11, 12, 14 ecc"
+        # — the pending wall said "Place Skully → 11" but no base on the
+        # board wore its number, and the board itself was scrolled off.
+        js = open(os.path.join(ROOT, "assets", "toybattle", "scripts", "toybattle.js")).read()
+        html = open(os.path.join(ROOT, "assets", "shared", "flip7.html")).read()
+        # Every base shows its number, occupied or empty.
+        self.assertIn("tbbasenum", js)
+        self.assertIn(".tbbasenum{position:absolute;", html)
+        # No wall of "Place X → N" buttons: the pending branch renders a
+        # hint + Skip only, and the choice is a tap on the board.
+        self.assertNotIn("g.options.forEach", js)
+        self.assertIn("tbpendinghint", js)
+        self.assertIn("tocca un tuo giocattolo, poi una base luminosa", js)
+        # Captain: tap a troop, then a glowing base -> choose "idx-base".
+        self.assertIn("tbMove('choose', {value: TBG.selected + '-' + base})", js)
+        # Jumbo/recall: tap the target base -> choose with that base.
+        self.assertIn("tbMove('choose', {value: String(base)})", js)
+        # Jumbo/recall targets glow on the board like legal bases.
+        self.assertIn("pendTargets", js)
+        self.assertIn("isTarget", js)
 
     def test_board_json_can_act_true_on_npc_turn(self):
         # FB-0096 (c): bot.py reports can_act True while the NPC acts

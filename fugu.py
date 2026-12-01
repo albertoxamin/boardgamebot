@@ -467,3 +467,21 @@ def npc_move(g, events, rng=None):
     if not slots:
         return pass_turn(g, pid, events)
     return swap(g, pid, ci, rng.choice(slots), True, events)
+
+
+def autoplay_npcs(g, events, rng=None):
+    """Keep playing NPC turns until a human must act (or the game ends) —
+    the same pattern as toybattle.autoplay_npcs / leaves.autoplay_npcs.
+    FB-0182: the NPC never moved by itself — bot.py never called npc_move,
+    so a game with an NPC stalled on its turn in the Mini App."""
+    guard = 0
+    while g.get("phase") == "play" and guard < 50:
+        guard += 1
+        cur = current_player(g)
+        if not cur.get("npc"):
+            break
+        err = npc_move(g, events, rng=rng)
+        if err:
+            events.append(f"⛔ NPC error: {err}")
+            break
+    return None

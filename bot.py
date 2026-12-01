@@ -44,7 +44,7 @@ STATE_FILE = os.environ.get("FLIP7_STATE") or os.path.join(
 #                     -> legacy Telegram HTML5 Game; currently unused (no
 #                     /play command sends a game message)
 WEB_URL = os.environ.get("FLIP7_WEB_URL", "")
-WEB_VER = 125
+WEB_VER = 126
 GAME_URL = os.environ.get("FLIP7_GAME_URL", "")
 GAME_SHORT_NAME = os.environ.get("FLIP7_GAME_SHORT_NAME", "")
 # Mini App assets: per-game scripts in assets/<game>/scripts/, per-game
@@ -5622,7 +5622,9 @@ def fugu_render(g, events=None):
     if g["phase"] == "play":
         p = g["players"][g["current"]]
         if _is_npc(p):
-            lines.append("👉 🤖 NPC's turn - anyone can play for it!")
+            # FB-0182: the NPC plays by itself now (autoplay_npcs after
+            # every move) — this line only flashes while it moves.
+            lines.append("🤖 NPC is playing by itself…")
         else:
             lines.append(f"👉 {fugu_mention(g, p['user_id'])} - your move.")
     text = "\n".join(lines + [fugu_board_text(g)])
@@ -5661,7 +5663,7 @@ def handle_fugu(state, msg, cmd, text, uid, name):
     g["chat_type"] = g.get("chat_type") or msg.get("chat", {}).get("type", "private")
     if cmd == "/fugu_join_npc":
         err = add_npc("fugu", g)
-        send(chat_id, err or "🤖 NPC joined - anyone can play for it!")
+        send(chat_id, err or "🤖 NPC joined — it plays by itself!")
         if not err:
             fugu_render(g)
         return True
@@ -5685,6 +5687,7 @@ def handle_fugu(state, msg, cmd, text, uid, name):
             err = FG.start_game(g, ev)
             send(chat_id, f"⛔ {err}" if err else "🐡 Fugu started!")
             if not err:
+                FG.autoplay_npcs(g, ev)
                 fugu_render(g, ev)
         return True
     if cmd == "/fugu_cancel":
@@ -5718,12 +5721,17 @@ def handle_fugu(state, msg, cmd, text, uid, name):
     if err:
         send(chat_id, f"⛔ {err}")
     else:
+        FG.autoplay_npcs(g, ev)
         fugu_render(g, ev)
     return True
 
 
 def fugu_board_json(g, viewer_id=None):
     board = FG.board_json(g, viewer_id)
+    # FB-0182: the Mini App needs to know the actor is the NPC so it can
+    # say so instead of "your move" (the FB-0095 bug, repeated for Fugu).
+    for i, p in enumerate(board["players"]):
+        p["npc"] = _is_npc(g["players"][i])
     me_idx = next((i for i, p in enumerate(g["players"]) if p["user_id"] == viewer_id), None)
     actor = g["current"] if g["phase"] == "play" else None
     can_act = bool(actor is not None and me_idx is not None and
@@ -5792,6 +5800,9 @@ def fugu_api_move(state, chat_id, user_id, body):
             return [], "unknown action"
         if err:
             return [], err
+    # FB-0182: the NPC plays by itself — resolve its turns server-side
+    # before serving the board (same pattern as toybattle/leaves).
+    FG.autoplay_npcs(g, ev)
     fugu_render(g, ev)
     return ev, None
 

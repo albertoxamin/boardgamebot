@@ -114,6 +114,9 @@ function fgRender() {
   actions.innerHTML = '';
   document.getElementById('fgLog').textContent = (g.log || []).join('\n');
   const me = g.players[g.actor];
+  // FB-0182: say it is the NPC's turn instead of "your move" — can_act is
+  // also true while the NPC acts, the same FB-0095 trap as Toy Battle.
+  const npcTurn = !!(me && me.npc);
   const names = g.players.map((p, i) =>
     escapeHtml(p.name) + ' <b>' + p.score + '</b>' +
     (p.passed ? ' (done)' : '') + (i === g.actor ? ' · <b>turn</b>' : '')).join(' · ');
@@ -123,7 +126,8 @@ function fgRender() {
     const winners = (g.winners || []).map(w => escapeHtml(g.players.find(p => p.user_id === w)?.name || '')).join(', ');
     turn.innerHTML = '🏆 ' + winners + ' win' + ((g.winners || []).length > 1 ? '!' : 's!') + ' · ' + names;
   } else {
-    turn.innerHTML = '🐡 Fugu · ' + names + (g.can_act ? ' · <b>your move</b>' :
+    turn.innerHTML = '🐡 Fugu · ' + names + (npcTurn ? ' · <b>🤖 NPC\'s turn — playing by itself…</b>' :
+      g.can_act ? ' · <b>your move</b>' :
       (me ? ' · ' + escapeHtml(me.name) + '\'s turn' : ''));
   }
   if (!g.is_player && g.phase !== 'lobby') {
@@ -141,7 +145,7 @@ function fgRender() {
   centre.querySelectorAll('.fgcentrewrap').forEach(wrap => {
     wrap.addEventListener('click', () => {
       const ci = parseInt(wrap.dataset.ci, 10);
-      if (!g.can_act) return;
+      if (!g.can_act || npcTurn) return;
       FG_.sel = FG_.sel === ci ? null : ci;
       fgRender();
     });
@@ -154,7 +158,11 @@ function fgRender() {
     const row = p.row.map((s, si) => {
       let inner;
       if (!s.down) {
-        inner = fgCardHtml(s.n, 'fgrowcard' + (s.anchor ? ' fganchor' : ''));
+        // FB-0182: the row cards are 34px wide and their printed numbers
+        // are unreadable — but the numbers decide where the next card
+        // fits (ascending order), so each face-up card wears its number.
+        inner = fgCardHtml(s.n, 'fgrowcard' + (s.anchor ? ' fganchor' : '')) +
+          '<span class="fgnumbadge">' + s.n + '</span>';
       } else {
         const ok = legal.includes(si) || anchorable;
         inner = fgBackHtml('fgrowcard' + (ok ? ' fglegal' : '')) +
@@ -170,7 +178,7 @@ function fgRender() {
   }).join('');
   players.querySelectorAll('.fgrow').forEach(rowEl => {
     const pi = parseInt(rowEl.dataset.pi, 10);
-    if (pi !== g.actor || !g.can_act || FG_.sel === null) return;
+    if (pi !== g.actor || !g.can_act || npcTurn || FG_.sel === null) return;
     rowEl.querySelectorAll('.fgslot').forEach(slotEl => {
       slotEl.addEventListener('click', () => {
         const si = parseInt(slotEl.dataset.si, 10);
@@ -192,7 +200,7 @@ function fgRender() {
     rematch.classList.remove('hidden');
     return;
   }
-  if (!g.can_act) return;
+  if (!g.can_act || npcTurn) return;
   // One mode switch + Pass — the only controls; the board does the rest.
   const mode = document.createElement('button');
   mode.type = 'button';

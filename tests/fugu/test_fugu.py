@@ -258,6 +258,66 @@ def test_npc_move_plays_a_legal_turn():
     assert g["winners"]
 
 
+def test_autoplay_npcs_plays_npc_turns_by_itself():
+    # FB-0182: the NPC never moved by itself — bot.py never called
+    # npc_move, so a game with an NPC stalled on its turn in the Mini App.
+    g = _mk(seed=7)
+    g["players"][1]["npc"] = True
+    ev = []
+    # Human places first; the NPC's turn must then resolve on its own
+    # and hand the turn back to the human.
+    legal = FG.legal_number_slots(g, 101)
+    ci, slots = next((c, s) for c, s in legal.items() if s)
+    assert FG.swap(g, 101, ci, slots[0], False, ev) is None
+    assert g["current"] == 1
+    before = sum(1 for s in g["players"][1]["row"] if s["up"])
+    FG.autoplay_npcs(g, ev, rng=random.Random(5))
+    assert g["current"] == 0 or g["phase"] == "game_end"
+    assert sum(1 for s in g["players"][1]["row"] if s["up"]) > before
+    # A full game against the NPC finishes without human help.
+    for _ in range(200):
+        if g["phase"] != "play":
+            break
+        p = FG.current_player(g)
+        if p.get("npc"):
+            FG.autoplay_npcs(g, ev, rng=random.Random(5))
+        else:
+            legal = FG.legal_number_slots(g, p["user_id"])
+            placed = [(c, s[0]) for c, s in legal.items() if s]
+            if placed:
+                assert FG.swap(g, p["user_id"], placed[0][0], placed[0][1], False, ev) is None
+            else:
+                assert FG.pass_turn(g, p["user_id"], ev) is None
+    assert g["phase"] == "game_end"
+    assert g["winners"]
+
+
+def test_miniapp_row_numbers_npc_turn_and_autoplay_wiring():
+    # FB-0182: "take a screenshot of the deployed fugu miniapp; the ui is
+    # unusable" — the row cards are 34px wide and their printed numbers
+    # are unreadable, but the numbers decide where the next card fits.
+    js = open(os.path.join(ROOT, "assets", "fugu", "scripts", "fugu.js")).read()
+    html = open(os.path.join(ROOT, "assets", "shared", "flip7.html")).read()
+    bot = open(os.path.join(ROOT, "bot.py")).read()
+    # Every face-up row card wears its number (same pill as Toy Battle).
+    assert "fgnumbadge" in js
+    assert ".fgnumbadge{position:absolute;" in html
+    # Rows are 9+9: 34px cards, 9x34 + 8x3 gap = 330 <= 336 panel width.
+    assert ".fgrowcard{width:34px;height:68px}" in html
+    assert "fugu.js?v=2" in html
+    # The NPC plays by itself: engine autoplay + bot.py wiring + the
+    # Mini App says so instead of "your move" on the NPC's turn.
+    assert "def autoplay_npcs" in open(os.path.join(ROOT, "fugu.py")).read()
+    assert bot.count("FG.autoplay_npcs(g, ev)") >= 3  # api move, commands, start
+    assert "playing by itself" in js
+    assert "npcTurn" in js
+    assert "if (!g.can_act || npcTurn) return;" in js
+    assert 'p["npc"] = _is_npc' in bot
+    assert "NPC is playing by itself" in bot
+    # The Fugu join message no longer says anyone can play for the NPC.
+    assert "NPC joined — it plays by itself!" in bot
+
+
 def test_board_lines_render_centre_and_rows():
     g = _mk()
     lines = FG.board_lines(g)

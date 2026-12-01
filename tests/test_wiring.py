@@ -159,15 +159,16 @@ class RegistryTests(unittest.TestCase):
             _, err = bot.fugu_api_move(state, 7, 42,
                                        {"action": "swap", "center": 0, "slot": 0})
             self.assertIsNone(err)
-            self.assertEqual(game["current"], 1)
-            # The NPC seat is controllable by anyone.
-            self.assertEqual(bot.fugu_actor_idx(game, 42), 1)
+            # FB-0182: the NPC plays by itself now — Ada's swap is
+            # followed at once by the NPC's own move, and the turn comes
+            # straight back to Ada (no more stalling on the NPC's turn).
+            self.assertEqual(game["current"], 0)
+            self.assertTrue(any(s["up"] for s in game["players"][1]["row"]))
+            # Ada passes; autoplay keeps playing the NPC's turns until
+            # its row is full and it passes too, ending the game.
             _, err = bot.fugu_api_move(state, 7, 42, {"action": "pass"})
             self.assertIsNone(err)
-            self.assertTrue(game["players"][1]["passed"])
-            # Back to Ada: pass too, and the game ends with scores.
-            _, err = bot.fugu_api_move(state, 7, 42, {"action": "pass"})
-            self.assertIsNone(err)
+            self.assertTrue(game["players"][0]["passed"])
         self.assertEqual(game["phase"], "game_end")
         self.assertIsNotNone(game["winners"])
         board = bot.fugu_board_json(game, 42)

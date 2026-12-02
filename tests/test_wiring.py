@@ -317,6 +317,25 @@ class RegistryTests(unittest.TestCase):
         self.assertTrue(board["can_act"])
         self.assertEqual(board["key"], "lodge")
 
+    def test_lodge_lobby_keyboard_has_how_to_play(self):
+        # FB-0194: the Lodge lobby (Telegram message) needs a
+        # "How to play" button to the tutorial, like Fugu's.
+        game = bot.LG.new_game(7, 42, "Ada")
+        kb = bot.lodge_keyboard(game)
+        flat = [b for row in kb for b in row]
+        howto = [b for b in flat if b.get("text") == "🎥 How to play"]
+        self.assertEqual(len(howto), 1)
+        self.assertEqual(howto[0]["url"], bot.LDG_HOW_TO_PLAY_URL)
+
+    def test_lodge_board_json_carries_chat_id(self):
+        # FB-0195: the Mini App was blank because lodge_board_json
+        # omitted chat_id, so ldSelect(pick.chat_id) got undefined and
+        # ldRefresh exited early. Fugu's board_json carries it; Lodge's
+        # must too.
+        game = bot.LG.new_game(7, 42, "Ada")
+        board = bot.lodge_board_json(game, 42)
+        self.assertEqual(board["chat_id"], 7)
+
     def test_open_lobbies_filters_chat_and_phase(self):
         state = {key: {} for key in GR.GAME_KEYS}
         state["leaves"]["7"] = {"phase": "lobby", "players": [{}, {}]}

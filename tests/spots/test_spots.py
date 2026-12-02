@@ -299,7 +299,7 @@ def test_trick_tiles_enlarge_on_hover_and_show_description():
     assert ".tiledesc{" in html
     assert "spots.js?v=17" in html
     import bot as BOT
-    assert BOT.WEB_VER == 132
+    assert BOT.WEB_VER == 133
 
 
 if __name__ == "__main__":

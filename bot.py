@@ -45,7 +45,7 @@ STATE_FILE = os.environ.get("FLIP7_STATE") or os.path.join(
 #                     -> legacy Telegram HTML5 Game; currently unused (no
 #                     /play command sends a game message)
 WEB_URL = os.environ.get("FLIP7_WEB_URL", "")
-WEB_VER = 132
+WEB_VER = 133
 GAME_URL = os.environ.get("FLIP7_GAME_URL", "")
 GAME_SHORT_NAME = os.environ.get("FLIP7_GAME_SHORT_NAME", "")
 # Mini App assets: per-game scripts in assets/<game>/scripts/, per-game
@@ -5846,6 +5846,10 @@ def lodge_board_text(g):
     return "\n".join(lines)
 
 
+# FB-0194: Lodge tutorial (same URL as the README link).
+LDG_HOW_TO_PLAY_URL = "https://youtu.be/JrKc1YeEUyk?si=O-chYk1qCfnjd_LN"
+
+
 def lodge_keyboard(g):
     if g["phase"] == "game_end":
         return [[{"text": "🔄 Rematch!", "callback_data": "ldg:rematch"}]]
@@ -5856,6 +5860,7 @@ def lodge_keyboard(g):
         if can_add_npc("lodge", g):
             kb.append([{"text": "🤖 Add NPC", "callback_data": "ldg:npc"}])
         kb.append([{"text": "▶️ Start game", "callback_data": "ldg:start"}])
+        kb.append([{"text": "🎥 How to play", "url": LDG_HOW_TO_PLAY_URL}])
         return kb + (wk or [])
     actor = LG.current_index(g)
     if actor is None:
@@ -5978,6 +5983,10 @@ def handle_lodge(state, msg, cmd, text, uid, name):
 
 def lodge_board_json(g, viewer_id=None):
     board = LG.board_json(g, viewer_id)
+    # FB-0195: the Mini App needs the chat id to select the game —
+    # without it ldSelect(undefined) exits early and the board stays
+    # blank (Fugu's board_json carries chat_id; Lodge's did not).
+    board["chat_id"] = g["chat_id"]
     actor = board["actor"]
     board["is_player"] = any(p["user_id"] == viewer_id for p in g["players"])
     board["can_act"] = actor is not None and (

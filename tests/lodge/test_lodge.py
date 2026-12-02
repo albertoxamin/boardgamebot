@@ -1,8 +1,11 @@
 import json
+import os
 import random
 import unittest
 
 import lodge as L
+
+ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
 
 
 def make_game(players=2, seed=7):
@@ -32,11 +35,21 @@ def set_lodge(p, rows, guests=None):
 
 class SetupTests(unittest.TestCase):
     def test_player_count(self):
+        # FB-0193/FB-0196: Lodge is 1-4 players (official solo rules).
         g = L.new_game(1, 1, "A")
-        self.assertEqual(L.start_game(g, []), "Lodge needs 2-4 players")
+        self.assertIsNone(L.start_game(g, []))
+        self.assertEqual(g["phase"], "playing")
+        g = L.new_game(1, 1, "A")
         for i in range(2, 6):
             g["players"].append(L.new_player(i, f"P{i}"))
-        self.assertEqual(L.start_game(g, []), "Lodge needs 2-4 players")
+        self.assertEqual(L.start_game(g, []), "Lodge needs 1-4 players")
+
+    def test_solo_game_starts(self):
+        # FB-0193: a single player can start a solo Lodge game.
+        g, _ = make_game(1)
+        self.assertEqual(g["phase"], "playing")
+        self.assertEqual(g["current"], 0)
+        self.assertEqual(len(g["players"]), 1)
 
     def test_setup_counts_and_starting_rooms(self):
         g, _ = make_game(2)
@@ -274,6 +287,27 @@ class EndTests(unittest.TestCase):
         self.assertEqual(board["key"], "lodge")
         self.assertEqual(len(board["display"]["rooms"]), 4)
         self.assertEqual(len(board["options"]) > 0, True)
+
+
+def test_lobby_shows_real_box_cover_art():
+    # FB-0198: the lobby photo was a grayscale room-tile crop, not the
+    # box. The cover is now the real Lodge box art Annalisa sent (the
+    # PickPocket Games 3D box shot on blue, 1200x1200).
+    import bot as BOT
+    import game_registry as GR
+    from PIL import Image
+    cover = Image.open(os.path.join(ROOT, "assets", "shared", "images",
+                                    "covers", "lodge.png"))
+    assert cover.size == (1200, 1200), cover.size
+    assert GR.GAMES_BY_KEY["lodge"].cover == "lodge.png"
+    path = BOT.cover_path("lodge")
+    assert path and os.path.isfile(path), path
+    # Deep-blue studio background in the corners, yellow LODGE title.
+    px = cover.convert("RGB")
+    assert px.getpixel((60, 60)) == (0, 40, 122), px.getpixel((60, 60))
+    yellow = sum(1 for p in px.getdata()
+                 if p[0] > 200 and p[1] > 170 and p[2] < 110)
+    assert yellow > 50000, yellow
 
 
 if __name__ == "__main__":

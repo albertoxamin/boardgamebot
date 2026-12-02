@@ -292,7 +292,7 @@ GAME_SPECS = (
         help_commands=("/lodge_join", "/lodge_join_npc", "/lodge_start",
                        "/lodge_move", "/lodge_rules", "/lodge_cancel", "/lodge_rematch"),
         web_label="🎮 Play Lodge (HTML)", callback_prefix="ldg",
-        min_players=2, max_players=4, npc_full="⛔ Lodge is 2-4 players (full).",
+        min_players=1, max_players=4, npc_full="⛔ Lodge is 1-4 players (full).",
         rematch_phases=("game_end",), cover="lodge.png",
         module="lodge", web_module="lodge",
         static_assets=("lodge.js", "lodge-rooms.webp", "lodge-guests.webp",

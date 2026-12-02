@@ -1,0 +1,208 @@
+"""Real end-to-end Mini App test for Lodge: serve the bot's own HTTP
+server locally (on an ephemeral port), drive the real flip7.html +
+lodge.js in Chromium with Playwright, and assert the board renders.
+
+FB-0195: the Lodge Mini App was blank — lodge_board_json omitted
+chat_id, so ldSelect(pick.chat_id) got undefined and ldRefresh exited
+early (no error, no further request). This test pins the fix: the
+lobby renders for a player, a started game renders its board, and a
+spectator sees the finished game instead of spawning a new one.
+
+Run: PYTHONPATH=$HOME/.local/lib/python3.12/site-packages python3 -m pytest tests/e2e/ -q
+
+Requires Playwright + the Chromium build; the test skips itself when
+either is missing, so the suite stays green on machines without a
+browser. No real Telegram traffic: dummy token, temp state file, and
+every outbound Telegram call stubbed in-process.
+"""
+
+import hashlib
+import hmac
+import json
+import os
+import tempfile
+import time
+import urllib.parse
+from pathlib import Path
+from unittest.mock import patch
+
+import pytest
+
+os.environ.setdefault("TELEGRAM_BOT_TOKEN", "e2e-test-token-only")
+_TMPDIR = tempfile.mkdtemp(prefix="lodge-e2e-")
+os.environ["FLIP7_STATE"] = os.path.join(_TMPDIR, "state.json")
+os.environ["FLIP7_WEB_PORT"] = "0"
+
+import bot as BOT  # noqa: E402
+
+playwright = pytest.importorskip("playwright")
+from playwright.sync_api import sync_playwright  # noqa: E402
+
+REPO = Path(__file__).resolve().parents[2]
+CHAT_ID = 7
+LOBBY_CHAT_ID = 8
+USER_ID = 42
+USER_NAME = "Ada"
+SPECTATOR_ID = 99
+SPECTATOR_NAME = "Zoe"
+TOKEN = "e2e-test-token-only"
+CHROME = Path.home() / ".cache/ms-playwright/chromium-1255/chrome-linux/chrome"
+SHOTS = Path(__file__).resolve().parent / "screenshots"
+
+
+def sign_init_data(user_id, name, start_param):
+    """Telegram WebApp initData, signed the way verify_init_data checks it."""
+    pairs = {
+        "auth_date": str(int(time.time())),
+        "start_param": start_param,
+        "user": json.dumps({"id": user_id, "first_name": name},
+                           separators=(",", ":")),
+    }
+    msg = "\n".join(f"{k}={pairs[k]}" for k in sorted(pairs))
+    key = hmac.new(b"WebAppData", TOKEN.encode(), hashlib.sha256).digest()
+    pairs["hash"] = hmac.new(key, msg.encode(), hashlib.sha256).hexdigest()
+    return urllib.parse.urlencode(pairs)
+
+
+def _open_page(p, base, user_id, name, chat_id=CHAT_ID):
+    """A stubbed Telegram WebApp page for one user, on the Lodge view."""
+    browser = p.chromium.launch(
+        executable_path=str(CHROME), args=["--no-sandbox"])
+    page = browser.new_page(viewport={"width": 390, "height": 844},
+                            device_scale_factor=2)
+    errors, bad_responses = [], []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.on("requestfailed", lambda r: errors.append(
+        f"requestfailed: {r.url} ({r.failure})"))
+    page.on("console", lambda m: errors.append(m.text)
+            if m.type == "error" else None)
+    page.on("response", lambda r: bad_responses.append(r.url)
+            if r.status >= 400 and "127.0.0.1" in r.url else None)
+    init_data = sign_init_data(user_id, name, f"lodge{chat_id}")
+    page.route("**/telegram-web-app.js", lambda route: route.fulfill(
+        status=200, content_type="text/javascript", body=""))
+    page.route("**/favicon.ico", lambda route: route.fulfill(
+        status=200, content_type="image/png",
+        body=bytes.fromhex(
+            "89504e470d0a1a0a0000000d4948445200000001000000010806000000"
+            "1f15c4890000000a49444154789c6360000000020001e221bc330000"
+            "000049454e44ae426082")))
+    page.add_init_script(
+        "window.Telegram={WebApp:{initData:%s,initDataUnsafe:%s,"
+        "ready(){},expand(){},openLink(){},sendData(){},close(){}}};"
+        % (json.dumps(init_data),
+           json.dumps({"user": {"id": user_id, "first_name": name},
+                       "start_param": f"lodge{chat_id}",
+                       "chat_instance": ""})))
+    page.goto(f"{base}/flip7.html?app=lodge{chat_id}")
+    return browser, page, errors, bad_responses
+
+
+@pytest.fixture(scope="module")
+def server():
+    """The real bot HTTP server, seeded with a started 2-player Lodge
+    game (Ada vs NPC), Telegram calls stubbed out."""
+    send_calls = []
+    patches = []
+    for name, ret in (("send_board",
+                       {"ok": True, "result": {"message_id": 123}}),
+                      ("send", {"ok": True}),
+                      ("edit", {"ok": True}), ("api", {"ok": True}),
+                      ("answer_cb", None)):
+        def _stub(*a, _ret=ret, **k):
+            send_calls.append(a)
+            return _ret
+        patches.append((name, _stub))
+    saved = {}
+    for name, stub in patches:
+        saved[name] = getattr(BOT, name)
+        setattr(BOT, name, stub)
+    g = BOT.LG.new_game(CHAT_ID, USER_ID, USER_NAME)
+    assert BOT.add_npc("lodge", g) is None
+    with patch.object(BOT, "send_board",
+                      return_value={"ok": False}):
+        _, err = BOT.lodge_api_move(
+            {"lodge": {str(CHAT_ID): g}}, CHAT_ID, USER_ID,
+            {"action": "start"})
+    assert err is None
+    assert g["phase"] == "playing"
+    # A second, still-open lobby in another chat (FB-0194: How to play).
+    lobby = BOT.LG.new_game(LOBBY_CHAT_ID, USER_ID, USER_NAME)
+    state = {"lodge": {str(CHAT_ID): g, str(LOBBY_CHAT_ID): lobby},
+             "games": {}}
+    srv = BOT.start_web_server(state)
+    base = f"http://127.0.0.1:{srv.server_address[1]}"
+    try:
+        yield {"state": state, "game": g, "send_calls": send_calls,
+               "base": base}
+    finally:
+        srv.shutdown()
+        for name, orig in saved.items():
+            setattr(BOT, name, orig)
+
+
+def test_lodge_miniapp_renders_started_game(server):
+    # FB-0195: before the fix the board stayed blank (ldTurn empty).
+    if not CHROME.exists():
+        pytest.skip("no Chromium build (python3 -m playwright install chromium)")
+    with sync_playwright() as p:
+        browser, page, errors, bad = _open_page(
+            p, server["base"], USER_ID, USER_NAME)
+        try:
+            page.wait_for_function(
+                "() => document.getElementById('ldTurn').innerText"
+                ".length > 0", timeout=10000)
+            assert "Lodge" in page.locator("h1").inner_text()
+            assert "Round 1" in page.locator("#ldTurn").inner_text()
+            assert page.locator("#ldDisplay .ldrow").count() > 0
+            assert "Ada" in page.locator("#ldPlayers").inner_text()
+            assert not errors, errors
+            assert not bad, bad
+            SHOTS.mkdir(exist_ok=True)
+            page.screenshot(path=str(SHOTS / "lodge-playing.png"))
+        finally:
+            browser.close()
+
+
+def test_lodge_miniapp_lobby_shows_how_to_play(server):
+    # FB-0194: the lobby shows the "How to play" button (Mini App side;
+    # the Telegram lobby message has the same URL button).
+    if not CHROME.exists():
+        pytest.skip("no Chromium build (python3 -m playwright install chromium)")
+    with sync_playwright() as p:
+        browser, page, errors, bad = _open_page(
+            p, server["base"], USER_ID, USER_NAME, LOBBY_CHAT_ID)
+        try:
+            page.wait_for_function(
+                "() => document.getElementById('ldTurn').innerText"
+                ".length > 0", timeout=10000)
+            assert "lobby" in page.locator("#ldTurn").inner_text().lower()
+            assert page.locator("#ldHowTo").is_visible()
+            assert "How to play" in page.locator("#ldHowTo").inner_text()
+            assert page.locator("#ldStart").is_visible()
+            assert not errors, errors
+            assert not bad, bad
+        finally:
+            browser.close()
+
+
+def test_lodge_miniapp_spectator_does_not_create(server):
+    # FB-0195 (spectate-first): a spectator opening the Mini App must
+    # see the game, not spawn a brand-new one in the chat.
+    if not CHROME.exists():
+        pytest.skip("no Chromium build (python3 -m playwright install chromium)")
+    assert len(server["state"]["lodge"]) == 2
+    with sync_playwright() as p:
+        browser, page, errors, bad = _open_page(
+            p, server["base"], SPECTATOR_ID, SPECTATOR_NAME)
+        try:
+            page.wait_for_function(
+                "() => document.getElementById('ldTurn').innerText"
+                ".length > 0", timeout=10000)
+            assert "Round 1" in page.locator("#ldTurn").inner_text()
+            assert not errors, errors
+            assert not bad, bad
+        finally:
+            browser.close()
+    assert len(server["state"]["lodge"]) == 2
+    assert server["state"]["lodge"][str(CHAT_ID)]["phase"] == "playing"

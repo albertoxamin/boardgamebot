@@ -631,26 +631,13 @@ Text commands: `/popcorn`, `/popcorn_join`, `/popcorn_join_npc`,
 `?startapp=popcorn<chat>`. Engine: `popcorn.py`; tests in
 `tests/popcorn/test_popcorn.py`.
 
-## Lodge (2-4 players)
+## Lodge (1-4 players)
 
-A digital version of *Lodge* — a tile-placement game where players build a
-mountain lodge floor by floor and fill its rooms with guests. Each turn you
-must add one room (on its matching floor) or one amenity, then optionally place
-guests from the display and your valet. Guests score 2 points plus a floor
-bonus, and completed amenities add their listed VP. The end is triggered by a
-player reaching 12 guests or the room bag emptying; everyone then finishes the
-same number of turns. Ties go to the later player in turn order. Rules were
-checked against the BGA implementation and the official rulebook. Board art
-was extracted from [the BGA table](https://boardgamearena.com/tableview?table=956494089)
-into `assets/lodge/images/`, `assets/shared/images/covers/lodge.png` and
-`sources/lodge/bga/`. [🎥 How to play](https://youtu.be/JrKc1YeEUyk?si=O-chYk1qCfnjd_LN)
-and the [Board Game Geek page](https://boardgamegeek.com/boardgame/452300) are
-linked here; the Mini App guide button opens the full rules.
+BGG: https://boardgamegeek.com/boardgame/452300
 
-Text commands: `/lodge`, `/lodge_join`, `/lodge_join_npc`, `/lodge_start`,
-`/lodge_move <button-code>`, `/lodge_rules`, `/lodge_cancel` (creator) and
-`/lodge_rematch`. Mini App: board button = `?startapp=lodge<chat>`. Engine:
-`lodge.py`; tests in `tests/lodge/test_lodge.py`.
+A digital version of Lodge — a tile-placement game where players build a mountain lodge floor by floor and fill its rooms with guests. Each turn you must add one room (on its matching floor) or one amenity, then optionally place guests from the display and your valet. Guests score 2 points plus a floor bonus, and completed amenities add their listed VP. The end is triggered by a player reaching 12 guests or the room bag emptying; everyone then finishes the same number of turns. Ties go to the later player in turn order. Rules were checked against the BGA implementation and the official rulebook. Board art was extracted from the BGA table into assets/lodge/images/, assets/shared/images/covers/lodge.png and sources/lodge/bga/.
+
+Text commands: /lodge, /lodge_join, /lodge_join_npc, /lodge_start, /lodge_move <button-code>, /lodge_rules, /lodge_cancel (creator) and /lodge_rematch. Mini App: board button = ?startapp=lodge<chat>. Engine: lodge.py; tests in tests/lodge/test_lodge.py.
 
 ## Files
 

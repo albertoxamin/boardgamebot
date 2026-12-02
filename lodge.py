@@ -1,7 +1,8 @@
 import html
 import random
 
-MIN_PLAYERS = 2
+# FB-0193/FB-0196: Lodge is 1-4 players (official solo rules).
+MIN_PLAYERS = 1
 MAX_PLAYERS = 4
 FLOORS = (1, 2, 3, 4)
 DISPLAY_SLOTS = (0, 1, 2, 3)
@@ -67,7 +68,7 @@ AMENITIES = {
 }
 AMENITY_TILES = tuple(900 + n for n in AMENITIES)
 
-RULES = """<b>Lodge rules</b> (2-4 players, 20-30 min)
+RULES = """<b>Lodge rules</b> (1-4 players, 20-30 min)
 • Build your mountain lodge floor by floor. The elevator is slot 0; your starting room is on floor 1 slot 1. Build rooms to the right on floor 1, or above a supporting room on upper floors. Upper rooms only need support below.
 • On your turn you MUST build exactly one room or amenity from its display. Rooms must go on the matching floor and connect to your lodge. Amenities can go on any floor and follow the same build rules. Viewing Area cannot be built on floor 1. Amenities refill immediately; rooms do not.
 • After building you may place at most one guest from the guest display and one guest from your valet. A guest goes into an empty room matching one of its two colors. Your other color must already be in an orthogonally adjacent room, and that room must also be empty. When you place your valet guest, immediately refill the valet from the guest display.

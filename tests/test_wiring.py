@@ -301,6 +301,19 @@ class RegistryTests(unittest.TestCase):
         self.assertIn("/lodge_move", spec.help_commands)
         self.assertIn("lodge.js", spec.static_assets)
         self.assertIs(bot.GAME_MAKERS["lodge"], bot.LG.new_game)
+        # FB-0197: the Lodge rulebook is saved in assets, so the Mini
+        # App 📖 button (flip7.js builds
+        # assets/<game>/rulebook.pdf from the panel key) opens the real
+        # PDF instead of a 404. Solo starts with 1 Refresh Token, as the
+        # rulebook's solo setup says (3 more wait above the Ski Lift).
+        rb = os.path.join(ROOT, "assets", "lodge", "rulebook.pdf")
+        self.assertTrue(os.path.isfile(rb), rb)
+        with open(rb, "rb") as handle:
+            self.assertEqual(handle.read(5), b"%PDF-")
+        game = bot.LG.new_game(7, 42, "Ada")
+        self.assertIsNone(bot.LG.start_game(game, []))
+        self.assertEqual(
+            [p["refresh_tokens"] for p in game["players"]], [1])
 
     def test_lodge_api_can_add_npc_and_start(self):
         game = bot.LG.new_game(7, 42, "Ada")

@@ -310,5 +310,29 @@ def test_lobby_shows_real_box_cover_art():
     assert yellow > 50000, yellow
 
 
+def test_board_json_tiles_carry_descriptions():
+    # FB-0204: the Mini App shows a description under every tile and
+    # enlarges it on hover. The JS needs the color/amenity info from
+    # board_json — and the display rooms used to reach the JS as dicts
+    # that ldTile treated as numbers, so every room rendered the same
+    # [0,0] sprite. Pin the contract the JS relies on.
+    import bot as BOT
+    g, _ = make_game(2)
+    board = BOT.lodge_board_json(g, 1)
+    rooms = [t for row in board["display"]["rooms"] for t in row if t]
+    assert len(rooms) == 16, len(rooms)
+    assert len({t["tile"] for t in rooms}) > 1
+    for t in rooms:
+        assert t["color"] in (1, 2, 3, 4, 5)
+        assert t["color_name"] in ("purple", "yellow", "green", "blue", "red")
+        assert t["color_icon"]
+    assert len(board["display"]["amenities"]) == 4
+    for a in board["display"]["amenities"]:
+        assert a["name"] and a["vp"] and a["text"] and a["tile"] >= 900
+    assert len(board["amenity_catalog"]) == 22
+    cell = board["players"][0]["floors"][0][0]
+    assert cell["room"] is True and cell["color_name"]
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -673,7 +673,22 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .ldplayers{align-items:stretch}
 .ldlabel{width:100%;font-size:13px;font-weight:800;color:#cbd5e1;margin-top:4px}
 .ldrow{display:flex;gap:3px;margin:2px 0}
-.ldtile{width:34px;height:34px;flex:none;display:inline-block;background-image:url(/assets/lodge/images/lodge-rooms.webp);background-size:170px 204px;border:1px solid #334155;border-radius:4px}
+.ldtile{width:34px;height:34px;flex:none;display:inline-block;background-image:url(/assets/lodge/images/lodge-rooms.webp);background-size:170px 204px;border:1px solid #334155;border-radius:4px;transition:transform .12s ease-out}
+/* FB-0204: hovering a tile enlarges it — grows up from its base so it stays over the board. */
+.ldtile:hover{transform:scale(2);transform-origin:50% 100%;z-index:20;position:relative}
+/* FB-0204: the tile's description under it, always visible. */
+.ldtilewrap{width:64px;flex:none;display:flex;flex-direction:column;align-items:center;gap:2px}
+.ldtiledesc{font-size:10px;line-height:1.2;color:#cbd5e1;text-align:center}
+/* FB-0203: tap-to-build / tap-to-place — the board is the UI, not buttons. */
+.ldtilewrap.ldtap{cursor:pointer}
+.ldtilewrap.ldsel .ldtile{outline:2px solid #4ade80;outline-offset:1px;box-shadow:0 0 10px rgba(74,222,128,.55)}
+.ldguest.ldtap{cursor:pointer}
+.ldguest.ldsel{outline:2px solid #4ade80;outline-offset:1px;box-shadow:0 0 10px rgba(74,222,128,.55)}
+.ldempty.ldghost{border:2px dashed #4ade80;background:rgba(74,222,128,.18);cursor:pointer;animation:ldpulse 1s ease-in-out infinite}
+.ldcell.ldghost{outline:2px dashed #4ade80;outline-offset:1px;background:rgba(74,222,128,.15);cursor:pointer;border-radius:4px}
+.ldhint{width:100%;font-size:13px;font-weight:700;color:#bbf7d0}
+@keyframes ldpulse{0%,100%{opacity:.55}50%{opacity:1}}
+@media (prefers-reduced-motion:reduce){.ldempty.ldghost{animation:none}}
 .ldempty{width:34px;height:34px;flex:none;display:inline-block;border:1px dashed #475569;border-radius:4px;background:#0f172a66}
 .ldcell{display:inline-flex;align-items:center;gap:2px}.ldgsprite{width:30px;height:22px;flex:none;display:inline-block;background-image:url(/assets/lodge/images/lodge-guests.webp);background-size:150px 220px;border-radius:4px}.ldguest{font-size:11px;line-height:1.1;background:#1e293b;border:1px solid #475569;border-radius:999px;padding:1px 5px;white-space:nowrap}
 .ldplayer{flex:1 1 280px;background:#0f172acc;border:1px solid #475569;border-radius:9px;padding:6px;min-width:260px;font-size:12px}
@@ -1032,5 +1047,5 @@ window.PXSCROLL={
 <script data-cfasync="false" src="/assets/fadenfroh/scripts/fadenfroh.js?v=7"></script>
 <script data-cfasync="false" src="/assets/popcorn/scripts/popcorn.js?v=5"></script>
 <script data-cfasync="false" src="/assets/fugu/scripts/fugu.js?v=6"></script>
-<script data-cfasync="false" src="/assets/lodge/scripts/lodge.js?v=2"></script>
+<script data-cfasync="false" src="/assets/lodge/scripts/lodge.js?v=3"></script>
 </body></html>

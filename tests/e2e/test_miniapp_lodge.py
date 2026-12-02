@@ -164,6 +164,46 @@ def test_lodge_miniapp_renders_started_game(server):
             browser.close()
 
 
+def test_lodge_miniapp_tiles_show_color_and_description(server):
+    # FB-0204: hovering a tile enlarges it, and every tile shows its
+    # description underneath. Before the fix the display rooms reached
+    # ldTile as objects, so every room rendered the same [0,0] sprite
+    # (all 16 tiles identical in the reporter's screenshot).
+    if not CHROME.exists():
+        pytest.skip("no Chromium build (python3 -m playwright install chromium)")
+    with sync_playwright() as p:
+        browser, page, errors, bad = _open_page(
+            p, server["base"], USER_ID, USER_NAME)
+        try:
+            page.wait_for_function(
+                "() => document.querySelectorAll('#ldDisplay .ldtile')"
+                ".length > 0", timeout=10000)
+            tiles = page.locator("#ldDisplay .ldtile")
+            assert tiles.count() == 20  # 16 rooms + 4 amenities
+            positions = set()
+            for i in range(16):
+                positions.add(tiles.nth(i).evaluate(
+                    "el => el.style.backgroundPosition"))
+            # More than one sprite cell: the rooms really show colors.
+            assert len(positions) > 1, positions
+            descs = page.locator("#ldDisplay .ldtiledesc")
+            assert descs.count() == 20
+            texts = [descs.nth(i).inner_text() for i in range(20)]
+            assert any("F1" in t for t in texts)
+            assert any("VP" in t for t in texts)
+            assert any("room" in t.lower() or "· F" in t
+                       for t in texts[:16])
+            # Hover enlarges the tile (Fellowship's scale(2) pattern).
+            tiles.first.hover()
+            transform = tiles.first.evaluate(
+                "el => getComputedStyle(el).transform")
+            assert transform != "none", transform
+            assert not errors, errors
+            assert not bad, bad
+        finally:
+            browser.close()
+
+
 def test_lodge_miniapp_lobby_shows_how_to_play(server):
     # FB-0194: the lobby shows the "How to play" button (Mini App side;
     # the Telegram lobby message has the same URL button).
@@ -206,3 +246,49 @@ def test_lodge_miniapp_spectator_does_not_create(server):
             browser.close()
     assert len(server["state"]["lodge"]) == 2
     assert server["state"]["lodge"][str(CHAT_ID)]["phase"] == "playing"
+
+
+def test_lodge_miniapp_tap_to_build(server):
+    # FB-0203: the build step showed a wall of ~20 look-alike buttons
+    # (one per tile x legal slot). Now the board is the UI: tap a
+    # display room, its legal slots light up as ghosts in your lodge,
+    # tap a ghost to build. Runs last: it mutates the shared game.
+    if not CHROME.exists():
+        pytest.skip("no Chromium build (python3 -m playwright install chromium)")
+    with sync_playwright() as p:
+        browser, page, errors, bad = _open_page(
+            p, server["base"], USER_ID, USER_NAME)
+        try:
+            page.wait_for_function(
+                "() => document.querySelectorAll('#ldDisplay .ldtilewrap.ldtap')"
+                ".length > 0", timeout=10000)
+            # No build wall: only the refresh buttons remain (End turn
+            # appears once something is built).
+            assert "🏗️" not in page.locator("#ldActions").inner_text()
+            assert page.locator("#ldActions button").count() <= 5
+            assert "Tap a room" in page.locator(".ldhint").inner_text()
+            before = page.locator("#ldPlayers .ldtile").count()
+            assert before >= 2  # both lodges start with one room each
+            # Tap a display room: it highlights, ghosts light up.
+            page.locator("#ldDisplay .ldtilewrap.ldtap").first.click()
+            page.wait_for_function(
+                "() => document.querySelectorAll('.ldghost').length > 0",
+                timeout=5000)
+            assert page.locator("#ldDisplay .ldtilewrap.ldsel").count() == 1
+            assert page.locator(".ldghost").count() >= 1
+            assert "glowing slot" in page.locator(".ldhint").inner_text()
+            # Tap a ghost: the room is built in the actor's lodge.
+            page.locator(".ldghost").first.click()
+            page.wait_for_function(
+                "() => document.querySelectorAll('#ldPlayers .ldtile')"
+                f".length > {before}", timeout=10000)
+            assert "End turn" in page.locator("#ldActions").inner_text()
+            # After building, guest placement (if any guest fits) is
+            # tap-to-place too — never a button wall.
+            assert "🚶" not in page.locator("#ldActions").inner_text()
+            assert not errors, errors
+            assert not bad, bad
+            SHOTS.mkdir(exist_ok=True)
+            page.screenshot(path=str(SHOTS / "lodge-tap-to-build.png"))
+        finally:
+            browser.close()

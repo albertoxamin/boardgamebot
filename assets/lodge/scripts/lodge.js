@@ -1,4 +1,4 @@
-const LDG={chat_id:null,init:'',board:null,timer:null};
+const LDG={chat_id:null,init:'',board:null,timer:null,sel:null};
 // FB-0194: Lodge tutorial (same URL as the README link).
 const LDG_HOW_TO_PLAY_URL='https://youtu.be/JrKc1YeEUyk?si=O-chYk1qCfnjd_LN';
 const LD_ROOM_POS={1:[2,0],2:[3,0],3:[4,0],4:[0,1],5:[1,1]};
@@ -47,19 +47,90 @@ async function ldMove(action,extra){
  if(r.error)ldLog('⛔ '+r.error);
  if(r.game){LDG.board=r.game;ldRender();}
 }
-function ldTile(tile){
- if(!tile)return '<span class="ldempty"></span>';
- let name='Room',pos;
- if(tile>=900){const n=tile%100;pos=LD_AMENITY_POS[n]||[0,0];name='Amenity '+n;}
- else{const c=Math.floor(tile/100);pos=LD_ROOM_POS[c]||[0,0];
-  name={1:'Purple',2:'Yellow',3:'Green',4:'Blue',5:'Red'}[c]+' room';}
- return '<span class="ldtile" title="'+escapeHtml(name)+'" style="background-position:-'+(pos[0]*34)+'px -'+(pos[1]*34)+'px"></span>';
+function ldAmenityInfo(n){
+ // FB-0204: amenity names/VP/effect text come from the catalog the
+ // board JSON already carries (board.amenity_catalog).
+ const cat=(LDG.board&&LDG.board.amenity_catalog)||[];
+ for(let i=0;i<cat.length;i++)if(cat[i].id===n)return cat[i];
+ return null;
 }
-function ldGuest(info){
+// FB-0204: tiles show their description underneath, always, and grow
+// on hover (see .ldtile:hover in flip7.html). `tile` is a tile number
+// or a board_json object (display room dict, amenity_info dict, or
+// player cell dict); `floor` is the floor the tile sits on, when known.
+// Before this fix the display rooms were passed as objects and every
+// one rendered the same [0,0] sprite — the color was never read.
+// `opts` (FB-0203) is an optional {cls, attrs} for the wrap span —
+// tap-to-build marks tappable display tiles with it.
+function ldTile(tile,floor,opts){
+ if(tile===null||tile===undefined)return '<span class="ldempty"></span>';
+ const t=(typeof tile==='object')?tile:null;
+ const num=t?t.tile:tile;
+ if(!num)return '<span class="ldempty"></span>';
+ let name='Room',pos,desc='';
+ if(num>=900){
+  const n=num%100;
+  const info=(t&&t.amenity)||(t&&t.name?t:null)||ldAmenityInfo(n);
+  pos=LD_AMENITY_POS[n]||[0,0];
+  name=info?info.name:('Amenity '+n);
+  desc=escapeHtml(name)+' · '+(info?info.vp:'?')+' VP'+(info&&info.text?'<br>'+escapeHtml(info.text):'');
+ }else{
+  const c=(t&&t.color)||Math.floor(num/100);
+  pos=LD_ROOM_POS[c]||[0,0];
+  const cname=(t&&t.color_name)||({1:'Purple',2:'Yellow',3:'Green',4:'Blue',5:'Red'}[c]);
+  const cicon=(t&&t.color_icon)||'';
+  name=cname+' room';
+  desc=escapeHtml((cicon?cicon+' ':'')+cname)+(floor?' · F'+floor:'');
+ }
+ return '<span class="ldtilewrap'+(opts&&opts.cls?' '+opts.cls:'')+'"'+(opts&&opts.attrs?' '+opts.attrs:'')+'><span class="ldtile" title="'+escapeHtml(name)+'" style="background-position:-'+(pos[0]*34)+'px -'+(pos[1]*34)+'px"></span><span class="ldtiledesc">'+desc+'</span></span>';
+}
+function ldGuest(info,opts){
  if(!info)return '';
  const pair=Math.floor(info.id/10),variant=info.id%10,row=LD_GUEST_ROW[pair];
  const sprite=(row===undefined)?'':('<span class="ldgsprite" style="background-position:-'+(variant*30)+'px -'+(row*22)+'px"></span>');
- return '<span class="ldguest">'+sprite+escapeHtml(info.colors_text||'')+' F'+info.floor+'</span>';
+ return '<span class="ldguest'+(opts&&opts.cls?' '+opts.cls:'')+'"'+(opts&&opts.attrs?' '+opts.attrs:'')+'>'+sprite+escapeHtml(info.colors_text||'')+' F'+info.floor+'</span>';
+}
+// FB-0203: tap-to-build / tap-to-place (Albert's UX rule: the board is
+// the UI, not buttons — more than ~5 buttons means the design is
+// wrong). The board JSON already sends structured options, so the
+// grouping happens here in JS, no engine change. Selection lives in
+// LDG.sel: {kind:'build', tile} or {kind:'guest', source, guest};
+// ghosts are that selection's legal destination slots in the actor's
+// lodge. Build options group by tile; guest options group by
+// source:guest id. Everything else (refresh, End turn) stays a button.
+function ldGroupOptions(g){
+ const build={},guests={},other=[];
+ (g.options||[]).forEach(o=>{
+  if(o.action==='build_room'||o.action==='build_amenity'){
+   (build[o.params.tile]=build[o.params.tile]||[]).push(o);
+  }else if(o.action==='place_guest'){
+   const k=o.params.source+':'+o.params.guest;
+   (guests[k]=guests[k]||[]).push(o);
+  }else other.push(o);
+ });
+ return {build:build,guests:guests,other:other};
+}
+function ldTargetsForSel(groups){
+ const s=LDG.sel;if(!s)return [];
+ if(s.kind==='build')return groups.build[s.tile]||[];
+ return groups.guests[s.source+':'+s.guest]||[];
+}
+function ldValidateSel(groups){
+ // The 3 s refresh re-renders from the server board; drop a selection
+ // whose options are gone (e.g. the move already landed).
+ if(LDG.sel&&ldTargetsForSel(groups).length===0)LDG.sel=null;
+}
+function ldTapTileOpts(groups,tile){
+ if(!groups||tile===null||tile===undefined)return null;
+ if(!groups.build[tile])return null;
+ const sel=LDG.sel&&LDG.sel.kind==='build'&&LDG.sel.tile===tile;
+ return {cls:'ldtap'+(sel?' ldsel':''),attrs:'data-ldtile="'+tile+'"'};
+}
+function ldTapGuestOpts(groups,source,gid){
+ if(!groups||gid===null||gid===undefined)return null;
+ if(!groups.guests[source+':'+gid])return null;
+ const sel=LDG.sel&&LDG.sel.kind==='guest'&&LDG.sel.source===source&&LDG.sel.guest===gid;
+ return {cls:'ldtap'+(sel?' ldsel':''),attrs:'data-ldguest="'+source+':'+gid+'"'};
 }
 function ldButton(label,fn){
  const b=document.createElement('button');b.type='button';b.className='primary';b.textContent=label;
@@ -67,6 +138,8 @@ function ldButton(label,fn){
 }
 function ldRender(){
  const g=LDG.board;if(!g)return;
+ const groups=ldGroupOptions(g);
+ ldValidateSel(groups);
  const turn=document.getElementById('ldTurn'),display=document.getElementById('ldDisplay'),
   players=document.getElementById('ldPlayers'),actions=document.getElementById('ldActions'),
   join=document.getElementById('ldJoin'),npc=document.getElementById('ldNpc'),
@@ -82,28 +155,62 @@ function ldRender(){
  if(g.phase==='lobby'){display.innerHTML='';players.innerHTML='';}
  else {
   let html='<div class="ldlabel">🏗️ Rooms F1-F4</div>';
-  (g.display.rooms||[]).forEach((row,i)=>{html+='<div class="ldrow">'+(row||[]).map(ldTile).join('')+'</div>';});
-  html+='<div class="ldlabel">🚶 Guests</div>'+(g.display.guests||[]).map(ldGuest).join('');
-  html+='<div class="ldlabel">🎁 Amenities</div>'+(g.display.amenities||[]).map(a=>ldTile(a.tile)).join('');
+  (g.display.rooms||[]).forEach((row,i)=>{html+='<div class="ldrow">'+(row||[]).map(r=>ldTile(r,i+1,ldTapTileOpts(groups,r&&r.tile))).join('')+'</div>';});
+  html+='<div class="ldlabel">🚶 Guests</div>'+(g.display.guests||[]).map(gu=>ldGuest(gu,ldTapGuestOpts(groups,'display',gu&&gu.id))).join('');
+  html+='<div class="ldlabel">🎁 Amenities</div>'+(g.display.amenities||[]).map(a=>ldTile(a,undefined,ldTapTileOpts(groups,a&&a.tile))).join('');
   html+='<div class="ldlabel">🛍️ Bags: rooms '+g.bags.rooms+' · guests '+g.bags.guests+' · amenities '+g.bags.amenities+'</div>';
   display.innerHTML=html;
   players.innerHTML=g.players.map((p,i)=>{
    let maxSlot=1;(p.floors||[]).forEach(cells=>(cells||[]).forEach(c=>{if(c.slot>maxSlot)maxSlot=c.slot;}));
+   // FB-0203: the actor's legal destinations for the current selection.
+   const myTargets=(i===g.actor)?ldTargetsForSel(groups):[];
+   const targetByKey={};myTargets.forEach(o=>{targetByKey[o.params.floor+':'+o.params.slot]=o.code;});
    let ph='<div class="ldplayer"><b>'+escapeHtml(p.name)+'</b>'+(i===g.actor?' · <b>turn</b>':'')+
     ' · 🚶'+p.guest_total+' · floor bonus '+p.floor_bonus+' · amenity '+p.amenity_points+
-    ' · 🏆'+p.score+' · 🔄'+p.refresh_tokens+' · valet '+ldGuest(p.valet)+'<div>';
+    ' · 🏆'+p.score+' · 🔄'+p.refresh_tokens+' · valet '+ldGuest(p.valet,(i===g.actor)?ldTapGuestOpts(groups,'valet',p.valet&&p.valet.id):null)+'<div>';
    for(let f=0;f<4;f++){
     const bySlot={};(p.floors[f]||[]).forEach(c=>bySlot[c.slot]=c);
+    // A build slot can sit one past the row's last cell (e.g. F1 S2
+    // extends the ground floor), so the row stretches to cover it.
+    let rowMax=maxSlot;
+    myTargets.forEach(o=>{if(o.params.floor===f+1&&o.params.slot>rowMax)rowMax=o.params.slot;});
     ph+='<div class="ldrow"><span class="ldlabel" style="width:22px;margin:0">F'+(f+1)+'</span>';
-    for(let s=0;s<=maxSlot;s++){
+    for(let s=0;s<=rowMax;s++){
      const c=bySlot[s];
-     if(!c)ph+='<span class="ldempty"></span>';
-     else ph+='<span class="ldcell">'+ldTile(c.tile)+ldGuest(c.guest)+'</span>';
+     const code=targetByKey[(f+1)+':'+s];
+     if(!c)ph+=code?'<span class="ldempty ldghost" data-ldcode="'+code+'"></span>':'<span class="ldempty"></span>';
+     else ph+='<span class="ldcell'+(code?' ldghost" data-ldcode="'+code:'')+'">'+ldTile(c,f+1)+ldGuest(c.guest)+'</span>';
     }
     ph+='</div>';
    }
    ph+='</div></div>';return ph;
   }).join('');
+  // FB-0203: tap a display tile/guest to select it, tap a ghost slot
+  // in your lodge to place it. Spectators and non-actors get no
+  // data-ldtile / data-ldguest / .ldghost at all (groups is empty for
+  // them), so nothing here is tappable for them.
+  display.querySelectorAll('[data-ldtile]').forEach(el=>{
+   el.addEventListener('click',()=>{
+    const tile=parseInt(el.dataset.ldtile,10);
+    LDG.sel=(LDG.sel&&LDG.sel.kind==='build'&&LDG.sel.tile===tile)?null:{kind:'build',tile:tile};
+    ldRender();
+   });
+  });
+  document.querySelectorAll('#ldDisplay [data-ldguest], #ldPlayers [data-ldguest]').forEach(el=>{
+   el.addEventListener('click',()=>{
+    const parts=el.dataset.ldguest.split(':');
+    const source=parts[0],guest=parseInt(parts[1],10);
+    LDG.sel=(LDG.sel&&LDG.sel.kind==='guest'&&LDG.sel.source===source&&LDG.sel.guest===guest)?null:{kind:'guest',source:source,guest:guest};
+    ldRender();
+   });
+  });
+  players.querySelectorAll('.ldghost').forEach(el=>{
+   el.addEventListener('click',()=>{
+    const code=el.dataset.ldcode;
+    LDG.sel=null;
+    ldMove('move',{code:code});
+   });
+  });
  }
  if(g.phase==='lobby'){
   if(!g.is_player)join.classList.remove('hidden');
@@ -112,7 +219,15 @@ function ldRender(){
  }
  if(g.phase==='game_end'){rematch.classList.remove('hidden');return;}
  if(!g.can_act)return;
- (g.options||[]).forEach(o=>actions.appendChild(ldButton(o.label,()=>ldMove('move',{code:o.code}))));
+ // FB-0203: build and guest-placement options are tap-to-place on the
+ // board now, not buttons — only refresh and End turn stay here.
+ const hint=document.createElement('div');hint.className='ldhint';
+ if(LDG.sel&&LDG.sel.kind==='build')hint.textContent='👆 Tap a glowing slot in your lodge to build there — tap the room again to cancel.';
+ else if(LDG.sel&&LDG.sel.kind==='guest')hint.textContent='👆 Tap a glowing room to place the guest — tap the guest again to cancel.';
+ else if(Object.keys(groups.build).length)hint.textContent='👆 Tap a room or amenity above, then tap where it goes in your lodge.';
+ else if(Object.keys(groups.guests).length)hint.textContent='👆 Tap a guest above (or your valet), then tap a room it can visit.';
+ if(hint.textContent)actions.appendChild(hint);
+ groups.other.forEach(o=>actions.appendChild(ldButton(o.label,()=>ldMove('move',{code:o.code}))));
 }
 document.getElementById('ldJoin').addEventListener('click',()=>ldMove('join'));
 document.getElementById('ldNpc').addEventListener('click',()=>ldMove('join_npc'));

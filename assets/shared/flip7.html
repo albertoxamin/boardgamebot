@@ -664,7 +664,17 @@ button:disabled{opacity:.45;cursor:not-allowed}
 @media (prefers-reduced-motion:reduce){
  .fgcard.fgjustmoved,.fgcentrecard.fgreveal,.fgcard.fgpending-centre,.fgslot.fgmovedslot{animation:none}
 }
-</style></head><body>
+.ldboard{background:linear-gradient(#0f172ade,#0f172ade),url(/assets/lodge/images/lodge-bg.webp) center/cover;border:1px solid #475569;border-radius:10px;padding:8px}
+.ldturn{font-size:18px;font-weight:800;margin:6px 0}
+.lddisplay,.ldplayers,.ldactions{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0}
+.ldplayers{align-items:stretch}
+.ldlabel{width:100%;font-size:13px;font-weight:800;color:#cbd5e1;margin-top:4px}
+.ldrow{display:flex;gap:3px;margin:2px 0}
+.ldtile{width:34px;height:34px;flex:none;display:inline-block;background-image:url(/assets/lodge/images/lodge-rooms.webp);background-size:170px 204px;border:1px solid #334155;border-radius:4px}
+.ldempty{width:34px;height:34px;flex:none;display:inline-block;border:1px dashed #475569;border-radius:4px;background:#0f172a66}
+.ldcell{display:inline-flex;align-items:center;gap:2px}.ldgsprite{width:30px;height:22px;flex:none;display:inline-block;background-image:url(/assets/lodge/images/lodge-guests.webp);background-size:150px 220px;border-radius:4px}.ldguest{font-size:11px;line-height:1.1;background:#1e293b;border:1px solid #475569;border-radius:999px;padding:1px 5px;white-space:nowrap}
+.ldplayer{flex:1 1 280px;background:#0f172acc;border:1px solid #475569;border-radius:9px;padding:6px;min-width:260px;font-size:12px}
+.ldactions button{max-width:100%}</style></head><body>
 <h1>🎴 Flip 7</h1>
 <button id="guideBtn" class="guide-btn hidden" type="button" aria-label="How to play">?</button>
 <a id="rulebookBtn" class="rulebook-btn hidden" href="#" target="_blank" rel="noopener" aria-label="Rulebook">📖</a>
@@ -922,7 +932,17 @@ button:disabled{opacity:.45;cursor:not-allowed}
   <button class="primary hidden" id="fgRematch">🔄 Rematch!</button>
   <div class="log" id="fgLog"></div>
  </div>
-<div id="synced">
+<div id="lodge" class="hidden ldboard">
+  <div id="ldTurn" class="ldturn"></div>
+  <div id="ldDisplay" class="lddisplay"></div>
+  <div id="ldPlayers" class="ldplayers"></div>
+  <div id="ldActions" class="ldactions"></div>
+  <button class="primary hidden" id="ldJoin">🙋 Join</button>
+  <button class="primary hidden" id="ldNpc">🤖 Add NPC</button>
+  <button class="primary hidden" id="ldStart">🎮 Start game</button>
+  <button class="primary hidden" id="ldRematch">🔄 Rematch!</button>
+  <div class="log" id="ldLog"></div>
+</div><div id="synced">
 
 <div id="syncBoard"></div>
 <div id="syncTurn" style="font-size:18px;font-weight:700"></div>
@@ -1005,5 +1025,5 @@ window.PXSCROLL={
 <script data-cfasync="false" src="/assets/fadenfroh/scripts/fadenfroh.js?v=6"></script>
 <script data-cfasync="false" src="/assets/popcorn/scripts/popcorn.js?v=5"></script>
 <script data-cfasync="false" src="/assets/fugu/scripts/fugu.js?v=4"></script>
-
+<script data-cfasync="false" src="/assets/lodge/scripts/lodge.js?v=1"></script>
 </body></html>

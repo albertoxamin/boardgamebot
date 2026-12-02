@@ -631,6 +631,27 @@ Text commands: `/popcorn`, `/popcorn_join`, `/popcorn_join_npc`,
 `?startapp=popcorn<chat>`. Engine: `popcorn.py`; tests in
 `tests/popcorn/test_popcorn.py`.
 
+## Lodge (2-4 players)
+
+A digital version of *Lodge* — a tile-placement game where players build a
+mountain lodge floor by floor and fill its rooms with guests. Each turn you
+must add one room (on its matching floor) or one amenity, then optionally place
+guests from the display and your valet. Guests score 2 points plus a floor
+bonus, and completed amenities add their listed VP. The end is triggered by a
+player reaching 12 guests or the room bag emptying; everyone then finishes the
+same number of turns. Ties go to the later player in turn order. Rules were
+checked against the BGA implementation and the official rulebook. Board art
+was extracted from [the BGA table](https://boardgamearena.com/tableview?table=956494089)
+into `assets/lodge/images/`, `assets/shared/images/covers/lodge.png` and
+`sources/lodge/bga/`. [🎥 How to play](https://youtu.be/JrKc1YeEUyk?si=O-chYk1qCfnjd_LN)
+and the [Board Game Geek page](https://boardgamegeek.com/boardgame/452300) are
+linked here; the Mini App guide button opens the full rules.
+
+Text commands: `/lodge`, `/lodge_join`, `/lodge_join_npc`, `/lodge_start`,
+`/lodge_move <button-code>`, `/lodge_rules`, `/lodge_cancel` (creator) and
+`/lodge_rematch`. Mini App: board button = `?startapp=lodge<chat>`. Engine:
+`lodge.py`; tests in `tests/lodge/test_lodge.py`.
+
 ## Files
 
 - `game.py` – pure engine: deck, scoring, bust/Flip 7, actions, rounds.
@@ -641,6 +662,7 @@ Text commands: `/popcorn`, `/popcorn_join`, `/popcorn_join_npc`,
 - `blackflag.py` – pure engine: Captains, Ships, hidden Roles, card combat, Treasure Chest, Doubloons, Hourglass and win checks.
 - `fadenfroh.py` – pure engine: market drafting, three embroidered rows, 16 scoring cards, feather/hoop bonuses and final choice.
 - `popcorn.py` – pure engine: bag-building movie market, theaters, seating, awards, audience draw and final scoring.
+- `lodge.py` – pure engine: lodge building, guest placement, room/guest refresh, amenities and scoring.
 - `yahtzee.py` – pure engine: dice, scorecard, turns, scoring.
 - `fliptoons.py` – pure engine: deck, grid, abilities, market, final flip.
 - `tornado.py` – pure engine: boats, decks, courses, ranks, movement, Grand Prix.
@@ -676,6 +698,7 @@ Text commands: `/popcorn`, `/popcorn_join`, `/popcorn_join_npc`,
 - `tests/rumblenation/test_rumblenation.py` – Rumble Nation engine tests: `python3 -m pytest tests/rumblenation/test_rumblenation.py`
 - `tests/fadenfroh/test_fadenfroh.py` – Fadenfroh engine tests: `python3 -m pytest tests/fadenfroh/test_fadenfroh.py`
 - `tests/popcorn/test_popcorn.py` – Popcorn engine tests: `python3 -m pytest tests/popcorn/test_popcorn.py`
+- `tests/lodge/test_lodge.py` – Lodge engine tests: `python3 -m pytest tests/lodge/test_lodge.py`
 - `assets/shared/flip7.html` – Mini App shell for all games (synced; one page, per-game view scripts)
 - `assets/yahtzee/scripts/yahtzee.js` – Yahtzee Mini App view (synced)
 - `assets/regicide/scripts/regicide.js` – Regicide Mini App view (synced, viewer-filtered hands)
@@ -705,7 +728,10 @@ Text commands: `/popcorn`, `/popcorn_join`, `/popcorn_join_npc`,
 - `assets/fadenfroh/images/fadenfroh-*.webp` and `sources/fadenfroh/bga/` – BGA-extracted Fadenfroh fabric, scoring, starting-card and token art
 - `assets/popcorn/scripts/popcorn.js` – Popcorn Mini App view (synced, bot-driven board)
 - `assets/popcorn/images/popcorn-board.webp` and `assets/shared/images/covers/popcorn.jpg` – BGA-extracted Popcorn board and cover art
+- `assets/lodge/scripts/lodge.js` – Lodge Mini App view (synced, BGA sprites and build/guest buttons)
+- `assets/lodge/images/lodge-*.webp` and `assets/shared/images/covers/lodge.png` – BGA-extracted Lodge rooms, guests, tokens, lifts, background and cover art
 - `sources/popcorn/bga/` – BGA Popcorn box/banner/display screenshots
+- `sources/lodge/bga/` – BGA Lodge sprite sheets and client modules
 - `assets/popcorn/rulebook.pdf` and `sources/popcorn/rulebook.pdf` – official Popcorn rulebook
 - `sources/tokaidoduo/bga/` – BGA sprite sheets for Tokaido Duo (dice, wares, waves, paintings, boutiques, character boards)
 - `assets/artichokes/images/artichokes_cards/` – BGA card art (0–9 vegetables, 10–14 Artichokes, 15 Rhubarb, 16 back)

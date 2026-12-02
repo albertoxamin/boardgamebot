@@ -192,6 +192,30 @@ class RegistryTests(unittest.TestCase):
         self.assertIn("retrying", js)
         self.assertIn("setTimeout(pcLoad,5000)", js)
 
+    def test_lodge_wiring_present(self):
+        spec = GR.GAMES_BY_KEY["lodge"]
+        self.assertIs(bot.RENDERERS["lodge"], bot.lodge_render)
+        self.assertIs(bot.RULES_BY_KEY["lodge"], bot.LODGE_RULES)
+        self.assertEqual(spec.command, "/lodge")
+        self.assertIn("/lodge_move", spec.help_commands)
+        self.assertIn("lodge.js", spec.static_assets)
+        self.assertIs(bot.GAME_MAKERS["lodge"], bot.LG.new_game)
+
+    def test_lodge_api_can_add_npc_and_start(self):
+        game = bot.LG.new_game(7, 42, "Ada")
+        state = {"lodge": {"7": game}}
+        with patch.object(bot, "send_board", return_value={"ok": False}):
+            _, err = bot.lodge_api_move(state, 7, 42, {"action": "join_npc"})
+        self.assertIsNone(err)
+        self.assertTrue(game["players"][1]["npc"])
+        with patch.object(bot, "send_board", return_value={"ok": False}):
+            _, err = bot.lodge_api_move(state, 7, 42, {"action": "start"})
+        self.assertIsNone(err)
+        self.assertEqual(game["phase"], "playing")
+        board = bot.lodge_board_json(game, 42)
+        self.assertTrue(board["can_act"])
+        self.assertEqual(board["key"], "lodge")
+
     def test_open_lobbies_filters_chat_and_phase(self):
         state = {key: {} for key in GR.GAME_KEYS}
         state["leaves"]["7"] = {"phase": "lobby", "players": [{}, {}]}

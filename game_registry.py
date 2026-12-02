@@ -286,6 +286,18 @@ GAME_SPECS = (
         static_assets=("fugu.js", "fugu-cards.webp", "coral-icons.webp",
                        "score-icons.webp", "victory-puff.webp"),
     ),
+    GameSpec(
+        key="lodge", name="🏔️ Lodge", command="/lodge", join_command="/lodge_join",
+        description="build a mountain lodge, fill it with guests",
+        help_commands=("/lodge_join", "/lodge_join_npc", "/lodge_start",
+                       "/lodge_move", "/lodge_rules", "/lodge_cancel", "/lodge_rematch"),
+        web_label="🎮 Play Lodge (HTML)", callback_prefix="ldg",
+        min_players=2, max_players=4, npc_full="⛔ Lodge is 2-4 players (full).",
+        rematch_phases=("game_end",), cover="lodge.png",
+        module="lodge", web_module="lodge",
+        static_assets=("lodge.js", "lodge-rooms.webp", "lodge-guests.webp",
+                       "lodge-tokens.webp", "lodge-lifts.webp", "lodge-bg.webp"),
+    ),
 )
 
 

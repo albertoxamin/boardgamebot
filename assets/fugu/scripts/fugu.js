@@ -1,4 +1,6 @@
 const FG_ = {chat_id: null, init: '', board: null, timer: null, sel: null, anchor: false};
+// FB-0185: Fugu how-to-play video tutorial (Annalisa's link).
+const FG_HOW_TO_PLAY_URL = 'https://www.youtube.com/watch?v=cIjUJmWhCTM';
 // Fugu Mini App: the board is the UI (Albert's rule, FB-0126). Tap a
 // centre card, then tap a slot in your own row — the legal slots light
 // up with a ghost of where the card lands. One small mode switch
@@ -152,8 +154,9 @@ function fgRender() {
   const turn = document.getElementById('fgTurn'), centre = document.getElementById('fgCentre'),
     players = document.getElementById('fgPlayers'), actions = document.getElementById('fgActions'),
     join = document.getElementById('fgJoin'), npc = document.getElementById('fgNpc'),
-    start = document.getElementById('fgStart'), rematch = document.getElementById('fgRematch');
-  [join, npc, start, rematch].forEach(el => el.classList.add('hidden'));
+    start = document.getElementById('fgStart'), rematch = document.getElementById('fgRematch'),
+    howto = document.getElementById('fgHowTo');
+  [join, npc, start, rematch, howto].forEach(el => el.classList.add('hidden'));
   actions.innerHTML = '';
   document.getElementById('fgLog').textContent = (g.log || []).join('\n');
   const me = g.players[g.actor];
@@ -251,6 +254,7 @@ function fgRender() {
     if (!g.is_player) join.classList.remove('hidden');
     npc.classList.remove('hidden');
     start.classList.remove('hidden');
+    howto.classList.remove('hidden');
     return;
   }
   if (g.phase === 'game_end') {
@@ -296,5 +300,12 @@ function fgRender() {
 document.getElementById('fgJoin').addEventListener('click', () => fgMove('join'));
 document.getElementById('fgNpc').addEventListener('click', () => fgMove('join_npc'));
 document.getElementById('fgStart').addEventListener('click', () => fgMove('start'));
+document.getElementById('fgHowTo').addEventListener('click', () => {
+  try {
+    if (window.Telegram && Telegram.WebApp && Telegram.WebApp.openLink)
+      Telegram.WebApp.openLink(FG_HOW_TO_PLAY_URL);
+    else window.open(FG_HOW_TO_PLAY_URL, '_blank');
+  } catch (e) { window.open(FG_HOW_TO_PLAY_URL, '_blank'); }
+});
 document.getElementById('fgRematch').addEventListener('click', () => fgMove('rematch'));
 fgLoad();

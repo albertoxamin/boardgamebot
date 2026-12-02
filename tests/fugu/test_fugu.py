@@ -304,7 +304,13 @@ def test_miniapp_row_numbers_npc_turn_and_autoplay_wiring():
     assert ".fgnumbadge{position:absolute;" in html
     # Rows are 9+9: 34px cards, 9x34 + 8x3 gap = 330 <= 336 panel width.
     assert ".fgrowcard{width:34px;height:68px}" in html
-    assert "fugu.js?v=4" in html
+    assert "fugu.js?v=5" in html
+    # FB-0185: lobby "🎥 How to play" button linking to Annalisa's tutorial.
+    assert 'id="fgHowTo"' in html
+    assert "FG_HOW_TO_PLAY_URL" in js
+    assert "https://www.youtube.com/watch?v=cIjUJmWhCTM" in js
+    assert "howto.classList.remove('hidden')" in js
+    assert "Telegram.WebApp.openLink(FG_HOW_TO_PLAY_URL)" in js
     # FB-0183: "the top cards are vertical and below the players hands" —
     # the centre-card class was 'fgcentre', the same class as the #fgCentre
     # container, so a width/height rule on it squeezed the container to

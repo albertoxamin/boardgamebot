@@ -359,6 +359,57 @@ def test_sprite_sheet_grid():
     assert FG.BACK_POS == (6, 7) and FG.LEGEND_POS == (5, 7)
 
 
+def test_lobby_shows_real_box_cover_art():
+    # FB-0186: the lobby photo was a 3-card banner crop (480x300), not the
+    # box. The cover is now the real box art: the FUGU panel cropped from
+    # the rulebook PDF (assets/fugu/rulebook.pdf p.1, panel x 24-409,
+    # y 98-453 at 200 dpi) — the same art as the printed box.
+    import bot as BOT
+    import game_registry as GR
+    from PIL import Image
+    cover = Image.open(os.path.join(ROOT, "assets", "shared", "images",
+                                    "covers", "fugu.jpg"))
+    assert cover.size == (385, 355), cover.size
+    assert GR.GAMES_BY_KEY["fugu"].cover == "fugu.jpg"
+    path = BOT.cover_path("fugu")
+    assert path and os.path.isfile(path), path
+    # The box panel is Helvetiq blue with white FUGU lettering (JPEG is
+    # lossy, so check the panel colour with a tolerance).
+    px = cover.convert("RGB")
+
+    def close(a, b, tol=15):
+        return all(abs(x - y) <= tol for x, y in zip(a, b))
+
+    assert close(px.getpixel((100, 20)), (104, 142, 201)), px.getpixel((100, 20))
+    assert close(px.getpixel((200, 340)), (104, 142, 201)), px.getpixel((200, 340))
+    white = sum(1 for p in px.getdata()
+                if p[0] > 235 and p[1] > 235 and p[2] > 235)
+    assert white > 20000, white  # the white FUGU title + icons
+
+
+def test_lobby_sends_cover_photo():
+    # FB-0186: the lobby must actually go out as a photo (send_photo with
+    # the cover), not a plain text message.
+    import bot as BOT
+    seen = {}
+
+    def fake_photo(chat_id, path, caption="", kb=None):
+        seen["path"] = path
+        seen["caption"] = caption
+        return {"ok": True, "result": {"message_id": 7}}
+
+    orig = BOT.send_photo
+    BOT.send_photo = fake_photo
+    try:
+        g = FG.new_game(-1004393094474, 260266092, "Alberto")
+        assert g["phase"] == "lobby"
+        BOT.fugu_render(g)
+    finally:
+        BOT.send_photo = orig
+    assert seen.get("path") == BOT.cover_path("fugu"), seen
+    assert "Fugu lobby" in seen.get("caption", "")
+
+
 if __name__ == "__main__":
     import pytest
     raise SystemExit(pytest.main([__file__, "-q"]))

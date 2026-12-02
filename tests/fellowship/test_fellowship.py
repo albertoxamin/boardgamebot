@@ -343,3 +343,49 @@ if __name__ == "__main__":
         fn()
         print("ok", fn.__name__)
     print(f"{len(fns)} tests passed")
+
+
+def test_lobby_shows_real_box_cover_art():
+    # FB-0186: the lobby photo was a placeholder — a gold ring drawn on a
+    # green field (640x800, 78 colours) — not the box. The cover is now the
+    # real box art cropped from the rulebook PDF (assets/fellowship/
+    # rulebook.pdf p.1: the ring stained-glass art + title, x 54-845,
+    # y 54-934 at 200 dpi).
+    import bot as BOT
+    import game_registry as GR
+    from PIL import Image
+    cover = Image.open(os.path.join(ROOT, "assets", "shared", "images",
+                                    "covers", "fellowship.png"))
+    assert cover.size == (791, 880), cover.size
+    assert GR.GAMES_BY_KEY["fellowship"].cover == "fellowship.png"
+    path = BOT.cover_path("fellowship")
+    assert path and os.path.isfile(path), path
+    px = cover.convert("RGB")
+    # Not the old placeholder: the real art has tens of thousands of colours.
+    assert len(px.getcolors(maxcolors=10000000) or []) > 10000
+    # Cream title area at the bottom, red stained glass in the ring art.
+    assert px.getpixel((400, 850)) == (239, 237, 217), px.getpixel((400, 850))
+    assert px.getpixel((395, 300)) == (223, 100, 109), px.getpixel((395, 300))
+
+
+def test_lobby_sends_cover_photo():
+    # FB-0186: the lobby must actually go out as a photo (send_photo with
+    # the cover), not a plain text message.
+    import bot as BOT
+    seen = {}
+
+    def fake_photo(chat_id, path, caption="", kb=None):
+        seen["path"] = path
+        seen["caption"] = caption
+        return {"ok": True, "result": {"message_id": 7}}
+
+    orig = BOT.send_photo
+    BOT.send_photo = fake_photo
+    try:
+        g = F.new_game(-1004393094474, 260266092, "Alberto", 1)
+        assert g["phase"] == "lobby"
+        BOT.fotr_render(g)
+    finally:
+        BOT.send_photo = orig
+    assert seen.get("path") == BOT.cover_path("fellowship"), seen
+    assert "Fellowship" in seen.get("caption", "")

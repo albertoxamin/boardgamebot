@@ -1,4 +1,4 @@
-const LDG={chat_id:null,init:'',board:null,timer:null,sel:null};
+const LDG={chat_id:null,init:'',board:null,timer:null,sel:null,why:null};
 // FB-0194: Lodge tutorial (same URL as the README link).
 const LDG_HOW_TO_PLAY_URL='https://youtu.be/JrKc1YeEUyk?si=O-chYk1qCfnjd_LN';
 // FB-0207: tiles are 64px (was 34px, then 50px) and guest sprites 45x33 (was
@@ -51,6 +51,7 @@ async function ldRefresh(){
  if(r.game){LDG.board=r.game;ldRender();}
 }
 async function ldMove(action,extra){
+ LDG.why=null;
  const body=Object.assign({chat_id:LDG.chat_id,action:action,init_data:LDG.init},extra||{});
  const r=await ldApi('/api/lodge/move',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
  if(r.events)r.events.forEach(e=>ldLog(e));
@@ -144,9 +145,21 @@ function ldTapTileOpts(groups,tile){
 }
 function ldTapGuestOpts(groups,source,gid){
  if(!groups||gid===null||gid===undefined)return null;
- if(!groups.guests[source+':'+gid])return null;
- const sel=LDG.sel&&LDG.sel.kind==='guest'&&LDG.sel.source===source&&LDG.sel.guest===gid;
- return {cls:'ldtap'+(sel?' ldsel':''),attrs:'data-ldguest="'+source+':'+gid+'"'};
+ if(groups.guests[source+':'+gid]){
+  const sel=LDG.sel&&LDG.sel.kind==='guest'&&LDG.sel.source===source&&LDG.sel.guest===gid;
+  return {cls:'ldtap'+(sel?' ldsel':''),attrs:'data-ldguest="'+source+':'+gid+'"'};
+ }
+ // FB-0210: before building, no place_guest option exists, so guests
+ // rendered with no data-ldguest at all — tapping one did nothing and
+ // Annalisa reported she couldn't click guests to place them. The
+ // rulebook is explicit (build a room/amenity first, THEN you may place
+ // guests), so keep guests tappable pre-build and explain the order on
+ // tap instead of leaving them dead. Spectators/non-actors get null
+ // here because can_act is false for them.
+ const b=LDG.board;
+ if(b&&b.can_act&&b.turn&&!b.turn.built)
+  return {cls:'ldtap',attrs:'data-ldguest="'+source+':'+gid+'" data-ldwhy="build"'};
+ return null;
 }
 function ldButton(label,fn){
  const b=document.createElement('button');b.type='button';b.className='primary';b.textContent=label;
@@ -156,6 +169,9 @@ function ldRender(){
  const g=LDG.board;if(!g)return;
  const groups=ldGroupOptions(g);
  ldValidateSel(groups);
+ // FB-0210: once the player has built, the "build first" explanation
+ // no longer applies — guests are tappable for real now.
+ if(LDG.why==='build-first'&&g.turn&&g.turn.built)LDG.why=null;
  const turn=document.getElementById('ldTurn'),display=document.getElementById('ldDisplay'),
   players=document.getElementById('ldPlayers'),actions=document.getElementById('ldActions'),
   join=document.getElementById('ldJoin'),npc=document.getElementById('ldNpc'),
@@ -211,6 +227,7 @@ function ldRender(){
   display.querySelectorAll('[data-ldtile]').forEach(el=>{
    el.addEventListener('click',()=>{
     const tile=parseInt(el.dataset.ldtile,10);
+    LDG.why=null;
     LDG.sel=(LDG.sel&&LDG.sel.kind==='build'&&LDG.sel.tile===tile)?null:{kind:'build',tile:tile};
     ldRender();
    });
@@ -219,7 +236,16 @@ function ldRender(){
    el.addEventListener('click',()=>{
     const parts=el.dataset.ldguest.split(':');
     const source=parts[0],guest=parseInt(parts[1],10);
-    LDG.sel=(LDG.sel&&LDG.sel.kind==='guest'&&LDG.sel.source===source&&LDG.sel.guest===guest)?null:{kind:'guest',source:source,guest:guest};
+    const targets=groups.guests[source+':'+guest]||[];
+    if(targets.length){
+     // A guest with legal slots: select it (tap again to cancel).
+     LDG.why=null;
+     LDG.sel=(LDG.sel&&LDG.sel.kind==='guest'&&LDG.sel.source===source&&LDG.sel.guest===guest)?null:{kind:'guest',source:source,guest:guest};
+    }else if(el.dataset.ldwhy==='build'){
+     // FB-0210: pre-build tap — no slots yet, so explain the order
+     // instead of silently doing nothing.
+     LDG.why='build-first';
+    }else return;
     ldRender();
    });
   });
@@ -241,10 +267,12 @@ function ldRender(){
  // FB-0203: build and guest-placement options are tap-to-place on the
  // board now, not buttons — only refresh and End turn stay here.
  const hint=document.createElement('div');hint.className='ldhint';
- if(LDG.sel&&LDG.sel.kind==='build')hint.textContent='👆 Tap a glowing slot in your lodge to build there — tap the room again to cancel.';
+ if(LDG.why==='build-first')hint.textContent='👆 First build a room or amenity — then you can place guests.';
+ else if(LDG.sel&&LDG.sel.kind==='build')hint.textContent='👆 Tap a glowing slot in your lodge to build there — tap the room again to cancel.';
  else if(LDG.sel&&LDG.sel.kind==='guest')hint.textContent='👆 Tap a glowing room to place the guest — tap the guest again to cancel.';
- else if(Object.keys(groups.build).length)hint.textContent='👆 Tap a room or amenity above, then tap where it goes in your lodge.';
+ else if(Object.keys(groups.build).length)hint.textContent='👆 Tap a room or amenity above to build it — then you can place a guest.';
  else if(Object.keys(groups.guests).length)hint.textContent='👆 Tap a guest above (or your valet), then tap a room it can visit.';
+ else if(g.turn&&g.turn.built)hint.textContent='No guest fits your rooms right now — a guest needs two empty adjacent rooms of its colours.';
  if(hint.textContent)actions.appendChild(hint);
  groups.other.forEach(o=>actions.appendChild(ldButton(o.label,()=>ldMove('move',{code:o.code}))));
 }

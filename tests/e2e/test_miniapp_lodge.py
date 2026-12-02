@@ -305,6 +305,80 @@ def test_lodge_miniapp_spectator_does_not_create(server):
     assert server["state"]["lodge"][str(CHAT_ID)]["phase"] == "playing"
 
 
+def test_lodge_miniapp_guests_explain_build_first(server):
+    # FB-0210: Annalisa — "non mi lascia cliccare sui guests per
+    # piazzarli". At turn start (before building) the engine offers no
+    # place_guest option — the rulebook says you MUST build a room or
+    # amenity first, THEN you may place guests — but the Mini App
+    # rendered guests with no data-ldguest at all, so tapping one did
+    # nothing and the hint never mentioned guests. Now guests stay
+    # tappable pre-build and the tap explains the order. Runs in its
+    # own fresh game so the build here does not disturb the shared
+    # game that test_lodge_miniapp_tap_to_build uses.
+    if not CHROME.exists():
+        pytest.skip("no Chromium build (python3 -m playwright install chromium)")
+    chat_id = 9
+    g2 = BOT.LG.new_game(chat_id, USER_ID, USER_NAME)
+    assert BOT.add_npc("lodge", g2) is None
+    with patch.object(BOT, "send_board", return_value={"ok": False}):
+        _, err = BOT.lodge_api_move(
+            {"lodge": {str(chat_id): g2}}, chat_id, USER_ID,
+            {"action": "start"})
+    assert err is None
+    assert g2["phase"] == "playing"
+    server["state"]["lodge"][str(chat_id)] = g2
+    with sync_playwright() as p:
+        browser, page, errors, bad = _open_page(
+            p, server["base"], USER_ID, USER_NAME, chat_id)
+        try:
+            page.wait_for_function(
+                "() => document.querySelectorAll('#ldDisplay .ldguest')"
+                ".length > 0", timeout=10000)
+            # The turn-start hint states the order: build, then guests.
+            assert "then you can place a guest" in page.locator(
+                ".ldhint").inner_text()
+            # Every display guest is tappable (pointer cursor).
+            guests = page.locator("#ldDisplay [data-ldguest]")
+            assert guests.count() == 4
+            assert guests.first.evaluate(
+                "el => getComputedStyle(el).cursor") == "pointer"
+            # Tapping a guest before building explains instead of
+            # silently doing nothing — and selects nothing.
+            guests.first.click()
+            page.wait_for_function(
+                "() => document.querySelector('.ldhint').innerText"
+                ".includes('First build')", timeout=5000)
+            assert page.locator(
+                "#ldDisplay .ldguest.ldsel").count() == 0
+            assert "First build a room or amenity" in page.locator(
+                ".ldhint").inner_text()
+            # Build a room: the pre-build explanation is gone for good.
+            page.locator("#ldDisplay .ldtilewrap.ldtap").first.click()
+            page.wait_for_function(
+                "() => document.querySelectorAll('.ldghost').length > 0",
+                timeout=5000)
+            page.locator(".ldghost").first.click()
+            page.wait_for_function(
+                "() => document.querySelectorAll('[data-ldwhy]').length"
+                " === 0", timeout=10000)
+            assert "First build" not in page.locator(
+                ".ldhint").inner_text()
+            # If a guest fits now, it selects and its legal rooms glow.
+            placeable = page.locator("#ldDisplay [data-ldguest]")
+            if placeable.count():
+                placeable.first.click()
+                page.wait_for_function(
+                    "() => document.querySelectorAll('#ldDisplay "
+                    ".ldguest.ldsel').length > 0", timeout=5000)
+                assert page.locator("#ldPlayers .ldghost").count() >= 1
+                assert "glowing room" in page.locator(
+                    ".ldhint").inner_text()
+            assert not errors, errors
+            assert not bad, bad
+        finally:
+            browser.close()
+
+
 def test_lodge_miniapp_tap_to_build(server):
     # FB-0203: the build step showed a wall of ~20 look-alike buttons
     # (one per tile x legal slot). Now the board is the UI: tap a

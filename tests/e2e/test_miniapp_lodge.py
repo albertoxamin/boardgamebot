@@ -189,15 +189,72 @@ def test_lodge_miniapp_tiles_show_color_and_description(server):
             descs = page.locator("#ldDisplay .ldtiledesc")
             assert descs.count() == 20
             texts = [descs.nth(i).inner_text() for i in range(20)]
-            assert any("F1" in t for t in texts)
+            # FB-0207: room captions are one line ("🟣 purple") — the
+            # floor moved to the row label, so no "· F1" in the caption
+            # and nothing wraps into the next tile's caption.
+            assert all(any(c in t.lower() for c in (
+                "purple", "yellow", "green", "blue", "red"))
+                for t in texts[:16])
+            assert not any("· F" in t for t in texts[:16])
             assert any("VP" in t for t in texts)
-            assert any("room" in t.lower() or "· F" in t
-                       for t in texts[:16])
+            row_labels = page.locator("#ldDisplay .ldrow .ldlabel")
+            assert row_labels.count() == 4
+            assert [row_labels.nth(i).inner_text() for i in range(4)] == [
+                "F1", "F2", "F3", "F4"]
             # Hover enlarges the tile (Fellowship's scale(2) pattern).
             tiles.first.hover()
             transform = tiles.first.evaluate(
                 "el => getComputedStyle(el).transform")
             assert transform != "none", transform
+            assert not errors, errors
+            assert not bad, bad
+        finally:
+            browser.close()
+
+
+def test_lodge_miniapp_tiles_big_full_width_rows(server):
+    # FB-0207 (second attempt): the first fix (34px -> 50px) was voted
+    # "not fixed". Root cause: .lddisplay is a wrapping flex row, so the
+    # four floor rows flowed side by side and all 16 tiles squeezed into
+    # one long strip with clipped captions. Now each floor is its own
+    # full-width row, tiles are 64px, captions are one line, and amenity
+    # cards get a wider wrap. Runs at the 390px phone viewport, so it
+    # also pins no horizontal overflow there.
+    if not CHROME.exists():
+        pytest.skip("no Chromium build (python3 -m playwright install chromium)")
+    with sync_playwright() as p:
+        browser, page, errors, bad = _open_page(
+            p, server["base"], USER_ID, USER_NAME)
+        try:
+            page.wait_for_function(
+                "() => document.querySelectorAll('#ldDisplay .ldtile')"
+                ".length > 0", timeout=10000)
+            tiles = page.locator("#ldDisplay .ldtile")
+            # CSS width 64px (offsetWidth 66: the 1px border sits
+            # outside the content box, as before).
+            assert tiles.first.evaluate(
+                "el => getComputedStyle(el).width") == "64px"
+            assert tiles.first.evaluate(
+                "el => getComputedStyle(el).height") == "64px"
+            # The four floor rows stack vertically, one per line.
+            rows = page.locator("#ldDisplay .ldrow")
+            assert rows.count() == 4
+            ys = [rows.nth(i).evaluate(
+                "el => el.getBoundingClientRect().top")
+                for i in range(4)]
+            assert ys == sorted(ys) and len(set(ys)) == 4, ys
+            widths = [rows.nth(i).evaluate(
+                "el => el.getBoundingClientRect().width")
+                for i in range(4)]
+            assert all(w <= 390 for w in widths), widths
+            # Amenity cards are wider than room tiles.
+            amen = page.locator("#ldDisplay .ldtilewrap.ldamen")
+            assert amen.count() == 4
+            assert amen.first.evaluate(
+                "el => el.offsetWidth") == 150
+            # No horizontal overflow at phone width.
+            assert page.evaluate(
+                "() => document.documentElement.scrollWidth") <= 390
             assert not errors, errors
             assert not bad, bad
         finally:

@@ -1,6 +1,11 @@
 const LDG={chat_id:null,init:'',board:null,timer:null,sel:null};
 // FB-0194: Lodge tutorial (same URL as the README link).
 const LDG_HOW_TO_PLAY_URL='https://youtu.be/JrKc1YeEUyk?si=O-chYk1qCfnjd_LN';
+// FB-0207: tiles are 64px (was 34px, then 50px) and guest sprites 45x33 (was
+// 30x22) — the sprite offsets below must match .ldtile/.ldgsprite in
+// flip7.html, or the wrong cell of the sheet shows. The sheet cells are
+// 192px native, so 64px is a clean 3x downscale and stays sharp.
+const LD_TILE=64,LD_GUEST_W=45,LD_GUEST_H=33;
 const LD_ROOM_POS={1:[2,0],2:[3,0],3:[4,0],4:[0,1],5:[1,1]};
 const LD_AMENITY_POS={1:[2,1],2:[3,1],3:[4,1],4:[0,2],5:[1,2],6:[2,2],7:[3,2],8:[4,2],9:[0,3],10:[1,3],11:[2,3],12:[3,3],13:[4,3],14:[0,4],15:[1,4],16:[2,4],17:[3,4],18:[4,4],19:[0,5],20:[1,5],21:[2,5],22:[3,5]};
 const LD_GUEST_ROW={34:0,25:1,15:2,23:3,12:4,35:5,24:6,13:7,14:8,45:9};
@@ -80,14 +85,20 @@ function ldTile(tile,floor,opts){
   const cname=(t&&t.color_name)||({1:'Purple',2:'Yellow',3:'Green',4:'Blue',5:'Red'}[c]);
   const cicon=(t&&t.color_icon)||'';
   name=cname+' room';
-  desc=escapeHtml((cicon?cicon+' ':'')+cname)+(floor?' · F'+floor:'');
+  // FB-0207: no "· F<n>" here — the floor is the row's label now (see
+  // ldRender), so the caption stays one line ("🟣 purple") and never
+  // wraps into the next tile's caption.
+  desc=escapeHtml((cicon?cicon+' ':'')+cname);
  }
- return '<span class="ldtilewrap'+(opts&&opts.cls?' '+opts.cls:'')+'"'+(opts&&opts.attrs?' '+opts.attrs:'')+'><span class="ldtile" title="'+escapeHtml(name)+'" style="background-position:-'+(pos[0]*34)+'px -'+(pos[1]*34)+'px"></span><span class="ldtiledesc">'+desc+'</span></span>';
+ // FB-0207: amenities get the wider .ldamen wrap (name · VP + effect
+ // text need the room), rooms keep the narrow wrap.
+ const amenCls=(num>=900)?' ldamen':'';
+ return '<span class="ldtilewrap'+amenCls+(opts&&opts.cls?' '+opts.cls:'')+'"'+(opts&&opts.attrs?' '+opts.attrs:'')+'><span class="ldtile" title="'+escapeHtml(name)+'" style="background-position:-'+(pos[0]*LD_TILE)+'px -'+(pos[1]*LD_TILE)+'px"></span><span class="ldtiledesc">'+desc+'</span></span>';
 }
 function ldGuest(info,opts){
  if(!info)return '';
  const pair=Math.floor(info.id/10),variant=info.id%10,row=LD_GUEST_ROW[pair];
- const sprite=(row===undefined)?'':('<span class="ldgsprite" style="background-position:-'+(variant*30)+'px -'+(row*22)+'px"></span>');
+ const sprite=(row===undefined)?'':('<span class="ldgsprite" style="background-position:-'+(variant*LD_GUEST_W)+'px -'+(row*LD_GUEST_H)+'px"></span>');
  return '<span class="ldguest'+(opts&&opts.cls?' '+opts.cls:'')+'"'+(opts&&opts.attrs?' '+opts.attrs:'')+'>'+sprite+escapeHtml(info.colors_text||'')+' F'+info.floor+'</span>';
 }
 // FB-0203: tap-to-build / tap-to-place (Albert's UX rule: the board is
@@ -154,8 +165,11 @@ function ldRender(){
  else turn.innerHTML='🏔️ Round '+g.round+(g.final?' (FINAL)':'')+(g.can_act?' · <b>your move</b>':'')+' · '+names;
  if(g.phase==='lobby'){display.innerHTML='';players.innerHTML='';}
  else {
-  let html='<div class="ldlabel">🏗️ Rooms F1-F4</div>';
-  (g.display.rooms||[]).forEach((row,i)=>{html+='<div class="ldrow">'+(row||[]).map(r=>ldTile(r,i+1,ldTapTileOpts(groups,r&&r.tile))).join('')+'</div>';});
+  // FB-0207: one floor per full-width row, labelled F1-F4 at its start
+  // — before this the four rows flowed side by side in the flex
+  // .lddisplay and all 16 tiles squeezed into one strip.
+  let html='<div class="ldlabel">🏗️ Rooms</div>';
+  (g.display.rooms||[]).forEach((row,i)=>{html+='<div class="ldrow"><span class="ldlabel" style="width:22px;margin:0">F'+(i+1)+'</span>'+(row||[]).map(r=>ldTile(r,i+1,ldTapTileOpts(groups,r&&r.tile))).join('')+'</div>';});
   html+='<div class="ldlabel">🚶 Guests</div>'+(g.display.guests||[]).map(gu=>ldGuest(gu,ldTapGuestOpts(groups,'display',gu&&gu.id))).join('');
   html+='<div class="ldlabel">🎁 Amenities</div>'+(g.display.amenities||[]).map(a=>ldTile(a,undefined,ldTapTileOpts(groups,a&&a.tile))).join('');
   html+='<div class="ldlabel">🛍️ Bags: rooms '+g.bags.rooms+' · guests '+g.bags.guests+' · amenities '+g.bags.amenities+'</div>';

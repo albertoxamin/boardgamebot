@@ -6,7 +6,12 @@ const LDG_HOW_TO_PLAY_URL='https://youtu.be/JrKc1YeEUyk?si=O-chYk1qCfnjd_LN';
 // flip7.html, or the wrong cell of the sheet shows. The sheet cells are
 // 192px native, so 64px is a clean 3x downscale and stays sharp.
 const LD_TILE=64,LD_GUEST_W=45,LD_GUEST_H=33;
-const LD_ROOM_POS={1:[2,0],2:[3,0],3:[4,0],4:[0,1],5:[1,1]};
+// FB-0208: blue/green were swapped — the sheet's [4,0] cell is a BLUE
+// room and [0,1] is a GREEN room (verified cell by cell against
+// lodge-rooms.webp; purple [2,0], yellow [3,0], red [1,1] were right).
+// The engine names (3=green, 4=blue) match BGA's getColorName, so only
+// this sprite-position map was wrong, not the labels.
+const LD_ROOM_POS={1:[2,0],2:[3,0],3:[0,1],4:[4,0],5:[1,1]};
 const LD_AMENITY_POS={1:[2,1],2:[3,1],3:[4,1],4:[0,2],5:[1,2],6:[2,2],7:[3,2],8:[4,2],9:[0,3],10:[1,3],11:[2,3],12:[3,3],13:[4,3],14:[0,4],15:[1,4],16:[2,4],17:[3,4],18:[4,4],19:[0,5],20:[1,5],21:[2,5],22:[3,5]};
 const LD_GUEST_ROW={34:0,25:1,15:2,23:3,12:4,35:5,24:6,13:7,14:8,45:9};
 

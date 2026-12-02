@@ -139,6 +139,18 @@ class RegistryTests(unittest.TestCase):
         self.assertTrue(os.path.isfile(os.path.join(
             ROOT, "assets", "shared", "images", "covers", "fugu.jpg")))
 
+    def test_fugu_tutorial_button_present(self):
+        # FB-0191: the Fugu lobby has a "🎥 How to play" button that
+        # opens the how-to-play video, both on the Telegram board and in
+        # the Mini App lobby (the Mini App side landed in FB-0185).
+        game = bot.FG.new_game(-1004393094474, 1, "Alice")
+        kb = bot.fugu_keyboard(game)
+        flat = [b for row in kb for b in row]
+        howto = [b for b in flat if b.get("text") == "🎥 How to play"]
+        self.assertEqual(len(howto), 1)
+        self.assertEqual(howto[0].get("url"), bot.FG_HOW_TO_PLAY_URL)
+        self.assertIn("youtube.com/watch?v=cIjUJmWhCTM", howto[0]["url"])
+
     def test_fugu_api_move_swap_and_pass(self):
         game = bot.FG.new_game(7, 42, "Ada")
         self.assertIsNone(bot.add_npc("fugu", game))
@@ -668,6 +680,7 @@ class NpcTests(unittest.TestCase):
         self.assertEqual(rematch["created_by"], 42)
         self.assertEqual([p["user_id"] for p in rematch["players"]], [42, -1, -2])
         self.assertTrue(all(p["npc"] for p in rematch["players"][1:]))
+
 
 
 if __name__ == "__main__":

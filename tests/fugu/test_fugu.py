@@ -304,7 +304,7 @@ def test_miniapp_row_numbers_npc_turn_and_autoplay_wiring():
     assert ".fgnumbadge{position:absolute;" in html
     # Rows are 9+9: 34px cards, 9x34 + 8x3 gap = 330 <= 336 panel width.
     assert ".fgrowcard{width:34px;height:68px}" in html
-    assert "fugu.js?v=5" in html
+    assert "fugu.js?v=6" in html
     # FB-0185: lobby "🎥 How to play" button linking to Annalisa's tutorial.
     assert 'id="fgHowTo"' in html
     assert "FG_HOW_TO_PLAY_URL" in js

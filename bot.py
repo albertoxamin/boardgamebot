@@ -45,7 +45,7 @@ STATE_FILE = os.environ.get("FLIP7_STATE") or os.path.join(
 #                     -> legacy Telegram HTML5 Game; currently unused (no
 #                     /play command sends a game message)
 WEB_URL = os.environ.get("FLIP7_WEB_URL", "")
-WEB_VER = 130
+WEB_VER = 131
 GAME_URL = os.environ.get("FLIP7_GAME_URL", "")
 GAME_SHORT_NAME = os.environ.get("FLIP7_GAME_SHORT_NAME", "")
 # Mini App assets: per-game scripts in assets/<game>/scripts/, per-game
@@ -5582,6 +5582,9 @@ def popcorn_api_move(state, chat_id, user_id, body):
 
 FUGU_RULES = FG.RULES
 FG_LEN = 4
+# FB-0191: same tutorial Annalisa linked for the Mini App lobby button
+# (FB-0185) — now also on the Telegram lobby message itself.
+FG_HOW_TO_PLAY_URL = "https://www.youtube.com/watch?v=cIjUJmWhCTM"
 
 
 def fugu_get(state, chat_id):
@@ -5614,6 +5617,7 @@ def fugu_keyboard(g):
         if can_add_npc("fugu", g):
             kb.append([{"text": "🤖 Add NPC", "callback_data": "fg:npc"}])
         kb.append([{"text": "▶️ Start game", "callback_data": "fg:start"}])
+        kb.append([{"text": "🎥 How to play", "url": FG_HOW_TO_PLAY_URL}])
         return kb + (wk or [])
     kb = [[{"text": "⏭️ Pass (end my game)", "callback_data": "fg:pass"}]]
     return kb + (wk or [])

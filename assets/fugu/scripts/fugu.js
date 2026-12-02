@@ -3,8 +3,10 @@ const FG_ = {chat_id: null, init: '', board: null, timer: null, sel: null, ancho
 const FG_HOW_TO_PLAY_URL = 'https://www.youtube.com/watch?v=cIjUJmWhCTM';
 // Fugu Mini App: the board is the UI (Albert's rule, FB-0126). Tap a
 // centre card, then tap a slot in your own row — the legal slots light
-// up with a ghost of where the card lands. One small mode switch
-// (number-side / anchor) while placing; Pass is the only other control.
+// up green with a ghost of where the card lands, and the slots where
+// the card cannot go show grayed out at 0.8 alpha (FB-0188). One small
+// mode switch (number-side / anchor) while placing; Pass is the only
+// other control.
 function fgLog(s) { const e = document.getElementById('fgLog'); if (e) e.textContent += s + '\n'; }
 function fgApi(path, opts) { return fetch(path, opts).then(r => r.json()); }
 function fgChatId(raw) {
@@ -223,7 +225,13 @@ function fgRender() {
           '<span class="fgnumbadge">' + s.n + '</span>';
       } else {
         const ok = legal.includes(si) || anchorable;
-        inner = fgBackHtml('fgrowcard' + (ok ? ' fglegal' : '')) +
+        // FB-0188: while a card is selected, the slots where it cannot
+        // go show grayed out (0.8 alpha) next to the green legal ones —
+        // only on my own row, and never in anchor mode, where every
+        // face-down slot is placeable.
+        const illegal = isMe && FG_.sel !== null && !ok;
+        inner = fgBackHtml('fgrowcard' + (ok ? ' fglegal' : '') +
+          (illegal ? ' fgillegal' : '')) +
           (ok && FG_.sel !== null ? '<span class="fgghost" style="background-position:' +
             fgSpritePos((g.center[FG_.sel] - 1) % 10, Math.floor((g.center[FG_.sel] - 1) / 10)) + '"></span>' : '');
       }

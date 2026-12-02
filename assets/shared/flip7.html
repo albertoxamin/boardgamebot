@@ -646,6 +646,9 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .fgslot{position:relative;display:inline-block}
 .fgcard.fganchor{transform:rotate(180deg)}
 .fgcard.fglegal{outline:2px solid #4ade80;outline-offset:1px;cursor:pointer}
+/* FB-0188: slots where the selected card cannot go — grayed out at 0.8
+   alpha next to the green legal ones, only while a card is selected. */
+.fgcard.fgillegal{opacity:.8;filter:grayscale(.7)}
 .fgghost{position:absolute;inset:0;background-image:url(/assets/fugu/images/fugu-cards.webp);background-size:1000% 800%;background-repeat:no-repeat;border-radius:4px;opacity:.45;pointer-events:none}
 .fghint{font-size:13px;color:#cbd5e1}
 /* Optimistic updates + animations: the placed card pops in the moment
@@ -1025,6 +1028,6 @@ window.PXSCROLL={
 <script data-cfasync="false" src="/assets/rumblenation/scripts/rumblenation.js?v=3"></script>
 <script data-cfasync="false" src="/assets/fadenfroh/scripts/fadenfroh.js?v=6"></script>
 <script data-cfasync="false" src="/assets/popcorn/scripts/popcorn.js?v=5"></script>
-<script data-cfasync="false" src="/assets/fugu/scripts/fugu.js?v=5"></script>
+<script data-cfasync="false" src="/assets/fugu/scripts/fugu.js?v=6"></script>
 <script data-cfasync="false" src="/assets/lodge/scripts/lodge.js?v=1"></script>
 </body></html>

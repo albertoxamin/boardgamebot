@@ -153,10 +153,14 @@ def test_fugu_miniapp_swap(server):
             assert "Fugu" in page.locator("h1").inner_text()
             assert "your move" in page.locator("#fgTurn").inner_text()
             # Tap the centre card: legal slots light up with ghosts.
+            # FB-0188: with an empty row every slot fits, so nothing is
+            # grayed out yet.
+            assert page.locator(".fgillegal").count() == 0
             page.locator(f'.fgcentrewrap[data-ci="{ci}"]').click()
             page.wait_for_selector(".fglegal", timeout=5000)
             assert page.locator(".fglegal").count() == len(legal[ci])
             assert page.locator(".fgghost").count() == len(legal[ci])
+            assert page.locator(".fgillegal").count() == 0
             SHOTS.mkdir(exist_ok=True)
             page.screenshot(path=str(SHOTS / "fugu-select.png"))
             # Tap a legal slot: the swap goes through the real API.
@@ -171,6 +175,38 @@ def test_fugu_miniapp_swap(server):
             assert page.locator(
                 f'.fgrow[data-pi="0"] .fgslot[data-si="{slot}"] .fgjustmoved'
                 ).count() == 1
+            # FB-0188: once a card is face-up, the slots where the
+            # selected card cannot go show grayed out at 0.8 alpha.
+            # Wait for the NPC's autoplay and my turn to come back.
+            page.wait_for_function(
+                "() => document.getElementById('fgTurn').innerText"
+                ".includes('your move')", timeout=15000)
+            legal2 = FG.legal_number_slots(g, USER_ID)
+            ci2 = min(legal2, key=lambda c: len(legal2[c]))
+            assert 0 < len(legal2[ci2]) < 17, legal2
+            down2 = 17  # one of my 18 slots is face-up now
+            page.locator(f'.fgcentrewrap[data-ci="{ci2}"]').click()
+            page.wait_for_selector(".fglegal", timeout=5000)
+            assert page.locator(
+                '.fgrow[data-pi="0"] .fglegal').count() == len(legal2[ci2])
+            assert page.locator(
+                '.fgrow[data-pi="0"] .fgillegal').count() == down2 - len(legal2[ci2])
+            assert page.locator(
+                '.fgrow[data-pi="0"] .fgillegal').first.evaluate(
+                "el => getComputedStyle(el).opacity") == "0.8"
+            # Tapping a grayed-out slot does nothing — the card stays
+            # selected and the green slots stay lit.
+            illegal2 = [i for i in range(18)
+                        if not g["players"][0]["row"][i]["up"]
+                        and i not in legal2[ci2]]
+            page.locator(
+                f'.fgrow[data-pi="0"] .fgslot[data-si="{illegal2[0]}"]').click()
+            page.wait_for_timeout(300)
+            assert page.locator(
+                '.fgrow[data-pi="0"] .fglegal').count() == len(legal2[ci2])
+            assert page.locator(
+                '.fgrow[data-pi="0"] .fgillegal').count() == down2 - len(legal2[ci2])
+            page.screenshot(path=str(SHOTS / "fugu-grayed.png"))
             page.screenshot(path=str(SHOTS / "fugu-after.png"))
             # Stop the 3s poll before closing, or an in-flight fetch can
             # surface as a spurious console error.

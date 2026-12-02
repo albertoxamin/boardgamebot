@@ -83,7 +83,7 @@ function odRender(){let b=OD.board; if(!b)return;
  document.getElementById('odPickup').classList.toggle('hidden',!myPickup);
  document.getElementById('odStart').classList.toggle('hidden',!(b.phase==='lobby'&&b.players.some(p=>p.user_id===OD.user_id)));
  document.getElementById('odHowTo').classList.toggle('hidden', b.phase !== 'lobby');
- document.getElementById('odRematch').classList.toggle('hidden',!(b.phase==='game_end'&&b.is_player));
+ document.getElementById('odRematch').classList.toggle('hidden',!(b.phase==='game_end'));
  // Pickup selection: table set cards are tappable only for the picker
  let tb=document.getElementById('odBoard');
  tb.querySelectorAll('.odtable .ocard').forEach(el=>el.addEventListener('click',()=>{

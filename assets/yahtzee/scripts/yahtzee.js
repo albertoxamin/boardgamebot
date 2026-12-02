@@ -63,7 +63,7 @@ function yzRender(){
   roll.disabled=(n===0);
  } else { roll.textContent='🎲 Roll dice'; roll.disabled=false; }
  start.classList.toggle('hidden',!(b.phase==='lobby'&&b.players.some(p=>p.user_id===YZ.user_id)));
- rem.classList.toggle('hidden',!(b.phase==='game_end'&&b.is_player));
+ rem.classList.toggle('hidden',!(b.phase==='game_end'));
  // Turn line
  let turn=document.getElementById('yzTurn');
  if(b.phase==='playing') turn.textContent=myTurn?'👉 Your turn':'👉 '+(cur?cur.name:'?')+"'s turn";

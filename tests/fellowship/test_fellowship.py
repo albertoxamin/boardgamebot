@@ -301,9 +301,9 @@ def test_hand_cards_enlarge_on_hover_and_show_description():
     assert ".ftr-cardwrap{" in html
     assert ".ftr-carddesc{" in html
     assert ".ftr-card.big{" in html
-    assert "fellowship.js?v=8" in html
+    assert "fellowship.js?v=9" in html
     import bot as BOT
-    assert BOT.WEB_VER == 131
+    assert BOT.WEB_VER == 132
 
 
 def test_character_cards_show_description_and_enlarge_on_hover():
@@ -332,9 +332,9 @@ def test_character_cards_show_description_and_enlarge_on_hover():
     assert ".ftr-charwrap{" in html
     assert ".ftr-chardesc{" in html
     assert ".ftr-seats:hover{overflow:visible}" in html
-    assert "fellowship.js?v=8" in html
+    assert "fellowship.js?v=9" in html
     import bot as BOT
-    assert BOT.WEB_VER == 131
+    assert BOT.WEB_VER == 132
 
 
 if __name__ == "__main__":

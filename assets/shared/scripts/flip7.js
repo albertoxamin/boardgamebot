@@ -268,7 +268,7 @@ function renderSync(){let b=SYNC.board; if(!b)return;
  document.getElementById('syncStart').classList.toggle('hidden',!(b.phase==='lobby'&&me));
  document.getElementById('syncHowTo').classList.toggle('hidden', b.phase !== 'lobby');
  document.getElementById('syncJoin').classList.toggle('hidden',!(b.phase==='lobby'&&me&&!b.is_player));
- document.getElementById('syncRematch').classList.toggle('hidden',!(b.phase==='game_end'&&b.is_player));
+ document.getElementById('syncRematch').classList.toggle('hidden',!(b.phase==='game_end'));
  let t=document.getElementById('syncTurn'),ab=document.getElementById('syncActions'); ab.innerHTML='';
  if(b.flip3){let tgt=b.players[b.flip3.target_index];
   t.textContent='🎲 '+tgt.name+' is flipping three ('+b.flip3.remaining+' left)';}

@@ -281,7 +281,7 @@ function ftRender(){
  document.getElementById('ftStart').classList.toggle('hidden',!(b.phase==='lobby'&&b.is_player));
  document.getElementById('ftHowTo').classList.toggle('hidden', b.phase !== 'lobby');
  document.getElementById('ftSkip').classList.toggle('hidden',!myMarket);
- document.getElementById('ftRematch').classList.toggle('hidden',!(b.phase==='game_end'&&b.is_player));
+ document.getElementById('ftRematch').classList.toggle('hidden',!(b.phase==='game_end'));
  board.querySelectorAll('[data-hire]').forEach(el=>el.addEventListener('click',()=>ftMove('hire',{slot:parseInt(el.dataset.hire)})));
  board.querySelectorAll('[data-zoom]').forEach(el=>el.addEventListener('click',()=>ftZoom(el.dataset.zoom,el.dataset.zslot)));
  board.querySelectorAll('[data-choose]').forEach(el=>el.addEventListener('click',()=>ftMove('choose',{choice:el.dataset.choose})));

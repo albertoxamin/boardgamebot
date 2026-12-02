@@ -104,7 +104,7 @@ function sdRender(){let b=SD.board; if(!b)return;
  document.getElementById('lsdEnd').classList.toggle('hidden',!(myTurn&&b.turn&&b.turn.rolled));
  document.getElementById('lsdStart').classList.toggle('hidden',!(b.phase==='lobby'&&b.players.some(p=>p.user_id===SD.user_id)));
  document.getElementById('lsdHowTo').classList.toggle('hidden', b.phase !== 'lobby');
- document.getElementById('lsdRematch').classList.toggle('hidden',!(b.phase==='game_end'&&b.is_player));
+ document.getElementById('lsdRematch').classList.toggle('hidden',!(b.phase==='game_end'));
  // Summon confirm (in Actions, appended after demon hand)
  if(SD.summonMode && myTurn){
    let ok=SD.sacSel.length===cost&&SD.demonSel!==null;

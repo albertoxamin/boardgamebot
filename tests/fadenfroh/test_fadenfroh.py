@@ -596,12 +596,14 @@ class FlowTests(unittest.TestCase):
         # In the lobby Join is for non-players (it was inverted: shown
         # only to seated players, so a spectator could never join) and
         # Start is for seated players only (the API lets anyone start).
-        # Rematch is players-only too; undealt lobby goals render nothing
-        # instead of "Goal A: undefined" tiles with NaN sprite positions.
+        # Rematch is the exception: once the game is over anyone may
+        # start a new game (FB-0192), so it shows with no is_player gate.
+        # Undealt lobby goals render nothing instead of "Goal A:
+        # undefined" tiles with NaN sprite positions.
         js = open(os.path.join(ROOT, "assets", "fadenfroh", "scripts", "fadenfroh.js")).read()
         self.assertIn("if (!g.is_player) join.classList.remove('hidden')", js)
         self.assertIn("if (g.is_player) start.classList.remove('hidden')", js)
-        self.assertIn("if (g.is_player) rematch.classList.remove('hidden')", js)
+        self.assertIn("if (g.phase === 'game_end') { rematch.classList.remove('hidden'); return; }", js)
         self.assertIn("g.goals[k] !== undefined", js)
 
 

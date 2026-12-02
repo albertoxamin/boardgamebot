@@ -51,7 +51,11 @@ async function lvLoad(){
   let mine=r.games||[];
   let pick=mine.find(g=>g.chat_id===pref)||mine.find(g=>g.phase!=='game_end')||mine[0];
   if(pick) lvSelect(pick.chat_id);
-  else if(pref){let cr=await lvApi('/api/leaves/create',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({init_data:tg.init,chat_id:pref})}); if(cr.game) lvSelect(cr.game.chat_id); else lvLog('⛔ '+(cr.error||'create failed'));}
+  else if(pref){
+    // FB-0192: spectate the chat's game first (Castle Combo / Regicide pattern) — without this a spectator falls through to create, which after game_end spawns a brand-new game instead of showing the finished one with its Rematch button.
+    let spec=await lvApi('/api/leaves/game?chat_id='+encodeURIComponent(pref)+'&init_data='+encodeURIComponent(tg.init));
+    if(spec.ok&&spec.game){lvSelect(pref);return;}
+    let cr=await lvApi('/api/leaves/create',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({init_data:tg.init,chat_id:pref})}); if(cr.game) lvSelect(cr.game.chat_id); else lvLog('⛔ '+(cr.error||'create failed'));}
   else document.getElementById('lvBoard').innerHTML='<div class="table lobby-note">No Leaves game for you yet — send /leaves in a chat.</div>';
 }
 async function lvSelect(chat_id){LV.chat_id=chat_id; await lvRefresh(); if(LV.timer)clearInterval(LV.timer); LV.timer=setInterval(lvRefresh,3000);}
@@ -94,6 +98,8 @@ function lvRender(){
   else if(b.phase==='game_end') t.textContent='🏆 Winner: '+(b.winner_name||'?');
   else t.textContent='';
   document.getElementById('lvStart').classList.toggle('hidden',!(b.phase==='lobby'&&b.is_player));
+  // FB-0192: anyone may start a new game once this one is over.
+  document.getElementById('lvRematch').classList.toggle('hidden', b.phase!=='game_end');
  document.getElementById('lvHowTo').classList.toggle('hidden', b.phase !== 'lobby');
   document.getElementById('lvPlay').classList.toggle('hidden',!(isMyTurn&&b.phase==='playing'));
   document.getElementById('lvPass').classList.toggle('hidden',!(isMyTurn&&b.phase==='playing'&&b.row&&b.row.length>0));
@@ -119,6 +125,7 @@ document.getElementById('lvPlay').addEventListener('click',()=>{
 });
 document.getElementById('lvPass').addEventListener('click',()=>{ if(!confirm('Pass and take from leftmost stack (pos 1)?')) return; lvMove('pass',{take_index:0}); });
 document.getElementById('lvStart').addEventListener('click',()=>lvMove('start'));
+document.getElementById('lvRematch').addEventListener('click',()=>lvMove('rematch'));
 document.getElementById('lvHowTo').addEventListener('click', () => {
   try {
     if (window.Telegram && Telegram.WebApp && Telegram.WebApp.openLink)

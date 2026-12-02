@@ -169,6 +169,77 @@ class RegistryTests(unittest.TestCase):
                          [42, -1])
         self.assertNotIn(99, [p["user_id"] for p in rematch["players"]])
 
+    def test_rematch_button_visible_to_spectators_every_game(self):
+        # FB-0192: "on all the games, when a game is over anyone should
+        # be able to start a new game" — ten Mini Apps hid Rematch from
+        # spectators (gated on is_player) and Fellowship/Leaves had no
+        # Mini App Rematch button at all. Every game script's Rematch
+        # visibility must no longer depend on is_player, and every
+        # Rematch button the scripts reference must exist in the page.
+        with open(os.path.join(web_assets.ASSETS_DIR, "shared",
+                               "flip7.html"), encoding="utf-8") as handle:
+            html = handle.read()
+        for route, path in sorted(bot.GAME_JS_FILES.items()):
+            with open(path, encoding="utf-8") as handle:
+                js = handle.read()
+            rematch_ids = sorted(set(re.findall(
+                r"getElementById\('([A-Za-z]+Rematch)'\)", js)))
+            for rid in rematch_ids:
+                self.assertIn(f'id="{rid}"', html, route)
+            for line in js.splitlines():
+                if "ematch" in line and "is_player" in line:
+                    self.fail(f"{route}: Rematch still gated on "
+                              f"is_player: {line.strip()}")
+        # Fellowship shows it at chapter_end too, like the Telegram
+        # "New game" button; Leaves only at game_end.
+        fotr_js = open(os.path.join(
+            ROOT, "assets", "fellowship", "scripts",
+            "fellowship.js")).read()
+        self.assertIn("ftrRematch", fotr_js)
+        self.assertIn("chapter_end' || b.phase === 'game_end'", fotr_js)
+        self.assertIn('id="ftrRematch"', html)
+        lv_js = open(os.path.join(
+            ROOT, "assets", "leaves", "scripts", "leaves.js")).read()
+        self.assertIn("lvRematch", lv_js)
+        self.assertIn("b.phase!=='game_end'", lv_js)
+        self.assertIn('id="lvRematch"', html)
+        # The new buttons are only reachable if a spectator actually
+        # loads the finished game: Fellowship and Leaves fell through
+        # to create (which replaces a finished game with a fresh lobby),
+        # so both loads must spectate the chat's game before creating.
+        for game, js in (("fellowship", fotr_js), ("leaves", lv_js)):
+            game_at = js.find(f"/api/{game}/game?chat_id=")
+            create_at = js.find(f"/api/{game}/create")
+            self.assertGreater(game_at, -1, game)
+            self.assertGreater(create_at, -1, game)
+            self.assertLess(game_at, create_at, game)
+
+    def test_rematch_api_for_new_fellowship_and_leaves_buttons(self):
+        # FB-0192: the new Fellowship/Leaves Mini App buttons must work
+        # end to end — a spectator's api rematch reopens the lobby.
+        fotr = FTR.new_game(7, 42, "Ada")
+        fotr["phase"] = "game_end"
+        state = {"fellowship": {"7": fotr}}
+        with patch.dict(bot.RENDERERS, {"fellowship": lambda g, ev: None}):
+            events, err = bot.fotr_api_move(
+                state, 7, 99, {"action": "rematch"})
+        self.assertIsNone(err)
+        self.assertTrue(events)
+        self.assertEqual(state["fellowship"]["7"]["phase"], "lobby")
+        self.assertNotIn(99, [p["user_id"] for p in
+                              state["fellowship"]["7"]["players"]])
+        leaves = LEAVES_MODULE.new_game(7, 42, "Ada")
+        leaves["phase"] = "game_end"
+        state = {"leaves": {"7": leaves}}
+        with patch.dict(bot.RENDERERS, {"leaves": lambda g, ev: None}):
+            events, err = bot.leaves_api_move(
+                state, 7, 99, {"action": "rematch"})
+        self.assertIsNone(err)
+        self.assertTrue(events)
+        self.assertEqual(state["leaves"]["7"]["phase"], "lobby")
+        self.assertNotIn(99, [p["user_id"] for p in
+                              state["leaves"]["7"]["players"]])
+
     def test_fugu_api_move_swap_and_pass(self):
         game = bot.FG.new_game(7, 42, "Ada")
         self.assertIsNone(bot.add_npc("fugu", game))

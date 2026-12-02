@@ -174,7 +174,7 @@ function spRender(){let b=SP.board; if(!b)return;
   document.getElementById('spotsScore').classList.add('hidden'); // score action lives in the top strip now
  document.getElementById('spotsStart').classList.toggle('hidden',!(b.phase==='lobby'&&b.players.some(p=>p.user_id===SP.user_id)));
  document.getElementById('spotsHowTo').classList.toggle('hidden', b.phase !== 'lobby');
- document.getElementById('spotsRematch').classList.toggle('hidden',!(b.phase==='game_end'&&b.is_player));
+ document.getElementById('spotsRematch').classList.toggle('hidden',!(b.phase==='game_end'));
  let t=document.getElementById('spotsTurn');
  if(b.phase==='playing') t.textContent=pend? '👉 '+nameOf(b,pend.player)+' to choose' : (myTurn?'👉 Your turn - choose a trick or Score':'👉 '+b.players[b.current_index].name+"'s turn");
  else if(b.phase==='lobby') t.textContent='🪑 Lobby - anyone taps Start';

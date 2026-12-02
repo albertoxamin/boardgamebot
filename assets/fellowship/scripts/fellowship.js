@@ -133,6 +133,13 @@ async function ftrLoad() {
     mine.find(g => g.phase !== 'game_end' && g.phase !== 'chapter_end') || mine[0];
   if (pick) ftrSelect(pick.chat_id);
   else if (pref) {
+    // FB-0192: spectate the chat's game first (Castle Combo / Regicide
+    // pattern). Without this a spectator falls through to create —
+    // which after game_end spawns a brand-new game, wiping the finished
+    // one instead of showing it with its Rematch button.
+    let spec = await fetch('/api/fellowship/game?chat_id=' + encodeURIComponent(pref) +
+      '&init_data=' + encodeURIComponent(tg.init)).then(x => x.json());
+    if (spec.ok) { ftrSelect(pref); return; }
     let cr = await fetch('/api/fellowship/create', {
       method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({init_data: tg.init, chat_id: pref})
@@ -265,6 +272,9 @@ function ftrRender() {
   show('ftrRetry', b.phase === 'round_end' || b.phase === 'chapter_end');
   show('ftrRestart', b.phase === 'round_end' || b.phase === 'chapter_end');
   show('ftrNext', b.phase === 'chapter_end');
+  // FB-0192: like the Telegram "New game" button, Rematch shows at
+  // chapter_end and game_end — to everyone, not just players.
+  show('ftrRematch', b.phase === 'chapter_end' || b.phase === 'game_end');
 }
 window.ftrTarget = function (t) { FTR.target = t; ftrRender(); };
 window.ftrShowArt = function (key) {
@@ -326,4 +336,5 @@ document.getElementById('ftrRingNo').addEventListener('click', () => ftrMove('ri
 document.getElementById('ftrRetry').addEventListener('click', () => ftrMove('retry'));
 document.getElementById('ftrRestart').addEventListener('click', () => ftrMove('restart'));
 document.getElementById('ftrNext').addEventListener('click', () => ftrMove('next'));
+document.getElementById('ftrRematch').addEventListener('click', () => ftrMove('rematch'));
 if (!document.getElementById('fellowship').classList.contains('hidden')) ftrLoad();

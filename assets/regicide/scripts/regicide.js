@@ -83,7 +83,7 @@ function rgRender(){let b=RG.board; if(!b)return;
  document.getElementById('rgDiscard').classList.toggle('hidden',!myDiscard);
  document.getElementById('rgStart').classList.toggle('hidden',!(b.phase==='lobby'&&b.players.some(p=>p.user_id===RG.user_id)));
  document.getElementById('rgHowTo').classList.toggle('hidden', b.phase !== 'lobby');
- document.getElementById('rgRematch').classList.toggle('hidden',!((b.phase==='won'||b.phase==='lost')&&b.is_player));
+ document.getElementById('rgRematch').classList.toggle('hidden',!((b.phase==='won'||b.phase==='lost')));
  let t=document.getElementById('rgTurn'),ab=document.getElementById('rgActions'); ab.innerHTML='';
  if(b.phase==='playing') t.textContent=myTurn?'👉 Your turn - select card(s) and Play, or Yield':'👉 '+b.players[b.current_index].name+"'s turn";
  else if(b.phase==='discard') t.textContent=emptyDiscard?'💀 No cards left to cover the attack - concede the loss':(myDiscard? '💥 Discard ≥'+b.discard_needed+' (done '+b.discard_total+') - select card(s), then Discard' : '💥 '+b.players[b.current_index].name+' is discarding');

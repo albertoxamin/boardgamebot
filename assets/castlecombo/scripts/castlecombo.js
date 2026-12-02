@@ -281,7 +281,7 @@ function ccRender(){
  document.getElementById('ccJoin').classList.toggle('hidden',!(b.phase==='lobby'&&!b.is_player));
  document.getElementById('ccStart').classList.toggle('hidden',!(b.phase==='lobby'&&b.is_player));
  document.getElementById('ccHowTo').classList.toggle('hidden', b.phase !== 'lobby');
- document.getElementById('ccRematch').classList.toggle('hidden',!(b.phase==='game_end'&&b.is_player));
+ document.getElementById('ccRematch').classList.toggle('hidden',!(b.phase==='game_end'));
  board.querySelectorAll('[data-buy]').forEach(el=>el.addEventListener('click',ev=>{ev.stopPropagation();ccMove('buy',{iid:parseInt(el.dataset.buy)});}));
  board.querySelectorAll('[data-flip]').forEach(el=>el.addEventListener('click',ev=>{ev.stopPropagation();ccMove('flip',{iid:parseInt(el.dataset.flip)});}));
  board.querySelectorAll('[data-choose]').forEach(el=>el.addEventListener('click',()=>ccMove('choose',{choice:el.dataset.choose})));

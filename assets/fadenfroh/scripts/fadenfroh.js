@@ -332,7 +332,9 @@ function ffRender() {
   const npcTurn = !!(actorP && actorP.npc);
   // Spectating, like the other games: not a player, outside the lobby
   // (in the lobby a non-player is a joiner, not a spectator). The board
-  // is view-only for them — no actions, no Start, no Rematch.
+  // is view-only for them — no actions, no Start. Rematch is the one
+  // exception: once the game is over anyone may start a new game
+  // (FB-0192), and the server allows it.
   const spectating = !g.is_player && g.phase !== 'lobby';
   const specBar = spectating ?
     '<div class="lobby-note">👁 Spectating — view only (join in Telegram to play)</div>' : '';
@@ -470,7 +472,7 @@ function ffRender() {
     howto.classList.remove('hidden');
     return;
   }
-  if (g.phase === 'game_end') { if (g.is_player) rematch.classList.remove('hidden'); return; }
+  if (g.phase === 'game_end') { rematch.classList.remove('hidden'); return; }
   if (!g.can_act) return;
   if (!g.pending || g.pending.kind !== 'place') { FF.placeCard = null; FF.placeKey = ''; }
   if (g.phase === 'shopping') return;

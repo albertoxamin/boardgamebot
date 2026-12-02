@@ -139,7 +139,7 @@ function tsRender(){
  $('tsDiscard').classList.toggle('hidden',!(myTurn&&b.is_player&&sel.length>0));
  $('tsDiscard').textContent='🗑 Discard '+sel.length+' & wait';
  $('tsNext').classList.toggle('hidden',!(b.phase==='race_end'&&b.gp&&b.is_player));
- $('tsRematch').classList.toggle('hidden',!((b.phase==='game_end'||(b.phase==='race_end'&&!b.gp))&&b.is_player));
+ $('tsRematch').classList.toggle('hidden',!((b.phase==='game_end'||(b.phase==='race_end'&&!b.gp))));
  // ---- taps ----
  if(myTurn&&me){
   document.querySelectorAll('#tsHand .tscard').forEach(el=>el.addEventListener('click',()=>{

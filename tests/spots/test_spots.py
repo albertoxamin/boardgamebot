@@ -297,9 +297,9 @@ def test_trick_tiles_enlarge_on_hover_and_show_description():
     assert ".tiley:hover{transform:scale(2)" in html
     assert ".tilewrap{" in html
     assert ".tiledesc{" in html
-    assert "spots.js?v=16" in html
+    assert "spots.js?v=17" in html
     import bot as BOT
-    assert BOT.WEB_VER == 131
+    assert BOT.WEB_VER == 132
 
 
 if __name__ == "__main__":

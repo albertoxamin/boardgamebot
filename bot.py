@@ -7056,14 +7056,14 @@ GAME_MAKERS = {"games": G.new_game, "regicide": R.new_game, "odin": O.new_game,
 
 def rematch_game(state, key, chat_id, uid):
     """Reset a finished game to the lobby with the same players.
-    Any player of the finished game may trigger it."""
+    Anyone in the chat may trigger it (FB-0190) — the lobby keeps the
+    same players, and the triggerer can Join from the lobby if they
+    want in; anyone may then tap Start."""
     g = state.get(key, {}).get(str(chat_id))
     if not g:
         return [], "no game in that chat"
     if g["phase"] not in REMATCH_END_PHASES[key]:
         return [], "game is not over yet"
-    if not any(p["user_id"] == uid for p in g["players"]):
-        return [], "only players of this game can rematch"
     keep = [(p["user_id"], p["name"], _is_npc(p)) for p in g["players"]]
     creator = next((k for k in keep if not k[2]), keep[0])
     makers = PLAYER_MAKERS

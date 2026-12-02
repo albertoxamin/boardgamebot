@@ -151,6 +151,24 @@ class RegistryTests(unittest.TestCase):
         self.assertEqual(howto[0].get("url"), bot.FG_HOW_TO_PLAY_URL)
         self.assertIn("youtube.com/watch?v=cIjUJmWhCTM", howto[0]["url"])
 
+    def test_rematch_anyone_may_trigger_after_game_over(self):
+        # FB-0190: when a game is over anyone should be able to start a
+        # new game — the Rematch button is shown to spectators too, so a
+        # non-player triggering it must work and must not join them.
+        game = bot.G.new_game(7, 42, "Ada")
+        bot.add_npc("games", game)
+        game["phase"] = "game_end"
+        state = {"games": {"7": game}}
+        with patch.dict(bot.RENDERERS, {"games": lambda g, ev: None}):
+            events, err = bot.rematch_game(state, "games", 7, 99)
+        self.assertIsNone(err)
+        self.assertTrue(events)
+        rematch = state["games"]["7"]
+        self.assertEqual(rematch["phase"], "lobby")
+        self.assertEqual([p["user_id"] for p in rematch["players"]],
+                         [42, -1])
+        self.assertNotIn(99, [p["user_id"] for p in rematch["players"]])
+
     def test_fugu_api_move_swap_and_pass(self):
         game = bot.FG.new_game(7, 42, "Ada")
         self.assertIsNone(bot.add_npc("fugu", game))

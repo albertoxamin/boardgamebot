@@ -504,6 +504,64 @@ def add_npc(key, g):
     return None
 
 
+def can_remove_player(g):
+    """A lobby can lose a player only while it has at least two."""
+    return g["phase"] == "lobby" and len(g["players"]) >= 2
+
+
+def remove_player_rows(prefix, g):
+    """FB-0199 (FB-0205): one ➖ button per lobby player, named after the
+    player it removes — the button sits next to that player and removes
+    only them, from this game's lobby only. No picker step: one tap
+    removes that player at once."""
+    return [[{"text": f"➖ {p['name']}",
+              "callback_data": f"{prefix}:rm:{p['user_id']}"}]
+            for p in g["players"]]
+
+
+def remove_player_from_lobby(g, user_id):
+    """Remove a player from a lobby (anyone may do it).
+    Returns (removed_name, error) — error is None on success. The last
+    player cannot be removed; /cancel closes the lobby instead. If the
+    removed player created the lobby, the first remaining player becomes
+    creator so creator-gated commands keep working."""
+    if g["phase"] != "lobby":
+        return None, "⛔ Game already started."
+    target = next((p for p in g["players"] if p["user_id"] == user_id), None)
+    if target is None:
+        return None, "⛔ That player is not in the lobby."
+    if len(g["players"]) < 2:
+        return None, "⛔ Cannot remove the last player — /cancel closes the lobby instead."
+    g["players"].remove(target)
+    if g.get("created_by") == user_id and g["players"]:
+        g["created_by"] = g["players"][0]["user_id"]
+    return target["name"], None
+
+
+def handle_remove_player(cb, g, prefix, render_fn):
+    """Handle <prefix>:rm:<id> taps in a lobby — one tap on a player's
+    own ➖ button removes just that player (FB-0205). Anyone may tap
+    them. Returns True when the callback was a remove-player one
+    (handled)."""
+    data = cb.get("data", "")
+    parts = data.split(":")
+    if len(parts) != 3 or parts[0] != prefix or parts[1] != "rm":
+        return False
+    try:
+        target_id = int(parts[2])
+    except ValueError:
+        answer_cb(cb["id"], "⛔ Bad player.")
+        return True
+    name, err = remove_player_from_lobby(g, target_id)
+    if err:
+        answer_cb(cb["id"], err)
+        render_fn(g, [])
+        return True
+    answer_cb(cb["id"], f"{name} removed")
+    render_fn(g, [f"➖ {name} removed from the lobby."])
+    return True
+
+
 def _actor_idx(g, user_id, ref):
     """Index to act as: your own, or the reference player's if it is the
     NPC (anyone may control the NPC)."""
@@ -689,6 +747,8 @@ def keyboard(g):
         kb = [[{"text": "🙋 Join game", "callback_data": "f7:join"}]]
         if can_add_npc("games", g):
             kb.append([{"text": "🤖 Add NPC", "callback_data": "f7:npc"}])
+        if can_remove_player(g):
+            kb.extend(remove_player_rows("f7", g))
         kb.append([{"text": "🎥 How to play", "url": F7_HOW_TO_PLAY_URL}])
         ct = g.get("chat_type") or ("supergroup" if int(g["chat_id"]) < 0 else "private")
         wk = web_keyboard(ct, g["chat_id"])
@@ -830,6 +890,8 @@ def rg_keyboard(g):
         kb = [[{"text": "🙋 Join Regicide", "callback_data": "rg:join"}]]
         if can_add_npc("regicide", g):
             kb.append([{"text": "🤖 Add NPC", "callback_data": "rg:npc"}])
+        if can_remove_player(g):
+            kb.extend(remove_player_rows("rg", g))
         kb.append([{"text": "🎥 How to play", "url": RG_HOW_TO_PLAY_URL}])
         return kb + (wk or [])
     kb = []
@@ -1066,6 +1128,8 @@ def odin_keyboard(g):
         kb = [[{"text": "🙋 Join Odin", "callback_data": "od:join"}]]
         if can_add_npc("odin", g):
             kb.append([{"text": "🤖 Add NPC", "callback_data": "od:npc"}])
+        if can_remove_player(g):
+            kb.extend(remove_player_rows("od", g))
         kb.append([{"text": "🎥 How to play", "url": ODIN_HOW_TO_PLAY_URL}])
         return kb + (wk or [])
     kb = []
@@ -1287,6 +1351,8 @@ def leaves_keyboard(g):
         kb = [[{"text": "🙋 Join 13 Leaves", "callback_data": "lv:join"}]]
         if can_add_npc("leaves", g):
             kb.append([{"text": "🤖 Add NPC", "callback_data": "lv:npc"}])
+        if can_remove_player(g):
+            kb.extend(remove_player_rows("lv", g))
         kb.append([{"text": "▶️ Start game", "callback_data": "lv:start"}])
         kb.append([{"text": "🎥 How to play", "url": LEAVES_HOW_TO_PLAY_URL}])
         return kb + (wk or [])
@@ -1434,6 +1500,9 @@ def handle_leaves_callback(state, cb, chat_id, uid):
     g = leaves_get(state, chat_id)
     if not g:
         return answer_cb(cb["id"], "No 13 Leaves game here.")
+    if handle_remove_player(cb, g, "lv", leaves_render):
+        save_state(state)
+        return
     if parts == ["lv", "join"]:
         if g["phase"] != "lobby":
             return answer_cb(cb["id"], "Game already started.")
@@ -1655,6 +1724,8 @@ def fotr_keyboard(g):
         kb.append([{"text": "🙋 Join", "callback_data": "fotr:join"}])
         if can_add_npc("fellowship", g):
             kb.append([{"text": "🤖 Add NPC", "callback_data": "fr:npc"}])
+        if can_remove_player(g):
+            kb.extend(remove_player_rows("fotr", g))
         kb.append([{"text": "🎮 Start", "callback_data": "fotr:start"}])
         kb.append([{"text": "🎥 How to play", "url": FTR_HOW_TO_PLAY_URL}])
     elif phase == "choosing":
@@ -1967,6 +2038,8 @@ def lsd_keyboard(g):
         kb = [[{"text": "🙋 Join Summon Demons", "callback_data": "lsd:join"}]]
         if can_add_npc("lsd", g):
             kb.append([{"text": "🤖 Add NPC", "callback_data": "lsd:npc"}])
+        if can_remove_player(g):
+            kb.extend(remove_player_rows("lsd", g))
         kb.append([{"text": "🎥 How to play", "url": LSD_HOW_TO_PLAY_URL}])
         return kb + (wk or [])
     kb = []
@@ -2251,6 +2324,8 @@ def spots_keyboard(g):
         kb = [[{"text": "🙋 Join Spots", "callback_data": "spots:join"}]]
         if can_add_npc("spots", g):
             kb.append([{"text": "🤖 Add NPC", "callback_data": "spots:npc"}])
+        if can_remove_player(g):
+            kb.extend(remove_player_rows("spots", g))
         kb.append([{"text": "🎥 How to play", "url": SPOTS_HOW_TO_PLAY_URL}])
         return kb + (wk or [])
     kb = []
@@ -2493,6 +2568,8 @@ def yahtzee_keyboard(g):
         kb = [[{"text": "🙋 Join Yahtzee", "callback_data": "yz:join"}]]
         if can_add_npc("yahtzee", g):
             kb.append([{"text": "🤖 Add NPC", "callback_data": "yz:npc"}])
+        if can_remove_player(g):
+            kb.extend(remove_player_rows("yz", g))
         kb.append([{"text": "🎥 How to play", "url": YZ_HOW_TO_PLAY_URL}])
         return kb + (wk or [])
     kb = []
@@ -2734,6 +2811,8 @@ def tornado_keyboard(g):
                        {"text": "🏆 Grand Prix", "callback_data": "ts:gp"}])
         if can_add_npc("tornado", g):
             kb.append([{"text": "🤖 Add NPC", "callback_data": "ts:npc"}])
+        if can_remove_player(g):
+            kb.extend(remove_player_rows("ts", g))
         kb.append([{"text": "🎥 How to play", "url": TS_HOW_TO_PLAY_URL}])
         return kb + (wk or [])
     if g["phase"] == "picking":
@@ -3033,6 +3112,8 @@ def fliptoons_keyboard(g):
         kb = [[{"text": "🙋 Join Fliptoons", "callback_data": "ft:join"}]]
         if can_add_npc("fliptoons", g):
             kb.append([{"text": "🤖 Add NPC", "callback_data": "ft:npc"}])
+        if can_remove_player(g):
+            kb.extend(remove_player_rows("ft", g))
         # FB-0102: the lobby had no Start button — only the /fliptoons_start
         # slash command. Every other game has a "▶️ Start game" button
         # (the ft:start callback handler already existed).
@@ -3512,6 +3593,8 @@ def castlecombo_keyboard(g):
         kb = [[{"text": "🙋 Join Castle Combo", "callback_data": "cc:join"}]]
         if can_add_npc("castlecombo", g):
             kb.append([{"text": "🤖 Add NPC", "callback_data": "cc:npc"}])
+        if can_remove_player(g):
+            kb.extend(remove_player_rows("cc", g))
         kb.append([{"text": "🎥 How to play", "url": CC_HOW_TO_PLAY_URL}])
         return kb + (wk or [])
     kb = []
@@ -3928,6 +4011,8 @@ def artichokes_keyboard(g):
         kb = [[{"text": "🙋 Join Artichokes", "callback_data": "at:join"}]]
         if can_add_npc("artichokes", g):
             kb.append([{"text": "🤖 Add NPC", "callback_data": "at:npc"}])
+        if can_remove_player(g):
+            kb.extend(remove_player_rows("at", g))
         kb.append([{"text": "▶️ Start game", "callback_data": "at:start"}])
         kb.append([{"text": "🎥 How to play", "url": AT_HOW_TO_PLAY_URL}])
         return kb + (wk or [])
@@ -4258,6 +4343,8 @@ def azul_keyboard(g):
         kb = [[{"text": "🙋 Join Azul", "callback_data": "az:join"}]]
         if can_add_npc("azul", g):
             kb.append([{"text": "🤖 Add NPC", "callback_data": "az:npc"}])
+        if can_remove_player(g):
+            kb.extend(remove_player_rows("az", g))
         kb.append([{"text": "▶️ Start game", "callback_data": "az:start"}])
         kb.append([{"text": "🎥 How to play", "url": AZ_HOW_TO_PLAY_URL}])
         return kb + (wk or [])
@@ -4583,6 +4670,8 @@ def toybattle_keyboard(g):
             kb = [[{"text": "🙋 Join Toy Battle", "callback_data": "tb:join"}]]
             if can_add_npc("toybattle", g):
                 kb.append([{"text": "🤖 Add NPC", "callback_data": "tb:npc"}])
+            if can_remove_player(g):
+                kb.extend(remove_player_rows("tb", g))
             kb.append([{"text": "▶️ Start game", "callback_data": "tb:start"}])
             kb.append([{"text": "🎥 How to play", "url": TB_HOW_TO_PLAY_URL}])
             return kb + (wk or [])
@@ -4876,6 +4965,8 @@ def rumblenation_keyboard(g):
         kb = [[{"text": "🙋 Join Rumble Nation", "callback_data": "rn:join"}]]
         if can_add_npc("rumblenation", g):
             kb.append([{"text": "🤖 Add NPC", "callback_data": "rn:npc"}])
+        if can_remove_player(g):
+            kb.extend(remove_player_rows("rn", g))
         kb.append([{"text": "▶️ Start game", "callback_data": "rn:start"}])
         kb.append([{"text": "🎥 How to play", "url": RN_HOW_TO_PLAY_URL}])
         return kb + (wk or [])
@@ -5128,6 +5219,8 @@ def fadenfroh_keyboard(g):
         kb = [[{"text": "🙋 Join Fadenfroh", "callback_data": "ff:join"}]]
         if can_add_npc("fadenfroh", g):
             kb.append([{"text": "🤖 Add NPC", "callback_data": "ff:npc"}])
+        if can_remove_player(g):
+            kb.extend(remove_player_rows("ff", g))
         kb.append([{"text": "▶️ Start game", "callback_data": "ff:start"}])
         kb.append([{"text": "🎥 How to play", "url": FF_HOW_TO_PLAY_URL}])
         return kb + (wk or [])
@@ -5406,6 +5499,8 @@ def popcorn_keyboard(g):
         kb = [[{"text": "🙋 Join Popcorn", "callback_data": "pc:join"}]]
         if can_add_npc("popcorn", g):
             kb.append([{"text": "🤖 Add NPC", "callback_data": "pc:npc"}])
+        if can_remove_player(g):
+            kb.extend(remove_player_rows("pc", g))
         kb.append([{"text": "▶️ Start game", "callback_data": "pc:start"}])
         kb.append([{"text": "🎥 How to play", "url": PC_HOW_TO_PLAY_URL}])
         return kb + (wk or [])
@@ -5616,6 +5711,8 @@ def fugu_keyboard(g):
         kb = [[{"text": "🙋 Join Fugu", "callback_data": "fg:join"}]]
         if can_add_npc("fugu", g):
             kb.append([{"text": "🤖 Add NPC", "callback_data": "fg:npc"}])
+        if can_remove_player(g):
+            kb.extend(remove_player_rows("fg", g))
         kb.append([{"text": "▶️ Start game", "callback_data": "fg:start"}])
         kb.append([{"text": "🎥 How to play", "url": FG_HOW_TO_PLAY_URL}])
         return kb + (wk or [])
@@ -5859,6 +5956,8 @@ def lodge_keyboard(g):
         kb = [[{"text": "🙋 Join Lodge", "callback_data": "ldg:join"}]]
         if can_add_npc("lodge", g):
             kb.append([{"text": "🤖 Add NPC", "callback_data": "ldg:npc"}])
+        if can_remove_player(g):
+            kb.extend(remove_player_rows("ldg", g))
         kb.append([{"text": "▶️ Start game", "callback_data": "ldg:start"}])
         kb.append([{"text": "🎥 How to play", "url": LDG_HOW_TO_PLAY_URL}])
         return kb + (wk or [])
@@ -6092,6 +6191,8 @@ def tokaidoduo_keyboard(g):
             kb = [[{"text": "🙋 Join Tokaido Duo", "callback_data": "td:join"}]]
             if can_add_npc("tokaidoduo", g):
                 kb.append([{"text": "🤖 Add NPC", "callback_data": "td:npc"}])
+            if can_remove_player(g):
+                kb.extend(remove_player_rows("td", g))
             kb.append([{"text": "▶️ Start game", "callback_data": "td:start"}])
             kb.append([{"text": "🎥 How to play", "url": TD_HOW_TO_PLAY_URL}])
             return kb + (wk or [])
@@ -6409,6 +6510,8 @@ def altay_keyboard(g):
         kb = [[{"text": "🙋 Join Altay", "callback_data": "al:join"}]]
         if can_add_npc("altay", g):
             kb.append([{"text": "🤖 Add NPC", "callback_data": "al:npc"}])
+        if can_remove_player(g):
+            kb.extend(remove_player_rows("al", g))
         kb.append([{"text": btn["text"], "callback_data": f"al:f:{code}"}
                    for code, btn in zip(AL.FACTION_ORDER, [
                        {"text": "🌍 Earthfolk"}, {"text": "🌿 Elvenfolk"},
@@ -6770,6 +6873,8 @@ def blackflag_keyboard(g):
         kb = [[{"text": "🙋 Join Black Flag", "callback_data": "bf:join"}]]
         if can_add_npc("blackflag", g):
             kb.append([{"text": "🤖 Add NPC", "callback_data": "bf:npc"}])
+        if can_remove_player(g):
+            kb.extend(remove_player_rows("bf", g))
         kb.append([{"text": "▶️ Start game", "callback_data": "bf:start"}])
         kb.append([{"text": "🎥 How to play", "url": BF_HOW_TO_PLAY_URL}])
         return kb + (wk or [])
@@ -7329,6 +7434,8 @@ def handle_callback(state, cb):
         if not az:
             return answer_cb(cb["id"], "No Azul game here.")
         parts = data.split(":")
+        if handle_remove_player(cb, az, "az", azul_render):
+            return
         mine = next((i for i, p in enumerate(az["players"]) if p["user_id"] == uid), None)
         ev = []
         if parts == ["az", "join"]:
@@ -7382,6 +7489,9 @@ def handle_callback(state, cb):
             return answer_cb(cb["id"], "No Altay game here.")
         parts = data.split(":")
         action = parts[1] if len(parts) > 1 else ""
+        if action == "rm":
+            if handle_remove_player(cb, g, "al", altay_render):
+                return
         ev = []
         mine = next((i for i, p in enumerate(g["players"]) if p["user_id"] == uid), None)
         if action == "join":
@@ -7473,6 +7583,9 @@ def handle_callback(state, cb):
             return answer_cb(cb["id"], "No Black Flag game here.")
         parts = data.split(":")
         action = parts[1] if len(parts) > 1 else ""
+        if action == "rm":
+            if handle_remove_player(cb, g, "bf", blackflag_render):
+                return
         ev = []
         if action == "join":
             if g["phase"] != "lobby":
@@ -7557,6 +7670,9 @@ def handle_callback(state, cb):
             return answer_cb(cb["id"], "No Rumble Nation game here.")
         parts = data.split(":")
         action = parts[1] if len(parts) > 1 else ""
+        if action == "rm":
+            if handle_remove_player(cb, g, "rn", rumblenation_render):
+                return
         ev = []
         if action == "join":
             if g["phase"] != "lobby":
@@ -7632,6 +7748,9 @@ def handle_callback(state, cb):
             return answer_cb(cb["id"], "No Fadenfroh game here.")
         parts = data.split(":", 2)
         action = parts[1] if len(parts) > 1 else ""
+        if action == "rm":
+            if handle_remove_player(cb, g, "ff", fadenfroh_render):
+                return
         value = parts[2] if len(parts) > 2 else ""
         ev = []
         if action == "join":
@@ -7686,6 +7805,9 @@ def handle_callback(state, cb):
             return answer_cb(cb["id"], "No Popcorn game here.")
         parts = data.split(":", 2)
         action = parts[1] if len(parts) > 1 else ""
+        if action == "rm":
+            if handle_remove_player(cb, g, "pc", popcorn_render):
+                return
         value = parts[2] if len(parts) > 2 else ""
         ev = []
         if action == "join":
@@ -7736,6 +7858,9 @@ def handle_callback(state, cb):
             return answer_cb(cb["id"], "No Lodge game here.")
         parts = data.split(":", 2)
         action = parts[1] if len(parts) > 1 else ""
+        if action == "rm":
+            if handle_remove_player(cb, g, "ldg", lodge_render):
+                return
         value = parts[2] if len(parts) > 2 else ""
         ev = []
         if action == "join":
@@ -7786,6 +7911,9 @@ def handle_callback(state, cb):
             return answer_cb(cb["id"], "No Toy Battle game here.")
         parts = data.split(":")
         action = parts[1] if len(parts) > 1 else ""
+        if action == "rm":
+            if handle_remove_player(cb, g, "tb", toybattle_render):
+                return
         ev = []
         if action == "join":
             if g["phase"] != "lobby":
@@ -7856,6 +7984,9 @@ def handle_callback(state, cb):
             return answer_cb(cb["id"], "No Tokaido Duo game here.")
         parts = data.split(":")
         action = parts[1] if len(parts) > 1 else ""
+        if action == "rm":
+            if handle_remove_player(cb, g, "td", tokaidoduo_render):
+                return
         ev = []
         if action == "join":
             if g["phase"] != "lobby":
@@ -7909,6 +8040,9 @@ def handle_callback(state, cb):
             return answer_cb(cb["id"], "No Fugu game here.")
         parts = data.split(":")
         action = parts[1] if len(parts) > 1 else ""
+        if action == "rm":
+            if handle_remove_player(cb, g, "fg", fugu_render):
+                return
         ev = []
         if action == "join":
             if g["phase"] != "lobby":
@@ -7960,6 +8094,9 @@ def handle_callback(state, cb):
             return answer_cb(cb["id"], "No Fellowship game here.")
         parts = data.split(":")
         action = parts[1] if len(parts) > 1 else ""
+        if action == "rm":
+            if handle_remove_player(cb, g, "fotr", fotr_render):
+                return
         params = {}
         if action == "choose" and len(parts) > 2:
             params = {"character": parts[2]}
@@ -7983,6 +8120,8 @@ def handle_callback(state, cb):
         if not sp:
             return answer_cb(cb["id"], "No Spots game here.")
         parts = data.split(":")
+        if handle_remove_player(cb, sp, "spots", spots_render):
+            return
         idx = next((i for i, p in enumerate(sp["players"]) if p["user_id"] == uid), None)
         if idx is None and sp.get("pending"):
             idx = _actor_idx(sp, uid, sp["pending"]["player"])
@@ -8115,6 +8254,8 @@ def handle_callback(state, cb):
         if not ls:
             return answer_cb(cb["id"], "No Summon Demons game here.")
         parts = data.split(":")
+        if handle_remove_player(cb, ls, "lsd", lsd_render):
+            return
         idx = next((i for i, p in enumerate(ls["players"]) if p["user_id"] == uid), None)
         if idx is None:
             _ref = ls["pending"]["player"] if ls.get("pending") else ls["current_index"]
@@ -8176,6 +8317,8 @@ def handle_callback(state, cb):
         if not yz:
             return answer_cb(cb["id"], "No Yahtzee game here.")
         parts = data.split(":")
+        if handle_remove_player(cb, yz, "yz", yahtzee_render):
+            return
         idx = next((i for i, p in enumerate(yz["players"]) if p["user_id"] == uid), None)
         if idx is None:
             idx = _actor_idx(yz, uid, yz["current_index"])
@@ -8231,6 +8374,8 @@ def handle_callback(state, cb):
         if not ts:
             return answer_cb(cb["id"], "No Tornado Splash game here.")
         parts = data.split(":")
+        if handle_remove_player(cb, ts, "ts", tornado_render):
+            return
         idx = next((i for i, p in enumerate(ts["players"]) if p["user_id"] == uid), None)
         picker = (ts["picking_order"][ts["picking_index"]]
                   if ts["phase"] == "picking" and ts["picking_order"] else None)
@@ -8322,6 +8467,8 @@ def handle_callback(state, cb):
         if not ft:
             return answer_cb(cb["id"], "No Fliptoons game here.")
         parts = data.split(":")
+        if handle_remove_player(cb, ft, "ft", fliptoons_render):
+            return
         idx = next((i for i, p in enumerate(ft["players"]) if p["user_id"] == uid), None)
         ev = []
         if parts == ["ft", "join"]:
@@ -8372,6 +8519,8 @@ def handle_callback(state, cb):
         if not cc:
             return answer_cb(cb["id"], "No Castle Combo game here.")
         parts = data.split(":")
+        if handle_remove_player(cb, cc, "cc", castlecombo_render):
+            return
         idx = next((i for i, p in enumerate(cc["players"]) if p["user_id"] == uid), None)
         ev = []
         if parts == ["cc", "join"]:
@@ -8427,6 +8576,8 @@ def handle_callback(state, cb):
         if not at:
             return answer_cb(cb["id"], "No Abandon All Artichokes game here.")
         parts = data.split(":")
+        if handle_remove_player(cb, at, "at", artichokes_render):
+            return
         mine = next((i for i, p in enumerate(at["players"]) if p["user_id"] == uid), None)
         ev = []
         if parts == ["at", "join"]:
@@ -8484,6 +8635,8 @@ def handle_callback(state, cb):
         if not od:
             return answer_cb(cb["id"], "No Odin game here.")
         parts = data.split(":")
+        if handle_remove_player(cb, od, "od", odin_render):
+            return
         idx = next((i for i, p in enumerate(od["players"]) if p["user_id"] == uid), None)
         if idx is None:
             _ref = od["pickup_player"] if od.get("pickup_player") is not None else od["current_index"]
@@ -8516,6 +8669,8 @@ def handle_callback(state, cb):
         if not rg:
             return answer_cb(cb["id"], "No Regicide game here.")
         parts = data.split(":")
+        if handle_remove_player(cb, rg, "rg", rg_render):
+            return
         idx = next((i for i, p in enumerate(rg["players"]) if p["user_id"] == uid), None)
         if idx is None:
             _ref = rg.get("jester_player") if rg.get("jester_player") is not None else rg["current_index"]
@@ -8561,6 +8716,8 @@ def handle_callback(state, cb):
         return
     events = []
     parts = data.split(":")
+    if handle_remove_player(cb, g, "f7", render):
+        return
 
     def deny(t):
         answer_cb(cb["id"], t)

@@ -234,6 +234,30 @@ class ScoreTests(unittest.TestCase):
         self.assertEqual(p["floor_bonus"], 4)
         self.assertEqual(p["amenity_points"], 7)
 
+    def test_guest_floor_bonus_equals_preferred_floor(self):
+        # FB-0212 / rulebook p.8: a guest on its preferred floor
+        # scores bonus points EQUAL to that floor (F4 -> +4), not +1.
+        # Annalisa saw a guest placed on F1 when it preferred F2 —
+        # legal (2 points), but the bonus must be the floor number.
+        g, _ = make_game()
+        p = g["players"][0]
+        # Guest 124: pair (1,2), variant 4 -> prefers F4.
+        self.assertEqual(L.guest_floor(124), 4)
+        rooms = [[0, 921, 101, 101], [], [], [0, 101]]
+        guests = [[0, 0, 0, 0], [], [], [0, 124]]
+        set_lodge(p, rooms, guests)
+        self.assertEqual(p["guest_total"], 1)
+        self.assertEqual(p["floor_bonus"], 4)
+        # 2 points for the guest + 4 floor bonus; the Bar (921) is
+        # not met (only 2 purple rooms with no guests on floor 1).
+        self.assertEqual(p["amenity_points"], 0)
+        self.assertEqual(L._score_player(p), 2 + 4)
+        # Same guest on floor 1: 2 points, no bonus.
+        guests = [[0, 0, 124, 0], [], [], [0, 0]]
+        set_lodge(p, rooms, guests)
+        self.assertEqual(p["floor_bonus"], 0)
+        self.assertEqual(L._score_player(p), 2)
+
     def test_indoor_pool_scores_five_same_color(self):
         g, _ = make_game()
         p = g["players"][0]
@@ -287,6 +311,17 @@ class EndTests(unittest.TestCase):
         self.assertEqual(board["key"], "lodge")
         self.assertEqual(len(board["display"]["rooms"]), 4)
         self.assertEqual(len(board["options"]) > 0, True)
+
+    def test_board_json_carries_first_player(self):
+        # FB-0209: the Mini App shows the ski lift board (lifts.webp)
+        # with the first-player token on it, so it needs to know who
+        # holds the First Player Token — the engine tracks it in
+        # g["first_player"] but board_json never sent it.
+        g, _ = make_game()
+        board = L.board_json(g, 1)
+        self.assertEqual(board["first_player"], 0)
+        self.assertEqual(board["players"][0]["name"],
+                         g["players"][0]["name"])
 
 
 def test_lobby_shows_real_box_cover_art():

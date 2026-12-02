@@ -105,7 +105,27 @@ function ldGuest(info,opts){
  if(!info)return '';
  const pair=Math.floor(info.id/10),variant=info.id%10,row=LD_GUEST_ROW[pair];
  const sprite=(row===undefined)?'':('<span class="ldgsprite" style="background-position:-'+(variant*LD_GUEST_W)+'px -'+(row*LD_GUEST_H)+'px"></span>');
- return '<span class="ldguest'+(opts&&opts.cls?' '+opts.cls:'')+'"'+(opts&&opts.attrs?' '+opts.attrs:'')+'>'+sprite+escapeHtml(info.colors_text||'')+' F'+info.floor+'</span>';
+ // FB-0212: show the preference AND its value ("F2 (+2)") — Annalisa
+ // read "F2" as a placement requirement, but the rulebook (p.8) makes
+ // it a preference: any matching room works, +2 only on floor 2.
+ return '<span class="ldguest'+(opts&&opts.cls?' '+opts.cls:'')+'"'+(opts&&opts.attrs?' '+opts.attrs:'')+'>'+sprite+escapeHtml(info.colors_text||'')+' F'+info.floor+' (+'+info.floor+')</span>';
+}
+// FB-0209: the ski lift board (sources/lodge/bga/lifts.webp, shipped
+// as assets/lodge/images/lodge-lifts.webp) was never rendered —
+// Annalisa asked why the lifts aren't on the board. BGA shows the
+// same strip next to the room display, with the First Player Token on
+// it; the token belongs to g.first_player (board_json now carries it).
+// FB-0211: she voted the first version "not fixed" and sent the BGA
+// table as reference — on BGA the strip is the LEFT COLUMN of the room
+// grid, one chair per floor row, not a block above it. So ldLift is
+// the column; ldRender puts it beside the rows (see .ldroomgrid).
+// FB-0213: the strip natively has level 4 at the top and 1 at the
+// bottom, which now matches the rows (F4 top, F1 bottom) — no flip.
+function ldLift(g){
+ const fp=(g.players||[])[g.first_player||0];
+ const name=fp?escapeHtml(fp.name):'—';
+ return '<div class="ldlift"><span class="ldliftboard" title="Ski Lift — one chair per floor"></span>'+
+  '<span class="ldliftinfo">🚡 Ski Lift<br>🎿 First player: '+name+'</span></div>';
 }
 // FB-0203: tap-to-build / tap-to-place (Albert's UX rule: the board is
 // the UI, not buttons — more than ~5 buttons means the design is
@@ -189,8 +209,14 @@ function ldRender(){
   // FB-0207: one floor per full-width row, labelled F1-F4 at its start
   // — before this the four rows flowed side by side in the flex
   // .lddisplay and all 16 tiles squeezed into one strip.
-  let html='<div class="ldlabel">🏗️ Rooms</div>';
-  (g.display.rooms||[]).forEach((row,i)=>{html+='<div class="ldrow"><span class="ldlabel" style="width:22px;margin:0">F'+(i+1)+'</span>'+(row||[]).map(r=>ldTile(r,i+1,ldTapTileOpts(groups,r&&r.tile))).join('')+'</div>';});
+  // FB-0211: the lift column sits to the LEFT of the rows, as on BGA
+  // (ldroomgrid), one chair per floor row.
+  // FB-0213: F1 is the LOWEST floor — rows run F4 at the top down to
+  // F1 at the bottom, as on BGA (the video had them upside down).
+  // The floor label stays tied to the row's index in display.rooms.
+  let html='<div class="ldlabel">🏗️ Rooms</div><div class="ldroomgrid">'+ldLift(g)+'<div class="ldrows">';
+  (g.display.rooms||[]).map((row,i)=>[row,i+1]).reverse().forEach(pair=>{const row=pair[0],fl=pair[1];html+='<div class="ldrow"><span class="ldlabel" style="width:22px;margin:0">F'+fl+'</span>'+(row||[]).map(r=>ldTile(r,fl,ldTapTileOpts(groups,r&&r.tile))).join('')+'</div>';});
+  html+='</div></div>';
   html+='<div class="ldlabel">🚶 Guests</div>'+(g.display.guests||[]).map(gu=>ldGuest(gu,ldTapGuestOpts(groups,'display',gu&&gu.id))).join('');
   html+='<div class="ldlabel">🎁 Amenities</div>'+(g.display.amenities||[]).map(a=>ldTile(a,undefined,ldTapTileOpts(groups,a&&a.tile))).join('');
   html+='<div class="ldlabel">🛍️ Bags: rooms '+g.bags.rooms+' · guests '+g.bags.guests+' · amenities '+g.bags.amenities+'</div>';
@@ -203,7 +229,10 @@ function ldRender(){
    let ph='<div class="ldplayer"><b>'+escapeHtml(p.name)+'</b>'+(i===g.actor?' · <b>turn</b>':'')+
     ' · 🚶'+p.guest_total+' · floor bonus '+p.floor_bonus+' · amenity '+p.amenity_points+
     ' · 🏆'+p.score+' · 🔄'+p.refresh_tokens+' · valet '+ldGuest(p.valet,(i===g.actor)?ldTapGuestOpts(groups,'valet',p.valet&&p.valet.id):null)+'<div>';
-   for(let f=0;f<4;f++){
+   // FB-0213: the lodge is a tower — F1 at the bottom, F4 at the top
+   // (the video had F1 on top). Iterate floors top-down so the first
+   // rendered row is F4 and the last is F1, as on BGA.
+   for(let f=3;f>=0;f--){
     const bySlot={};(p.floors[f]||[]).forEach(c=>bySlot[c.slot]=c);
     // A build slot can sit one past the row's last cell (e.g. F1 S2
     // extends the ground floor), so the row stretches to cover it.
@@ -269,7 +298,13 @@ function ldRender(){
  const hint=document.createElement('div');hint.className='ldhint';
  if(LDG.why==='build-first')hint.textContent='👆 First build a room or amenity — then you can place guests.';
  else if(LDG.sel&&LDG.sel.kind==='build')hint.textContent='👆 Tap a glowing slot in your lodge to build there — tap the room again to cancel.';
- else if(LDG.sel&&LDG.sel.kind==='guest')hint.textContent='👆 Tap a glowing room to place the guest — tap the guest again to cancel.';
+ else if(LDG.sel&&LDG.sel.kind==='guest'){
+  // FB-0212: state the preference out loud — the guest prefers its
+  // floor (+N there) but any matching room works (rulebook p.8).
+  const selg=(LDG.sel.source==='valet'?(g.players[g.actor]||{}).valet:(g.display.guests||[]).find(gu=>gu&&gu.id===LDG.sel.guest));
+  const fl=selg?selg.floor:null;
+  hint.textContent=fl?('👆 Tap a glowing room to place the guest — prefers F'+fl+' (+'+fl+' bonus there; any matching room works).'):'👆 Tap a glowing room to place the guest — tap the guest again to cancel.';
+ }
  else if(Object.keys(groups.build).length)hint.textContent='👆 Tap a room or amenity above to build it — then you can place a guest.';
  else if(Object.keys(groups.guests).length)hint.textContent='👆 Tap a guest above (or your valet), then tap a room it can visit.';
  else if(g.turn&&g.turn.built)hint.textContent='No guest fits your rooms right now — a guest needs two empty adjacent rooms of its colours.';

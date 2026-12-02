@@ -164,6 +164,100 @@ def test_lodge_miniapp_renders_started_game(server):
             browser.close()
 
 
+def test_lodge_miniapp_shows_ski_lift_board(server):
+    # FB-0209: Annalisa asked why the lifts (sources/lodge/bga/
+    # lifts.webp) aren't on the board — the strip was shipped as
+    # assets/lodge/images/lodge-lifts.webp but nothing rendered it.
+    # The ski lift board now shows next to the room display, with the
+    # First Player Token's owner named beside it.
+    if not CHROME.exists():
+        pytest.skip("no Chromium build (python3 -m playwright install chromium)")
+    with sync_playwright() as p:
+        browser, page, errors, bad = _open_page(
+            p, server["base"], USER_ID, USER_NAME)
+        try:
+            page.wait_for_function(
+                "() => document.querySelectorAll('#ldDisplay .ldtile')"
+                ".length > 0", timeout=10000)
+            lift = page.locator("#ldDisplay .ldliftboard")
+            assert lift.count() == 1
+            assert lift.is_visible()
+            assert lift.evaluate(
+                "el => getComputedStyle(el).width") == "48px"
+            assert "lodge-lifts.webp" in lift.evaluate(
+                "el => getComputedStyle(el).backgroundImage")
+            info = page.locator("#ldDisplay .ldliftinfo")
+            assert "Ski Lift" in info.inner_text()
+            # Ada is the first player (game creator), so the token is hers.
+            assert "First player: Ada" in info.inner_text()
+            # FB-0211: the lift is the LEFT COLUMN of the room grid
+            # (one chair per floor row, as on BGA), not a strip above
+            # it — the column sits left of the rows and spans all four
+            # (the board itself is shorter by the caption underneath).
+            rows = page.locator("#ldDisplay .ldrow")
+            assert rows.count() == 4
+            col_box = page.locator("#ldDisplay .ldlift").bounding_box()
+            first_box = rows.first.bounding_box()
+            last_box = rows.last.bounding_box()
+            assert col_box["x"] + col_box["width"] <= first_box["x"] + 8
+            assert col_box["y"] <= first_box["y"] + 2
+            assert (col_box["y"] + col_box["height"] >=
+                    last_box["y"] + last_box["height"] - 2)
+            # The rows still fit on one line each at phone width.
+            assert all(rows.nth(i).bounding_box()["height"] < 120
+                       for i in range(4))
+            # No horizontal overflow at phone width.
+            assert page.evaluate(
+                "() => document.documentElement.scrollWidth") <= 390
+            assert not errors, errors
+            assert not bad, bad
+        finally:
+            browser.close()
+
+
+def test_lodge_miniapp_floors_run_f4_on_top(server):
+    # FB-0213: Annalisa — "il livello più basso dovrebbe essere floor
+    # 1 (F1), poi sopra f2, sopra ad f2 c'è f3 e sopra ad f3 ci sta
+    # f4. Nel video l'ordine è invertito". The display rows AND each
+    # player's lodge rows run F4 at the top down to F1 at the bottom,
+    # as on BGA. FB-0212: a guest's caption shows its preference AND
+    # its value ("F2 (+2)"), so F2 reads as a bonus, not a rule.
+    if not CHROME.exists():
+        pytest.skip("no Chromium build (python3 -m playwright install chromium)")
+    with sync_playwright() as p:
+        browser, page, errors, bad = _open_page(
+            p, server["base"], USER_ID, USER_NAME)
+        try:
+            page.wait_for_function(
+                "() => document.querySelectorAll('#ldDisplay .ldtile')"
+                ".length > 0", timeout=10000)
+            labels = page.locator("#ldDisplay .ldrow .ldlabel")
+            assert [labels.nth(i).inner_text() for i in range(4)] == [
+                "F4", "F3", "F2", "F1"]
+            # The player's lodge rows follow the same order.
+            plabels = page.locator(
+                "#ldPlayers .ldplayer:first-child .ldrow .ldlabel")
+            assert [plabels.nth(i).inner_text() for i in range(4)] == [
+                "F4", "F3", "F2", "F1"]
+            # F1 is the BOTTOM row in both places.
+            first_top = page.locator(
+                "#ldDisplay .ldrow").first.bounding_box()["y"]
+            last_top = page.locator(
+                "#ldDisplay .ldrow").last.bounding_box()["y"]
+            assert first_top < last_top
+            # Every display guest caption states its preferred floor
+            # and the bonus it is worth there.
+            guests = page.locator("#ldDisplay .ldguest")
+            assert guests.count() == 4
+            for i in range(4):
+                text = guests.nth(i).inner_text()
+                assert "(+" in text, text
+            assert not errors, errors
+            assert not bad, bad
+        finally:
+            browser.close()
+
+
 def test_lodge_miniapp_tiles_show_color_and_description(server):
     # FB-0204: hovering a tile enlarges it, and every tile shows its
     # description underneath. Before the fix the display rooms reached
@@ -199,8 +293,10 @@ def test_lodge_miniapp_tiles_show_color_and_description(server):
             assert any("VP" in t for t in texts)
             row_labels = page.locator("#ldDisplay .ldrow .ldlabel")
             assert row_labels.count() == 4
+            # FB-0213: F1 is the lowest floor — the rows run F4 at the
+            # top down to F1 at the bottom, as on BGA.
             assert [row_labels.nth(i).inner_text() for i in range(4)] == [
-                "F1", "F2", "F3", "F4"]
+                "F4", "F3", "F2", "F1"]
             # Hover enlarges the tile (Fellowship's scale(2) pattern).
             tiles.first.hover()
             transform = tiles.first.evaluate(

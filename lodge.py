@@ -71,11 +71,11 @@ AMENITY_TILES = tuple(900 + n for n in AMENITIES)
 RULES = """<b>Lodge rules</b> (1-4 players, 20-30 min)
 • Build your mountain lodge floor by floor. The elevator is slot 0; your starting room is on floor 1 slot 1. Build rooms to the right on floor 1, or above a supporting room on upper floors. Upper rooms only need support below.
 • On your turn you MUST build exactly one room or amenity from its display. Rooms must go on the matching floor and connect to your lodge. Amenities can go on any floor and follow the same build rules. Viewing Area cannot be built on floor 1. Amenities refill immediately; rooms do not.
-• After building you may place at most one guest from the guest display and one guest from your valet. A guest goes into an empty room matching one of its two colors. Your other color must already be in an orthogonally adjacent room, and that room must also be empty. When you place your valet guest, immediately refill the valet from the guest display.
+• After building you may place at most one guest from the guest display and one guest from your valet. A guest goes into an empty room matching one of its two colors, on ANY floor — the F number is only its preferred floor, not a requirement. Your other color must already be in an orthogonally adjacent room, and that room must also be empty. When you place your valet guest, immediately refill the valet from the guest display.
 • Refresh guests (free, once per display state): if all display guests share a color and the guest bag is not empty, discard them and draw 4 new guests.
 • Refresh rooms (free, spend a refresh token): discard one complete display row, then the remaining rooms slide down and the empty spaces refill from the bag.
 • End of turn: refill guest display to 4. Then if a room-display row is empty, or every displayed room has the same color, refresh the room display (rooms slide down; if all same color, reset the full display).
-• Game end: when a player has 12 guests in the lodge, or the room bag runs out. Finish the current round so everyone has the same number of turns. Score 2 points per guest + floor bonus (guest on its preferred floor) + fulfilled amenity VP. Highest score wins; ties go to the later player in turn order.
+• Game end: when a player has 12 guests in the lodge, or the room bag runs out. Finish the current round so everyone has the same number of turns. Score 2 points per guest + floor bonus equal to the guest's preferred floor number when placed on that floor (F2 → +2, F4 → +4) + fulfilled amenity VP. Highest score wins; ties go to the later player in turn order.
 • Commands: /lodge, /lodge_join, /lodge_join_npc, /lodge_start, /lodge_move &lt;code&gt;, /lodge_cancel, /lodge_rematch. The Mini App shows the full board."""
 
 
@@ -137,7 +137,10 @@ def guest_info(guest_id):
     a, b = guest_pair(guest_id)
     return {"id": int(guest_id), "colors": [a, b],
             "colors_text": f"{COLOR_ICONS[a]}{COLOR_ICONS[b]}",
-            "floor": guest_floor(guest_id), "floor_bonus": 1}
+            "floor": guest_floor(guest_id),
+            # FB-0212 / rulebook p.8: the floor bonus equals the
+            # preferred floor NUMBER (F2 -> +2, F4 -> +4), not 1.
+            "floor_bonus": guest_floor(guest_id)}
 
 
 def guest_id_for(color_a, color_b, variant=0):
@@ -233,8 +236,11 @@ def _recount_player(p):
         for s, gid in enumerate(p["guests"][f - 1]):
             if gid:
                 total += 1
+                # FB-0212 / rulebook p.8: a guest on its preferred
+                # floor scores bonus points EQUAL to that floor (a
+                # guest preferring F4 scores +4 there, not +1).
                 if guest_floor(gid) == f:
-                    bonus += 1
+                    bonus += guest_floor(gid)
     p["guest_total"] = total
     p["floor_bonus"] = bonus
 
@@ -1100,7 +1106,7 @@ def board_json(g, viewer_id=None):
     board = {
         "key": "lodge", "phase": g["phase"], "round": g["round"],
         "actor": actor, "winner": g["winner"], "scores": list(g.get("scores", [])),
-        "final": bool(g.get("final_triggered")),
+        "first_player": g["first_player"],
         "final_turns": g.get("final_turns"),
         "players": [_lodge_json(p) for p in g["players"]],
         "display": {

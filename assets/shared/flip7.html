@@ -677,7 +677,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 /* FB-0204: hovering a tile enlarges it — grows up from its base so it stays over the board. FB-0207: base is 64px now (was 34px, then 50px), so the hover zoom is 1.5x instead of 2x. */
 .ldtile:hover{transform:scale(1.5);transform-origin:50% 100%;z-index:20;position:relative}
 /* FB-0204: the tile's description under it, always visible. FB-0207: 78px wraps + 13px text — a floor row (F-label 22px + 4 wraps + gaps = 346px) fits the 348px board content on a 390px phone and wraps instead of overflowing below that. Amenity cards get a wider 150px wrap so name + VP + effect stay readable. */
-.ldtilewrap{width:78px;flex:none;display:flex;flex-direction:column;align-items:center;gap:2px}
+.ldtilewrap{width:64px;flex:none;display:flex;flex-direction:column;align-items:center;gap:2px}
 .ldtilewrap.ldamen{width:150px}
 .ldtiledesc{font-size:13px;line-height:1.2;color:#cbd5e1;text-align:center}
 /* FB-0203: tap-to-build / tap-to-place — the board is the UI, not buttons. */
@@ -688,6 +688,24 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .ldempty.ldghost{border:2px dashed #4ade80;background:rgba(74,222,128,.18);cursor:pointer;animation:ldpulse 1s ease-in-out infinite}
 .ldcell.ldghost{outline:2px dashed #4ade80;outline-offset:1px;background:rgba(74,222,128,.15);cursor:pointer;border-radius:4px}
 .ldhint{width:100%;font-size:13px;font-weight:700;color:#bbf7d0}
+/* FB-0209/FB-0211: the ski lift board — the lifts.webp strip (292x783
+   native: 4 levels, chair + lodge door each, 4 at the top, 1 at the
+   bottom). On BGA it is the left column of the room display, one chair
+   per floor row, so it sits in a flex column beside the room rows and
+   stretches to the grid's height. FB-0213: the rows now run F4 at the
+   top, F1 at the bottom, so the strip aligns as-is — no vertical flip.
+   The column is 48px: at phone width (390px) the rows need 22px label
+   + 4x64px tiles + gaps = 287px, and 348 - 48 - 8 gap = 292px — an
+   80px column wrapped the 4th tile onto a second line. Tile wraps are
+   tile-width (64px) so captions may run to two lines — Annalisa's
+   FB-0211 vote (big tiles, two-line descriptions). Hover enlarges the
+   lift like the tiles (FB-0204/0207 pattern). */
+.ldroomgrid{display:flex;gap:8px;align-items:stretch}
+.ldrows{flex:1;min-width:0}
+.ldlift{display:flex;flex-direction:column;gap:4px;flex:none;width:48px}
+.ldliftboard{flex:1;min-height:241px;width:48px;display:inline-block;background-image:url(/assets/lodge/images/lodge-lifts.webp);background-size:48px 100%;border:1px solid #334155;border-radius:4px;transition:transform .12s ease-out}
+.ldliftboard:hover{transform:scale(1.6);transform-origin:0 0;z-index:20;position:relative}
+.ldliftinfo{font-size:11px;line-height:1.35;color:#cbd5e1}
 @keyframes ldpulse{0%,100%{opacity:.55}50%{opacity:1}}
 @media (prefers-reduced-motion:reduce){.ldempty.ldghost{animation:none}}
 .ldempty{width:64px;height:64px;flex:none;display:inline-block;border:1px dashed #475569;border-radius:4px;background:#0f172a66}
@@ -1048,5 +1066,5 @@ window.PXSCROLL={
 <script data-cfasync="false" src="/assets/fadenfroh/scripts/fadenfroh.js?v=7"></script>
 <script data-cfasync="false" src="/assets/popcorn/scripts/popcorn.js?v=5"></script>
 <script data-cfasync="false" src="/assets/fugu/scripts/fugu.js?v=6"></script>
-<script data-cfasync="false" src="/assets/lodge/scripts/lodge.js?v=7"></script>
+<script data-cfasync="false" src="/assets/lodge/scripts/lodge.js?v=8"></script>
 </body></html>

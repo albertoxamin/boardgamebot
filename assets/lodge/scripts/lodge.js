@@ -1,4 +1,4 @@
-const LDG={chat_id:null,init:'',board:null,timer:null,sel:null,why:null};
+const LDG={chat_id:null,init:'',board:null,timer:null,sel:null,why:null,whyGuest:null};
 // FB-0194: Lodge tutorial (same URL as the README link).
 const LDG_HOW_TO_PLAY_URL='https://youtu.be/JrKc1YeEUyk?si=O-chYk1qCfnjd_LN';
 // FB-0207: tiles are 64px (was 34px, then 50px) and guest sprites 45x33 (was
@@ -51,7 +51,7 @@ async function ldRefresh(){
  if(r.game){LDG.board=r.game;ldRender();}
 }
 async function ldMove(action,extra){
- LDG.why=null;
+ LDG.why=null;LDG.whyGuest=null;
  const body=Object.assign({chat_id:LDG.chat_id,action:action,init_data:LDG.init},extra||{});
  const r=await ldApi('/api/lodge/move',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
  if(r.events)r.events.forEach(e=>ldLog(e));
@@ -177,9 +177,17 @@ function ldTapGuestOpts(groups,source,gid){
  // tap instead of leaving them dead. Spectators/non-actors get null
  // here because can_act is false for them.
  const b=LDG.board;
- if(b&&b.can_act&&b.turn&&!b.turn.built)
+ if(!b||!b.can_act||!b.turn)return null;
+ if(!b.turn.built)
   return {cls:'ldtap',attrs:'data-ldguest="'+source+':'+gid+'" data-ldwhy="build"'};
- return null;
+ // FB-0214: after building, a guest with no legal rooms did the same
+ // thing — no data-ldguest, dead tap, no explanation — and Annalisa
+ // reported she couldn't place the guest during her turn even though
+ // she had built. A guest needs two empty adjacent rooms of its two
+ // colours, and from one starting room plus one built room most guests
+ // don't fit (in 200 simulated fresh games, no guest fit at all in
+ // 68%). Keep it tappable and explain what pair it needs on tap.
+ return {cls:'ldtap',attrs:'data-ldguest="'+source+':'+gid+'" data-ldwhy="notargets"'};
 }
 function ldButton(label,fn){
  const b=document.createElement('button');b.type='button';b.className='primary';b.textContent=label;
@@ -192,6 +200,18 @@ function ldRender(){
  // FB-0210: once the player has built, the "build first" explanation
  // no longer applies — guests are tappable for real now.
  if(LDG.why==='build-first'&&g.turn&&g.turn.built)LDG.why=null;
+ // FB-0214: drop a stale "this guest doesn't fit" explanation once
+ // the guest gains legal rooms (a new build/refresh) or leaves the
+ // display/valet (a refresh swapped it out).
+ if(LDG.why==='no-targets'&&LDG.whyGuest){
+  const wg=LDG.whyGuest;
+  const has=(groups.guests[wg.source+':'+wg.guest]||[]).length>0;
+  const vid=((g.players[g.actor]||{}).valet||{}).id;
+  const gone=wg.source==='valet'
+   ?vid!==wg.guest
+   :!(g.display.guests||[]).some(gu=>gu&&gu.id===wg.guest);
+  if(has||gone){LDG.why=null;LDG.whyGuest=null;}
+ }
  const turn=document.getElementById('ldTurn'),display=document.getElementById('ldDisplay'),
   players=document.getElementById('ldPlayers'),actions=document.getElementById('ldActions'),
   join=document.getElementById('ldJoin'),npc=document.getElementById('ldNpc'),
@@ -256,7 +276,7 @@ function ldRender(){
   display.querySelectorAll('[data-ldtile]').forEach(el=>{
    el.addEventListener('click',()=>{
     const tile=parseInt(el.dataset.ldtile,10);
-    LDG.why=null;
+    LDG.why=null;LDG.whyGuest=null;
     LDG.sel=(LDG.sel&&LDG.sel.kind==='build'&&LDG.sel.tile===tile)?null:{kind:'build',tile:tile};
     ldRender();
    });
@@ -268,12 +288,16 @@ function ldRender(){
     const targets=groups.guests[source+':'+guest]||[];
     if(targets.length){
      // A guest with legal slots: select it (tap again to cancel).
-     LDG.why=null;
+     LDG.why=null;LDG.whyGuest=null;
      LDG.sel=(LDG.sel&&LDG.sel.kind==='guest'&&LDG.sel.source===source&&LDG.sel.guest===guest)?null:{kind:'guest',source:source,guest:guest};
     }else if(el.dataset.ldwhy==='build'){
      // FB-0210: pre-build tap — no slots yet, so explain the order
      // instead of silently doing nothing.
-     LDG.why='build-first';
+     LDG.why='build-first';LDG.whyGuest=null;
+    }else if(el.dataset.ldwhy==='notargets'){
+     // FB-0214: built, but this guest has no legal rooms — explain
+     // what pair of rooms it needs instead of a dead tap.
+     LDG.why='no-targets';LDG.whyGuest={source:source,guest:guest};
     }else return;
     ldRender();
    });
@@ -297,6 +321,13 @@ function ldRender(){
  // board now, not buttons — only refresh and End turn stay here.
  const hint=document.createElement('div');hint.className='ldhint';
  if(LDG.why==='build-first')hint.textContent='👆 First build a room or amenity — then you can place guests.';
+ else if(LDG.why==='no-targets'&&LDG.whyGuest){
+  // FB-0214: name the pair this guest needs, so the player sees why
+  // it won't place — the guest's colours are in colors_text.
+  const wg=LDG.whyGuest;
+  const selg=(wg.source==='valet'?(g.players[g.actor]||{}).valet:(g.display.guests||[]).find(gu=>gu&&gu.id===wg.guest));
+  hint.textContent=selg?('👆 This guest '+selg.colors_text+' needs two empty rooms side by side, one of each of its colours — your lodge doesn\'t have that pair yet.'):'👆 This guest has nowhere to go right now.';
+ }
  else if(LDG.sel&&LDG.sel.kind==='build')hint.textContent='👆 Tap a glowing slot in your lodge to build there — tap the room again to cancel.';
  else if(LDG.sel&&LDG.sel.kind==='guest'){
   // FB-0212: state the preference out loud — the guest prefers its

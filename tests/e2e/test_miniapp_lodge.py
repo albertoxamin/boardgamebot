@@ -455,20 +455,101 @@ def test_lodge_miniapp_guests_explain_build_first(server):
                 timeout=5000)
             page.locator(".ldghost").first.click()
             page.wait_for_function(
-                "() => document.querySelectorAll('[data-ldwhy]').length"
-                " === 0", timeout=10000)
+                "() => document.querySelectorAll('[data-ldwhy=\"build\"]')"
+                ".length === 0", timeout=10000)
+            # FB-0214: guests with no legal rooms now carry
+            # data-ldwhy="notargets" instead (they explain on tap) —
+            # only the pre-build "build" markers must be gone.
             assert "First build" not in page.locator(
                 ".ldhint").inner_text()
             # If a guest fits now, it selects and its legal rooms glow.
-            placeable = page.locator("#ldDisplay [data-ldguest]")
-            if placeable.count():
-                placeable.first.click()
+            # (FB-0214: guests with nowhere to go are tappable too but
+            # explain instead of selecting, so pick a fitting one from
+            # the engine state rather than the first in the DOM.)
+            g_now = server["state"]["lodge"][str(chat_id)]
+            p_now = g_now["players"][0]
+            fitting = [gid for gid in g_now["display_guests"]
+                       if BOT.LG._guest_targets(p_now, gid)]
+            if fitting:
+                page.locator(
+                    f"#ldDisplay [data-ldguest=\"display:{fitting[0]}\"]"
+                ).click()
                 page.wait_for_function(
                     "() => document.querySelectorAll('#ldDisplay "
                     ".ldguest.ldsel').length > 0", timeout=5000)
                 assert page.locator("#ldPlayers .ldghost").count() >= 1
                 assert "glowing room" in page.locator(
                     ".ldhint").inner_text()
+            assert not errors, errors
+            assert not bad, bad
+        finally:
+            browser.close()
+
+
+def test_lodge_miniapp_guest_without_targets_explains(server):
+    # FB-0214: Annalisa — "non mi ha lasciato posizionare l'ospite
+    # durante il mio turno" (she had already built). After building, a
+    # guest with no legal rooms rendered with no data-ldguest at all, so
+    # tapping it did nothing and said nothing. A guest needs two empty
+    # adjacent rooms of its two colours, and from one starting room
+    # plus one built room most guests don't fit (in 200 simulated
+    # fresh games, no guest fit at all in 68%). Now every guest stays
+    # tappable after building and tapping one with nowhere to go
+    # explains the pair it needs. Runs in its own fresh game.
+    if not CHROME.exists():
+        pytest.skip("no Chromium build (python3 -m playwright install chromium)")
+    chat_id = 10
+    g2 = BOT.LG.new_game(chat_id, USER_ID, USER_NAME)
+    assert BOT.add_npc("lodge", g2) is None
+    with patch.object(BOT, "send_board", return_value={"ok": False}):
+        _, err = BOT.lodge_api_move(
+            {"lodge": {str(chat_id): g2}}, chat_id, USER_ID,
+            {"action": "start"})
+    assert err is None
+    assert g2["phase"] == "playing"
+    server["state"]["lodge"][str(chat_id)] = g2
+    with sync_playwright() as p:
+        browser, page, errors, bad = _open_page(
+            p, server["base"], USER_ID, USER_NAME, chat_id)
+        try:
+            page.wait_for_function(
+                "() => document.querySelectorAll('#ldDisplay .ldguest')"
+                ".length > 0", timeout=10000)
+            # Build a room: tap a display tile, then its ghost slot.
+            page.locator("#ldDisplay .ldtilewrap.ldtap").first.click()
+            page.wait_for_function(
+                "() => document.querySelectorAll('.ldghost').length > 0",
+                timeout=5000)
+            page.locator(".ldghost").first.click()
+            page.wait_for_function(
+                "() => document.querySelector('#ldActions').innerText"
+                ".includes('End turn')", timeout=10000)
+            # Every display guest is still tappable after building —
+            # even the ones with nowhere to go.
+            guests = page.locator("#ldDisplay [data-ldguest]")
+            assert guests.count() == 4
+            # Which display guests have no legal rooms? Read the real
+            # engine state, so the test does not depend on the shuffle.
+            actor = server["state"]["lodge"][str(chat_id)]["players"][0]
+            stuck = [gid for gid in server["state"]["lodge"][str(chat_id)]
+                     ["display_guests"]
+                     if not BOT.LG._guest_targets(actor, gid)]
+            assert stuck, "expected at least one display guest with " \
+                "no legal rooms after the first build"
+            gid = stuck[0]
+            info = BOT.LG.guest_info(gid)
+            # Tapping it explains the pair it needs instead of a dead
+            # tap: it selects nothing and lights up no rooms.
+            page.locator(
+                f"#ldDisplay [data-ldguest=\"display:{gid}\"]").click()
+            page.wait_for_function(
+                "() => document.querySelector('.ldhint').innerText"
+                ".includes('needs two empty rooms')", timeout=5000)
+            hint = page.locator(".ldhint").inner_text()
+            assert info["colors_text"] in hint
+            assert page.locator(
+                "#ldDisplay .ldguest.ldsel").count() == 0
+            assert page.locator("#ldPlayers .ldghost").count() == 0
             assert not errors, errors
             assert not bad, bad
         finally:

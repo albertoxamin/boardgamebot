@@ -695,17 +695,35 @@ button:disabled{opacity:.45;cursor:not-allowed}
    stretches to the grid's height. FB-0213: the rows now run F4 at the
    top, F1 at the bottom, so the strip aligns as-is — no vertical flip.
    The column is 48px: at phone width (390px) the rows need 22px label
-   + 4x64px tiles + gaps = 287px, and 348 - 48 - 8 gap = 292px — an
+   + 4x64px tiles + gaps = 290px, and 348 - 48 - 8 gap = 292px — an
    80px column wrapped the 4th tile onto a second line. Tile wraps are
    tile-width (64px) so captions may run to two lines — Annalisa's
    FB-0211 vote (big tiles, two-line descriptions). Hover enlarges the
-   lift like the tiles (FB-0204/0207 pattern). */
+   lift like the tiles (FB-0204/0207 pattern).
+   FB-0217: the sheet's right half is the ELEVATOR, not the ski lift —
+   background-size 96px shows only the left (ski lift) half at 48px;
+   before this the whole sheet squeezed into 48px, so the elevator
+   doors showed beside the room display too. The elevator itself now
+   lives beside each player's board (see .ldelevatorboard). */
 .ldroomgrid{display:flex;gap:8px;align-items:stretch}
 .ldrows{flex:1;min-width:0}
 .ldlift{display:flex;flex-direction:column;gap:4px;flex:none;width:48px}
-.ldliftboard{flex:1;min-height:241px;width:48px;display:inline-block;background-image:url(/assets/lodge/images/lodge-lifts.webp);background-size:48px 100%;border:1px solid #334155;border-radius:4px;transition:transform .12s ease-out}
+.ldliftboard{flex:1;min-height:241px;width:48px;display:inline-block;background-image:url(/assets/lodge/images/lodge-lifts.webp);background-size:96px 100%;background-position:0 0;border:1px solid #334155;border-radius:4px;transition:transform .12s ease-out}
 .ldliftboard:hover{transform:scale(1.6);transform-origin:0 0;z-index:20;position:relative}
 .ldliftinfo{font-size:11px;line-height:1.35;color:#cbd5e1}
+/* FB-0217: the elevator beside each player's board. Annalisa sent the
+   lifts sheet and asked for the elevator next to the player board,
+   then picked "elevator on the left, rooms only to its right" over
+   rooms on both sides — BGA agrees (elevator is slot 0, the valet
+   F1 slot -1, rooms slots 1+). One door per floor row, F4 at the top,
+   F1 at the bottom, matching the rows. The column is 32px: a player
+   row with four rooms is 290px, and 290 + 32 + 8 gap = 330 fits the
+   334px player content on a 390px phone. Same strip treatment as the
+   ski lift: background-size 64px (two 32px strips) shifted -32px to
+   show only the elevator half. */
+.ldelevator{display:flex;flex-direction:column;flex:none;width:32px}
+.ldelevatorboard{flex:1;min-height:241px;width:32px;box-sizing:border-box;display:inline-block;background-image:url(/assets/lodge/images/lodge-lifts.webp);background-size:64px 100%;background-position:-32px 0;border:1px solid #334155;border-radius:4px;transition:transform .12s ease-out}
+.ldelevatorboard:hover{transform:scale(1.6);transform-origin:0 0;z-index:20;position:relative}
 @keyframes ldpulse{0%,100%{opacity:.55}50%{opacity:1}}
 @media (prefers-reduced-motion:reduce){.ldempty.ldghost{animation:none}}
 .ldempty{width:64px;height:64px;flex:none;display:inline-block;border:1px dashed #475569;border-radius:4px;background:#0f172a66}
@@ -1066,5 +1084,5 @@ window.PXSCROLL={
 <script data-cfasync="false" src="/assets/fadenfroh/scripts/fadenfroh.js?v=7"></script>
 <script data-cfasync="false" src="/assets/popcorn/scripts/popcorn.js?v=5"></script>
 <script data-cfasync="false" src="/assets/fugu/scripts/fugu.js?v=6"></script>
-<script data-cfasync="false" src="/assets/lodge/scripts/lodge.js?v=9"></script>
+<script data-cfasync="false" src="/assets/lodge/scripts/lodge.js?v=10"></script>
 </body></html>

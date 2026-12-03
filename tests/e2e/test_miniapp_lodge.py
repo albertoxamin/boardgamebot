@@ -217,6 +217,65 @@ def test_lodge_miniapp_shows_ski_lift_board(server):
             browser.close()
 
 
+def test_lodge_miniapp_shows_elevator_beside_player_board(server):
+    # FB-0217: Annalisa sent the lifts sheet — the ski lift is in the
+    # right place, but the elevator belongs beside each player's board,
+    # on its left, with rooms only to its right (she picked that over
+    # rooms on both sides; BGA agrees — the elevator is slot 0, the
+    # valet F1 slot -1, rooms slots 1+). One elevator column per
+    # player panel, left of the floor rows, spanning all four, showing
+    # the sheet's right (elevator) half — and the display's lift
+    # column shows only the ski lift half now, not both strips.
+    if not CHROME.exists():
+        pytest.skip("no Chromium build (python3 -m playwright install chromium)")
+    with sync_playwright() as p:
+        browser, page, errors, bad = _open_page(
+            p, server["base"], USER_ID, USER_NAME)
+        try:
+            page.wait_for_function(
+                "() => document.querySelectorAll('#ldDisplay .ldtile')"
+                ".length > 0", timeout=10000)
+            elevators = page.locator("#ldPlayers .ldelevatorboard")
+            assert elevators.count() == 2
+            assert elevators.first.is_visible()
+            assert elevators.first.evaluate(
+                "el => getComputedStyle(el).width") == "32px"
+            assert "lodge-lifts.webp" in elevators.first.evaluate(
+                "el => getComputedStyle(el).backgroundImage")
+            # The elevator half, not the ski lift half: the sheet is
+            # shown at 64px wide (two 32px strips) shifted -32px.
+            assert elevators.first.evaluate(
+                "el => getComputedStyle(el).backgroundPosition"
+                ) == "-32px 0px"
+            # Left column of the player's lodge, spanning its rows.
+            panel = page.locator("#ldPlayers .ldplayer").first
+            rows = panel.locator(".ldrow")
+            assert rows.count() == 4
+            col_box = panel.locator(".ldelevator").bounding_box()
+            first_box = rows.first.bounding_box()
+            last_box = rows.last.bounding_box()
+            assert col_box["x"] + col_box["width"] <= first_box["x"] + 8
+            assert col_box["y"] <= first_box["y"] + 2
+            assert (col_box["y"] + col_box["height"] >=
+                    last_box["y"] + last_box["height"] - 2)
+            # The rooms sit to the elevator's right, not its left.
+            assert all(r.bounding_box()["x"] >=
+                       col_box["x"] + col_box["width"]
+                       for r in [rows.nth(i) for i in range(4)])
+            # The display lift is the ski lift half only now.
+            lift = page.locator("#ldDisplay .ldliftboard")
+            assert lift.evaluate(
+                "el => getComputedStyle(el).backgroundPosition"
+                ) == "0px 0px"
+            # No horizontal overflow at phone width.
+            assert page.evaluate(
+                "() => document.documentElement.scrollWidth") <= 390
+            assert not errors, errors
+            assert not bad, bad
+        finally:
+            browser.close()
+
+
 def test_lodge_miniapp_floors_run_f4_on_top(server):
     # FB-0213: Annalisa — "il livello più basso dovrebbe essere floor
     # 1 (F1), poi sopra f2, sopra ad f2 c'è f3 e sopra ad f3 ci sta

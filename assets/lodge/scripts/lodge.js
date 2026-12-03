@@ -127,6 +127,15 @@ function ldLift(g){
  return '<div class="ldlift"><span class="ldliftboard" title="Ski Lift — one chair per floor"></span>'+
   '<span class="ldliftinfo">🚡 Ski Lift<br>🎿 First player: '+name+'</span></div>';
 }
+// FB-0217: the elevator column for a player's lodge — the right half
+// of the lifts sheet (see .ldelevatorboard in flip7.html). On BGA the
+// elevator is the left column of the player board (slot 0), rooms
+// build only to its right; Annalisa picked exactly that layout over
+// rooms on both sides. One door per floor row, F4 at the top, F1 at
+// the bottom, matching the rows.
+function ldElevator(){
+ return '<div class="ldelevator"><span class="ldelevatorboard" title="🛗 Elevator — rooms build to its right"></span></div>';
+}
 // FB-0203: tap-to-build / tap-to-place (Albert's UX rule: the board is
 // the UI, not buttons — more than ~5 buttons means the design is
 // wrong). The board JSON already sends structured options, so the
@@ -252,6 +261,10 @@ function ldRender(){
    // FB-0213: the lodge is a tower — F1 at the bottom, F4 at the top
    // (the video had F1 on top). Iterate floors top-down so the first
    // rendered row is F4 and the last is F1, as on BGA.
+   // FB-0217: the elevator is the left column of the lodge (see
+   // ldElevator), rooms only to its right — same .ldroomgrid flex as
+   // the room display's ski lift column.
+   ph+='<div class="ldroomgrid">'+ldElevator()+'<div class="ldrows">';
    for(let f=3;f>=0;f--){
     const bySlot={};(p.floors[f]||[]).forEach(c=>bySlot[c.slot]=c);
     // A build slot can sit one past the row's last cell (e.g. F1 S2
@@ -267,6 +280,7 @@ function ldRender(){
     }
     ph+='</div>';
    }
+   ph+='</div></div>';
    ph+='</div></div>';return ph;
   }).join('');
   // FB-0203: tap a display tile/guest to select it, tap a ghost slot

@@ -16,10 +16,12 @@ browser. No real Telegram traffic: dummy token, temp state file, and
 every outbound Telegram call stubbed in-process.
 """
 
+import copy
 import hashlib
 import hmac
 import json
 import os
+import random
 import tempfile
 import time
 import urllib.parse
@@ -550,6 +552,115 @@ def test_lodge_miniapp_guest_without_targets_explains(server):
             assert page.locator(
                 "#ldDisplay .ldguest.ldsel").count() == 0
             assert page.locator("#ldPlayers .ldghost").count() == 0
+            assert not errors, errors
+            assert not bad, bad
+        finally:
+            browser.close()
+
+
+def test_lodge_miniapp_valet_placeable_after_build(server):
+    # FB-0216: Annalisa — "nel mio caso io avrei potuto piazzare il
+    # mio valletto perché le condizioni erano rispettate". Her valet
+    # WAS placeable, yet after building she could not place it: the
+    # FB-0214 fix (8d47867) restored tappability for every guest, but
+    # its video only showed a placeable *display* guest. This pins
+    # the valet's own case: after building, a placeable valet stays
+    # tappable, its legal rooms glow, and tapping one places it.
+    # The engine draws the starting room in a colour outside the
+    # valet's pair, so the valet can never fit after a single build —
+    # it needs two built rooms of its colours, side by side. Turn 1
+    # is therefore played through the engine and the UI drives turn
+    # 2: build the second room of the pair, then place the valet.
+    # Runs in its own fresh solo game.
+    if not CHROME.exists():
+        pytest.skip("no Chromium build (python3 -m playwright install chromium)")
+    chat_id = 11
+    g2 = None
+    build2 = valet_opt = None
+    for seed in range(1, 200):
+        g = BOT.LG.new_game(chat_id, USER_ID, USER_NAME,
+                            rng=random.Random(seed))
+        with patch.object(BOT, "send_board", return_value={"ok": False}):
+            _, err = BOT.lodge_api_move(
+                {"lodge": {str(chat_id): g}}, chat_id, USER_ID,
+                {"action": "start"})
+        assert err is None
+        valet_colors = set(BOT.LG.guest_pair(int(g["players"][0]["valet"])))
+        found = None
+        for b1 in [o for o in BOT.LG.action_options(g, USER_ID)
+                   if o["action"] == "build_room"
+                   and BOT.LG.room_color(o["params"]["tile"]) in valet_colors]:
+            g1 = copy.deepcopy(g)
+            if BOT.LG.act(g1, 0, b1["action"], b1["params"], []):
+                continue
+            if BOT.LG.act(g1, 0, "end_turn", {}, []):
+                continue
+            for b2 in [o for o in BOT.LG.action_options(g1, USER_ID)
+                       if o["action"] == "build_room"
+                       and BOT.LG.room_color(o["params"]["tile"]) in valet_colors]:
+                g2c = copy.deepcopy(g1)
+                if BOT.LG.act(g2c, 0, b2["action"], b2["params"], []):
+                    continue
+                opts = [o for o in BOT.LG.action_options(g2c, USER_ID)
+                        if o["action"] == "place_guest"
+                        and o["params"]["source"] == "valet"]
+                if opts:
+                    found = (b1, b2, opts[0])
+                    break
+            if found:
+                break
+        if found:
+            b1, build2, valet_opt = found
+            assert BOT.LG.act(g, 0, b1["action"], b1["params"], []) is None
+            assert BOT.LG.act(g, 0, "end_turn", {}, []) is None
+            g2 = g
+            break
+    assert g2 is not None, "no seed leaves the valet placeable after two builds"
+    assert g2["phase"] == "playing"
+    # The seeded Random is not JSON-serializable: drop it before the
+    # web server saves state on each move.
+    g2.pop("_rng", None)
+    valet_id = int(g2["players"][0]["valet"])
+    server["state"]["lodge"][str(chat_id)] = g2
+    with sync_playwright() as p:
+        browser, page, errors, bad = _open_page(
+            p, server["base"], USER_ID, USER_NAME, chat_id)
+        try:
+            page.wait_for_function(
+                "() => document.querySelectorAll('#ldDisplay .ldtile')"
+                ".length > 0", timeout=10000)
+            # Turn 2: build the second room of the pair.
+            page.locator(
+                f"#ldDisplay [data-ldtile=\"{build2['params']['tile']}\"]"
+            ).first.click()
+            page.wait_for_function(
+                "() => document.querySelectorAll('.ldghost').length > 0",
+                timeout=5000)
+            page.locator(
+                f".ldghost[data-ldcode=\"{build2['code']}\"]").first.click()
+            page.wait_for_function(
+                "() => document.querySelector('#ldActions').innerText"
+                ".includes('End turn')", timeout=10000)
+            # The valet is still tappable after building.
+            assert page.locator(
+                f"#ldPlayers [data-ldguest=\"valet:{valet_id}\"]").count() == 1
+            page.locator(
+                f"#ldPlayers [data-ldguest=\"valet:{valet_id}\"]").click()
+            page.wait_for_function(
+                "() => document.querySelectorAll('#ldPlayers "
+                ".ldguest.ldsel').length > 0", timeout=5000)
+            page.wait_for_function(
+                "() => document.querySelectorAll('#ldPlayers .ldghost')"
+                ".length > 0", timeout=5000)
+            # Place it in its glowing room.
+            page.locator(
+                f"#ldPlayers .ldghost[data-ldcode=\"{valet_opt['code']}\"]"
+            ).first.click()
+            page.wait_for_function(
+                "() => document.querySelector('#ldTurn').innerText"
+                ".includes('1🚶')", timeout=10000)
+            assert page.locator(
+                f"#ldPlayers [data-ldguest=\"valet:{valet_id}\"]").count() == 0
             assert not errors, errors
             assert not bad, bad
         finally:

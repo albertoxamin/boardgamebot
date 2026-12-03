@@ -120,6 +120,28 @@ class BuildTests(unittest.TestCase):
         p = g["players"][0]
         self.assertEqual(set(L._build_slots(p)), {(1, 2), (2, 1)})
 
+    def test_first_room_on_a_floor_must_touch_the_elevator(self):
+        # FB-0218: Annalisa — "per ogni piano, la prima stanza che
+        # viene costruita deve essere sempre di fianco all'ascensore".
+        # With F1 rooms at slots 1-3 and floor 2 empty, the engine
+        # used to offer (2, 3) — supported from below but two slots
+        # away from the elevator. Rulebook p.5 rule 2: a tile must
+        # share an edge with at least one existing tile; the elevator
+        # is slot 0, so a floor's first tile goes at slot 1 and later
+        # tiles extend right from it.
+        g, _ = make_game()
+        p = g["players"][0]
+        set_lodge(p, [[0, 101, 102, 103], [0, 0, 0, 0],
+                     [0, 0, 0, 0], [0, 0, 0, 0]])
+        self.assertEqual(set(L._build_slots(p)), {(1, 4), (2, 1)})
+        tile2 = g["display_rooms"][1][0]
+        self.assertEqual(L.act(g, 0, "build_room",
+                               {"floor": 2, "slot": 3, "tile": tile2}, []),
+                         "that spot is not buildable")
+        self.assertIsNone(L.act(g, 0, "build_room",
+                                {"floor": 2, "slot": 1, "tile": tile2}, []))
+        self.assertEqual(p["lodge"][1][1], tile2)
+
 
 class GuestTests(unittest.TestCase):
     def test_display_guest_needs_matching_room_and_other_color(self):

@@ -69,7 +69,7 @@ AMENITIES = {
 AMENITY_TILES = tuple(900 + n for n in AMENITIES)
 
 RULES = """<b>Lodge rules</b> (1-4 players, 20-30 min)
-• Build your mountain lodge floor by floor. The elevator is slot 0; your starting room is on floor 1 slot 1. Build rooms to the right on floor 1, or above a supporting room on upper floors. Upper rooms only need support below.
+• Build your mountain lodge floor by floor. The elevator is slot 0; your starting room is on floor 1 slot 1. Build rooms to the right on floor 1, or above a supporting room on upper floors. Every tile must also touch the elevator or a tile to its left on its floor — a floor's first room goes right next to the elevator.
 • On your turn you MUST build exactly one room or amenity from its display. Rooms must go on the matching floor and connect to your lodge. Amenities can go on any floor and follow the same build rules. Viewing Area cannot be built on floor 1. Amenities refill immediately; rooms do not.
 • After building you may place at most one guest from the guest display and one guest from your valet. A guest goes into an empty room matching one of its two colors, on ANY floor — the F number is only its preferred floor, not a requirement. Your other color must already be in an orthogonally adjacent room, and that room must also be empty. When you place your valet guest, immediately refill the valet from the guest display.
 • Refresh guests (free, once per display state): if all display guests share a color and the guest bag is not empty, discard them and draw 4 new guests.
@@ -288,7 +288,15 @@ def _is_buildable(p, floor, slot):
         return False
     if floor == 1:
         return slot == len(p["lodge"][0]) and _has_room(p, 1, slot - 1)
-    return slot < len(p["lodge"][0]) and _has_room(p, floor - 1, slot)
+    # FB-0218 / rulebook p.5 rule 2: a tile must share an edge with
+    # at least one existing tile. The elevator is slot 0, so a
+    # floor's first tile must be slot 1 (touching the elevator) and
+    # later tiles must touch the tile to their left — support from
+    # below alone is not enough, or a floor's first room could float
+    # at slot 3 with empty slots 1-2 beside the elevator.
+    return (slot < len(p["lodge"][0])
+            and _has_room(p, floor - 1, slot)
+            and (slot == 1 or _has_room(p, floor, slot - 1)))
 
 
 def _build_slots(p):

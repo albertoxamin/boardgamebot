@@ -217,15 +217,15 @@ def test_lodge_miniapp_shows_ski_lift_board(server):
             browser.close()
 
 
-def test_lodge_miniapp_shows_elevator_beside_player_board(server):
-    # FB-0217: Annalisa sent the lifts sheet — the ski lift is in the
-    # right place, but the elevator belongs beside each player's board,
-    # on its left, with rooms only to its right (she picked that over
-    # rooms on both sides; BGA agrees — the elevator is slot 0, the
-    # valet F1 slot -1, rooms slots 1+). One elevator column per
-    # player panel, left of the floor rows, spanning all four, showing
-    # the sheet's right (elevator) half — and the display's lift
-    # column shows only the ski lift half now, not both strips.
+def test_lodge_miniapp_elevator_is_first_cell_of_each_floor(server):
+    # FB-0219: Annalisa circled slot 0 (the empty first column of
+    # cells) and asked for the elevator to appear in that column.
+    # FB-0217's strip beside the grid is gone: each floor row's first
+    # cell is now that floor's elevator door, from the sheet's right
+    # (elevator) half — F4's door at the top, F1's at the bottom,
+    # matching the rows. One door per row per player panel, 48x64
+    # (a door is 146x196 native), and the rooms sit to its right.
+    # The display's lift column is still the ski lift half only.
     if not CHROME.exists():
         pytest.skip("no Chromium build (python3 -m playwright install chromium)")
     with sync_playwright() as p:
@@ -235,33 +235,38 @@ def test_lodge_miniapp_shows_elevator_beside_player_board(server):
             page.wait_for_function(
                 "() => document.querySelectorAll('#ldDisplay .ldtile')"
                 ".length > 0", timeout=10000)
-            elevators = page.locator("#ldPlayers .ldelevatorboard")
-            assert elevators.count() == 2
-            assert elevators.first.is_visible()
-            assert elevators.first.evaluate(
-                "el => getComputedStyle(el).width") == "32px"
-            assert "lodge-lifts.webp" in elevators.first.evaluate(
-                "el => getComputedStyle(el).backgroundImage")
-            # The elevator half, not the ski lift half: the sheet is
-            # shown at 64px wide (two 32px strips) shifted -32px.
-            assert elevators.first.evaluate(
-                "el => getComputedStyle(el).backgroundPosition"
-                ) == "-32px 0px"
-            # Left column of the player's lodge, spanning its rows.
+            # No elevator strip beside any player board any more.
+            assert page.locator("#ldPlayers .ldelevator").count() == 0
+            assert page.locator("#ldPlayers .ldelevatorboard").count() == 0
             panel = page.locator("#ldPlayers .ldplayer").first
             rows = panel.locator(".ldrow")
             assert rows.count() == 4
-            col_box = panel.locator(".ldelevator").bounding_box()
-            first_box = rows.first.bounding_box()
-            last_box = rows.last.bounding_box()
-            assert col_box["x"] + col_box["width"] <= first_box["x"] + 8
-            assert col_box["y"] <= first_box["y"] + 2
-            assert (col_box["y"] + col_box["height"] >=
-                    last_box["y"] + last_box["height"] - 2)
-            # The rooms sit to the elevator's right, not its left.
-            assert all(r.bounding_box()["x"] >=
-                       col_box["x"] + col_box["width"]
-                       for r in [rows.nth(i) for i in range(4)])
+            cells = panel.locator(".ldelevatorcell")
+            assert cells.count() == 4
+            for i, floor in enumerate((4, 3, 2, 1)):
+                cell = cells.nth(i)
+                assert cell.is_visible()
+                assert cell.evaluate(
+                    "el => getComputedStyle(el).width") == "48px"
+                assert cell.evaluate(
+                    "el => getComputedStyle(el).height") == "64px"
+                assert "lodge-lifts.webp" in cell.evaluate(
+                    "el => getComputedStyle(el).backgroundImage")
+                # The elevator half, shifted -48px; the floor's
+                # quarter from the top (F4 first, F1 last).
+                assert cell.evaluate(
+                    "el => getComputedStyle(el).backgroundPosition"
+                    ) == f"-48px {-((4 - floor) * 64)}px"
+                # First cell of its row, left of every room/empty
+                # cell in that row.
+                row = rows.nth(i)
+                assert row.locator(".ldelevatorcell").count() == 1
+                cell_box = cell.bounding_box()
+                assert all(cell_box["x"] + cell_box["width"] <=
+                           row.locator(".ldempty, .ldcell").nth(j)
+                           .bounding_box()["x"] + 1
+                           for j in range(
+                               row.locator(".ldempty, .ldcell").count()))
             # The display lift is the ski lift half only now.
             lift = page.locator("#ldDisplay .ldliftboard")
             assert lift.evaluate(

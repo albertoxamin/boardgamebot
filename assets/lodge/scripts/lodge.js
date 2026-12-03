@@ -127,14 +127,16 @@ function ldLift(g){
  return '<div class="ldlift"><span class="ldliftboard" title="Ski Lift — one chair per floor"></span>'+
   '<span class="ldliftinfo">🚡 Ski Lift<br>🎿 First player: '+name+'</span></div>';
 }
-// FB-0217: the elevator column for a player's lodge — the right half
-// of the lifts sheet (see .ldelevatorboard in flip7.html). On BGA the
-// elevator is the left column of the player board (slot 0), rooms
-// build only to its right; Annalisa picked exactly that layout over
-// rooms on both sides. One door per floor row, F4 at the top, F1 at
-// the bottom, matching the rows.
-function ldElevator(){
- return '<div class="ldelevator"><span class="ldelevatorboard" title="🛗 Elevator — rooms build to its right"></span></div>';
+// FB-0219: the elevator door for one floor, as the first cell of
+// that floor's row. FB-0217 put the elevator in a strip beside the
+// grid; Annalisa circled slot 0 — the engine's elevator slot
+// (lodge.py: "The elevator is slot 0") — and asked for the elevator
+// to appear in that first column of cells. The sheet's right half
+// holds the four doors, 4 at the top to 1 at the bottom, matching
+// the F4-on-top rows; the inline background-position picks the
+// floor's quarter (see .ldelevatorcell in flip7.html for the scale).
+function ldElevatorCell(floor){
+ return '<span class="ldelevatorcell" title="🛗 Elevator — rooms build to its right" style="background-position:-48px -'+((4-floor)*64)+'px"></span>';
 }
 // FB-0203: tap-to-build / tap-to-place (Albert's UX rule: the board is
 // the UI, not buttons — more than ~5 buttons means the design is
@@ -261,10 +263,9 @@ function ldRender(){
    // FB-0213: the lodge is a tower — F1 at the bottom, F4 at the top
    // (the video had F1 on top). Iterate floors top-down so the first
    // rendered row is F4 and the last is F1, as on BGA.
-   // FB-0217: the elevator is the left column of the lodge (see
-   // ldElevator), rooms only to its right — same .ldroomgrid flex as
-   // the room display's ski lift column.
-   ph+='<div class="ldroomgrid">'+ldElevator()+'<div class="ldrows">';
+   // FB-0219: the elevator is the first cell of each floor row
+   // (ldElevatorCell, slot 0) — rooms build only to its right.
+   ph+='<div class="ldrows">';
    for(let f=3;f>=0;f--){
     const bySlot={};(p.floors[f]||[]).forEach(c=>bySlot[c.slot]=c);
     // A build slot can sit one past the row's last cell (e.g. F1 S2
@@ -273,6 +274,10 @@ function ldRender(){
     myTargets.forEach(o=>{if(o.params.floor===f+1&&o.params.slot>rowMax)rowMax=o.params.slot;});
     ph+='<div class="ldrow"><span class="ldlabel" style="width:22px;margin:0">F'+(f+1)+'</span>';
     for(let s=0;s<=rowMax;s++){
+     // Slot 0 is the elevator (engine: slot 0, rooms at 1+) — it is
+     // never a room and never a build target, so it always renders
+     // the door for this floor instead of an empty cell.
+     if(s===0){ph+=ldElevatorCell(f+1);continue;}
      const c=bySlot[s];
      const code=targetByKey[(f+1)+':'+s];
      if(!c)ph+=code?'<span class="ldempty ldghost" data-ldcode="'+code+'"></span>':'<span class="ldempty"></span>';
@@ -280,7 +285,7 @@ function ldRender(){
     }
     ph+='</div>';
    }
-   ph+='</div></div>';
+   ph+='</div>';
    ph+='</div></div>';return ph;
   }).join('');
   // FB-0203: tap a display tile/guest to select it, tap a ghost slot

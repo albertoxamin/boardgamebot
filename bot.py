@@ -7626,6 +7626,14 @@ def handle_command(state, msg):
             g["chat_type"] = msg.get("chat", {}).get("type", "private")
             state["games"][str(chat_id)] = g
             render(g, [f"🎴 Flip 7 game created by {_name}!"])
+        elif g["phase"] == "game_end":
+            # FB-0225: /flip7 on a finished game must start a fresh lobby
+            # (same as the 🔄 New game button) instead of silently
+            # re-rendering the old board in place, which looks like the
+            # command did nothing.
+            ev, err = rematch_game(state, "games", chat_id, uid)
+            if err:
+                render(g)
         else:
             render(g)
         return

@@ -1,4 +1,6 @@
 const CBG={chat_id:null,init:'',board:null,timer:null,picks:[],sig:''};
+// FB-0222: Café Baras tutorial (same URL as the Telegram lobby button).
+const CB_HOW_TO_PLAY_URL='https://www.youtube.com/watch?v=hIMvhFyl2to';
 const CB_ART={
  cafe:{
   tinto:'/assets/cafebaras/images/cafe_tinto.webp',
@@ -136,8 +138,9 @@ function cbRender(){
   guests=document.getElementById('cbGuests'),players=document.getElementById('cbPlayers'),
   actions=document.getElementById('cbActions'),join=document.getElementById('cbJoin'),
   npc=document.getElementById('cbNpc'),start=document.getElementById('cbStart'),
-  rematch=document.getElementById('cbRematch'),log=document.getElementById('cbLog');
- [join,npc,start,rematch].forEach(el=>el.classList.add('hidden'));
+  rematch=document.getElementById('cbRematch'),log=document.getElementById('cbLog'),
+  howto=document.getElementById('cbHowTo');
+ [join,npc,start,rematch,howto].forEach(el=>el.classList.add('hidden'));
  actions.innerHTML='';log.textContent=(g.log||[]).join('\n');
  const sig=(g.current||'')+'|'+g.turn_stage+'|'+(g.display||[]).map(c=>c.id).join(',');
  if(sig!==CBG.sig){CBG.sig=sig;CBG.picks=[];}
@@ -148,7 +151,7 @@ function cbRender(){
  else turn.innerHTML='☕ '+(g.can_act?'<b>Your move</b>':'Waiting')+' · '+names;
  if(g.phase==='lobby'){disp.innerHTML='';guests.innerHTML='';players.innerHTML='';
   if(!g.is_player)join.classList.remove('hidden');
-  npc.classList.remove('hidden');start.classList.remove('hidden');return;}
+  npc.classList.remove('hidden');start.classList.remove('hidden');howto.classList.remove('hidden');return;}
  if(g.phase==='game_end'){
   let h='<div class="cbsec">Final scores</div><div class="cbscore">';
   const rows=g.players.map((p,i)=>({p,i,s:(g.scores||{})[p.user_id]||{total:0}})).sort((a,b)=>b.s.total-a.s.total);
@@ -200,6 +203,13 @@ function cbRender(){
 document.getElementById('cbJoin').addEventListener('click',()=>cbMove('join'));
 document.getElementById('cbNpc').addEventListener('click',()=>cbMove('join_npc'));
 document.getElementById('cbStart').addEventListener('click',()=>cbMove('start'));
+document.getElementById('cbHowTo').addEventListener('click',()=>{
+ try{
+  if(window.Telegram&&Telegram.WebApp&&Telegram.WebApp.openLink)
+   Telegram.WebApp.openLink(CB_HOW_TO_PLAY_URL);
+  else window.open(CB_HOW_TO_PLAY_URL,'_blank');
+ }catch(e){window.open(CB_HOW_TO_PLAY_URL,'_blank');}
+});
 document.getElementById('cbRematch').addEventListener('click',()=>cbMove('rematch'));
 document.addEventListener('click',e=>{
  if(!e.target.closest)return;

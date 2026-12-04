@@ -641,6 +641,8 @@ Text commands: /lodge, /lodge_join, /lodge_join_npc, /lodge_start, /lodge_move <
 
 ## Café Baras (2-4 players)
 
+BGG: https://boardgamegeek.com/boardgame/406498/cafe-baras
+
 A digital version of *Café Baras* — a capybara café card game. Each card is
 dual-purpose: add its café side (paying Coins for a food or decor symbol and
 its action) or serve its customer side (gain Coins for satisfied food desires).
@@ -747,7 +749,7 @@ Text commands: `/cafebaras`, `/cafebaras_join`, `/cafebaras_join_npc`,
 - `assets/lodge/scripts/lodge.js` – Lodge Mini App view (synced, BGA sprites and build/guest buttons)
 - `assets/lodge/images/lodge-*.webp` and `assets/shared/images/covers/lodge.png` – BGA-extracted Lodge rooms, guests, tokens, lifts, background and cover art
 - `assets/cafebaras/scripts/cafebaras.js` – Café Baras Mini App view (synced, viewer-filtered hands, café/guest art)
-- `assets/cafebaras/images/cafe_*.webp`, `guest_*.webp`, `counter_*.webp` and `assets/shared/images/covers/cafebaras.jpg` – TTS-extracted Café Baras card-top, guest, counter and cover art
+- `assets/cafebaras/images/cafe_*.webp`, `guest_*.webp`, `counter_*.webp` and `assets/shared/images/covers/cafebaras.jpg` – TTS-extracted Café Baras card-top, guest and counter art; the lobby cover is the official box art. `assets/cafebaras/rulebook.pdf` – official Café Baras rulebook
 - `sources/cafebaras/tts-mod-3182017757/` – Café Baras TTS mod, decoded assets, OCR/build scripts and rulebook
 - `sources/popcorn/bga/` – BGA Popcorn box/banner/display screenshots
 - `sources/lodge/bga/` – BGA Lodge sprite sheets and client modules

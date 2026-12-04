@@ -298,6 +298,20 @@ GAME_SPECS = (
         static_assets=("lodge.js", "lodge-rooms.webp", "lodge-guests.webp",
                        "lodge-tokens.webp", "lodge-lifts.webp", "lodge-bg.webp"),
     ),
+    GameSpec(
+        key="cafebaras", name="☕ Café Baras", command="/cafebaras",
+        join_command="/cafebaras_join",
+        description="build a capybara café, serve Regulars and Special Guests",
+        help_commands=("/cafebaras_join", "/cafebaras_join_npc", "/cafebaras_start",
+                       "/cafebaras_add", "/cafebaras_serve", "/cafebaras_refill",
+                       "/cafebaras_hand", "/cafebaras_rules", "/cafebaras_cancel",
+                       "/cafebaras_rematch"),
+        web_label="🎮 Play Café Baras (HTML)", callback_prefix="cb",
+        min_players=2, max_players=4, npc_full="⛔ Café Baras is 2-4 players (full).",
+        rematch_phases=("game_end",), cover="cafebaras.jpg",
+        module="cafebaras", web_module="cafebaras",
+        static_assets=("cafebaras.js", "cafebaras-bg.webp"),
+    ),
 )
 
 

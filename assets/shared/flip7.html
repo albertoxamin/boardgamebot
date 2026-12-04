@@ -730,7 +730,32 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .ldempty{width:64px;height:64px;flex:none;display:inline-block;border:1px dashed #475569;border-radius:4px;background:#0f172a66}
 .ldcell{display:inline-flex;align-items:center;gap:2px}.ldgsprite{width:45px;height:33px;flex:none;display:inline-block;background-image:url(/assets/lodge/images/lodge-guests.webp);background-size:225px 330px;border-radius:4px}.ldguest{font-size:12px;line-height:1.1;background:#1e293b;border:1px solid #475569;border-radius:999px;padding:1px 5px;white-space:nowrap}
 .ldplayer{flex:1 1 280px;background:#0f172acc;border:1px solid #475569;border-radius:9px;padding:6px;min-width:260px;font-size:12px}
-.ldactions button{max-width:100%}</style></head><body>
+.ldactions button{max-width:100%}
+.cbboard{background:linear-gradient(#0f172ae6,#0f172ae6),url(/assets/cafebaras/images/cafebaras-bg.webp) center/cover;border:1px solid #475569;border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px}
+.cbturn{font-size:17px;font-weight:800}
+.cbrow{display:flex;flex-wrap:wrap;gap:6px;align-items:flex-start}
+.cbsec{width:100%;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:#94a3b8;margin-top:3px}
+.cbcard{width:96px;border:1px solid #475569;border-radius:8px;overflow:hidden;background:#1e293b;position:relative}
+.cbcard img{width:100%;display:block;aspect-ratio:744/820;object-fit:cover;background:#0f172a}
+.cbcard.pick{outline:2px solid #38bdf8;transform:translateY(-2px)}
+.cbmeta{padding:3px 4px;font-size:10px;line-height:1.15}
+.cbname{font-weight:700;font-size:11px}
+.cbbadges{display:flex;gap:3px;flex-wrap:wrap;margin-top:2px}
+.cbbadge{background:#0f172a;border:1px solid #334155;border-radius:999px;padding:0 4px;font-size:9.5px;white-space:nowrap}
+.cbdes{display:flex;gap:2px;font-size:12px;margin-top:2px}
+.cbdes .off{opacity:.25}
+.cbmini{width:52px}.cbmini .cbname{font-size:9px}.cbmini .cbdes{display:none}.cbmini .cbbadges{display:none}
+.cbplayer{border:1px solid #334155;border-radius:9px;padding:6px;background:#111c2ecc;flex:1 1 270px;min-width:250px;font-size:11px}
+.cbplayer.turn{border-color:#38bdf8;box-shadow:0 0 0 1px #38bdf8 inset}
+.cbgallery{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.cbguest{display:flex;gap:6px;align-items:flex-start;width:172px;background:#111c2ecc;border:1px solid #334155;border-radius:8px;padding:4px}
+.cbguest img{width:54px;border-radius:5px;flex:none}
+.cbtxt{font-size:10px;color:#cbd5e1;line-height:1.2}
+.cbactions{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.cbactions button{font-size:11px;padding:4px 6px;max-width:100%}
+.cbhand{width:112px}
+.cbscore{font-size:13px;line-height:1.45}
+.cbdisplay,.cbguests,.cbplayers{display:flex;flex-wrap:wrap;gap:6px;align-items:flex-start}</style></head><body>
 <h1>🎴 Flip 7</h1>
 <button id="guideBtn" class="guide-btn hidden" type="button" aria-label="How to play">?</button>
 <a id="rulebookBtn" class="rulebook-btn hidden" href="#" target="_blank" rel="noopener" aria-label="Rulebook">📖</a>
@@ -1002,6 +1027,18 @@ button:disabled{opacity:.45;cursor:not-allowed}
   <button class="primary hidden" id="ldHowTo">🎥 How to play</button>
   <button class="primary hidden" id="ldRematch">🔄 Rematch!</button>
   <div class="log" id="ldLog"></div>
+</div>
+<div id="cafebaras" class="hidden cbboard">
+  <div id="cbTurn" class="cbturn"></div>
+  <div id="cbDisplay" class="cbdisplay"></div>
+  <div id="cbGuests" class="cbguests"></div>
+  <div id="cbPlayers" class="cbplayers"></div>
+  <div id="cbActions" class="cbactions"></div>
+  <button class="primary hidden" id="cbJoin">🙋 Join Café Baras</button>
+  <button class="primary hidden" id="cbNpc">🤖 Add NPC</button>
+  <button class="primary hidden" id="cbStart">🎮 Start game</button>
+  <button class="primary hidden" id="cbRematch">🔄 Rematch!</button>
+  <div class="log" id="cbLog"></div>
 </div><div id="synced">
 
 <div id="syncBoard"></div>
@@ -1062,7 +1099,7 @@ window.PXSCROLL={
  }
 };
 </script>
-  <script data-cfasync="false" src="/assets/shared/scripts/flip7.js?v=35"></script>
+  <script data-cfasync="false" src="/assets/shared/scripts/flip7.js?v=36"></script>
   <script data-cfasync="false" src="/assets/regicide/scripts/regicide.js?v=20"></script>
 
   <script data-cfasync="false" src="/assets/odin/scripts/odin.js?v=11"></script>
@@ -1086,4 +1123,5 @@ window.PXSCROLL={
 <script data-cfasync="false" src="/assets/popcorn/scripts/popcorn.js?v=5"></script>
 <script data-cfasync="false" src="/assets/fugu/scripts/fugu.js?v=6"></script>
 <script data-cfasync="false" src="/assets/lodge/scripts/lodge.js?v=11"></script>
+<script data-cfasync="false" src="/assets/cafebaras/scripts/cafebaras.js?v=1"></script>
 </body></html>

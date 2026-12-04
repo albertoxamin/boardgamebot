@@ -639,6 +639,33 @@ A digital version of Lodge — a tile-placement game where players build a mount
 
 Text commands: /lodge, /lodge_join, /lodge_join_npc, /lodge_start, /lodge_move <button-code>, /lodge_rules, /lodge_cancel (creator) and /lodge_rematch. Mini App: board button = ?startapp=lodge<chat>. Engine: lodge.py; tests in tests/lodge/test_lodge.py.
 
+## Café Baras (2-4 players)
+
+A digital version of *Café Baras* — a capybara café card game. Each card is
+dual-purpose: add its café side (paying Coins for a food or decor symbol and
+its action) or serve its customer side (gain Coins for satisfied food desires).
+A customer becomes a Regular when all three food desires and the preferred
+decor are present. The first player to 3 Regulars (4 in a two-player game), or
+the second deck reshuffle, triggers the end; everyone else gets one more turn.
+Final score adds café-card values, 4 per Regular, 6 per satisfied Special Guest
+and 1 per two Coins.
+
+The cards were extracted from [the Tabletop Simulator workshop mod](https://steamcommunity.com/sharedfiles/filedetails/?id=3182017757),
+which ships card art only. Names, copy counts and card grouping were OCR'd from
+the sheets; costs, scores, customer desires and Special Guest criteria are
+completed best-effort and documented in `cafebaras.py` (the engine is the
+source of truth). The official rulebook is stored in
+`assets/cafebaras/rulebook.pdf`; card tops, guests, counters, background and
+cover art live in `assets/cafebaras/images/`,
+`assets/shared/images/covers/cafebaras.jpg` and `sources/cafebaras/`.
+
+Text commands: `/cafebaras`, `/cafebaras_join`, `/cafebaras_join_npc`,
+`/cafebaras_start`, `/cafebaras_add <card-id>`, `/cafebaras_serve <card-id>`,
+`/cafebaras_refill <slots|auto>`, `/cafebaras_hand`, `/cafebaras_rules`,
+`/cafebaras_cancel` (creator) and `/cafebaras_rematch`. Mini App: board button =
+`?startapp=cafebaras<chat>`. Engine: `cafebaras.py`; tests in
+`tests/cafebaras/test_cafebaras.py`.
+
 ## Files
 
 - `game.py` – pure engine: deck, scoring, bust/Flip 7, actions, rounds.
@@ -650,6 +677,7 @@ Text commands: /lodge, /lodge_join, /lodge_join_npc, /lodge_start, /lodge_move <
 - `fadenfroh.py` – pure engine: market drafting, three embroidered rows, 16 scoring cards, feather/hoop bonuses and final choice.
 - `popcorn.py` – pure engine: bag-building movie market, theaters, seating, awards, audience draw and final scoring.
 - `lodge.py` – pure engine: lodge building, guest placement, room/guest refresh, amenities and scoring.
+- `cafebaras.py` – pure engine: dual-purpose café/customer cards, display refill, Regulars, Special Guests and scoring.
 - `yahtzee.py` – pure engine: dice, scorecard, turns, scoring.
 - `fliptoons.py` – pure engine: deck, grid, abilities, market, final flip.
 - `tornado.py` – pure engine: boats, decks, courses, ranks, movement, Grand Prix.
@@ -686,6 +714,7 @@ Text commands: /lodge, /lodge_join, /lodge_join_npc, /lodge_start, /lodge_move <
 - `tests/fadenfroh/test_fadenfroh.py` – Fadenfroh engine tests: `python3 -m pytest tests/fadenfroh/test_fadenfroh.py`
 - `tests/popcorn/test_popcorn.py` – Popcorn engine tests: `python3 -m pytest tests/popcorn/test_popcorn.py`
 - `tests/lodge/test_lodge.py` – Lodge engine tests: `python3 -m pytest tests/lodge/test_lodge.py`
+- `tests/cafebaras/test_cafebaras.py` – Café Baras engine tests: `python3 -m pytest tests/cafebaras/test_cafebaras.py`
 - `assets/shared/flip7.html` – Mini App shell for all games (synced; one page, per-game view scripts)
 - `assets/yahtzee/scripts/yahtzee.js` – Yahtzee Mini App view (synced)
 - `assets/regicide/scripts/regicide.js` – Regicide Mini App view (synced, viewer-filtered hands)
@@ -717,6 +746,9 @@ Text commands: /lodge, /lodge_join, /lodge_join_npc, /lodge_start, /lodge_move <
 - `assets/popcorn/images/popcorn-board.webp` and `assets/shared/images/covers/popcorn.jpg` – BGA-extracted Popcorn board and cover art
 - `assets/lodge/scripts/lodge.js` – Lodge Mini App view (synced, BGA sprites and build/guest buttons)
 - `assets/lodge/images/lodge-*.webp` and `assets/shared/images/covers/lodge.png` – BGA-extracted Lodge rooms, guests, tokens, lifts, background and cover art
+- `assets/cafebaras/scripts/cafebaras.js` – Café Baras Mini App view (synced, viewer-filtered hands, café/guest art)
+- `assets/cafebaras/images/cafe_*.webp`, `guest_*.webp`, `counter_*.webp` and `assets/shared/images/covers/cafebaras.jpg` – TTS-extracted Café Baras card-top, guest, counter and cover art
+- `sources/cafebaras/tts-mod-3182017757/` – Café Baras TTS mod, decoded assets, OCR/build scripts and rulebook
 - `sources/popcorn/bga/` – BGA Popcorn box/banner/display screenshots
 - `sources/lodge/bga/` – BGA Lodge sprite sheets and client modules
 - `assets/popcorn/rulebook.pdf` and `sources/popcorn/rulebook.pdf` – official Popcorn rulebook

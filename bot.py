@@ -30,6 +30,7 @@ import fadenfroh as FD
 import popcorn as PC
 import fugu as FG
 import lodge as LG
+import cafebaras as CB
 import game_registry as GR
 import web_assets
 from game_modules.leaves import LEAVES_MODULE
@@ -45,7 +46,7 @@ STATE_FILE = os.environ.get("FLIP7_STATE") or os.path.join(
 #                     -> legacy Telegram HTML5 Game; currently unused (no
 #                     /play command sends a game message)
 WEB_URL = os.environ.get("FLIP7_WEB_URL", "")
-WEB_VER = 142
+WEB_VER = 143
 GAME_URL = os.environ.get("FLIP7_GAME_URL", "")
 GAME_SHORT_NAME = os.environ.get("FLIP7_GAME_SHORT_NAME", "")
 # Mini App assets: per-game scripts in assets/<game>/scripts/, per-game
@@ -482,6 +483,7 @@ NPC_PLAYERS = {
     "popcorn": lambda uid=NPC_ID, name="🤖 NPC": {**PC.new_player(uid, name), **_npc_player(uid, name)},
     "fugu": lambda uid=NPC_ID, name="🤖 NPC": {**FG.new_player(uid, name), **_npc_player(uid, name)},
     "lodge": lambda uid=NPC_ID, name="🤖 NPC": {**LG.npc_player(uid, name), **_npc_player(uid, name)},
+    "cafebaras": lambda uid=NPC_ID, name="🤖 NPC": CB.npc_player(uid, name),
 }
 
 
@@ -6142,6 +6144,278 @@ def lodge_api_move(state, chat_id, user_id, body):
     return ev, None
 
 
+CAFEBARAS_RULES = CB.RULES
+CB_LEN = CB.MAX_PLAYERS
+
+
+def cafebaras_get(state, chat_id):
+    return state.setdefault("cafebaras", {}).get(str(chat_id))
+
+
+def cafebaras_actor_idx(g, uid):
+    if g["phase"] != "play":
+        return None
+    p = CB.current_player(g)
+    return g["current"] if p["user_id"] == uid or _is_npc(p) else None
+
+
+def cafebaras_board_text(g):
+    lines = list(CB.board_lines(g))
+    if g["phase"] == "play":
+        disp = " / ".join(f"[{i}] {CB.card_name(c)}"
+                          for i, c in enumerate(g["display"]))
+        if disp:
+            lines.append("🃏 Display slots: " + disp)
+        p = CB.current_player(g)
+        if g["turn_stage"] == "refill":
+            need = max(0, CB.HAND_SIZE - len(p["hand"]))
+            lines.append(f"🖐️ /cafebaras_refill 0,1,... (take {need})")
+        elif g["turn_stage"] == "extra_add":
+            lines.append("➕ Add another card, or /cafebaras_refill to skip.")
+    return "\n".join(lines)
+
+
+def cafebaras_keyboard(g):
+    if g["phase"] == "game_end":
+        return [[{"text": "🔄 Rematch!", "callback_data": "cb:rematch"}]]
+    ct = g.get("chat_type") or ("supergroup" if int(g["chat_id"]) < 0 else "private")
+    wk = web_keyboard(ct, g["chat_id"], game="cafebaras")
+    if g["phase"] == "lobby":
+        kb = [[{"text": "🙋 Join Café Baras", "callback_data": "cb:join"}]]
+        if can_add_npc("cafebaras", g):
+            kb.append([{"text": "🤖 Add NPC", "callback_data": "cb:npc"}])
+        if can_remove_player(g):
+            kb.extend(remove_player_rows("cb", g))
+        kb.append([{"text": "▶️ Start game", "callback_data": "cb:start"}])
+        return kb + (wk or [])
+    p = CB.current_player(g)
+    if _is_npc(p):
+        return wk or []
+    kb = []
+    if g["turn_stage"] == "refill":
+        need = max(0, CB.HAND_SIZE - len(p["hand"]))
+        kb.append([{"text": f"🖐️ Take {need} from display",
+                    "callback_data": "cb:r"}])
+        return kb + (wk or [])
+    for cid in p["hand"]:
+        cost = (g["cost_override"] if g["cost_override"] is not None
+                else CB.card_cost(cid))
+        kb.append([{"text": f"➕ {CB.card_name(cid)} ({cost}🪙)",
+                    "callback_data": f"cb:a:{cid}"}])
+        if g["turn_stage"] == "action":
+            coins = CB.desire_report(p, cid)["coins"]
+            kb.append([{"text": f"🍽️ Serve {CB.card_name(cid)} (+{coins}🪙)",
+                        "callback_data": f"cb:s:{cid}"}])
+    if g["turn_stage"] == "extra_add":
+        kb.append([{"text": "🖐️ Skip extra Add",
+                    "callback_data": "cb:r"}])
+    return kb + (wk or [])
+
+
+def cafebaras_render(g, events=None):
+    ev = list(events or [])
+    if g["phase"] == "play":
+        CB.autoplay_npcs(g, ev)
+    if ev:
+        g["log"] = (g.get("log") or [])[-8:] + [e for e in ev if e]
+        g["log"] = g["log"][-12:]
+    lines = [html.escape(e) for e in ev[-8:]]
+    if g["phase"] == "play":
+        p = CB.current_player(g)
+        if _is_npc(p):
+            lines.append("👉 🤖 NPC's turn - anyone can play for it!")
+        else:
+            mention = (f'<a href="tg://user?id={p["user_id"]}">'
+                       f'{html.escape(p["name"])}</a>')
+            lines.append(f"👉 {mention} - your move.")
+    text = "\n".join(lines + [cafebaras_board_text(g)])
+    r = send_board(g, "cafebaras", text, cafebaras_keyboard(g))
+    if r.get("ok"):
+        old = g.get("board_message_id")
+        g["board_message_id"] = r["result"]["message_id"]
+        if old:
+            api("deleteMessage", chat_id=g["chat_id"], message_id=old)
+
+
+def cafebaras_hand_text(g, uid):
+    idx = CB.player_index(g, uid)
+    if idx is None:
+        return None
+    p = g["players"][idx]
+    lines = [f"🖐️ <b>{html.escape(p['name'])}</b> hand "
+             f"(🪙{p['coins']}, counter {CB.card_name(p['counter'])}):"]
+    for cid in p["hand"]:
+        rep = CB.desire_report(p, cid)
+        reg = " ⭐Regular" if CB.can_become_regular(p, cid) else ""
+        lines.append(f"• <code>{cid}</code> {CB.card_name(cid)} — "
+                     f"add {CB.card_cost(cid)}🪙 / serve +{rep['coins']}🪙{reg}")
+    return "\n".join(lines)
+
+
+def handle_cafebaras(state, msg, cmd, text, uid, name):
+    chat_id = msg["chat"]["id"]
+    g = cafebaras_get(state, chat_id)
+    if cmd == "/cafebaras_rules":
+        send(chat_id, CAFEBARAS_RULES)
+        return True
+    if cmd == "/cafebaras":
+        if not g:
+            g = CB.new_game(chat_id, uid, name)
+            g["chat_type"] = msg.get("chat", {}).get("type", "private")
+            state.setdefault("cafebaras", {})[str(chat_id)] = g
+            cafebaras_render(g, [f"☕ Café Baras created by {html.escape(name)}!"])
+        else:
+            cafebaras_render(g)
+        return True
+    if not g:
+        send(chat_id, "No Café Baras game here yet - send /cafebaras to create one.")
+        return True
+    g["chat_type"] = g.get("chat_type") or msg.get("chat", {}).get("type", "private")
+    if cmd == "/cafebaras_join_npc":
+        err = add_npc("cafebaras", g)
+        send(chat_id, err or "🤖 NPC joined - anyone can play for it!")
+        if not err:
+            cafebaras_render(g)
+        return True
+    if cmd == "/cafebaras_join":
+        if g["phase"] != "lobby":
+            send(chat_id, "⛔ Game already started.")
+        elif any(p["user_id"] == uid for p in g["players"]):
+            send(chat_id, "You're already in!")
+        elif len(g["players"]) >= CB_LEN:
+            send(chat_id, "⛔ Café Baras is 2-4 players (full).")
+        else:
+            g["players"].append(CB.new_player(uid, name))
+            send(chat_id, f"🙋 <b>{html.escape(name)}</b> joined Café Baras.")
+            cafebaras_render(g)
+        return True
+    if cmd == "/cafebaras_start":
+        if g["phase"] != "lobby":
+            send(chat_id, "Already started.")
+        else:
+            ev = []
+            err = CB.start_game(g, ev)
+            send(chat_id, f"⛔ {err}" if err else "☕ Café Baras started!")
+            if not err:
+                cafebaras_render(g, ev)
+        return True
+    if cmd == "/cafebaras_cancel":
+        if uid != g["created_by"]:
+            send(chat_id, "⛔ Only the creator can cancel.")
+        else:
+            del state["cafebaras"][str(chat_id)]
+            send(chat_id, "🗑 Café Baras game cancelled.")
+        return True
+    if cmd == "/cafebaras_rematch":
+        ev, err = rematch_game(state, "cafebaras", chat_id, uid)
+        send(chat_id, f"⛔ {err}" if err else "🔄 Rematch!")
+        return True
+    if cmd == "/cafebaras_hand":
+        out = cafebaras_hand_text(g, uid)
+        send(chat_id, out or "⛔ You are not in this game.")
+        return True
+    if cmd in ("/cafebaras_add", "/cafebaras_serve", "/cafebaras_refill"):
+        actor = cafebaras_actor_idx(g, uid)
+        if actor is None:
+            send(chat_id, "⛔ Not your turn.")
+            return True
+        args = text.split(maxsplit=1)
+        raw = args[1].strip() if len(args) > 1 else ""
+        ev = []
+        if cmd == "/cafebaras_refill":
+            p = CB.current_player(g)
+            need = max(0, CB.HAND_SIZE - len(p["hand"]))
+            if not raw or raw.lower() == "auto":
+                picks = list(range(min(need, len(g["display"]))))
+            else:
+                picks = [x for x in re.split(r"[,\s]+", raw) if x]
+            err = CB.refill(g, uid, picks, ev)
+        else:
+            try:
+                cid = int(raw)
+            except ValueError:
+                send(chat_id, f"Usage: {cmd} &lt;card-id&gt; (see /cafebaras_hand)")
+                return True
+            if cmd == "/cafebaras_add":
+                err = CB.add_card(g, uid, cid, ev)
+            else:
+                err = CB.serve_card(g, uid, cid, ev)
+        if err:
+            send(chat_id, f"⛔ {err}")
+        else:
+            cafebaras_render(g, ev)
+        return True
+    return False
+
+
+def cafebaras_board_json(g, viewer_id=None):
+    board = CB.board_json(g, viewer_id)
+    board["key"] = "cafebaras"
+    board["chat_id"] = g["chat_id"]
+    board["actor"] = g["current"] if g["phase"] == "play" else None
+    board["log"] = list(g.get("log") or [])
+    board["is_player"] = any(p["user_id"] == viewer_id for p in g["players"])
+    board["can_act"] = (board["actor"] is not None and (
+        g["players"][board["actor"]]["user_id"] == viewer_id
+        or _is_npc(g["players"][board["actor"]])))
+    return board
+
+
+def cafebaras_api_move(state, chat_id, user_id, body):
+    g = cafebaras_get(state, chat_id)
+    if not g:
+        return [], "no Café Baras game in that chat"
+    action = body.get("action")
+    ev = []
+    idx = next((i for i, p in enumerate(g["players"])
+                if p["user_id"] == user_id), None)
+    if action == "join":
+        if g["phase"] != "lobby":
+            return [], "game already started"
+        if idx is not None:
+            return ev, None
+        if len(g["players"]) >= CB_LEN:
+            return [], "full"
+        iu_name = (init_user(body.get("init_data", "")) or (None, "Player"))[1]
+        g["players"].append(CB.new_player(user_id, iu_name))
+        ev.append("🙋 joined Café Baras.")
+    elif action == "join_npc":
+        if g["phase"] != "lobby":
+            return [], "game already started"
+        err = add_npc("cafebaras", g)
+        if err:
+            return [], err
+        ev.append("🤖 NPC joined Café Baras.")
+    elif action == "start":
+        if g["phase"] != "lobby":
+            return [], "already started"
+        err = CB.start_game(g, ev)
+        if err:
+            return [], err
+    elif action == "rematch":
+        return rematch_game(state, "cafebaras", chat_id, user_id)
+    else:
+        actor = cafebaras_actor_idx(g, user_id)
+        if actor is None:
+            return [], "not your turn"
+        if action == "add":
+            err = CB.add_card(g, user_id, int(body.get("card", 0)), ev)
+        elif action == "serve":
+            err = CB.serve_card(g, user_id, int(body.get("card", 0)), ev)
+        elif action == "refill":
+            picks = body.get("display")
+            if picks is None:
+                p = CB.current_player(g)
+                need = max(0, CB.HAND_SIZE - len(p["hand"]))
+                picks = list(range(min(need, len(g["display"]))))
+            err = CB.refill(g, user_id, picks, ev)
+        else:
+            return [], "unknown action"
+        if err:
+            return [], err
+    cafebaras_render(g, ev)
+    return ev, None
+
 
 TOKAIDODUO_RULES = """🗾 <b>Tokaido Duo rules</b> (2 players, Shikoku): each player controls a Pilgrim, a Merchant and an Artist. Score Faith + Commerce + Culture; highest total wins (tie: more coins, then shared).
 • Each round the first picker rolls 3 dice (one per character). Draft is 1-2-1: first picker takes one, the other takes one, first picker takes the last. First picker alternates each round. A chosen character <b>must</b> move the exact die value.
@@ -7103,7 +7377,7 @@ RENDERERS = {"games": render, "regicide": rg_render, "odin": odin_render,
                   "rumblenation": rumblenation_render,
                    "fadenfroh": fadenfroh_render,
                    "popcorn": popcorn_render, "fugu": fugu_render,
-                   "lodge": lodge_render}
+                   "lodge": lodge_render, "cafebaras": cafebaras_render}
 
 RULES_BY_KEY = {"games": RULES, "regicide": REGICIDE_RULES, "odin": ODIN_RULES,
                 "leaves": LEAVES_MODULE.rules(), "lsd": LSD_RULES, "spots": SPOTS_RULES,
@@ -7116,7 +7390,7 @@ RULES_BY_KEY = {"games": RULES, "regicide": REGICIDE_RULES, "odin": ODIN_RULES,
                    "rumblenation": RUMBLENATION_RULES,
                     "fadenfroh": FADENFROH_RULES,
                     "popcorn": POPCORN_RULES, "fugu": FUGU_RULES,
-                    "lodge": LG.RULES}
+                    "lodge": LG.RULES, "cafebaras": CB.RULES}
 
 
 def guide_payload(key):
@@ -7152,6 +7426,7 @@ PLAYER_MAKERS = {
     "popcorn": lambda u, n: PC.new_player(u, n),
     "fugu": lambda u, n: FG.new_player(u, n),
     "lodge": lambda u, n: LG.new_player(u, n),
+    "cafebaras": lambda u, n: CB.new_player(u, n),
 }
 
 GAME_MAKERS = {"games": G.new_game, "regicide": R.new_game, "odin": O.new_game,
@@ -7165,7 +7440,7 @@ GAME_MAKERS = {"games": G.new_game, "regicide": R.new_game, "odin": O.new_game,
                   "rumblenation": RN.new_game,
                    "fadenfroh": FD.new_game,
                    "popcorn": PC.new_game, "fugu": FG.new_game,
-                   "lodge": LG.new_game}
+                   "lodge": LG.new_game, "cafebaras": CB.new_game}
 
 
 def rematch_game(state, key, chat_id, uid):
@@ -7311,6 +7586,9 @@ def handle_command(state, msg):
         return
     if cmd.startswith("/lodge"):
         handle_lodge(state, msg, cmd, text, uid, name)
+        return
+    if cmd.startswith("/cafebaras"):
+        handle_cafebaras(state, msg, cmd, text, uid, name)
         return
     if cmd in ("/start", "/help", "/commands"):
         send(chat_id, HELP)
@@ -7904,6 +8182,66 @@ def handle_callback(state, cb):
         answer_cb(cb["id"], err or "Done")
         if not err:
             lodge_render(g, ev)
+        return
+    if data.startswith("cb:"):
+        g = cafebaras_get(state, chat_id)
+        if not g:
+            return answer_cb(cb["id"], "No Café Baras game here.")
+        if handle_remove_player(cb, g, "cb", cafebaras_render):
+            return
+        parts = data.split(":", 2)
+        action = parts[1] if len(parts) > 1 else ""
+        value = parts[2] if len(parts) > 2 else ""
+        ev = []
+        if action == "join":
+            if g["phase"] != "lobby":
+                return answer_cb(cb["id"], "Game already started.")
+            if any(p["user_id"] == uid for p in g["players"]):
+                return answer_cb(cb["id"], "Already joined.")
+            if len(g["players"]) >= CB_LEN:
+                return answer_cb(cb["id"], "Game is full.")
+            g["players"].append(CB.new_player(
+                uid, cb["from"].get("first_name") or "Player"))
+            answer_cb(cb["id"], "Joined!")
+            cafebaras_render(g, [
+                f"🙋 {html.escape(cb['from'].get('first_name') or 'Player')} joined."])
+            return
+        if action == "npc":
+            err = add_npc("cafebaras", g)
+            answer_cb(cb["id"], err or "🤖 NPC joined")
+            if not err:
+                cafebaras_render(g)
+            return
+        if action == "start":
+            if g["phase"] != "lobby":
+                return answer_cb(cb["id"], "Already started.")
+            err = CB.start_game(g, ev)
+            answer_cb(cb["id"], err or "Started")
+            if not err:
+                cafebaras_render(g, ev)
+            return
+        if action == "rematch":
+            ev, err = rematch_game(state, "cafebaras", chat_id, uid)
+            answer_cb(cb["id"], err or "Rematch!")
+            if not err:
+                save_state(state)
+            return
+        actor = cafebaras_actor_idx(g, uid)
+        if actor is None:
+            return answer_cb(cb["id"], "Not your turn.")
+        if action == "a":
+            err = CB.add_card(g, uid, int(value), ev)
+        elif action == "s":
+            err = CB.serve_card(g, uid, int(value), ev)
+        elif action == "r":
+            p = CB.current_player(g)
+            need = max(0, CB.HAND_SIZE - len(p["hand"]))
+            err = CB.refill(g, uid, list(range(min(need, len(g["display"])))), ev)
+        else:
+            return answer_cb(cb["id"], "Unknown button.")
+        answer_cb(cb["id"], err or "Done")
+        if not err:
+            cafebaras_render(g, ev)
         return
     if data.startswith("tb:"):
         g = toybattle_get(state, chat_id)
@@ -9988,6 +10326,25 @@ def start_web_server(state):
                     g = lodge_get(state, chat_id)
                     board = lodge_board_json(g, uid) if g else None
                 return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+            if u.path == "/api/cafebaras/mygames":
+                q = urllib.parse.parse_qs(u.query)
+                uid = verify_init_data(q.get("init_data", [""])[0])
+                if uid is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                with STATE_LOCK:
+                    games = [cafebaras_board_json(g, uid) for g in state.get("cafebaras", {}).values()
+                             if any(p["user_id"] == uid for p in g["players"])]
+                return self._send(200, {"ok": True, "games": games})
+            if u.path == "/api/cafebaras/game":
+                q = urllib.parse.parse_qs(u.query)
+                uid = verify_init_data(q.get("init_data", [""])[0])
+                if uid is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                chat_id = q.get("chat_id", [""])[0]
+                with STATE_LOCK:
+                    g = cafebaras_get(state, chat_id)
+                    board = cafebaras_board_json(g, uid) if g else None
+                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
 
             if u.path == "/api/tokaidoduo/mygames":
                 q = urllib.parse.parse_qs(u.query)
@@ -10816,6 +11173,53 @@ def start_web_server(state):
                     events, err = lodge_api_move(state, chat_id, uid, body)
                     g = lodge_get(state, chat_id)
                     board = lodge_board_json(g, uid) if g else None
+                    save_state(state)
+                return self._send(200 if not err else 400,
+                                  {"ok": not err, "error": err, "events": events, "game": board})
+
+            if path in ("/api/cafebaras/create", "/api/cafebaras/move"):
+                try:
+                    body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+                except Exception:
+                    return self._send(400, {"ok": False, "error": "bad json"})
+                iu = init_user(body.get("init_data", ""))
+                if iu is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                uid, name, start_param, chat_instance = iu
+                if path == "/api/cafebaras/create":
+                    chat_id = None
+                    for cand in (start_param, str(body.get("chat_id") or ""), chat_instance):
+                        cand = str(cand)
+                        if cand.startswith("cafebaras"):
+                            cand = cand[len("cafebaras"):]
+                        try:
+                            chat_id = int(cand)
+                            break
+                        except (TypeError, ValueError):
+                            continue
+                    if not chat_id:
+                        return self._send(400, {"ok": False, "error": "open the Mini App from a chat (startapp link)"})
+                    with STATE_LOCK:
+                        g = cafebaras_get(state, chat_id)
+                        if g and g["phase"] != "game_end":
+                            return self._send(200, {"ok": True, "game": cafebaras_board_json(g, uid), "created": False})
+                        g = CB.new_game(chat_id, uid, name)
+                        g["chat_type"] = "supergroup" if chat_id < 0 else "private"
+                        state.setdefault("cafebaras", {})[str(chat_id)] = g
+                        cafebaras_render(g, [f"☕ Café Baras created by {html.escape(name)} via Mini App!"])
+                        save_state(state)
+                        board = cafebaras_board_json(g, uid)
+                    return self._send(200, {"ok": True, "game": board, "created": True})
+                chat_id = body.get("chat_id")
+                if not chat_id and str(start_param).startswith("cafebaras"):
+                    try:
+                        chat_id = int(str(start_param)[len("cafebaras"):])
+                    except ValueError:
+                        pass
+                with STATE_LOCK:
+                    events, err = cafebaras_api_move(state, chat_id, uid, body)
+                    g = cafebaras_get(state, chat_id)
+                    board = cafebaras_board_json(g, uid) if g else None
                     save_state(state)
                 return self._send(200 if not err else 400,
                                   {"ok": not err, "error": err, "events": events, "game": board})

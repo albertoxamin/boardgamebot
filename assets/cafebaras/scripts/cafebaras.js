@@ -1,0 +1,213 @@
+const CBG={chat_id:null,init:'',board:null,timer:null,picks:[],sig:''};
+const CB_ART={
+ cafe:{
+  tinto:'/assets/cafebaras/images/cafe_tinto.webp',
+  leche:'/assets/cafebaras/images/cafe_leche.webp',
+  yerba:'/assets/cafebaras/images/cafe_yerba.webp',
+  black:'/assets/cafebaras/images/cafe_black.webp',
+  herbal:'/assets/cafebaras/images/cafe_herbal.webp',
+  fruit:'/assets/cafebaras/images/cafe_fruit.webp',
+  limonada:'/assets/cafebaras/images/cafe_limonada.webp',
+  smoothie:'/assets/cafebaras/images/cafe_smoothie.webp',
+  cake:'/assets/cafebaras/images/cafe_cake.webp',
+  cookie:'/assets/cafebaras/images/cafe_cookie.webp',
+  empanada:'/assets/cafebaras/images/cafe_empanada.webp',
+  sandwich:'/assets/cafebaras/images/cafe_sandwich.webp',
+  bean:'/assets/cafebaras/images/cafe_bean.webp',
+  quinoa:'/assets/cafebaras/images/cafe_quinoa.webp',
+  arcade:'/assets/cafebaras/images/cafe_arcade.webp',
+  cribbage:'/assets/cafebaras/images/cafe_cribbage.webp',
+  live:'/assets/cafebaras/images/cafe_live.webp',
+  dj:'/assets/cafebaras/images/cafe_dj.webp',
+  armchair:'/assets/cafebaras/images/cafe_armchair.webp',
+  table:'/assets/cafebaras/images/cafe_table.webp',
+  lounge:'/assets/cafebaras/images/cafe_lounge.webp'
+ },
+ guest:{
+  700:'/assets/cafebaras/images/guest_700.webp',701:'/assets/cafebaras/images/guest_701.webp',
+  702:'/assets/cafebaras/images/guest_702.webp',703:'/assets/cafebaras/images/guest_703.webp',
+  704:'/assets/cafebaras/images/guest_704.webp',705:'/assets/cafebaras/images/guest_705.webp',
+  706:'/assets/cafebaras/images/guest_706.webp',707:'/assets/cafebaras/images/guest_707.webp',
+  708:'/assets/cafebaras/images/guest_708.webp',709:'/assets/cafebaras/images/guest_709.webp',
+  710:'/assets/cafebaras/images/guest_710.webp',711:'/assets/cafebaras/images/guest_711.webp'
+ },
+ counter:{
+  400:'/assets/cafebaras/images/counter_400.webp',401:'/assets/cafebaras/images/counter_401.webp',
+  402:'/assets/cafebaras/images/counter_402.webp',403:'/assets/cafebaras/images/counter_403.webp'
+ }
+};
+const CB_FOOD={coffee:'☕',tea:'🍵',cold:'🥤',snack:'🥪',soup:'🍲',sweet:'🧁'};
+const CB_DECOR={rustic:'🪵',retro:'📻',modern:'🛋️'};
+
+function cbLog(s){const e=document.getElementById('cbLog');if(e)e.textContent+=s+'\n';}
+function cbApi(path,opts){return fetch(path,opts).then(r=>r.json());}
+function cbChatId(raw){let s=String(raw||'');if(s.startsWith('cafebaras'))s=s.slice(9);const n=parseInt(s,10);return isNaN(n)?0:n;}
+function cbArt(c){
+ if(!c)return '';
+ if(c.kind==='guest')return CB_ART.guest[c.id]||'';
+ if(c.kind==='counter')return CB_ART.counter[c.id]||'';
+ return CB_ART.cafe[c.key]||'';
+}
+function cbCoin(n){return (n>=0?'+':'')+n+'\u{1F4B0}';}
+function cbDesires(c){
+ const loved=c.loved;
+ return (c.desires||[]).map((t,i)=>'<span class="'+(i===loved?'':'off')+'" title="'+(i===loved?'Loved ':'')+t+'">'+
+  (CB_FOOD[t]||'?')+(i===loved?'❤':'')+'</span>').join('');
+}
+function cbCard(c,opts){
+ if(!c)return '';
+ opts=opts||{};
+ let extra='';
+ if(opts.cost!==undefined)extra+='<span class="cbbadge">'+opts.cost+'\u{1F4B0}</span>';
+ if(opts.score!==undefined)extra+='<span class="cbbadge">'+opts.score+'\u2B50</span>';
+ let decor=c.decor?('<span class="cbbadge">'+(CB_DECOR[c.decor]||'')+' '+(c.decor||'')+'</span>'):'';
+ let html='<div class="cbcard '+(opts.cls||'')+'" data-card="'+c.id+'" title="'+escapeHtml(c.name||'')+'">'+
+  '<img loading="lazy" src="'+cbArt(c)+'" alt="">'+
+  '<div class="cbmeta"><div class="cbname">'+escapeHtml(c.name||'')+'</div>'+
+  '<div class="cbbadges">'+extra+decor+'</div>';
+ if(c.desires&&c.desires.length)html+='<div class="cbdes">'+cbDesires(c)+'</div>';
+ if(opts.note)html+='<div class="cbtxt">'+escapeHtml(opts.note)+'</div>';
+ html+='</div></div>';
+ return html;
+}
+function cbMini(c){
+ if(!c)return '';
+ return '<div class="cbcard cbmini" title="'+escapeHtml(c.name||'')+'"><img loading="lazy" src="'+cbArt(c)+'" alt="">'+
+  '<div class="cbmeta"><div class="cbname">'+escapeHtml((c.name||'').split(' ')[0])+'</div></div></div>';
+}
+function cbButton(label,fn,cls){
+ const b=document.createElement('button');b.type='button';b.className=cls||'primary';b.textContent=label;
+ b.addEventListener('click',fn);return b;
+}
+async function cbLoad(){
+ const tg=tgInit();
+ if(!tg.id){document.getElementById('cbTurn').textContent='Open as Telegram Mini App via the bot link.';return;}
+ const route=String(tg.start||new URLSearchParams(location.search).get('app')||'');
+ if(!route.startsWith('cafebaras')&&document.getElementById('cafebaras').classList.contains('hidden'))return;
+ CBG.init=tg.init;
+ const qp=new URLSearchParams(location.search);
+ const pref=cbChatId(tg.start)||cbChatId(qp.get('app'))||parseInt(qp.get('chat_id'),10)||cbChatId(tg.chat_instance);
+ const r=await cbApi('/api/cafebaras/mygames?init_data='+encodeURIComponent(tg.init));
+ const mine=r.games||[];
+ const pick=mine.find(g=>g.chat_id===pref)||mine.find(g=>g.phase!=='game_end')||mine[0];
+ if(pick)cbSelect(pick.chat_id);
+ else if(pref){
+  const cr=await cbApi('/api/cafebaras/create',{method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({init_data:tg.init,chat_id:pref})});
+  if(cr.game)cbSelect(cr.game.chat_id);else cbLog('⛔ '+(cr.error||'create failed'));
+ }else document.getElementById('cbTurn').textContent='No Café Baras game yet — send /cafebaras in a chat.';
+}
+async function cbSelect(chat_id){
+ CBG.chat_id=chat_id;await cbRefresh();
+ if(CBG.timer)clearInterval(CBG.timer);CBG.timer=setInterval(cbRefresh,3000);
+}
+async function cbRefresh(){
+ if(!CBG.chat_id)return;
+ const q='?chat_id='+encodeURIComponent(CBG.chat_id)+'&init_data='+encodeURIComponent(CBG.init);
+ const r=await cbApi('/api/cafebaras/game'+q);
+ if(r.game){CBG.board=r.game;cbRender();}
+}
+async function cbMove(action,extra){
+ const body=Object.assign({chat_id:CBG.chat_id,action:action,init_data:CBG.init},extra||{});
+ const r=await cbApi('/api/cafebaras/move',{method:'POST',headers:{'Content-Type':'application/json'},
+  body:JSON.stringify(body)});
+ if(r.events)r.events.forEach(e=>cbLog(e));
+ if(r.error)cbLog('⛔ '+r.error);
+ if(r.game){CBG.board=r.game;cbRender();}
+}
+function cbTogglePick(i){
+ const g=CBG.board;if(!g||g.turn_stage!=='refill')return;
+ const need=Math.max(0,4-((g.players[g.actor]||{}).hand_count||0));
+ const at=CBG.picks.indexOf(i);
+ if(at>=0)CBG.picks.splice(at,1);
+ else if(CBG.picks.length<need)CBG.picks.push(i);
+ cbRender();
+}
+function cbDisplayCard(c,i,selectable){
+ const picked=CBG.picks.indexOf(i)>=0;
+ const score=(c.score&&c.score.kind==='fixed')?c.score.value:undefined;
+ const note=(c.ability&&c.ability.kind!=='none')?('Action: '+c.ability.kind.replace(/_/g,' ')):'';
+ return cbCard(c,{cost:c.cost,score:score,cls:picked?'pick':'',note:note}).replace(
+  'data-card="'+c.id+'"','data-card="'+c.id+'" data-slot="'+i+'"'+(selectable?' style="cursor:pointer"':''));
+}
+function cbRender(){
+ const g=CBG.board;if(!g)return;
+ const turn=document.getElementById('cbTurn'),disp=document.getElementById('cbDisplay'),
+  guests=document.getElementById('cbGuests'),players=document.getElementById('cbPlayers'),
+  actions=document.getElementById('cbActions'),join=document.getElementById('cbJoin'),
+  npc=document.getElementById('cbNpc'),start=document.getElementById('cbStart'),
+  rematch=document.getElementById('cbRematch'),log=document.getElementById('cbLog');
+ [join,npc,start,rematch].forEach(el=>el.classList.add('hidden'));
+ actions.innerHTML='';log.textContent=(g.log||[]).join('\n');
+ const sig=(g.current||'')+'|'+g.turn_stage+'|'+(g.display||[]).map(c=>c.id).join(',');
+ if(sig!==CBG.sig){CBG.sig=sig;CBG.picks=[];}
+ const names=g.players.map((p,i)=>escapeHtml(p.name)+' · '+p.coins+'\u{1F4B0} · ⭐'+(p.regulars||[]).length+
+  (i===g.actor?' · <b>turn</b>':'')).join(' · ');
+ if(g.phase==='lobby')turn.innerHTML='☕ Café Baras lobby — '+g.players.length+'/4 · '+names;
+ else if(g.phase==='game_end')turn.innerHTML='🏆 Final scores · '+names;
+ else turn.innerHTML='☕ '+(g.can_act?'<b>Your move</b>':'Waiting')+' · '+names;
+ if(g.phase==='lobby'){disp.innerHTML='';guests.innerHTML='';players.innerHTML='';
+  if(!g.is_player)join.classList.remove('hidden');
+  npc.classList.remove('hidden');start.classList.remove('hidden');return;}
+ if(g.phase==='game_end'){
+  let h='<div class="cbsec">Final scores</div><div class="cbscore">';
+  const rows=g.players.map((p,i)=>({p,i,s:(g.scores||{})[p.user_id]||{total:0}})).sort((a,b)=>b.s.total-a.s.total);
+  rows.forEach(({p,i,s})=>{const win=(g.winner||[]).includes(p.user_id);
+   h+='<div>'+(win?'👑 ':'')+escapeHtml(p.name)+': <b>'+s.total+'</b> — café '+s.cafe+
+    ' + regulars '+s.regulars+' + guests '+s.guests+' + coins '+s.coins+'</div>';});
+  h+='</div>';disp.innerHTML=h;guests.innerHTML='';players.innerHTML='';rematch.classList.remove('hidden');return;}
+ let dh='<div class="cbsec">🃏 Display — tap cards to refill</div><div class="cbrow">';
+ (g.display||[]).forEach((c,i)=>{dh+=cbDisplayCard(c,i,g.can_act&&g.turn_stage==='refill');});
+ dh+='</div>';disp.innerHTML=dh;
+ let gh='<div class="cbsec">⭐ Special Guests — 6 points each at game end</div><div class="cbrow">';
+ (g.guests||[]).forEach(c=>{gh+='<div class="cbguest"><img loading="lazy" src="'+cbArt(c)+'" alt="">'+
+  '<div><div class="cbname">'+escapeHtml(c.name)+'</div><div class="cbtxt">'+escapeHtml(c.text||'')+'</div></div></div>';});
+ gh+='</div>';guests.innerHTML=gh;
+ players.innerHTML=g.players.map((p,i)=>{
+  const counts=p.counts||{food:{},decor:{}};
+  const food=Object.entries(counts.food||{}).filter(([k,v])=>v).map(([k,v])=>CB_FOOD[k]+v).join(' ');
+  const dec=Object.entries(counts.decor||{}).filter(([k,v])=>v).map(([k,v])=>CB_DECOR[k]+v).join(' ');
+  let h='<div class="cbplayer '+(i===g.actor?'turn':'')+'"><div class="cbname">'+escapeHtml(p.name)+
+   (p.npc?' 🤖':'')+' — '+p.coins+'\u{1F4B0} · ⭐'+(p.regulars||[]).length+' · 🖐'+p.hand_count+'</div>'+
+   '<div class="cbtxt">'+[food,dec].filter(Boolean).join(' · ')+'</div>'+
+   '<div class="cbgallery">'+cbMini(p.counter)+(p.cafe||[]).map(cbMini).join('')+
+   (p.regulars||[]).map(c=>cbCard(c,{score:4,cls:'cbmini'})).join('')+'</div>';
+  if(i===g.actor&&g.can_act&&g.turn_stage!=='refill'){
+   h+='<div class="cbsec">Your hand</div><div class="cbrow">';
+   (g.hand_cards||[]).forEach(c=>{
+    const addCost=(g.legal&&g.legal.add&&g.legal.add[c.id]!=null)?g.legal.add[c.id]:c.cost;
+    const coins=(g.legal&&g.legal.serve&&g.legal.serve[c.id]!=null)?g.legal.serve[c.id]:0;
+    const score=(c.score&&c.score.kind==='fixed')?c.score.value:undefined;
+    h+='<div class="cbhand">'+cbCard(c,{cost:addCost,score:score})+
+     '<div class="cbactions"><button class="primary" data-add="'+c.id+'"'+
+     (addCost>p.coins?' disabled':'')+'>➕ '+addCost+'\u{1F4B0}</button>'+
+     (g.turn_stage==='action'?'<button class="primary" data-serve="'+c.id+'">🍽️ +'+coins+'\u{1F4B0}</button>':'')+
+     '</div></div>';
+   });
+   h+='</div>';
+  }
+  h+='</div>';return h;
+ }).join('');
+ if(g.can_act&&g.turn_stage==='refill'){
+  const need=Math.max(0,4-((g.players[g.actor]||{}).hand_count||0));
+  actions.appendChild(cbButton('✅ Confirm refill ('+CBG.picks.length+'/'+need+')',
+   ()=>cbMove('refill',{display:CBG.picks.slice()})));
+  actions.appendChild(cbButton('🖐️ Auto take '+need,()=>cbMove('refill',{})));
+ } else if(g.can_act&&g.turn_stage==='extra_add'){
+  actions.appendChild(cbButton('🖐️ Skip extra Add',()=>cbMove('refill',{})));
+ }
+}
+document.getElementById('cbJoin').addEventListener('click',()=>cbMove('join'));
+document.getElementById('cbNpc').addEventListener('click',()=>cbMove('join_npc'));
+document.getElementById('cbStart').addEventListener('click',()=>cbMove('start'));
+document.getElementById('cbRematch').addEventListener('click',()=>cbMove('rematch'));
+document.addEventListener('click',e=>{
+ if(!e.target.closest)return;
+ const addEl=e.target.closest('[data-add]');
+ if(addEl){cbMove('add',{card:parseInt(addEl.getAttribute('data-add'),10)});return;}
+ const serveEl=e.target.closest('[data-serve]');
+ if(serveEl){cbMove('serve',{card:parseInt(serveEl.getAttribute('data-serve'),10)});return;}
+ const slot=e.target.closest('[data-slot]');
+ if(slot&&CBG.board&&CBG.board.turn_stage==='refill'){cbTogglePick(parseInt(slot.getAttribute('data-slot'),10));}
+});
+cbLoad();

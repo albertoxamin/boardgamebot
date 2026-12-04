@@ -1,0 +1,165 @@
+[
+ {
+  "file": "deck15-face.png",
+  "url": "https://steamusercontent-a.akamaihd.net/ugc/2453971038333434206/A5D291695DA753B65F26F5098011ADAA5579EFE6/",
+  "size": 4811417,
+  "sha256": "41c518c399982187",
+  "roles": [
+   "deck15-face"
+  ],
+  "description": "Equipment micro-expansion cards (4x2 grid, 8 cards)."
+ },
+ {
+  "file": "deck15-back.png",
+  "url": "https://steamusercontent-a.akamaihd.net/ugc/2453971038333451807/F5A44C06D3A8D60F1D961C02CE75AA53E477B193/",
+  "size": 518861,
+  "sha256": "678364159b0fe058",
+  "roles": [
+   "deck15-back"
+  ],
+  "description": "Equipment micro-expansion cards (4x2 grid, 8 cards)."
+ },
+ {
+  "file": "deck16-face.png",
+  "url": "https://steamusercontent-a.akamaihd.net/ugc/2453971038333455060/AFB6394DA5C1D6C3281AD1A6ADA97573947403B3/",
+  "size": 248829,
+  "sha256": "e465c77a3d0767c2",
+  "roles": [
+   "deck16-face"
+  ],
+  "description": "Single reference/promo card (1x1)."
+ },
+ {
+  "file": "deck16-back.png",
+  "url": "https://steamusercontent-a.akamaihd.net/ugc/2453971038333455749/86CECD874B633D87377E580FD8A8179AF8F1BF1F/",
+  "size": 227360,
+  "sha256": "a3e9e8e03626e77a",
+  "roles": [
+   "deck16-back"
+  ],
+  "description": "Single reference/promo card (1x1)."
+ },
+ {
+  "file": "deck7-face.png",
+  "url": "https://steamusercontent-a.akamaihd.net/ugc/2464102871177517877/08146B311453D0219779F1F58DCA51631785D78C/",
+  "size": 4577730,
+  "sha256": "9f55e00256c45e65",
+  "roles": [
+   "deck7-face"
+  ],
+  "description": "Special Guest cards (4x3 grid, 12 cards)."
+ },
+ {
+  "file": "deck8-face.png",
+  "url": "https://steamusercontent-a.akamaihd.net/ugc/2464102871177575766/1757BCB8EAF501819C3DEEADCF9A4B245D52AD6A/",
+  "size": 21161824,
+  "sha256": "992d655de46051b4",
+  "roles": [
+   "deck8-face"
+  ],
+  "description": "Cafe card sheet 1/2 (7x6 grid, cafe card ids 800-841)."
+ },
+ {
+  "file": "deck13-face.png",
+  "url": "https://steamusercontent-a.akamaihd.net/ugc/2464102871177622720/D3C865E8CD4188CE9C60AF8EE2CB3071E50B11CC/",
+  "size": 315939,
+  "sha256": "c59f9326de19d2e1",
+  "roles": [
+   "deck13-face",
+   "deck13-back"
+  ],
+  "description": "Single reference/promo card (1x1)."
+ },
+ {
+  "file": "deck14-face.png",
+  "url": "https://steamusercontent-a.akamaihd.net/ugc/2464102871177630457/D3FF91C018CDFEAA10717527FFB74D1FC2E152F4/",
+  "size": 227949,
+  "sha256": "4efd9074a6d49609",
+  "roles": [
+   "deck14-face",
+   "deck14-back"
+  ],
+  "description": "Single reference/promo card (1x1)."
+ },
+ {
+  "file": "deck9-back.png",
+  "url": "https://steamusercontent-a.akamaihd.net/ugc/5970154800979400378/13FDE81BE1DEA5890E3E1C78057C5B02F428786E/",
+  "size": 269259,
+  "sha256": "7154f263671f5f87",
+  "roles": [
+   "deck9-back",
+   "deck8-back"
+  ],
+  "description": "Cafe card sheet 2/2 (7x6 grid, cafe card ids 900-941). Cafe card sheet 1/2 (7x6 grid, cafe card ids 800-841)."
+ },
+ {
+  "file": "deck9-face.png",
+  "url": "https://steamusercontent-a.akamaihd.net/ugc/5970154800979404053/E3E2CB182A9DB20281004431426CE826821E7597/",
+  "size": 19057254,
+  "sha256": "c8e495f3155a2e1a",
+  "roles": [
+   "deck9-face"
+  ],
+  "description": "Cafe card sheet 2/2 (7x6 grid, cafe card ids 900-941)."
+ },
+ {
+  "file": "deck4-face.png",
+  "url": "https://steamusercontent-a.akamaihd.net/ugc/5970154800979427502/07230D9DF560C77D7297E4604E85ED5EB2EC34DD/",
+  "size": 1287559,
+  "sha256": "26625b8b57eeba04",
+  "roles": [
+   "deck4-face"
+  ],
+  "description": "Counter cards (2x2 grid, 4 capybara cafe owners)."
+ },
+ {
+  "file": "deck4-back.png",
+  "url": "https://steamusercontent-a.akamaihd.net/ugc/5970154800979435985/23122F972AD6BD88B713465EAC46F430F63AAA88/",
+  "size": 342869,
+  "sha256": "da62b195cab292a7",
+  "roles": [
+   "deck4-back"
+  ],
+  "description": "Counter cards (2x2 grid, 4 capybara cafe owners)."
+ },
+ {
+  "file": "deck7-back.png",
+  "url": "https://steamusercontent-a.akamaihd.net/ugc/5970154800979455164/6A79C344BD3D15D7D8A07CC575E7289FC995D66C/",
+  "size": 238330,
+  "sha256": "19dd81aba806c00f",
+  "roles": [
+   "deck7-back"
+  ],
+  "description": "Special Guest cards (4x3 grid, 12 cards)."
+ },
+ {
+  "file": "rulebook.pdf",
+  "url": "https://steamusercontent-a.akamaihd.net/ugc/2464102871177715857/49E5DD2E705553A72C24807761DCD90945D6D21F/",
+  "size": 9940234,
+  "sha256": "9d8bc90dd09402f1",
+  "roles": [
+   "rulebook"
+  ],
+  "description": "Official Cafe Baras rulebook PDF."
+ },
+ {
+  "file": "tile.png",
+  "url": "https://steamusercontent-a.akamaihd.net/ugc/5970154800979478807/FF993288799EC6E2E620D6C0A7EAD50298E4F6C6/",
+  "size": 97732,
+  "sha256": "b9f39dd7e7b4d0bc",
+  "roles": [
+   "tile"
+  ],
+  "description": "Table token / decorative tile."
+ },
+ {
+  "file": "tile-2.png",
+  "url": "https://steamusercontent-a.akamaihd.net/ugc/5970154800979481966/3D423C2C2E6C528F2E871C54DE52E2061B8B98E4/",
+  "size": 106797,
+  "sha256": "cfbbc91efbeb8723",
+  "roles": [
+   "tile"
+  ],
+  "description": "Table token / decorative tile."
+ }
+]

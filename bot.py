@@ -31,6 +31,7 @@ import popcorn as PC
 import fugu as FG
 import lodge as LG
 import cafebaras as CB
+import harvest as HV
 import game_registry as GR
 import web_assets
 from game_modules.leaves import LEAVES_MODULE
@@ -484,6 +485,7 @@ NPC_PLAYERS = {
     "fugu": lambda uid=NPC_ID, name="🤖 NPC": {**FG.new_player(uid, name), **_npc_player(uid, name)},
     "lodge": lambda uid=NPC_ID, name="🤖 NPC": {**LG.npc_player(uid, name), **_npc_player(uid, name)},
     "cafebaras": lambda uid=NPC_ID, name="🤖 NPC": CB.npc_player(uid, name),
+    "harvest": lambda uid=NPC_ID, name="🤖 NPC": {**HV.new_player(uid, name), **_npc_player(uid, name)},
 }
 
 
@@ -5677,6 +5679,190 @@ def popcorn_api_move(state, chat_id, user_id, body):
     return ev, None
 
 
+
+# ============================================================ Harvest
+HARVEST_RULES = HV.RULES
+
+def harvest_get(state, chat_id):
+    return state.setdefault("harvest", {}).get(str(chat_id))
+
+def _harvest_ensure_market(g):
+    if not g.get("market_row"):
+        g["market_row"] = []
+    while len(g["market_row"]) < 2 and g.get("market_deck"):
+        g["market_row"].append(g["market_deck"].pop())
+
+def harvest_actor_idx(g, uid):
+    cur = HV.current_player(g)
+    if cur is None:
+        return None
+    idx = g["players"].index(cur)
+    return idx if cur["user_id"] == uid or _is_npc(cur) else None
+
+def harvest_board_text(g):
+    return HV.render_text(g)
+
+def harvest_keyboard(g, chat_id, uid):
+    kb=[]
+    if g["phase"] == "lobby":
+        kb.append([{"text":"🙋 Join","callback_data":f"hv:join:{chat_id}"},
+                   {"text":"🤖 Add NPC","callback_data":f"hv:npc:{chat_id}"}])
+        kb.append([{"text":"▶️ Start","callback_data":f"hv:start:{chat_id}"}])
+        kb.extend(remove_player_rows("hv", g))
+        return {"inline_keyboard": kb}
+    if g["phase"] == "game_end":
+        return {"inline_keyboard": [[{"text":"🔄 Rematch!","callback_data":f"hv:rematch:{chat_id}"}]]}
+    if not any(p["user_id"]==uid and not _is_npc(p) for p in g["players"]):
+        return None
+    actor = harvest_actor_idx(g, uid)
+    if actor is None: return None
+    if g["phase"] == "sunrise":
+        for opt in HV.sunrise_options(g, actor):
+            kb.append([{"text":f"Sun {opt['value']} {opt.get('label','')}"[:40],"callback_data":f"hv:sun:{chat_id}:{opt['index']}"}])
+    elif g["phase"] == "placement":
+        for opt in HV.available_spaces(g, actor):
+            kb.append([{"text":opt["label"][:40], "callback_data":f"hv:pl:{chat_id}:{opt['id']}"}])
+    elif g["phase"] == "pending":
+        for opt in HV.pending_options(g)[:12]:
+            if not opt.get("enabled",True): continue
+            kb.append([{"text":opt["label"][:40],"callback_data":f"hv:act:{chat_id}:{opt['id']}"}])
+    if not kb: return None
+    return {"inline_keyboard": kb}
+
+def harvest_render(g, events=None):
+    text = harvest_board_text(g)
+    if events:
+        text = "\n".join(events[-4:]) + "\n\n" + text
+    for p in g["players"]:
+        if _is_npc(p): continue
+        try:
+            send(p["user_id"], text, harvest_keyboard(g, g["chat_id"], p["user_id"]))
+        except Exception:
+            pass
+
+def harvest_board_json(g, viewer_id=None):
+    me = next((i for i,p in enumerate(g["players"]) if p["user_id"]==viewer_id), None)
+    cur = HV.current_player(g)
+    actor = g["players"].index(cur) if cur is not None else None
+    npc_turn = cur is not None and _is_npc(cur)
+    view = me if me is not None else (actor if npc_turn and actor is not None else 0)
+    board = HV.state_for_player(g, view)
+    can_act = (board.get("phase") in ("sunrise", "placement", "pending")
+               and (me == actor or npc_turn))
+    board.update({"chat_id": g.get("chat_id"), "actor": actor, "can_act": can_act,
+                  "is_player": me is not None, "me": me if me is not None else 0,
+                  "max_players": HV.MAX_PLAYERS, "rules": HV.RULES,
+                  "log": board.get("events", [])})
+    return board
+
+def handle_harvest(state, msg, cmd, text, uid, name):
+    chat_id = msg["chat"]["id"]
+    games = state.setdefault("harvest", {})
+    g = games.get(str(chat_id))
+    parts = text.split()
+    if cmd == "/harvest":
+        if g and g["phase"] != "game_end":
+            send(chat_id, "Harvest game already running. /harvest_join or open web app."); return True
+        g = HV.new_game(chat_id, uid, name); games[str(chat_id)] = g; _harvest_ensure_market(g)
+        send(chat_id, f"🌾 <b>Harvest lobby</b> ({len(g['players'])}/{HV.MAX_PLAYERS}). /harvest_join then /harvest_start")
+        return True
+    if not g:
+        send(chat_id, "No Harvest game. /harvest"); return True
+    if cmd == "/harvest_join":
+        if g["phase"] != "lobby": send(chat_id, "Already started."); return True
+        if any(p["user_id"]==uid for p in g["players"]): send(chat_id,"Already joined."); return True
+        if len(g["players"])>=HV.MAX_PLAYERS: send(chat_id,"Full."); return True
+        g["players"].append(HV.new_player(uid,name)); send(chat_id, f"🙋 {name} joined ({len(g['players'])}/{HV.MAX_PLAYERS})."); return True
+    if cmd == "/harvest_join_npc":
+        err = add_npc("harvest", g)
+        if err: send(chat_id, f"⛔ {err}"); return True
+        send(chat_id, "🤖 NPC joined Harvest."); harvest_render(g); return True
+    if cmd == "/harvest_start":
+        if g["phase"] != "lobby": send(chat_id,"Already started."); return True
+        err = HV.start_game(g)
+        if err: send(chat_id, f"⛔ {err}"); return True
+        _harvest_ensure_market(g); harvest_render(g, ["🌾 Harvest started!"]); return True
+    if cmd == "/harvest_rematch":
+        ev, err = rematch_game(state, "harvest", chat_id, uid)
+        send(chat_id, f"⛔ {err}" if err else "🔄 Rematch!"); return True
+    if cmd == "/harvest_rules":
+        send(chat_id, HV.RULES); return True
+    if cmd == "/harvest_cancel":
+        if g["phase"] == "lobby" or uid == g.get("created_by"):
+            games.pop(str(chat_id), None); send(chat_id, "Harvest cancelled.")
+        else: send(chat_id, "Only creator can cancel.")
+        return True
+    if cmd == "/harvest_pick":
+        actor = harvest_actor_idx(g, uid)
+        if actor is None: send(chat_id,"Not your turn."); return True
+        if len(parts) < 2: send(chat_id,"Usage: /harvest_pick <display_index 1-based>"); return True
+        try:
+            idx = int(parts[1]) - 1
+        except ValueError:
+            send(chat_id, "Usage: /harvest_pick <display_index 1-based>"); return True
+        err = HV.pick_sunrise(g, actor, idx)
+        if err: send(chat_id,f"⛔ {err}"); return True
+        harvest_render(g); return True
+    if cmd == "/harvest_place":
+        actor = harvest_actor_idx(g, uid)
+        if actor is None: send(chat_id,"Not your turn."); return True
+        if len(parts) < 2: send(chat_id,"Usage: /harvest_place <space_id>"); return True
+        err = HV.place_wheelbarrow(g, actor, parts[1])
+        if err: send(chat_id,f"⛔ {err}"); return True
+        harvest_render(g); return True
+    if cmd == "/harvest_act":
+        actor = harvest_actor_idx(g, uid)
+        if actor is None: send(chat_id,"Not your turn."); return True
+        if len(parts) < 2: send(chat_id,"Usage: /harvest_act <action_id>"); return True
+        err = HV.apply_action(g, actor, parts[1])
+        if err: send(chat_id,f"⛔ {err}"); return True
+        harvest_render(g); return True
+    return False
+
+def harvest_api_move(state, chat_id, user_id, body):
+    g = harvest_get(state, chat_id)
+    if not g: return [], "no Harvest game in that chat"
+    action = body.get("action"); ev=[]
+    if action == "join":
+        if g["phase"] != "lobby": return [], "already started"
+        if any(p["user_id"]==user_id for p in g["players"]): return ev, None
+        iu_name = (init_user(body.get("init_data","")) or (None, "Player"))[1]
+        g["players"].append(HV.new_player(user_id, iu_name)); ev.append("joined")
+    elif action == "npc":
+        if g["phase"] != "lobby": return [], "already started"
+        err = add_npc("harvest", g)
+        if err: return [], err
+        ev.append("npc joined")
+    elif action == "start":
+        if g["phase"] != "lobby": return [], "already started"
+        err = HV.start_game(g)
+        if err: return [], err
+        _harvest_ensure_market(g); ev.append("started")
+    elif action == "pick_sunrise":
+        actor = harvest_actor_idx(g, user_id)
+        if actor is None: return [], "not your turn"
+        try:
+            idx = int(body.get("index", 0))
+        except (TypeError, ValueError):
+            return [], "invalid sunrise index"
+        err = HV.pick_sunrise(g, actor, idx)
+        if err: return [], err
+    elif action == "place":
+        actor = harvest_actor_idx(g, user_id)
+        if actor is None: return [], "not your turn"
+        err = HV.place_wheelbarrow(g, actor, str(body.get("space_id","")))
+        if err: return [], err
+    elif action == "act":
+        actor = harvest_actor_idx(g, user_id)
+        if actor is None: return [], "not your turn"
+        err = HV.apply_action(g, actor, str(body.get("choice","")))
+        if err: return [], err
+    elif action == "rematch":
+        return rematch_game(state, "harvest", chat_id, user_id)
+    else:
+        return [], "unknown action"
+    harvest_render(g, ev); return ev, None
+
 FUGU_RULES = FG.RULES
 FG_LEN = 4
 # FB-0191: same tutorial Annalisa linked for the Mini App lobby button
@@ -7382,7 +7568,8 @@ RENDERERS = {"games": render, "regicide": rg_render, "odin": odin_render,
                   "rumblenation": rumblenation_render,
                    "fadenfroh": fadenfroh_render,
                    "popcorn": popcorn_render, "fugu": fugu_render,
-                   "lodge": lodge_render, "cafebaras": cafebaras_render}
+                   "lodge": lodge_render, "cafebaras": cafebaras_render,
+                   "harvest": harvest_render}
 
 RULES_BY_KEY = {"games": RULES, "regicide": REGICIDE_RULES, "odin": ODIN_RULES,
                 "leaves": LEAVES_MODULE.rules(), "lsd": LSD_RULES, "spots": SPOTS_RULES,
@@ -7394,7 +7581,7 @@ RULES_BY_KEY = {"games": RULES, "regicide": REGICIDE_RULES, "odin": ODIN_RULES,
                   "altay": ALTAY_RULES, "blackflag": BLACKFLAG_RULES,
                    "rumblenation": RUMBLENATION_RULES,
                     "fadenfroh": FADENFROH_RULES,
-                    "popcorn": POPCORN_RULES, "fugu": FUGU_RULES,
+                    "popcorn": POPCORN_RULES, "fugu": FUGU_RULES, "harvest": HARVEST_RULES,
                     "lodge": LG.RULES, "cafebaras": CB.RULES}
 
 
@@ -7432,6 +7619,7 @@ PLAYER_MAKERS = {
     "fugu": lambda u, n: FG.new_player(u, n),
     "lodge": lambda u, n: LG.new_player(u, n),
     "cafebaras": lambda u, n: CB.new_player(u, n),
+    "harvest": lambda u, n: HV.new_player(u, n),
 }
 
 GAME_MAKERS = {"games": G.new_game, "regicide": R.new_game, "odin": O.new_game,
@@ -7445,7 +7633,8 @@ GAME_MAKERS = {"games": G.new_game, "regicide": R.new_game, "odin": O.new_game,
                   "rumblenation": RN.new_game,
                    "fadenfroh": FD.new_game,
                    "popcorn": PC.new_game, "fugu": FG.new_game,
-                   "lodge": LG.new_game, "cafebaras": CB.new_game}
+                   "lodge": LG.new_game, "cafebaras": CB.new_game,
+                   "harvest": HV.new_game}
 
 
 def rematch_game(state, key, chat_id, uid):
@@ -7588,6 +7777,9 @@ def handle_command(state, msg):
         return
     if cmd.startswith("/fugu"):
         handle_fugu(state, msg, cmd, text, uid, name)
+        return
+    if cmd.startswith("/harvest"):
+        handle_harvest(state, msg, cmd, text, uid, name)
         return
     if cmd.startswith("/lodge"):
         handle_lodge(state, msg, cmd, text, uid, name)
@@ -8384,6 +8576,51 @@ def handle_callback(state, cb):
         answer_cb(cb["id"], err or "Done")
         if not err:
             tokaidoduo_render(g, ev)
+        return
+    if data.startswith("hv:"):
+        g = harvest_get(state, chat_id)
+        if not g:
+            return answer_cb(cb["id"], "No Harvest game here.")
+        parts = data.split(":", 3)
+        action = parts[1] if len(parts)>1 else ""
+        ev=[]
+        if action == "join":
+            if g["phase"]!="lobby": return answer_cb(cb["id"], "Already started.")
+            if any(p["user_id"]==uid for p in g["players"]): return answer_cb(cb["id"],"Already in.")
+            g["players"].append(HV.new_player(uid, cb["from"].get("first_name") or "Player"))
+            answer_cb(cb["id"],"Joined!"); harvest_render(g); return
+        if action == "npc":
+            err = add_npc("harvest", g)
+            answer_cb(cb["id"], err or "🤖 NPC joined")
+            if not err: harvest_render(g)
+            return
+        if action == "rm":
+            if handle_remove_player(cb, g, "hv", harvest_render):
+                return
+        if action == "start":
+            if g["phase"] != "lobby": return answer_cb(cb["id"], "Already started.")
+            err = HV.start_game(g)
+            if err: return answer_cb(cb["id"], err)
+            _harvest_ensure_market(g)
+            answer_cb(cb["id"],"Started!"); harvest_render(g); return
+        if action == "rematch":
+            ev, err = rematch_game(state, "harvest", chat_id, uid)
+            answer_cb(cb["id"], err or "Rematch!")
+            if not err: save_state(state)
+            return
+        actor = harvest_actor_idx(g, uid)
+        if actor is None: return answer_cb(cb["id"],"Not your turn.")
+        if action == "sun":
+            err = HV.pick_sunrise(g, actor, int(parts[3]) if len(parts)>3 else 0)
+        elif action == "pl":
+            err = HV.place_wheelbarrow(g, actor, parts[3] if len(parts)>3 else "")
+        elif action == "act":
+            err = HV.apply_action(g, actor, parts[3] if len(parts)>3 else "")
+        else:
+            return answer_cb(cb["id"], "Unknown button.")
+        answer_cb(cb["id"], err or "Done")
+        if not err:
+            harvest_render(g)
         return
     if data.startswith("fg:"):
         g = fugu_get(state, chat_id)
@@ -10318,6 +10555,25 @@ def start_web_server(state):
                     g = fugu_get(state, chat_id)
                     board = fugu_board_json(g, uid) if g else None
                 return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+            if u.path == "/api/harvest/mygames":
+                q = urllib.parse.parse_qs(u.query)
+                uid = verify_init_data(q.get("init_data", [""])[0])
+                if uid is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                with STATE_LOCK:
+                    games = [harvest_board_json(g, uid) for g in state.get("harvest", {}).values()
+                             if any(p["user_id"] == uid for p in g["players"])]
+                return self._send(200, {"ok": True, "games": games})
+            if u.path == "/api/harvest/game":
+                q = urllib.parse.parse_qs(u.query)
+                uid = verify_init_data(q.get("init_data", [""])[0])
+                if uid is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                chat_id = q.get("chat_id", [""])[0]
+                with STATE_LOCK:
+                    g = harvest_get(state, chat_id)
+                    board = harvest_board_json(g, uid) if g else None
+                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
 
 
             if u.path == "/api/lodge/mygames":
@@ -11142,6 +11398,53 @@ def start_web_server(state):
                 return self._send(200 if not err else 400,
                                   {"ok": not err, "error": err, "events": events, "game": board})
 
+            if path in ("/api/harvest/create", "/api/harvest/move"):
+                try:
+                    body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+                except Exception:
+                    return self._send(400, {"ok": False, "error": "bad json"})
+                iu = init_user(body.get("init_data", ""))
+                if iu is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                uid, name, start_param, chat_instance = iu
+                if path == "/api/harvest/create":
+                    chat_id = None
+                    for cand in (start_param, str(body.get("chat_id") or ""), chat_instance):
+                        cand = str(cand)
+                        if cand.startswith("harvest"):
+                            cand = cand[len("harvest"):]
+                        try:
+                            chat_id = int(cand)
+                            break
+                        except (TypeError, ValueError):
+                            continue
+                    if not chat_id:
+                        return self._send(400, {"ok": False, "error": "open the Mini App from a chat (startapp link)"})
+                    with STATE_LOCK:
+                        g = harvest_get(state, chat_id)
+                        if g and g["phase"] != "game_end":
+                            return self._send(200, {"ok": True, "game": harvest_board_json(g, uid), "created": False})
+                        g = HV.new_game(chat_id, uid, name)
+                        g["chat_type"] = "supergroup" if chat_id < 0 else "private"
+                        state.setdefault("harvest", {})[str(chat_id)] = g
+                        _harvest_ensure_market(g)
+                        harvest_render(g, [f"🌾 Harvest game created by {html.escape(name)} via Mini App!"])
+                        save_state(state)
+                        board = harvest_board_json(g, uid)
+                    return self._send(200, {"ok": True, "game": board, "created": True})
+                chat_id = body.get("chat_id")
+                if not chat_id and str(start_param).startswith("harvest"):
+                    try:
+                        chat_id = int(str(start_param)[len("harvest"):])
+                    except ValueError:
+                        pass
+                with STATE_LOCK:
+                    events, err = harvest_api_move(state, chat_id, uid, body)
+                    g = harvest_get(state, chat_id)
+                    board = harvest_board_json(g, uid) if g else None
+                    save_state(state)
+                return self._send(200 if not err else 400,
+                                  {"ok": not err, "error": err, "events": events, "game": board})
 
             if path in ("/api/lodge/create", "/api/lodge/move"):
                 try:

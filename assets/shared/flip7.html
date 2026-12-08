@@ -755,7 +755,50 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .cbactions button{font-size:11px;padding:4px 6px;max-width:100%}
 .cbhand{width:112px}
 .cbscore{font-size:13px;line-height:1.45}
-.cbdisplay,.cbguests,.cbplayers{display:flex;flex-wrap:wrap;gap:6px;align-items:flex-start}</style></head><body>
+.cbdisplay,.cbguests,.cbplayers{display:flex;flex-wrap:wrap;gap:6px;align-items:flex-start}.hvboard{background:linear-gradient(rgba(15,23,42,.82),rgba(15,23,42,.82)),url(/assets/harvest/images/harvest-board-center.jpg) center/cover;border:1px solid #475569;border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px}
+.hvturn{font-size:17px;font-weight:800}
+.hvdisplay,.hvplayers,.hvactions{display:flex;flex-wrap:wrap;gap:6px;align-items:flex-start}
+.hv-boardstrip{display:flex;width:100%;gap:2px}
+.hv-boardstrip img{width:33.333%;min-width:0;border-radius:5px;border:1px solid #334155;display:block}
+.hv-marketrow,.hv-workshop{width:100%;font-size:12px;background:#0f172acc;border:1px solid #334155;border-radius:6px;padding:4px 6px}
+.hv-player{flex:1 1 250px;min-width:230px;background:#111c2ecc;border:1px solid #334155;border-radius:8px;padding:6px;font-size:12px}
+.hv-player.hv-active{border-color:#fbbf24;box-shadow:0 0 0 1px #fbbf24 inset}
+.hv-res,.hv-seeds{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin-top:3px}
+.hv-farms{display:flex;flex-wrap:wrap;gap:8px;width:100%}
+.hv-farm{position:relative;flex:1 1 280px;min-width:260px;background:#6b8e4e;background-size:100% 100%;background-repeat:no-repeat;border:1px solid #475569;border-radius:8px;padding:16% 10% 8% 12%;display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(4,1fr);gap:3px;aspect-ratio:620/511}
+.hv-farm1{background-image:url(/assets/harvest/images/harvest-playerBoard1.png)}
+.hv-farm2{background-image:url(/assets/harvest/images/harvest-playerBoard2.png)}
+.hv-farm3{background-image:url(/assets/harvest/images/harvest-playerBoard3.png)}
+.hv-farm4{background-image:url(/assets/harvest/images/harvest-playerBoard4.png)}
+.hv-farmname{position:absolute;left:4%;top:2px;font-size:12px;font-weight:800;color:#fff;text-shadow:0 1px 3px #000}
+.hv-plot{display:flex;align-items:center;justify-content:center;border-radius:3px;background:rgba(140,90,45,.18);border:1px dashed #5b472a55;min-width:0;min-height:0}
+.hv-plot.hv-crop{border-color:#facc1544}
+.hv-plot.hv-forest{background:rgba(22,101,52,.45)}
+.hv-plot.hv-building{background:rgba(148,163,184,.35)}
+.hv-berry{font-size:11px;position:absolute;margin:-12px 0 0 14px}
+.hv-icon{display:inline-block;background-image:url(/assets/harvest/images/harvest-icons.png);background-repeat:no-repeat;vertical-align:middle;flex:none}
+.hv-seed1{background-position:77.6523702032% 91.5360501567%;background-size:2989.1304347826% 793.4782608696%;height:20px;width:20px}
+.hv-seed2{background-position:83.9339339339% 90.6832298137%;background-size:3197.6744186047% 848.8372093023%;height:20px;width:20px}
+.hv-seed3{background-position:91.1430734292% 90.4024767802%;background-size:2546.2962962963% 869.0476190476%;height:20px;width:26px}
+.hv-seed4{background-position:96.9196093163% 90.6832298137%;background-size:3125% 848.8372093023%;height:20px;width:20px}
+.hv-coin{background-position:70.9677419355% 67.3846153846%;background-size:3273.8095238095% 912.5%;height:20px;width:21px}
+.hv-fert{background-position:26.1796042618% 46.7948717949%;background-size:2254.0983606557% 688.679245283%;height:20px;width:23px}
+.hv-water{background-position:32.3308270677% 47.2491909385%;background-size:3055.5555555556% 651.7857142857%;height:20px;width:16px}
+.hv-bucket{background-position:39.4797245601% 47.868852459%;background-size:2022.0588235294% 608.3333333333%;height:20px;width:23px}
+.hv-vp{background-position:26.4006139678% 99.6587030717%;background-size:1909.7222222222% 506.9444444444%;height:20px;width:20px}
+.hv-worker{background-position:26.6873545384% 70.4180064309%;background-size:1598.8372093023% 675.9259259259%;height:20px;width:32px}
+.hv-tractor{background-position:73.3902249806% 48.6666666667%;background-size:1598.8372093023% 561.5384615385%;height:20px;width:26px}
+.hv-crop1{background-position:19.6197718631% 100%;background-size:2291.6666666667% 166.6666666667%;height:20px;width:5px}
+.hv-crop2{background-position:0 50%;background-size:2291.6666666667% 500%;height:20px;width:16px}
+.hv-crop3{background-position:6.847133758% 48.9932885905%;background-size:1155.4621848739% 544.776119403%;height:20px;width:36px}
+.hv-crop4{background-position:7.003257329% 100%;background-size:935.3741496599% 250%;height:20px;width:20px}
+.hv-sun{display:inline-block;background-image:url(/assets/harvest/images/harvest-sunriseGairy.jpg);background-size:500% 400%;background-repeat:no-repeat;height:26px;width:59px;border-radius:3px;border:1px solid #334155;vertical-align:middle}
+.hv-sunblank{display:inline-block;width:59px;height:26px;border:1px dashed #475569;border-radius:3px;text-align:center;color:#94a3b8}
+.hv-market{display:inline-block;background:#1e293b;border:1px solid #475569;border-radius:4px;padding:1px 5px;font-size:11px}
+.hv-building{display:inline-block;background:#1e293b;border:1px solid #475569;border-radius:4px;padding:1px 5px;font-size:11px}
+.hvactions button{max-width:100%}
+@media (max-width:600px){.hv-farm{min-width:100%}.hv-boardstrip img{width:33%}}
+</style></head><body>
 <h1>🎴 Flip 7</h1>
 <button id="guideBtn" class="guide-btn hidden" type="button" aria-label="How to play">?</button>
 <a id="rulebookBtn" class="rulebook-btn hidden" href="#" target="_blank" rel="noopener" aria-label="Rulebook">📖</a>
@@ -1016,6 +1059,17 @@ button:disabled{opacity:.45;cursor:not-allowed}
   <button class="primary hidden" id="fgRematch">🔄 Rematch!</button>
   <div class="log" id="fgLog"></div>
  </div>
+<div id="harvest" class="hidden hvboard">
+  <div id="hvTurn" class="hvturn"></div>
+  <div id="hvBoard" class="hvdisplay"></div>
+  <div id="hvPlayers" class="hvplayers"></div>
+  <div id="hvActions" class="hvactions"></div>
+  <button class="primary hidden" id="hvJoin">🙋 Join Harvest</button>
+  <button class="primary hidden" id="hvNpc">🤖 Add NPC</button>
+  <button class="primary hidden" id="hvStart">🎮 Start game</button>
+  <button class="primary hidden" id="hvRematch">🔄 Rematch!</button>
+  <div class="log" id="hvLog"></div>
+</div>
 <div id="lodge" class="hidden ldboard">
   <div id="ldTurn" class="ldturn"></div>
   <div id="ldDisplay" class="lddisplay"></div>
@@ -1125,4 +1179,5 @@ window.PXSCROLL={
 <script data-cfasync="false" src="/assets/fugu/scripts/fugu.js?v=6"></script>
 <script data-cfasync="false" src="/assets/lodge/scripts/lodge.js?v=11"></script>
 <script data-cfasync="false" src="/assets/cafebaras/scripts/cafebaras.js?v=2"></script>
+<script data-cfasync="false" src="/assets/harvest/scripts/harvest.js?v=2"></script>
 </body></html>

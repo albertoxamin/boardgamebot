@@ -312,6 +312,15 @@ GAME_SPECS = (
         module="cafebaras", web_module="cafebaras",
         static_assets=("cafebaras.js", "cafebaras-bg.webp"),
     ),
+    GameSpec(
+        key="harvest", name="🌾 Harvest", command="/harvest", join_command="/harvest_join",
+        description="worker-placement farming (4 rounds)",
+        help_commands=("/harvest_join", "/harvest_join_npc", "/harvest_start", "/harvest_pick", "/harvest_place", "/harvest_act", "/harvest_cancel", "/harvest_rules", "/harvest_rematch"),
+        web_label="🎮 Play Harvest (HTML)", callback_prefix="hv",
+        min_players=1, max_players=4, npc_full="⛔ Harvest is 1-4 players (full).",
+        rematch_phases=("game_end",), cover="harvest.jpg",
+        module="harvest", web_module="harvest", static_assets=("harvest.js",),
+    ),
 )
 
 

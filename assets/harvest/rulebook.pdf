@@ -1,0 +1,61 @@
+%PDF-1.4
+%‚„œ”
+1 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+2 0 obj
+<< /Length 1025 >>
+stream
+BT
+/F1 10 Tf
+50 755 Td
+14 TL
+(Harvest - Rules) Tj
+T*
+(Rules checked against BGA Gamehelpharvest) Tj
+T*
+() Tj
+T*
+(Harvest \(1-4p, 4 rounds\). Each round: sunrise pick \(lowest first\) swaps your sunrise tile and) Tj
+T*
+(triggers its bonus; then in sunrise order place 3 wheelbarrows to take actions. General Store:) Tj
+T*
+(+1 fertilizer / fill bucket for 1 coin / buy seeds \(wheat1 strawberry2 blueberry bush3) Tj
+T*
+(pumpkin4\). Fields: pay round coins for 3-action slot, or take 1 action and gain +1) Tj
+T*
+(water/fertilizer; actions are Plant \(pay fert\), Tend \(pay water, add crop/blueberry\), Harvest) Tj
+T*
+(\(remove all crops for coins/VP/fert; bush stays\). Workshop: upgrade bucket 1c, clear forest 2c) Tj
+T*
+(+ die reward, build building. Farmer's Market: take tile bonus. Trading Post: pay 1 seed / 2) Tj
+T*
+(fert / 3 water then mimic Fields / clear forest / upgrade seed. End: building VP + end bonuses) Tj
+T*
+(+ 1VP per unharvested crop \(+2 bush, blueberry counts\) + 1VP per 2 coins. Most VP wins.) Tj
+T*
+ET
+endstream
+endobj
+3 0 obj
+<< /Type /Catalog /Pages 4 0 R >>
+endobj
+4 0 obj
+<< /Type /Pages /Kids [5 0 R] /Count 1 >>
+endobj
+5 0 obj
+<< /Type /Page /Parent 4 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 1 0 R >> >> /Contents 2 0 R >>
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000015 00000 n 
+0000000085 00000 n 
+0000001161 00000 n 
+0000001210 00000 n 
+0000001267 00000 n 
+trailer
+<< /Size 6 /Root 3 0 R >>
+startxref
+1393
+%%EOF

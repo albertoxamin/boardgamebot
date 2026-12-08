@@ -99,6 +99,7 @@ COMMANDS = (
     "blackflag - Black Flag pirate battles\n"
     "rumblenation - Rumble Nation castle wars\n"
     "fadenfroh - Fadenfroh embroidery drafting\n"
+    "harvest - Worker-placement farming Harvest\n"
     "join_npc - Add a mock player anyone can control\n"
     "rules - How to play (reply to a board for that game's rules)\n"
     "cancel - Cancel a game (reply to its board)\n"

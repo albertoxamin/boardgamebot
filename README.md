@@ -24,7 +24,7 @@ token in the BotFather chat.
 Configuration of **either** kind of bot uses the bot's own token with the
 Bot API `setMyName` / `setMyDescription` / `setMyShortDescription` /
 `setMyCommands` endpoints (`create_bot.py --configure`, which registers the
-25 commands in `COMMANDS` — one create command per game plus `/games`,
+26 commands in `COMMANDS` — one create command per game plus `/games`,
 `/join_npc`, `/rules`, `/cancel`, `/start` and `/help`; verify with
 `getMyCommands`) — no BotFather chat needed for that step.
 
@@ -668,6 +668,29 @@ Text commands: `/cafebaras`, `/cafebaras_join`, `/cafebaras_join_npc`,
 `?startapp=cafebaras<chat>`. Engine: `cafebaras.py`; tests in
 `tests/cafebaras/test_cafebaras.py`.
 
+## Harvest (1-4 players)
+
+BGG: https://boardgamegeek.com/boardgame/395623/harvest
+
+A digital adaptation of *Harvest* (Keymaster Games, 2024; reimplementing the
+2017 Tasty Minstrel game) — a worker-placement farming game. Each of four
+rounds starts with a sunrise-tile draft for turn order and small bonuses, then
+players place three wheelbarrows across the General Store, Fields, Workshop,
+Farmer's Market and Trading Post. Plant and tend crops, harvest them for points
+and coins, clear forests, and build workshop buildings that score at the end.
+Solo play scores against the BGA challenge bands. Rules were checked against
+the [BGA rules summary](https://en.doc.boardgamearena.com/Gamehelpharvest).
+Board, player-farm, sunrise, market, building, crop and character art was
+extracted from [the BGA table](https://boardgamearena.com/tableview?table=959323716)
+into `assets/harvest/images/harvest-*.png|jpg`,
+`assets/shared/images/covers/harvest.jpg` and `sources/harvest/bga/`.
+
+Text commands: `/harvest`, `/harvest_join`, `/harvest_join_npc`, `/harvest_start`,
+`/harvest_pick <n>`, `/harvest_place <space>`, `/harvest_act <choice>`,
+`/harvest_rules`, `/harvest_cancel` (creator) and `/harvest_rematch`.
+Mini App: board button = `?startapp=harvest<chat>`. Engine: `harvest.py`;
+tests in `tests/harvest/test_harvest.py`.
+
 ## Files
 
 - `game.py` – pure engine: deck, scoring, bust/Flip 7, actions, rounds.
@@ -680,6 +703,7 @@ Text commands: `/cafebaras`, `/cafebaras_join`, `/cafebaras_join_npc`,
 - `popcorn.py` – pure engine: bag-building movie market, theaters, seating, awards, audience draw and final scoring.
 - `lodge.py` – pure engine: lodge building, guest placement, room/guest refresh, amenities and scoring.
 - `cafebaras.py` – pure engine: dual-purpose café/customer cards, display refill, Regulars, Special Guests and scoring.
+- `harvest.py` – pure engine: sunrise draft, wheelbarrow placement, crops, markets, workshop buildings and scoring.
 - `yahtzee.py` – pure engine: dice, scorecard, turns, scoring.
 - `fliptoons.py` – pure engine: deck, grid, abilities, market, final flip.
 - `tornado.py` – pure engine: boats, decks, courses, ranks, movement, Grand Prix.
@@ -717,6 +741,7 @@ Text commands: `/cafebaras`, `/cafebaras_join`, `/cafebaras_join_npc`,
 - `tests/popcorn/test_popcorn.py` – Popcorn engine tests: `python3 -m pytest tests/popcorn/test_popcorn.py`
 - `tests/lodge/test_lodge.py` – Lodge engine tests: `python3 -m pytest tests/lodge/test_lodge.py`
 - `tests/cafebaras/test_cafebaras.py` – Café Baras engine tests: `python3 -m pytest tests/cafebaras/test_cafebaras.py`
+- `tests/harvest/test_harvest.py` – Harvest engine/autoplay/wiring tests: `python3 -m pytest tests/harvest/test_harvest.py`
 - `assets/shared/flip7.html` – Mini App shell for all games (synced; one page, per-game view scripts)
 - `assets/yahtzee/scripts/yahtzee.js` – Yahtzee Mini App view (synced)
 - `assets/regicide/scripts/regicide.js` – Regicide Mini App view (synced, viewer-filtered hands)
@@ -750,6 +775,10 @@ Text commands: `/cafebaras`, `/cafebaras_join`, `/cafebaras_join_npc`,
 - `assets/lodge/images/lodge-*.webp` and `assets/shared/images/covers/lodge.png` – BGA-extracted Lodge rooms, guests, tokens, lifts, background and cover art
 - `assets/cafebaras/scripts/cafebaras.js` – Café Baras Mini App view (synced, viewer-filtered hands, café/guest art)
 - `assets/cafebaras/images/cafe_*.webp`, `guest_*.webp`, `counter_*.webp` and `assets/shared/images/covers/cafebaras.jpg` – TTS-extracted Café Baras card-top, guest and counter art; the lobby cover is the official box art. `assets/cafebaras/rulebook.pdf` – official Café Baras rulebook
+- `assets/harvest/scripts/harvest.js` – Harvest Mini App view (board, farms, sunrise/market/workshop, action buttons)
+- `assets/harvest/images/harvest-*.png|jpg` and `assets/shared/images/covers/harvest.jpg` – BGA-extracted Harvest boards, farm boards, sprites and cover
+- `assets/harvest/rulebook.pdf` and `sources/harvest/rulebook.pdf` – quick Harvest rules PDF
+- `sources/harvest/bga/` – BGA Harvest CSS/JS modules and original extracted art
 - `sources/cafebaras/tts-mod-3182017757/` – Café Baras TTS mod, decoded assets, OCR/build scripts and rulebook
 - `sources/popcorn/bga/` – BGA Popcorn box/banner/display screenshots
 - `sources/lodge/bga/` – BGA Lodge sprite sheets and client modules

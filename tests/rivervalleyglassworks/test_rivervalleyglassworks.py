@@ -1,0 +1,279 @@
+import os
+import random
+import sys
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+
+import bot
+import game_registry as GR
+import rivervalleyglassworks as RV
+
+
+def make_game(players=2, seed=7):
+    g = RV.new_game(77, 1, "Alice")
+    for i in range(2, players + 1):
+        g["players"].append(RV.new_player(i, f"P{i}"))
+    err = RV.start_game(g, random.Random(seed))
+    assert err is None, err
+    return g
+
+
+def autoplay(players, seed):
+    g = make_game(players, seed)
+    rng = random.Random(seed)
+    steps = 0
+    while g["phase"] != "game_end":
+        steps += 1
+        assert steps < 50000, (players, seed, g["phase"])
+        pnd = g["pending"]
+        assert pnd is not None, (players, seed, g["phase"])
+        opts = [o for o in RV.pending_options(g) if o["enabled"]]
+        assert opts, (players, seed, pnd)
+        err = RV.apply_action(g, pnd["player"], opts[0]["id"], rng)
+        assert err is None, (players, seed, pnd, opts[0], err)
+    return g
+
+
+def _fill_column(p, col, color, height):
+    p["glassworks"][col]["color"] = color
+    p["glassworks"][col]["gems"] = [{"color": color, "shape": "circle"}] * height
+
+
+class SetupTests(unittest.TestCase):
+    def test_start_player_counts(self):
+        for n in (2, 3, 4, 5):
+            g = make_game(n)
+            self.assertEqual(g["phase"], "pending")
+            self.assertEqual(len(g["players"]), n)
+            self.assertEqual(len(g["river"]), RV.RIVER_LEN)
+            self.assertEqual(sorted(t["shape"] for t in g["river"]), sorted(RV.SHAPES))
+            self.assertEqual(len(g["lake"]), RV.LAKE_SIZE)
+            self.assertEqual([len(p["satchel"]) for p in g["players"]], [RV.SATCHEL_START] * n)
+            total = len(g["bag"]) + len(g["lake"]) + sum(
+                len(t["gems"]) for t in g["river"]) + sum(
+                len(p["satchel"]) for p in g["players"])
+            expected = sum(RV.PIECE_COUNTS.values())
+            if n < 5:
+                expected -= RV.PIECE_COUNTS["black"]
+            self.assertEqual(total, expected)
+
+    def test_start_errors(self):
+        g = RV.new_game(1, 1, "A")
+        g["players"] = [RV.new_player(1, "A")]
+        self.assertIn("at least", RV.start_game(g))
+        g["players"] = [RV.new_player(i, f"P{i}") for i in range(1, 7)]
+        self.assertIn("Too many", RV.start_game(g))
+
+    def test_black_only_with_five_players(self):
+        g = make_game(4, 1)
+        colors = {pc["color"] for pc in g["bag"]}
+        self.assertNotIn("black", colors)
+        self.assertIn("black", set(RV.COLORS))
+
+
+class ScoringTests(unittest.TestCase):
+    def test_rows_columns_overflow(self):
+        p = RV.new_player(1, "A")
+        for col in range(5):
+            _fill_column(p, col, RV.COLORS[col], 5)
+        _fill_column(p, 5, RV.COLORS[5], 2)
+        p["overflow"] = [{"color": "white", "shape": "circle"}] * 2
+        detail = RV._score_player(p)
+        self.assertEqual(detail["rows"], 16 + 16 + 11 + 11 + 11)
+        self.assertEqual(detail["columns"], 5 * 1 + 5 * 2)
+        self.assertEqual(detail["overflow"], -6)
+        self.assertEqual(detail["total"], 65 + 15 - 6)
+
+    def test_column_tie_goes_leftmost(self):
+        p = RV.new_player(1, "A")
+        _fill_column(p, 0, "white", 3)
+        _fill_column(p, 1, "purple", 3)
+        _fill_column(p, 2, "cobalt", 1)
+        detail = RV._score_player(p)
+        self.assertEqual(detail["columns"], 3 * 1 + 3 * 2)
+
+
+class RiverTests(unittest.TestCase):
+    def test_slide_moves_taken_tile_to_start_and_refills_from_next(self):
+        g = make_game(2, 3)
+        g["bag"] = [{"color": "white", "shape": "circle"}] * 20
+        original = [t["shape"] for t in g["river"]]
+        stones_next = g["river"][0]["stones"]
+        RV._slide_and_refill(g, 2)
+        self.assertEqual(g["river"][0]["shape"], original[2])
+        self.assertEqual(g["river"][0]["gems"][0]["color"], "white")
+        self.assertEqual(len(g["river"][0]["gems"]), stones_next)
+        self.assertEqual([t["shape"] for t in g["river"][1:]], [original[0], original[1]] + original[3:])
+
+
+class ActionTests(unittest.TestCase):
+    def _set_turn(self, g, pi=0):
+        g["phase"] = "pending"
+        g["turn_order"] = list(range(len(g["players"])))
+        g["turn_index"] = pi
+        g["pending"] = {"kind": "turn", "player": pi}
+
+    def test_single_glass_must_match_tile_shape(self):
+        g = make_game(2, 1)
+        self._set_turn(g)
+        g["players"][0]["satchel"] = [{"color": "white", "shape": "circle"}]
+        self.assertIsNone(RV.apply_action(g, 0, "place"))
+        self.assertIsNone(RV.apply_action(g, 0, "g0"))
+        self.assertIsNone(RV.apply_action(g, 0, "one"))
+        bad = next(i for i, t in enumerate(g["river"]) if t["shape"] != "circle")
+        self.assertIn("matching-shape", RV.apply_action(g, 0, f"p{bad}"))
+        good = next(i for i, t in enumerate(g["river"]) if t["shape"] == "circle")
+        self.assertIsNone(RV.apply_action(g, 0, f"p{good}"))
+
+    def test_two_same_shape_is_wild_on_any_tile(self):
+        g = make_game(2, 1)
+        self._set_turn(g)
+        g["players"][0]["satchel"] = [
+            {"color": "white", "shape": "circle"},
+            {"color": "purple", "shape": "circle"},
+        ]
+        self.assertIsNone(RV.apply_action(g, 0, "place"))
+        self.assertIsNone(RV.apply_action(g, 0, "g0"))
+        self.assertIsNone(RV.apply_action(g, 0, "g1"))
+        opts = RV.pending_options(g)
+        tiles = [o["id"] for o in opts if o["id"].startswith("p")]
+        self.assertEqual(len(tiles), RV.RIVER_LEN)
+        target = next(i for i, t in enumerate(g["river"]) if t["shape"] != "circle")
+        self.assertIsNone(RV.apply_action(g, 0, f"p{target}"))
+        adj = target - 1 if target > 0 else target + 1
+        self.assertIsNone(RV.apply_action(g, 0, f"t{adj}"))
+
+    def test_gather_requires_adjacent_tile(self):
+        g = make_game(2, 1)
+        self._set_turn(g)
+        g["players"][0]["satchel"] = [{"color": "white", "shape": "circle"}]
+        RV.apply_action(g, 0, "place")
+        RV.apply_action(g, 0, "g0")
+        RV.apply_action(g, 0, "one")
+        tile = next(i for i, t in enumerate(g["river"]) if t["shape"] == "circle")
+        RV.apply_action(g, 0, f"p{tile}")
+        far = (tile + 2) % RV.RIVER_LEN
+        if abs(far - tile) != 1:
+            self.assertIn("adjacent", RV.apply_action(g, 0, f"t{far}"))
+
+    def test_draw_fills_satchel_and_overflows(self):
+        g = make_game(2, 1)
+        self._set_turn(g)
+        p = g["players"][0]
+        p["satchel"] = [{"color": "white", "shape": "circle"}] * 4
+        p["overflow"] = []
+        before_lake = len(g["lake"])
+        self.assertIsNone(RV.apply_action(g, 0, "draw"))
+        self.assertEqual(len(p["satchel"]), RV.SATCHEL_MAX)
+        self.assertEqual(len(p["overflow"]), 4 - (RV.SATCHEL_MAX - 4))
+        self.assertEqual(len(g["lake"]), before_lake)
+
+    def test_trigger_refills_satchels_to_three(self):
+        g = make_game(3, 1)
+        p = g["players"][0]
+        for _ in range(RV.TRIGGER_POINTS):
+            p["glassworks"][0]["gems"].append({"color": "white", "shape": "circle"})
+        p["glassworks"][0]["color"] = "white"
+        for q in g["players"]:
+            q["satchel"] = []
+        RV._check_trigger(g, 0)
+        self.assertTrue(g["triggered"])
+        self.assertEqual(g["trigger_round"], g["round"])
+        for q in g["players"]:
+            self.assertGreaterEqual(len(q["satchel"]), RV.SATCHEL_START)
+
+    def test_one_final_round_after_trigger(self):
+        g = make_game(2, 1)
+        g["bag"] = [{"color": "white", "shape": "circle"}] * 30
+        g["triggered"] = True
+        g["trigger_round"] = 1
+        g["round"] = 2
+        g["turn_index"] = len(g["turn_order"]) - 1
+        g["pending"] = {"kind": "turn", "player": g["turn_order"][0]}
+        RV._next_turn(g)
+        self.assertEqual(g["phase"], "game_end")
+        self.assertTrue(g["scores"])
+
+
+class AutoplayTests(unittest.TestCase):
+    def test_games_finish_for_all_player_counts(self):
+        for players in (2, 3, 4, 5):
+            for seed in range(6):
+                g = autoplay(players, seed)
+                self.assertEqual(g["phase"], "game_end")
+                self.assertEqual(len(g["scores"]), players)
+
+
+class WiringTests(unittest.TestCase):
+    def test_registry_and_bot_wiring(self):
+        spec = GR.GAMES_BY_KEY["rivervalleyglassworks"]
+        self.assertEqual(spec.command, "/rvg")
+        self.assertEqual(spec.join_command, "/rvg_join")
+        self.assertEqual((spec.min_players, spec.max_players), (2, 5))
+        self.assertEqual(spec.callback_prefix, "rv")
+        self.assertEqual(spec.web_module, "rivervalleyglassworks")
+        self.assertIn("rivervalleyglassworks.js", spec.static_assets)
+        self.assertIs(bot.RENDERERS["rivervalleyglassworks"], bot.rvg_render)
+        self.assertIs(bot.RULES_BY_KEY["rivervalleyglassworks"], bot.RVG_RULES)
+        self.assertIn("rivervalleyglassworks", bot.NPC_PLAYERS)
+        self.assertIn("rivervalleyglassworks", bot.PLAYER_MAKERS)
+        self.assertIn("rivervalleyglassworks", bot.GAME_MAKERS)
+        root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        self.assertTrue(os.path.isfile(os.path.join(
+            root, "assets", "rivervalleyglassworks", "scripts", "rivervalleyglassworks.js")))
+        self.assertTrue(os.path.isfile(os.path.join(
+            root, "assets", "rivervalleyglassworks", "rulebook.pdf")))
+
+    def test_panel_and_script_present(self):
+        root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        html = open(os.path.join(root, "assets", "shared", "flip7.html"), encoding="utf-8").read()
+        self.assertIn('id="rivervalleyglassworks"', html)
+        self.assertIn('id="rvRematch"', html)
+        self.assertIn("/assets/rivervalleyglassworks/scripts/rivervalleyglassworks.js", html)
+        router = open(os.path.join(root, "assets", "shared", "scripts", "flip7.js"), encoding="utf-8").read()
+        self.assertIn("rivervalleyglassworks", router)
+        self.assertIn("startsWith('rvg')", router)
+
+    def test_board_json_and_api_actions(self):
+        state = {"rivervalleyglassworks": {}}
+        self.assertEqual(bot.rvg_api_move(state, 55, 2, {"action": "act"})[1],
+                         "no River Valley Glassworks game in that chat")
+        g = bot.RV.new_game(55, 1, "A")
+        state["rivervalleyglassworks"]["55"] = g
+        with patch.object(bot, "send", return_value={"ok": True}):
+            ev, err = bot.rvg_api_move(state, 55, 2, {"action": "join"})
+            self.assertIsNone(err)
+            self.assertEqual(len(g["players"]), 2)
+            ev, err = bot.rvg_api_move(state, 55, 1, {"action": "start"})
+            self.assertIsNone(err)
+        board = bot.rvg_board_json(g, 1)
+        self.assertTrue(board["can_act"])
+        self.assertTrue(board["pending_options"])
+        choice = next(o["id"] for o in board["pending_options"] if o["enabled"])
+        with patch.object(bot, "send", return_value={"ok": True}):
+            ev, err = bot.rvg_api_move(state, 55, 1, {"action": "act", "choice": choice})
+        self.assertIsNone(err)
+
+    def test_npc_lobby_and_npc_turn_control(self):
+        state = {"rivervalleyglassworks": {}}
+        g = bot.RV.new_game(56, 1, "A")
+        state["rivervalleyglassworks"]["56"] = g
+        with patch.object(bot, "send", return_value={"ok": True}):
+            ev, err = bot.rvg_api_move(state, 56, 1, {"action": "npc"})
+            self.assertIsNone(err)
+            self.assertEqual(len(g["players"]), 2)
+            self.assertTrue(g["players"][1]["npc"])
+            ev, err = bot.rvg_api_move(state, 56, 1, {"action": "start"})
+            self.assertIsNone(err)
+        g["turn_order"] = [1, 0]
+        g["turn_index"] = 0
+        g["pending"] = {"kind": "turn", "player": 1}
+        board = bot.rvg_board_json(g, 1)
+        self.assertTrue(board["can_act"])
+        self.assertTrue(board["players"][1]["npc"])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -24,7 +24,7 @@ token in the BotFather chat.
 Configuration of **either** kind of bot uses the bot's own token with the
 Bot API `setMyName` / `setMyDescription` / `setMyShortDescription` /
 `setMyCommands` endpoints (`create_bot.py --configure`, which registers the
-26 commands in `COMMANDS` — one create command per game plus `/games`,
+27 commands in `COMMANDS` — one create command per game plus `/games`,
 `/join_npc`, `/rules`, `/cancel`, `/start` and `/help`; verify with
 `getMyCommands`) — no BotFather chat needed for that step.
 
@@ -691,6 +691,40 @@ Text commands: `/harvest`, `/harvest_join`, `/harvest_join_npc`, `/harvest_start
 Mini App: board button = `?startapp=harvest<chat>`. Engine: `harvest.py`;
 tests in `tests/harvest/test_harvest.py`.
 
+## River Valley Glassworks (2-5 players)
+
+BGG: https://boardgamegeek.com/boardgame/417968/river-valley-glassworks
+
+A digital adaptation of *River Valley Glassworks* (Allplay, 2024) — a
+river-drafting, tableau-building game. On your turn either **place & gather**
+(place 1 glass from your satchel on the river tile with the matching corner
+shape, or 2 same-shape glass on any tile as a wild, then gather all glass from
+an adjacent river tile) or **draw** 4 from the lake. The emptied river tile
+moves to the start of the river, the river flows toward the lake, and the tile
+refills from the stones printed on the next tile. Gathered glass fills your
+glassworks grid: new colors take the next empty column left-to-right, matching
+colors stack bottom-to-top, and anything that will not fit goes to overflow.
+The first player to 17 glass triggers the end: finish the round, everyone
+plays one more turn, then score contiguous rows, the two tallest columns and
+overflow (-3 each). Art (glass sprites, river tiles, lake) and the rulebook
+were extracted from [the BGA table](https://boardgamearena.com/tableview?table=959723815)
+into `assets/rivervalleyglassworks/`, the cover at
+`assets/shared/images/covers/rivervalleyglassworks.jpg`, and BGA sources at
+`sources/rivervalleyglassworks/bga/`.
+
+Rules notes: solo play (the physical game supports 1-5) is not implemented.
+The river tiles print 1-2 setup stones but those counts are baked into the BGA
+tile art and not exposed by the client, so `RIVER_STONES` in
+`rivervalleyglassworks.py` is a documented placeholder that is easy to correct.
+Glass shape is assigned deterministically (`SHAPES[i % 6]`) because the BGA
+client exposes color counts but not per-color shape counts.
+
+Text commands: `/rvg`, `/rvg_join`, `/rvg_join_npc`, `/rvg_start`,
+`/rvg_act <action_id>`, `/rvg_rules`, `/rvg_cancel` (creator) and
+`/rvg_rematch`. Mini App: board button = `?startapp=rvg<chat>` (private chats
+use `?app=rivervalleyglassworks`). Engine: `rivervalleyglassworks.py`; tests
+in `tests/rivervalleyglassworks/test_rivervalleyglassworks.py`.
+
 ## Files
 
 - `game.py` – pure engine: deck, scoring, bust/Flip 7, actions, rounds.
@@ -704,6 +738,7 @@ tests in `tests/harvest/test_harvest.py`.
 - `lodge.py` – pure engine: lodge building, guest placement, room/guest refresh, amenities and scoring.
 - `cafebaras.py` – pure engine: dual-purpose café/customer cards, display refill, Regulars, Special Guests and scoring.
 - `harvest.py` – pure engine: sunrise draft, wheelbarrow placement, crops, markets, workshop buildings and scoring.
+- `rivervalleyglassworks.py` – pure engine: satchel/lake drafting, river place-and-gather, glassworks fill, overflow and scoring.
 - `yahtzee.py` – pure engine: dice, scorecard, turns, scoring.
 - `fliptoons.py` – pure engine: deck, grid, abilities, market, final flip.
 - `tornado.py` – pure engine: boats, decks, courses, ranks, movement, Grand Prix.
@@ -742,6 +777,7 @@ tests in `tests/harvest/test_harvest.py`.
 - `tests/lodge/test_lodge.py` – Lodge engine tests: `python3 -m pytest tests/lodge/test_lodge.py`
 - `tests/cafebaras/test_cafebaras.py` – Café Baras engine tests: `python3 -m pytest tests/cafebaras/test_cafebaras.py`
 - `tests/harvest/test_harvest.py` – Harvest engine/autoplay/wiring tests: `python3 -m pytest tests/harvest/test_harvest.py`
+- `tests/rivervalleyglassworks/test_rivervalleyglassworks.py` – River Valley Glassworks engine/autoplay/wiring tests: `python3 -m pytest tests/rivervalleyglassworks/test_rivervalleyglassworks.py`
 - `assets/shared/flip7.html` – Mini App shell for all games (synced; one page, per-game view scripts)
 - `assets/yahtzee/scripts/yahtzee.js` – Yahtzee Mini App view (synced)
 - `assets/regicide/scripts/regicide.js` – Regicide Mini App view (synced, viewer-filtered hands)
@@ -779,6 +815,10 @@ tests in `tests/harvest/test_harvest.py`.
 - `assets/harvest/images/harvest-*.png|jpg` and `assets/shared/images/covers/harvest.jpg` – BGA-extracted Harvest boards, farm boards, sprites and cover
 - `assets/harvest/rulebook.pdf` and `sources/harvest/rulebook.pdf` – quick Harvest rules PDF
 - `sources/harvest/bga/` – BGA Harvest CSS/JS modules and original extracted art
+- `assets/rivervalleyglassworks/scripts/rivervalleyglassworks.js` – River Valley Glassworks Mini App view (river, lake, glassworks grid, action buttons)
+- `assets/rivervalleyglassworks/{tiles,tile0..5,lake}.png` and `assets/shared/images/covers/rivervalleyglassworks.jpg` – BGA-extracted glass sprites, river tiles, lake and cover
+- `assets/rivervalleyglassworks/rulebook.pdf` – River Valley Glassworks rulebook
+- `sources/rivervalleyglassworks/bga/` – BGA River Valley Glassworks CSS/JS modules and original extracted art
 - `sources/cafebaras/tts-mod-3182017757/` – Café Baras TTS mod, decoded assets, OCR/build scripts and rulebook
 - `sources/popcorn/bga/` – BGA Popcorn box/banner/display screenshots
 - `sources/lodge/bga/` – BGA Lodge sprite sheets and client modules

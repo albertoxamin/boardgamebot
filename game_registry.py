@@ -321,6 +321,22 @@ GAME_SPECS = (
         rematch_phases=("game_end",), cover="harvest.jpg",
         module="harvest", web_module="harvest", static_assets=("harvest.js",),
     ),
+    GameSpec(
+        key="rivervalleyglassworks", name="🫙 River Valley Glassworks",
+        command="/rvg", join_command="/rvg_join",
+        description="river glass drafting, fill rows & columns",
+        help_commands=("/rvg_join", "/rvg_join_npc", "/rvg_start", "/rvg_act",
+                       "/rvg_cancel", "/rvg_rules", "/rvg_rematch"),
+        web_label="🎮 Play River Valley Glassworks (HTML)", callback_prefix="rv",
+        min_players=2, max_players=5,
+        npc_full="⛔ River Valley Glassworks is 2-5 players (full).",
+        rematch_phases=("game_end",), cover="rivervalleyglassworks.jpg",
+        module="rivervalleyglassworks", web_module="rivervalleyglassworks",
+        static_assets=("rivervalleyglassworks.js", "tiles.png", "tile0.png",
+                       "tile1.png", "tile2.png", "tile3.png", "tile4.png",
+                       "tile5.png", "lake.png"),
+        start_prefix="rvg",
+    ),
 )
 
 

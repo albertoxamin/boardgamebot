@@ -32,6 +32,7 @@ import fugu as FG
 import lodge as LG
 import cafebaras as CB
 import harvest as HV
+import rivervalleyglassworks as RV
 import game_registry as GR
 import web_assets
 from game_modules.leaves import LEAVES_MODULE
@@ -486,6 +487,7 @@ NPC_PLAYERS = {
     "lodge": lambda uid=NPC_ID, name="🤖 NPC": {**LG.npc_player(uid, name), **_npc_player(uid, name)},
     "cafebaras": lambda uid=NPC_ID, name="🤖 NPC": CB.npc_player(uid, name),
     "harvest": lambda uid=NPC_ID, name="🤖 NPC": {**HV.new_player(uid, name), **_npc_player(uid, name)},
+    "rivervalleyglassworks": lambda uid=NPC_ID, name="🤖 NPC": {**RV.new_player(uid, name), **_npc_player(uid, name)},
 }
 
 
@@ -5863,6 +5865,188 @@ def harvest_api_move(state, chat_id, user_id, body):
         return [], "unknown action"
     harvest_render(g, ev); return ev, None
 
+# ============================================================ River Valley Glassworks
+RVG_RULES = RV.RULES
+
+def rvg_get(state, chat_id):
+    return state.setdefault("rivervalleyglassworks", {}).get(str(chat_id))
+
+def rvg_actor_idx(g, uid):
+    cur = RV.current_player(g)
+    if cur is None:
+        return None
+    idx = g["players"].index(cur)
+    return idx if cur["user_id"] == uid or _is_npc(cur) else None
+
+def rvg_board_text(g):
+    return RV.render_text(g)
+
+def rvg_keyboard(g, chat_id, uid):
+    kb = []
+    if g["phase"] == "lobby":
+        kb.append([{"text": "🙋 Join", "callback_data": f"rv:join:{chat_id}"},
+                   {"text": "🤖 Add NPC", "callback_data": f"rv:npc:{chat_id}"}])
+        kb.append([{"text": "▶️ Start", "callback_data": f"rv:start:{chat_id}"}])
+        kb.extend(remove_player_rows("rv", g))
+        return {"inline_keyboard": kb}
+    if g["phase"] == "game_end":
+        return {"inline_keyboard": [[{"text": "🔄 Rematch!",
+                                      "callback_data": f"rv:rematch:{chat_id}"}]]}
+    if not any(p["user_id"] == uid and not _is_npc(p) for p in g["players"]):
+        return None
+    actor = rvg_actor_idx(g, uid)
+    if actor is None:
+        return None
+    if g["phase"] == "pending":
+        for opt in RV.pending_options(g)[:14]:
+            if not opt.get("enabled", True):
+                continue
+            kb.append([{"text": opt["label"][:56],
+                        "callback_data": f"rv:act:{chat_id}:{opt['id']}"}])
+    if not kb:
+        return None
+    return {"inline_keyboard": kb}
+
+def rvg_render(g, events=None):
+    text = rvg_board_text(g)
+    if events:
+        text = "\n".join(events[-4:]) + "\n\n" + text
+    for p in g["players"]:
+        if _is_npc(p):
+            continue
+        try:
+            send(p["user_id"], text, rvg_keyboard(g, g["chat_id"], p["user_id"]))
+        except Exception:
+            pass
+
+def rvg_board_json(g, viewer_id=None):
+    me = next((i for i, p in enumerate(g["players"]) if p["user_id"] == viewer_id), None)
+    cur = RV.current_player(g)
+    actor = g["players"].index(cur) if cur is not None else None
+    npc_turn = cur is not None and _is_npc(cur)
+    if npc_turn:
+        view = actor
+    elif me is not None:
+        view = me
+    elif actor is not None:
+        view = actor
+    else:
+        view = 0
+    if g["players"]:
+        board = RV.state_for_player(g, view)
+    else:
+        board = {"phase": g.get("phase"), "players": []}
+    can_act = (board.get("phase") == "pending"
+               and (me == actor or npc_turn))
+    board.update({"chat_id": g.get("chat_id"), "actor": actor, "can_act": can_act,
+                  "is_player": me is not None, "me": me if me is not None else 0,
+                  "max_players": RV.MAX_PLAYERS, "rules": RV.RULES,
+                  "log": board.get("events", [])})
+    return board
+
+def handle_rvg(state, msg, cmd, text, uid, name):
+    chat_id = msg["chat"]["id"]
+    games = state.setdefault("rivervalleyglassworks", {})
+    g = games.get(str(chat_id))
+    parts = text.split()
+    if cmd == "/rvg":
+        if g and g["phase"] != "game_end":
+            send(chat_id, "River Valley Glassworks already running. /rvg_join or open the web app.")
+            return True
+        g = RV.new_game(chat_id, uid, name)
+        games[str(chat_id)] = g
+        send(chat_id, f"🫙 <b>River Valley Glassworks lobby</b> "
+                      f"({len(g['players'])}/{RV.MAX_PLAYERS}). /rvg_join then /rvg_start")
+        return True
+    if not g:
+        send(chat_id, "No River Valley Glassworks game. /rvg")
+        return True
+    if cmd == "/rvg_join":
+        if g["phase"] != "lobby":
+            send(chat_id, "Already started."); return True
+        if any(p["user_id"] == uid for p in g["players"]):
+            send(chat_id, "Already joined."); return True
+        if len(g["players"]) >= RV.MAX_PLAYERS:
+            send(chat_id, "Full."); return True
+        g["players"].append(RV.new_player(uid, name))
+        send(chat_id, f"🙋 {name} joined ({len(g['players'])}/{RV.MAX_PLAYERS}).")
+        return True
+    if cmd == "/rvg_join_npc":
+        err = add_npc("rivervalleyglassworks", g)
+        if err:
+            send(chat_id, f"⛔ {err}"); return True
+        send(chat_id, "🤖 NPC joined River Valley Glassworks."); rvg_render(g); return True
+    if cmd == "/rvg_start":
+        if g["phase"] != "lobby":
+            send(chat_id, "Already started."); return True
+        err = RV.start_game(g)
+        if err:
+            send(chat_id, f"⛔ {err}"); return True
+        rvg_render(g, ["🫙 River Valley Glassworks started!"]); return True
+    if cmd == "/rvg_rematch":
+        ev, err = rematch_game(state, "rivervalleyglassworks", chat_id, uid)
+        send(chat_id, f"⛔ {err}" if err else "🔄 Rematch!")
+        return True
+    if cmd == "/rvg_rules":
+        send(chat_id, RV.RULES); return True
+    if cmd == "/rvg_cancel":
+        if g["phase"] == "lobby" or uid == g.get("created_by"):
+            games.pop(str(chat_id), None); send(chat_id, "River Valley Glassworks cancelled.")
+        else:
+            send(chat_id, "Only creator can cancel.")
+        return True
+    if cmd == "/rvg_act":
+        actor = rvg_actor_idx(g, uid)
+        if actor is None:
+            send(chat_id, "Not your turn."); return True
+        if len(parts) < 2:
+            send(chat_id, "Usage: /rvg_act <action_id>"); return True
+        err = RV.apply_action(g, actor, parts[1])
+        if err:
+            send(chat_id, f"⛔ {err}"); return True
+        rvg_render(g); return True
+    return False
+
+def rvg_api_move(state, chat_id, user_id, body):
+    g = rvg_get(state, chat_id)
+    if not g:
+        return [], "no River Valley Glassworks game in that chat"
+    action = body.get("action"); ev = []
+    if action == "join":
+        if g["phase"] != "lobby":
+            return [], "already started"
+        if any(p["user_id"] == user_id for p in g["players"]):
+            return ev, None
+        iu_name = (init_user(body.get("init_data", "")) or (None, "Player"))[1]
+        g["players"].append(RV.new_player(user_id, iu_name)); ev.append("joined")
+    elif action == "npc":
+        if g["phase"] != "lobby":
+            return [], "already started"
+        err = add_npc("rivervalleyglassworks", g)
+        if err:
+            return [], err
+        ev.append("npc joined")
+    elif action == "start":
+        if g["phase"] != "lobby":
+            return [], "already started"
+        err = RV.start_game(g)
+        if err:
+            return [], err
+        ev.append("started")
+    elif action in ("act", "move"):
+        actor = rvg_actor_idx(g, user_id)
+        if actor is None:
+            return [], "not your turn"
+        choice = str(body.get("choice") or body.get("action_id") or "")
+        err = RV.apply_action(g, actor, choice)
+        if err:
+            return [], err
+    elif action == "rematch":
+        return rematch_game(state, "rivervalleyglassworks", chat_id, user_id)
+    else:
+        return [], "unknown action"
+    rvg_render(g, ev); return ev, None
+
 FUGU_RULES = FG.RULES
 FG_LEN = 4
 # FB-0191: same tutorial Annalisa linked for the Mini App lobby button
@@ -7569,7 +7753,8 @@ RENDERERS = {"games": render, "regicide": rg_render, "odin": odin_render,
                    "fadenfroh": fadenfroh_render,
                    "popcorn": popcorn_render, "fugu": fugu_render,
                    "lodge": lodge_render, "cafebaras": cafebaras_render,
-                   "harvest": harvest_render}
+                   "harvest": harvest_render,
+                   "rivervalleyglassworks": rvg_render}
 
 RULES_BY_KEY = {"games": RULES, "regicide": REGICIDE_RULES, "odin": ODIN_RULES,
                 "leaves": LEAVES_MODULE.rules(), "lsd": LSD_RULES, "spots": SPOTS_RULES,
@@ -7582,7 +7767,8 @@ RULES_BY_KEY = {"games": RULES, "regicide": REGICIDE_RULES, "odin": ODIN_RULES,
                    "rumblenation": RUMBLENATION_RULES,
                     "fadenfroh": FADENFROH_RULES,
                     "popcorn": POPCORN_RULES, "fugu": FUGU_RULES, "harvest": HARVEST_RULES,
-                    "lodge": LG.RULES, "cafebaras": CB.RULES}
+                    "lodge": LG.RULES, "cafebaras": CB.RULES,
+                    "rivervalleyglassworks": RVG_RULES}
 
 
 def guide_payload(key):
@@ -7620,6 +7806,7 @@ PLAYER_MAKERS = {
     "lodge": lambda u, n: LG.new_player(u, n),
     "cafebaras": lambda u, n: CB.new_player(u, n),
     "harvest": lambda u, n: HV.new_player(u, n),
+    "rivervalleyglassworks": lambda u, n: RV.new_player(u, n),
 }
 
 GAME_MAKERS = {"games": G.new_game, "regicide": R.new_game, "odin": O.new_game,
@@ -7634,7 +7821,8 @@ GAME_MAKERS = {"games": G.new_game, "regicide": R.new_game, "odin": O.new_game,
                    "fadenfroh": FD.new_game,
                    "popcorn": PC.new_game, "fugu": FG.new_game,
                    "lodge": LG.new_game, "cafebaras": CB.new_game,
-                   "harvest": HV.new_game}
+                   "harvest": HV.new_game,
+                   "rivervalleyglassworks": RV.new_game}
 
 
 def rematch_game(state, key, chat_id, uid):
@@ -7780,6 +7968,10 @@ def handle_command(state, msg):
         return
     if cmd.startswith("/harvest"):
         handle_harvest(state, msg, cmd, text, uid, name)
+        return
+    if cmd.startswith("/rvg"):
+        if handle_rvg(state, msg, cmd, text, uid, name):
+            return
         return
     if cmd.startswith("/lodge"):
         handle_lodge(state, msg, cmd, text, uid, name)
@@ -8621,6 +8813,46 @@ def handle_callback(state, cb):
         answer_cb(cb["id"], err or "Done")
         if not err:
             harvest_render(g)
+        return
+    if data.startswith("rv:"):
+        g = rvg_get(state, chat_id)
+        if not g:
+            return answer_cb(cb["id"], "No River Valley Glassworks game here.")
+        parts = data.split(":", 3)
+        action = parts[1] if len(parts) > 1 else ""
+        if action == "join":
+            if g["phase"] != "lobby": return answer_cb(cb["id"], "Already started.")
+            if any(p["user_id"] == uid for p in g["players"]): return answer_cb(cb["id"], "Already in.")
+            if len(g["players"]) >= RV.MAX_PLAYERS: return answer_cb(cb["id"], "Full.")
+            g["players"].append(RV.new_player(uid, cb["from"].get("first_name") or "Player"))
+            answer_cb(cb["id"], "Joined!"); rvg_render(g); return
+        if action == "npc":
+            err = add_npc("rivervalleyglassworks", g)
+            answer_cb(cb["id"], err or "🤖 NPC joined")
+            if not err: rvg_render(g)
+            return
+        if action == "rm":
+            if handle_remove_player(cb, g, "rv", rvg_render):
+                return
+        if action == "start":
+            if g["phase"] != "lobby": return answer_cb(cb["id"], "Already started.")
+            err = RV.start_game(g)
+            if err: return answer_cb(cb["id"], err)
+            answer_cb(cb["id"], "Started!"); rvg_render(g); return
+        if action == "rematch":
+            ev, err = rematch_game(state, "rivervalleyglassworks", chat_id, uid)
+            answer_cb(cb["id"], err or "Rematch!")
+            if not err: save_state(state)
+            return
+        actor = rvg_actor_idx(g, uid)
+        if actor is None: return answer_cb(cb["id"], "Not your turn.")
+        if action == "act":
+            err = RV.apply_action(g, actor, parts[3] if len(parts) > 3 else "")
+        else:
+            return answer_cb(cb["id"], "Unknown button.")
+        answer_cb(cb["id"], err or "Done")
+        if not err:
+            rvg_render(g)
         return
     if data.startswith("fg:"):
         g = fugu_get(state, chat_id)
@@ -10575,6 +10807,26 @@ def start_web_server(state):
                     board = harvest_board_json(g, uid) if g else None
                 return self._send(200 if board else 404, {"ok": bool(board), "game": board})
 
+            if u.path == "/api/rivervalleyglassworks/mygames":
+                q = urllib.parse.parse_qs(u.query)
+                uid = verify_init_data(q.get("init_data", [""])[0])
+                if uid is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                with STATE_LOCK:
+                    games = [rvg_board_json(g, uid) for g in state.get("rivervalleyglassworks", {}).values()
+                             if any(p["user_id"] == uid for p in g["players"])]
+                return self._send(200, {"ok": True, "games": games})
+            if u.path == "/api/rivervalleyglassworks/game":
+                q = urllib.parse.parse_qs(u.query)
+                uid = verify_init_data(q.get("init_data", [""])[0])
+                if uid is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                chat_id = q.get("chat_id", [""])[0]
+                with STATE_LOCK:
+                    g = rvg_get(state, chat_id)
+                    board = rvg_board_json(g, uid) if g else None
+                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+
 
             if u.path == "/api/lodge/mygames":
                 q = urllib.parse.parse_qs(u.query)
@@ -11442,6 +11694,60 @@ def start_web_server(state):
                     events, err = harvest_api_move(state, chat_id, uid, body)
                     g = harvest_get(state, chat_id)
                     board = harvest_board_json(g, uid) if g else None
+                    save_state(state)
+                return self._send(200 if not err else 400,
+                                  {"ok": not err, "error": err, "events": events, "game": board})
+
+            if path in ("/api/rivervalleyglassworks/create", "/api/rivervalleyglassworks/move"):
+                try:
+                    body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+                except Exception:
+                    return self._send(400, {"ok": False, "error": "bad json"})
+                iu = init_user(body.get("init_data", ""))
+                if iu is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                uid, name, start_param, chat_instance = iu
+                if path == "/api/rivervalleyglassworks/create":
+                    chat_id = None
+                    for cand in (start_param, str(body.get("chat_id") or ""), chat_instance):
+                        cand = str(cand)
+                        if cand.startswith("rivervalleyglassworks"):
+                            cand = cand[len("rivervalleyglassworks"):]
+                        elif cand.startswith("rvg"):
+                            cand = cand[len("rvg"):]
+                        try:
+                            chat_id = int(cand)
+                            break
+                        except (TypeError, ValueError):
+                            continue
+                    if not chat_id:
+                        return self._send(400, {"ok": False, "error": "open the Mini App from a chat (startapp link)"})
+                    with STATE_LOCK:
+                        g = rvg_get(state, chat_id)
+                        if g and g["phase"] != "game_end":
+                            return self._send(200, {"ok": True, "game": rvg_board_json(g, uid), "created": False})
+                        g = RV.new_game(chat_id, uid, name)
+                        g["chat_type"] = "supergroup" if chat_id < 0 else "private"
+                        state.setdefault("rivervalleyglassworks", {})[str(chat_id)] = g
+                        rvg_render(g, [f"🫙 River Valley Glassworks game created by {html.escape(name)} via Mini App!"])
+                        save_state(state)
+                        board = rvg_board_json(g, uid)
+                    return self._send(200, {"ok": True, "game": board, "created": True})
+                chat_id = body.get("chat_id")
+                if not chat_id and str(start_param).startswith("rivervalleyglassworks"):
+                    try:
+                        chat_id = int(str(start_param)[len("rivervalleyglassworks"):])
+                    except ValueError:
+                        pass
+                if not chat_id and str(start_param).startswith("rvg"):
+                    try:
+                        chat_id = int(str(start_param)[len("rvg"):])
+                    except ValueError:
+                        pass
+                with STATE_LOCK:
+                    events, err = rvg_api_move(state, chat_id, uid, body)
+                    g = rvg_get(state, chat_id)
+                    board = rvg_board_json(g, uid) if g else None
                     save_state(state)
                 return self._send(200 if not err else 400,
                                   {"ok": not err, "error": err, "events": events, "game": board})

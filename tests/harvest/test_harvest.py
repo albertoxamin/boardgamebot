@@ -163,7 +163,7 @@ class WiringTests(unittest.TestCase):
                          "no Harvest game in that chat")
         g = bot.HV.new_game(55, 1, "A")
         state["harvest"]["55"] = g
-        with patch.object(bot, "send", return_value={"ok": True}):
+        with patch.object(bot, "send_board", return_value={"ok": False}):
             ev, err = bot.harvest_api_move(state, 55, 2, {"action": "join"})
             self.assertIsNone(err)
             self.assertEqual(len(g["players"]), 2)
@@ -176,17 +176,54 @@ class WiringTests(unittest.TestCase):
             board = bot.harvest_board_json(g, 2)
         self.assertTrue(board["can_act"])
         idx = board["sunrise_options"][0]["index"]
-        with patch.object(bot, "send", return_value={"ok": True}):
+        with patch.object(bot, "send_board", return_value={"ok": False}):
             ev, err = bot.harvest_api_move(state, 55, g["players"][pi]["user_id"],
                                            {"action": "pick_sunrise", "index": idx})
         self.assertIsNone(err)
         self.assertIn(g["phase"], ("sunrise", "placement", "pending"))
 
+    def test_board_keyboard_has_web_app_link(self):
+        # FB-0227: lobby / in-play / game-end boards all carry the Mini
+        # App link, like every other game.
+        g = bot.HV.new_game(-100, 1, "A")
+        g["chat_type"] = "supergroup"
+        with patch.object(bot, "WEB_URL", "https://example.test/flip7.html"):
+            kb = bot.harvest_keyboard(g)
+            flat = [b for row in kb for b in row]
+            self.assertTrue(any(b.get("url", "").startswith(
+                "https://t.me/flip7groupbot?startapp=harvest-100") for b in flat), flat)
+            self.assertTrue(any(b.get("callback_data") == "hv:join:-100" for b in flat))
+            self.assertTrue(any(b.get("callback_data") == "hv:start:-100" for b in flat))
+            bot.add_npc("harvest", g)
+            self.assertIsNone(bot.HV.start_game(g))
+            flat = [b for row in bot.harvest_keyboard(g) for b in row]
+            self.assertTrue(any("startapp=harvest-100" in b.get("url", "") for b in flat), flat)
+            g["phase"] = "game_end"
+            flat = [b for row in bot.harvest_keyboard(g) for b in row]
+            self.assertTrue(any("startapp=harvest-100" in b.get("url", "") for b in flat), flat)
+            self.assertTrue(any(b.get("callback_data") == "hv:rematch:-100" for b in flat))
+
+    def test_render_posts_board_in_chat_not_dm(self):
+        g = bot.HV.new_game(-100, 1, "A")
+        g["chat_type"] = "supergroup"
+        g["board_message_id"] = 41
+        with patch.object(bot, "WEB_URL", "https://example.test/flip7.html"), \
+                patch.object(bot, "send_board",
+                             return_value={"ok": True, "result": {"message_id": 42}}) as sb, \
+                patch.object(bot, "send") as send, \
+                patch.object(bot, "api", return_value={"ok": True}) as api:
+            bot.harvest_render(g, ["🌾 Harvest game created by A!"])
+        self.assertEqual(sb.call_args[0][1], "harvest")
+        self.assertIn("Harvest lobby", sb.call_args[0][2])
+        send.assert_not_called()
+        self.assertEqual(g["board_message_id"], 42)
+        api.assert_called_once_with("deleteMessage", chat_id=-100, message_id=41)
+
     def test_npc_lobby_and_npc_turn_control(self):
         state = {"harvest": {}}
         g = bot.HV.new_game(56, 1, "A")
         state["harvest"]["56"] = g
-        with patch.object(bot, "send", return_value={"ok": True}):
+        with patch.object(bot, "send_board", return_value={"ok": False}):
             ev, err = bot.harvest_api_move(state, 56, 1, {"action": "npc"})
             self.assertIsNone(err)
             self.assertEqual(len(g["players"]), 2)
@@ -199,7 +236,7 @@ class WiringTests(unittest.TestCase):
         board = bot.harvest_board_json(g, 1)
         self.assertTrue(board["can_act"])
         self.assertTrue(board["players"][1]["npc"])
-        with patch.object(bot, "send", return_value={"ok": True}):
+        with patch.object(bot, "send_board", return_value={"ok": False}):
             ev, err = bot.harvest_api_move(state, 56, 1,
                                            {"action": "pick_sunrise", "index": 0})
         self.assertIsNone(err)

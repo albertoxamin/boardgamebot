@@ -113,6 +113,8 @@ function rvgRender() {
   } else if (b.phase === 'game_end') {
     html = '<b>🏁 Game over</b><br>' + (b.scores || []).map((s, i) =>
       `${i === 0 ? '🥇 ' : ''}${escapeHtml(s.name)}: ${s.score} (rows ${s.rows} + cols ${s.columns} ${s.overflow})`).join('<br>');
+  } else if (!b.is_player) {
+    html = '<p class="lobby-note">👁 Spectating — view only (join in Telegram to play)</p>';
   } else if (!b.can_act) {
     html = '<p>Waiting for the active player.</p>';
   } else {
@@ -175,6 +177,12 @@ async function rvgLoad() {
     document.getElementById('rvTurn').textContent = 'Open as Telegram Mini App via the bot link.';
     return;
   }
+  // FB-0226: only load when this game's panel is the routed one (Café
+  // Baras pattern) — otherwise opening e.g. Flip 7 (startapp=<chat>)
+  // would fall through to creating an RVG game in that chat.
+  const route = String(tg.start || new URLSearchParams(location.search).get('app') || '');
+  if (!route.startsWith('rvg') && !route.startsWith('rivervalleyglassworks') &&
+      document.getElementById('rivervalleyglassworks').classList.contains('hidden')) return;
   RVG_.init = tg.init;
   const qp = new URLSearchParams(location.search);
   const pref = rvgChatId(tg.start) || rvgChatId(qp.get('app')) || parseInt(qp.get('chat_id'), 10) || rvgChatId(tg.chat_instance);
@@ -199,7 +207,7 @@ function rvgWire() {
   const join = document.getElementById('rvJoin');
   if (join) join.addEventListener('click', () => rvgMove('join'));
   const npc = document.getElementById('rvNpc');
-  if (npc) npc.addEventListener('click', () => rvgMove('npc'));
+  if (npc) npc.addEventListener('click', () => rvgMove('join_npc'));
   const start = document.getElementById('rvStart');
   if (start) start.addEventListener('click', () => rvgMove('start'));
   const rematch = document.getElementById('rvRematch');

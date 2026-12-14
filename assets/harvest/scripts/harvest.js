@@ -86,6 +86,10 @@ function hvRender() {
   let html = '';
   if (b.phase === 'lobby') {
     html = '<p>Join and start when ready.</p>';
+  } else if (b.phase === 'game_end') {
+    html = '<b>Game over</b><br>' + (b.scores || []).map(s => `${escapeHtml(s.name)}: ${s.score}${s.band ? ' — ' + escapeHtml(s.band) : ''}`).join('<br>');
+  } else if (!b.is_player) {
+    html = '<p class="lobby-note">👁 Spectating — view only (join in Telegram to play)</p>';
   } else if (!b.can_act) {
     html = '<p>Waiting for the active player.</p>';
   } else if (b.phase === 'sunrise') {
@@ -95,8 +99,6 @@ function hvRender() {
   } else if (b.phase === 'pending') {
     html = '<p>' + escapeHtml((b.pending || {}).kind || '') + '</p>' +
       (b.pending_options || []).filter(o => o.enabled).map(o => `<button id="hvAct" data-act="${escapeHtml(o.id)}">${escapeHtml(o.label)}</button>`).join('');
-  } else if (b.phase === 'game_end') {
-    html = '<b>Game over</b><br>' + (b.scores || []).map(s => `${escapeHtml(s.name)}: ${s.score}${s.band ? ' — ' + escapeHtml(s.band) : ''}`).join('<br>');
   }
   actions.innerHTML = html;
 
@@ -153,6 +155,11 @@ async function hvLoad() {
     document.getElementById('hvTurn').textContent = 'Open as Telegram Mini App via the bot link.';
     return;
   }
+  // FB-0227: only load when this game's panel is the routed one (Café
+  // Baras pattern) — otherwise opening e.g. Flip 7 (startapp=<chat>)
+  // would fall through to creating a Harvest game in that chat.
+  const route = String(tg.start || new URLSearchParams(location.search).get('app') || '');
+  if (!route.startsWith('harvest') && document.getElementById('harvest').classList.contains('hidden')) return;
   HV_.init = tg.init;
   const qp = new URLSearchParams(location.search);
   const pref = hvChatId(tg.start) || hvChatId(qp.get('app')) || parseInt(qp.get('chat_id'), 10) || hvChatId(tg.chat_instance);
@@ -177,7 +184,7 @@ function hvWire() {
   const join = document.getElementById('hvJoin');
   if (join) join.addEventListener('click', () => hvMove('join'));
   const npc = document.getElementById('hvNpc');
-  if (npc) npc.addEventListener('click', () => hvMove('npc'));
+  if (npc) npc.addEventListener('click', () => hvMove('join_npc'));
   const start = document.getElementById('hvStart');
   if (start) start.addEventListener('click', () => hvMove('start'));
   const rematch = document.getElementById('hvRematch');

@@ -48,7 +48,7 @@ STATE_FILE = os.environ.get("FLIP7_STATE") or os.path.join(
 #                     -> legacy Telegram HTML5 Game; currently unused (no
 #                     /play command sends a game message)
 WEB_URL = os.environ.get("FLIP7_WEB_URL", "")
-WEB_VER = 144
+WEB_VER = 145
 GAME_URL = os.environ.get("FLIP7_GAME_URL", "")
 GAME_SHORT_NAME = os.environ.get("FLIP7_GAME_SHORT_NAME", "")
 # Mini App assets: per-game scripts in assets/<game>/scripts/, per-game
@@ -5682,6 +5682,30 @@ def popcorn_api_move(state, chat_id, user_id, body):
 
 
 
+def _send_game_board(g, key, text, kb):
+    """FB-0226/FB-0227: one board message in the chat (cover photo in the
+    lobby, via send_board), deleting the previous board so the keyboard
+    with the Mini App link is always on the last message — the pattern
+    every other game uses, instead of DMing each player."""
+    r = send_board(g, key, text, kb)
+    if r.get("ok"):
+        old = g.get("board_message_id")
+        g["board_message_id"] = r["result"]["message_id"]
+        if old and old != g["board_message_id"]:
+            api("deleteMessage", chat_id=g["chat_id"], message_id=old)
+    return r
+
+
+def _turn_ping_lines(g, cur):
+    if cur is None:
+        return []
+    if _is_npc(cur):
+        return ["👉 🤖 NPC's turn - anyone can play for it!"]
+    mention = (f'<a href="tg://user?id={cur["user_id"]}">'
+               f'{html.escape(str(cur["name"]))}</a>')
+    return [f"👉 {mention} - your move."]
+
+
 # ============================================================ Harvest
 HARVEST_RULES = HV.RULES
 
@@ -5702,45 +5726,56 @@ def harvest_actor_idx(g, uid):
     return idx if cur["user_id"] == uid or _is_npc(cur) else None
 
 def harvest_board_text(g):
+    if g["phase"] == "lobby":
+        names = ", ".join(p["name"] for p in g["players"]) or "—"
+        return (f"🌾 <b>Harvest lobby</b> ({len(g['players'])}/{HV.MAX_PLAYERS})\n"
+                f"Players: {names}\n"
+                "Tap 🙋 Join Harvest, add an NPC if you like, then ▶️ Start game "
+                "— or open the Mini App below.")
     return HV.render_text(g)
 
-def harvest_keyboard(g, chat_id, uid):
-    kb=[]
+def harvest_keyboard(g):
+    # FB-0227: like every other game, the board keyboard always carries
+    # the Mini App link (web_keyboard) — lobby, in play and game end.
+    chat_id = g["chat_id"]
+    ct = g.get("chat_type") or ("supergroup" if int(chat_id) < 0 else "private")
+    wk = web_keyboard(ct, chat_id, game="harvest") or []
     if g["phase"] == "lobby":
-        kb.append([{"text":"🙋 Join","callback_data":f"hv:join:{chat_id}"},
-                   {"text":"🤖 Add NPC","callback_data":f"hv:npc:{chat_id}"}])
-        kb.append([{"text":"▶️ Start","callback_data":f"hv:start:{chat_id}"}])
-        kb.extend(remove_player_rows("hv", g))
-        return {"inline_keyboard": kb}
+        kb = [[{"text": "🙋 Join Harvest", "callback_data": f"hv:join:{chat_id}"}]]
+        if can_add_npc("harvest", g):
+            kb.append([{"text": "🤖 Add NPC", "callback_data": f"hv:npc:{chat_id}"}])
+        if can_remove_player(g):
+            kb.extend(remove_player_rows("hv", g))
+        kb.append([{"text": "▶️ Start game", "callback_data": f"hv:start:{chat_id}"}])
+        return kb + wk
     if g["phase"] == "game_end":
-        return {"inline_keyboard": [[{"text":"🔄 Rematch!","callback_data":f"hv:rematch:{chat_id}"}]]}
-    if not any(p["user_id"]==uid and not _is_npc(p) for p in g["players"]):
-        return None
-    actor = harvest_actor_idx(g, uid)
-    if actor is None: return None
+        return [[{"text": "🔄 Rematch!", "callback_data": f"hv:rematch:{chat_id}"}]] + wk
+    cur = HV.current_player(g)
+    if cur is None:
+        return wk
+    actor = g["players"].index(cur)
+    kb = []
     if g["phase"] == "sunrise":
         for opt in HV.sunrise_options(g, actor):
-            kb.append([{"text":f"Sun {opt['value']} {opt.get('label','')}"[:40],"callback_data":f"hv:sun:{chat_id}:{opt['index']}"}])
+            kb.append([{"text": f"Sun {opt['value']} {opt.get('label', '')}"[:40],
+                        "callback_data": f"hv:sun:{chat_id}:{opt['index']}"}])
     elif g["phase"] == "placement":
         for opt in HV.available_spaces(g, actor):
-            kb.append([{"text":opt["label"][:40], "callback_data":f"hv:pl:{chat_id}:{opt['id']}"}])
+            kb.append([{"text": opt["label"][:40],
+                        "callback_data": f"hv:pl:{chat_id}:{opt['id']}"}])
     elif g["phase"] == "pending":
         for opt in HV.pending_options(g)[:12]:
-            if not opt.get("enabled",True): continue
-            kb.append([{"text":opt["label"][:40],"callback_data":f"hv:act:{chat_id}:{opt['id']}"}])
-    if not kb: return None
-    return {"inline_keyboard": kb}
+            if not opt.get("enabled", True):
+                continue
+            kb.append([{"text": opt["label"][:40],
+                        "callback_data": f"hv:act:{chat_id}:{opt['id']}"}])
+    return kb + wk
 
 def harvest_render(g, events=None):
-    text = harvest_board_text(g)
-    if events:
-        text = "\n".join(events[-4:]) + "\n\n" + text
-    for p in g["players"]:
-        if _is_npc(p): continue
-        try:
-            send(p["user_id"], text, harvest_keyboard(g, g["chat_id"], p["user_id"]))
-        except Exception:
-            pass
+    lines = [html.escape(e) for e in (events or [])[-8:] if e]
+    lines += _turn_ping_lines(g, HV.current_player(g))
+    text = "\n".join(lines + [harvest_board_text(g)])
+    _send_game_board(g, "harvest", text, harvest_keyboard(g))
 
 def harvest_board_json(g, viewer_id=None):
     me = next((i for i,p in enumerate(g["players"]) if p["user_id"]==viewer_id), None)
@@ -5762,62 +5797,86 @@ def handle_harvest(state, msg, cmd, text, uid, name):
     games = state.setdefault("harvest", {})
     g = games.get(str(chat_id))
     parts = text.split()
+    if cmd == "/harvest_rules":
+        send(chat_id, HV.RULES); return True
     if cmd == "/harvest":
-        if g and g["phase"] != "game_end":
-            send(chat_id, "Harvest game already running. /harvest_join or open web app."); return True
-        g = HV.new_game(chat_id, uid, name); games[str(chat_id)] = g; _harvest_ensure_market(g)
-        send(chat_id, f"🌾 <b>Harvest lobby</b> ({len(g['players'])}/{HV.MAX_PLAYERS}). /harvest_join then /harvest_start")
+        if not g:
+            g = HV.new_game(chat_id, uid, name)
+            g["chat_type"] = msg.get("chat", {}).get("type", "private")
+            games[str(chat_id)] = g
+            _harvest_ensure_market(g)
+            harvest_render(g, [f"🌾 Harvest game created by {name}!"])
+        else:
+            # FB-0227: re-show the board (with its Mini App link) instead
+            # of "already running"; a finished game shows Rematch.
+            g["chat_type"] = g.get("chat_type") or msg.get("chat", {}).get("type", "private")
+            harvest_render(g)
         return True
     if not g:
-        send(chat_id, "No Harvest game. /harvest"); return True
+        send(chat_id, "No Harvest game here yet - send /harvest to create one."); return True
+    g["chat_type"] = g.get("chat_type") or msg.get("chat", {}).get("type", "private")
     if cmd == "/harvest_join":
-        if g["phase"] != "lobby": send(chat_id, "Already started."); return True
-        if any(p["user_id"]==uid for p in g["players"]): send(chat_id,"Already joined."); return True
-        if len(g["players"])>=HV.MAX_PLAYERS: send(chat_id,"Full."); return True
-        g["players"].append(HV.new_player(uid,name)); send(chat_id, f"🙋 {name} joined ({len(g['players'])}/{HV.MAX_PLAYERS})."); return True
+        if g["phase"] != "lobby":
+            send(chat_id, "⛔ Game already started.")
+        elif any(p["user_id"] == uid for p in g["players"]):
+            send(chat_id, "You're already in!")
+        elif len(g["players"]) >= HV.MAX_PLAYERS:
+            send(chat_id, "⛔ Harvest is 1-4 players (full).")
+        else:
+            g["players"].append(HV.new_player(uid, name))
+            send(chat_id, f"🙋 <b>{name}</b> joined Harvest.")
+            harvest_render(g)
+        return True
     if cmd == "/harvest_join_npc":
         err = add_npc("harvest", g)
-        if err: send(chat_id, f"⛔ {err}"); return True
-        send(chat_id, "🤖 NPC joined Harvest."); harvest_render(g); return True
+        send(chat_id, err or "🤖 NPC joined - anyone can play for it!")
+        if not err:
+            harvest_render(g)
+        return True
     if cmd == "/harvest_start":
-        if g["phase"] != "lobby": send(chat_id,"Already started."); return True
-        err = HV.start_game(g)
-        if err: send(chat_id, f"⛔ {err}"); return True
-        _harvest_ensure_market(g); harvest_render(g, ["🌾 Harvest started!"]); return True
+        if g["phase"] != "lobby":
+            send(chat_id, "Already started.")
+        else:
+            err = HV.start_game(g)
+            send(chat_id, f"⛔ {err}" if err else "🌾 Harvest started!")
+            if not err:
+                _harvest_ensure_market(g)
+                harvest_render(g)
+        return True
     if cmd == "/harvest_rematch":
         ev, err = rematch_game(state, "harvest", chat_id, uid)
         send(chat_id, f"⛔ {err}" if err else "🔄 Rematch!"); return True
-    if cmd == "/harvest_rules":
-        send(chat_id, HV.RULES); return True
     if cmd == "/harvest_cancel":
-        if g["phase"] == "lobby" or uid == g.get("created_by"):
-            games.pop(str(chat_id), None); send(chat_id, "Harvest cancelled.")
-        else: send(chat_id, "Only creator can cancel.")
+        if uid != g.get("created_by"):
+            send(chat_id, "⛔ Only the creator can cancel.")
+        else:
+            games.pop(str(chat_id), None)
+            send(chat_id, "🗑 Harvest game cancelled.")
         return True
     if cmd == "/harvest_pick":
         actor = harvest_actor_idx(g, uid)
-        if actor is None: send(chat_id,"Not your turn."); return True
-        if len(parts) < 2: send(chat_id,"Usage: /harvest_pick <display_index 1-based>"); return True
+        if actor is None: send(chat_id, "⛔ Not your turn."); return True
+        if len(parts) < 2: send(chat_id, "Usage: /harvest_pick <display_index 1-based>"); return True
         try:
             idx = int(parts[1]) - 1
         except ValueError:
             send(chat_id, "Usage: /harvest_pick <display_index 1-based>"); return True
         err = HV.pick_sunrise(g, actor, idx)
-        if err: send(chat_id,f"⛔ {err}"); return True
+        if err: send(chat_id, f"⛔ {err}"); return True
         harvest_render(g); return True
     if cmd == "/harvest_place":
         actor = harvest_actor_idx(g, uid)
-        if actor is None: send(chat_id,"Not your turn."); return True
-        if len(parts) < 2: send(chat_id,"Usage: /harvest_place <space_id>"); return True
+        if actor is None: send(chat_id, "⛔ Not your turn."); return True
+        if len(parts) < 2: send(chat_id, "Usage: /harvest_place <space_id>"); return True
         err = HV.place_wheelbarrow(g, actor, parts[1])
-        if err: send(chat_id,f"⛔ {err}"); return True
+        if err: send(chat_id, f"⛔ {err}"); return True
         harvest_render(g); return True
     if cmd == "/harvest_act":
         actor = harvest_actor_idx(g, uid)
-        if actor is None: send(chat_id,"Not your turn."); return True
-        if len(parts) < 2: send(chat_id,"Usage: /harvest_act <action_id>"); return True
+        if actor is None: send(chat_id, "⛔ Not your turn."); return True
+        if len(parts) < 2: send(chat_id, "Usage: /harvest_act <action_id>"); return True
         err = HV.apply_action(g, actor, parts[1])
-        if err: send(chat_id,f"⛔ {err}"); return True
+        if err: send(chat_id, f"⛔ {err}"); return True
         harvest_render(g); return True
     return False
 
@@ -5830,7 +5889,7 @@ def harvest_api_move(state, chat_id, user_id, body):
         if any(p["user_id"]==user_id for p in g["players"]): return ev, None
         iu_name = (init_user(body.get("init_data","")) or (None, "Player"))[1]
         g["players"].append(HV.new_player(user_id, iu_name)); ev.append("joined")
-    elif action == "npc":
+    elif action in ("npc", "join_npc"):
         if g["phase"] != "lobby": return [], "already started"
         err = add_npc("harvest", g)
         if err: return [], err
@@ -5879,45 +5938,47 @@ def rvg_actor_idx(g, uid):
     return idx if cur["user_id"] == uid or _is_npc(cur) else None
 
 def rvg_board_text(g):
+    if g["phase"] == "lobby":
+        names = ", ".join(p["name"] for p in g["players"]) or "—"
+        return (f"🫙 <b>River Valley Glassworks lobby</b> "
+                f"({len(g['players'])}/{RV.MAX_PLAYERS})\n"
+                f"Players: {names}\n"
+                "Tap 🙋 Join River Valley Glassworks, add an NPC if you like, "
+                "then ▶️ Start game — or open the Mini App below.")
     return RV.render_text(g)
 
-def rvg_keyboard(g, chat_id, uid):
-    kb = []
+def rvg_keyboard(g):
+    # FB-0226: like every other game, the board keyboard always carries
+    # the Mini App link (web_keyboard) — lobby, in play and game end.
+    chat_id = g["chat_id"]
+    ct = g.get("chat_type") or ("supergroup" if int(chat_id) < 0 else "private")
+    wk = web_keyboard(ct, chat_id, game="rivervalleyglassworks") or []
     if g["phase"] == "lobby":
-        kb.append([{"text": "🙋 Join", "callback_data": f"rv:join:{chat_id}"},
-                   {"text": "🤖 Add NPC", "callback_data": f"rv:npc:{chat_id}"}])
-        kb.append([{"text": "▶️ Start", "callback_data": f"rv:start:{chat_id}"}])
-        kb.extend(remove_player_rows("rv", g))
-        return {"inline_keyboard": kb}
+        kb = [[{"text": "🙋 Join River Valley Glassworks",
+                "callback_data": f"rv:join:{chat_id}"}]]
+        if can_add_npc("rivervalleyglassworks", g):
+            kb.append([{"text": "🤖 Add NPC", "callback_data": f"rv:npc:{chat_id}"}])
+        if can_remove_player(g):
+            kb.extend(remove_player_rows("rv", g))
+        kb.append([{"text": "▶️ Start game", "callback_data": f"rv:start:{chat_id}"}])
+        return kb + wk
     if g["phase"] == "game_end":
-        return {"inline_keyboard": [[{"text": "🔄 Rematch!",
-                                      "callback_data": f"rv:rematch:{chat_id}"}]]}
-    if not any(p["user_id"] == uid and not _is_npc(p) for p in g["players"]):
-        return None
-    actor = rvg_actor_idx(g, uid)
-    if actor is None:
-        return None
+        return [[{"text": "🔄 Rematch!",
+                  "callback_data": f"rv:rematch:{chat_id}"}]] + wk
+    kb = []
     if g["phase"] == "pending":
         for opt in RV.pending_options(g)[:14]:
             if not opt.get("enabled", True):
                 continue
             kb.append([{"text": opt["label"][:56],
                         "callback_data": f"rv:act:{chat_id}:{opt['id']}"}])
-    if not kb:
-        return None
-    return {"inline_keyboard": kb}
+    return kb + wk
 
 def rvg_render(g, events=None):
-    text = rvg_board_text(g)
-    if events:
-        text = "\n".join(events[-4:]) + "\n\n" + text
-    for p in g["players"]:
-        if _is_npc(p):
-            continue
-        try:
-            send(p["user_id"], text, rvg_keyboard(g, g["chat_id"], p["user_id"]))
-        except Exception:
-            pass
+    lines = [html.escape(e) for e in (events or [])[-8:] if e]
+    lines += _turn_ping_lines(g, RV.current_player(g))
+    text = "\n".join(lines + [rvg_board_text(g)])
+    _send_game_board(g, "rivervalleyglassworks", text, rvg_keyboard(g))
 
 def rvg_board_json(g, viewer_id=None):
     me = next((i for i, p in enumerate(g["players"]) if p["user_id"] == viewer_id), None)
@@ -5949,56 +6010,66 @@ def handle_rvg(state, msg, cmd, text, uid, name):
     games = state.setdefault("rivervalleyglassworks", {})
     g = games.get(str(chat_id))
     parts = text.split()
+    if cmd == "/rvg_rules":
+        send(chat_id, RV.RULES); return True
     if cmd == "/rvg":
-        if g and g["phase"] != "game_end":
-            send(chat_id, "River Valley Glassworks already running. /rvg_join or open the web app.")
-            return True
-        g = RV.new_game(chat_id, uid, name)
-        games[str(chat_id)] = g
-        send(chat_id, f"🫙 <b>River Valley Glassworks lobby</b> "
-                      f"({len(g['players'])}/{RV.MAX_PLAYERS}). /rvg_join then /rvg_start")
+        if not g:
+            g = RV.new_game(chat_id, uid, name)
+            g["chat_type"] = msg.get("chat", {}).get("type", "private")
+            games[str(chat_id)] = g
+            rvg_render(g, [f"🫙 River Valley Glassworks game created by {name}!"])
+        else:
+            # FB-0226: re-show the board (with its Mini App link) instead
+            # of "already running"; a finished game shows Rematch.
+            g["chat_type"] = g.get("chat_type") or msg.get("chat", {}).get("type", "private")
+            rvg_render(g)
         return True
     if not g:
-        send(chat_id, "No River Valley Glassworks game. /rvg")
+        send(chat_id, "No River Valley Glassworks game here yet - send /rvg to create one.")
         return True
+    g["chat_type"] = g.get("chat_type") or msg.get("chat", {}).get("type", "private")
     if cmd == "/rvg_join":
         if g["phase"] != "lobby":
-            send(chat_id, "Already started."); return True
-        if any(p["user_id"] == uid for p in g["players"]):
-            send(chat_id, "Already joined."); return True
-        if len(g["players"]) >= RV.MAX_PLAYERS:
-            send(chat_id, "Full."); return True
-        g["players"].append(RV.new_player(uid, name))
-        send(chat_id, f"🙋 {name} joined ({len(g['players'])}/{RV.MAX_PLAYERS}).")
+            send(chat_id, "⛔ Game already started.")
+        elif any(p["user_id"] == uid for p in g["players"]):
+            send(chat_id, "You're already in!")
+        elif len(g["players"]) >= RV.MAX_PLAYERS:
+            send(chat_id, "⛔ River Valley Glassworks is 2-5 players (full).")
+        else:
+            g["players"].append(RV.new_player(uid, name))
+            send(chat_id, f"🙋 <b>{name}</b> joined River Valley Glassworks.")
+            rvg_render(g)
         return True
     if cmd == "/rvg_join_npc":
         err = add_npc("rivervalleyglassworks", g)
-        if err:
-            send(chat_id, f"⛔ {err}"); return True
-        send(chat_id, "🤖 NPC joined River Valley Glassworks."); rvg_render(g); return True
+        send(chat_id, err or "🤖 NPC joined - anyone can play for it!")
+        if not err:
+            rvg_render(g)
+        return True
     if cmd == "/rvg_start":
         if g["phase"] != "lobby":
-            send(chat_id, "Already started."); return True
-        err = RV.start_game(g)
-        if err:
-            send(chat_id, f"⛔ {err}"); return True
-        rvg_render(g, ["🫙 River Valley Glassworks started!"]); return True
+            send(chat_id, "Already started.")
+        else:
+            err = RV.start_game(g)
+            send(chat_id, f"⛔ {err}" if err else "🫙 River Valley Glassworks started!")
+            if not err:
+                rvg_render(g)
+        return True
     if cmd == "/rvg_rematch":
         ev, err = rematch_game(state, "rivervalleyglassworks", chat_id, uid)
         send(chat_id, f"⛔ {err}" if err else "🔄 Rematch!")
         return True
-    if cmd == "/rvg_rules":
-        send(chat_id, RV.RULES); return True
     if cmd == "/rvg_cancel":
-        if g["phase"] == "lobby" or uid == g.get("created_by"):
-            games.pop(str(chat_id), None); send(chat_id, "River Valley Glassworks cancelled.")
+        if uid != g.get("created_by"):
+            send(chat_id, "⛔ Only the creator can cancel.")
         else:
-            send(chat_id, "Only creator can cancel.")
+            games.pop(str(chat_id), None)
+            send(chat_id, "🗑 River Valley Glassworks game cancelled.")
         return True
     if cmd == "/rvg_act":
         actor = rvg_actor_idx(g, uid)
         if actor is None:
-            send(chat_id, "Not your turn."); return True
+            send(chat_id, "⛔ Not your turn."); return True
         if len(parts) < 2:
             send(chat_id, "Usage: /rvg_act <action_id>"); return True
         err = RV.apply_action(g, actor, parts[1])
@@ -6019,7 +6090,7 @@ def rvg_api_move(state, chat_id, user_id, body):
             return ev, None
         iu_name = (init_user(body.get("init_data", "")) or (None, "Player"))[1]
         g["players"].append(RV.new_player(user_id, iu_name)); ev.append("joined")
-    elif action == "npc":
+    elif action in ("npc", "join_npc"):
         if g["phase"] != "lobby":
             return [], "already started"
         err = add_npc("rivervalleyglassworks", g)

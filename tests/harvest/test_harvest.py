@@ -11,6 +11,16 @@ import game_registry as GR
 import harvest as H
 
 
+def finish_setup(g, seed=7):
+    """FB-0276: keep the first dealt character + farmhouse each."""
+    rng = random.Random(seed)
+    while g["phase"] == "setup":
+        pi = g["pending"]["player"]
+        err = H.apply_action(g, pi, H.pending_options(g)[0]["id"], rng)
+        assert err is None, err
+    return g
+
+
 def make_game(players=2, seed=7):
     g = H.new_game(77, 1, "Alice")
     for i in range(2, players + 1):
@@ -18,6 +28,7 @@ def make_game(players=2, seed=7):
     ev = []
     err = H.start_game(g, random.Random(seed))
     assert err is None, err
+    finish_setup(g, seed)
     return g, ev
 
 
@@ -244,7 +255,7 @@ class GairyTests(unittest.TestCase):
         html = open(os.path.join(
             root, "assets/shared/flip7.html")).read()
         self.assertIn(".hv-gairy{", html)
-        self.assertIn("harvest.js?v=19", html)
+        self.assertIn("harvest.js?v=20", html)
 
 class WiringTests(unittest.TestCase):
     def test_registry_and_bot_wiring(self):
@@ -274,6 +285,16 @@ class WiringTests(unittest.TestCase):
             self.assertEqual(len(g["players"]), 2)
             ev, err = bot.harvest_api_move(state, 55, 1, {"action": "start"})
             self.assertIsNone(err)
+            # FB-0276: setup draft first, via the same act route.
+            self.assertEqual(g["phase"], "setup")
+            while g["phase"] == "setup":
+                pi = g["pending"]["player"]
+                choice = H.pending_options(g)[0]["id"]
+                ev, err = bot.harvest_api_move(
+                    state, 55, g["players"][pi]["user_id"],
+                    {"action": "act", "choice": choice})
+                self.assertIsNone(err)
+            self.assertEqual(g["phase"], "sunrise")
         board = bot.harvest_board_json(g, 1)
         self.assertIn("sunrise_options", board)
         pi = g["turn_order"][g["turn_index"]]
@@ -350,6 +371,13 @@ class WiringTests(unittest.TestCase):
             self.assertTrue(g["players"][1]["npc"])
             ev, err = bot.harvest_api_move(state, 56, 1, {"action": "start"})
             self.assertIsNone(err)
+            while g["phase"] == "setup":
+                pi = g["pending"]["player"]
+                choice = H.pending_options(g)[0]["id"]
+                ev, err = bot.harvest_api_move(
+                    state, 56, g["players"][pi]["user_id"],
+                    {"action": "act", "choice": choice})
+                self.assertIsNone(err)
         g["phase"] = "sunrise"
         g["turn_order"] = [1, 0]
         g["turn_index"] = 0
@@ -365,9 +393,7 @@ class WiringTests(unittest.TestCase):
     def test_characters_dealt_and_abilities(self):
         # FB-0233..FB-0236: character cards dealt distinct, shown in
         # board JSON, abilities applied.
-        g = H.new_game(1, 1, "A")
-        g["players"].append(H.new_player(2, "B"))
-        self.assertIsNone(H.start_game(g, random.Random(3)))
+        g, _ = make_game(2, 3)
         chars = [p["character"] for p in g["players"]]
         self.assertEqual(len(set(chars)), 2)
         self.assertTrue(all(c in H.CHARACTERS for c in chars))
@@ -425,15 +451,21 @@ class WiringTests(unittest.TestCase):
         nb = H._new_board()
         self.assertEqual((len(nb), len(nb[0])), (6, 6))
         np_ = {"board": nb}
-        self.assertEqual(H._board_summary(np_)["forest"], 2)
+        # FB-0276: 6 face-down building (forest) tiles cover the
+        # right-hand 4x6; only the brown 2x4 fields + house remain.
+        self.assertEqual(H._board_summary(np_)["forest"], 6)
+        self.assertEqual(H.START_FORESTS,
+                         [(0, 2), (0, 4), (2, 2), (2, 4), (4, 2), (4, 4)])
         self.assertFalse(H._can_plant_at(np_, "wheat", 0, 4))  # forest
-        self.assertFalse(H._can_plant_at(np_, "wheat", 1, 1))  # forest
+        self.assertFalse(H._can_plant_at(np_, "wheat", 0, 2))  # forest
         self.assertFalse(H._can_plant_at(np_, "wheat", 3, 0))  # house
         self.assertTrue(H._can_plant_at(np_, "wheat", 0, 0))
-        self.assertTrue(H._can_plant_at(np_, "wheat", 3, 5))
+        self.assertTrue(H._can_plant_at(np_, "wheat", 0, 1))
+        self.assertFalse(H._can_plant_at(np_, "wheat", 3, 5))  # forest
         H._clear_forest_at(np_, 1, 5)
         self.assertTrue(all(nb[r][c]["kind"] == "empty"
                             for r in (0, 1) for c in (4, 5)))
+        self.assertEqual(H._board_summary(np_)["forest"], 5)
         # FB-0267: choice farmhouse tiles become pendings.
         for fh, kind in ((4, "fh_build"), (7, "fh_choice"), (8, "fh_field")):
             fp["farmhouse"] = fh
@@ -476,7 +508,7 @@ class WiringTests(unittest.TestCase):
         self.assertFalse(bp["board"][0][0]["has_blueberry"])
         # Pumpkin is the 2x2 crop (BGA shape 40-43).
         self.assertFalse(H._can_plant_at(bp, "pumpkin", 0, 0))
-        self.assertTrue(H._can_plant_at(bp, "pumpkin", 3, 3))
+        self.assertTrue(H._can_plant_at(bp, "pumpkin", 2, 0))
         # Penny plants for 1 fewer fertilizer; Floyd builds free;
         # River pays coin costs with fertilizer/water; Jaime has an
         # extra wheelbarrow; Leland's bucket starts at 6.
@@ -493,6 +525,7 @@ class WiringTests(unittest.TestCase):
         g = H.new_game(1, 1, "A")
         g["players"].append(H.new_player(2, "B"))
         self.assertIsNone(H.start_game(g, random.Random(5)))
+        finish_setup(g, 5)
         # Force Rose onto whoever picks first.
         first = g["turn_order"][0]
         g["players"][first]["character"] = 5
@@ -559,26 +592,70 @@ class WiringTests(unittest.TestCase):
         self.assertIn(".hv-plot{position:absolute;width:10.9859%;"
                       "height:13.3333%", html)
         self.assertNotIn("padding:16% 10% 8% 12%", html)
-        self.assertIn("harvest.js?v=19", html)
+        self.assertIn("harvest.js?v=20", html)
         readme = open(os.path.join(root, "README.md")).read()
         self.assertIn("River Valley Glassworks (1-5 players)", readme)
         self.assertIn("boardgame/407297/river-valley-glassworks", readme)
 
-    def test_random_character_and_track_markers(self):
-        # FB-0273: character dealt at random in the lobby (creator
-        # included), distinct, kept at start; no seat-order fallback.
+    def test_setup_draft_and_track_markers(self):
+        # FB-0276: no character in the lobby; at the start each
+        # player is dealt 2 character cards + 2 farmhouse tiles
+        # (all distinct), chooses 1 of each, the others return to
+        # the box, then round 1 sunrise begins. 6 forest tiles lie
+        # face-down on every farm board.
         seen = set()
-        for seed in range(40):
+        for seed in range(20):
             g = H.new_game(1, 1, "A", random.Random(seed))
-            self.assertIn(g["players"][0]["character"], H.CHARACTERS)
-            seen.add(g["players"][0]["character"])
-            g["players"].append(H.new_player(2, "B"))
-            st = H.state_for_player(g, 0)
-            chars = [p["character"] for p in st["players"]]
-            self.assertEqual(len(set(chars)), 2)
+            self.assertIsNone(g["players"][0]["character"])
+            for i in (2, 3, 4):
+                g["players"].append(H.new_player(i, f"P{i}"))
             self.assertIsNone(H.start_game(g, random.Random(seed)))
-            self.assertEqual([p["character"] for p in g["players"]], chars)
+            self.assertEqual(g["phase"], "setup")
+            dealt_c = [c for p in g["players"]
+                       for c in p["character_choices"]]
+            dealt_f = [f for p in g["players"]
+                       for f in p["farmhouse_choices"]]
+            self.assertEqual(sorted(dealt_c), list(range(1, 9)))
+            self.assertEqual(sorted(dealt_f), list(range(1, 9)))
+            seen.add(tuple(g["players"][0]["character_choices"]))
+            # Choices are private in board JSON.
+            st = H.state_for_player(g, 0)
+            self.assertEqual(len(st["players"][0]["character_choices"]), 2)
+            self.assertEqual(st["players"][1]["character_choices"], [])
+            self.assertEqual(st["current"], 0)
+            # Choose the SECOND dealt card/tile each time.
+            rng = random.Random(seed)
+            while g["phase"] == "setup":
+                pi = g["pending"]["player"]
+                opts = H.pending_options(g)
+                self.assertEqual(len(opts), 2)
+                self.assertIsNone(
+                    H.apply_action(g, pi, opts[1]["id"], rng))
+            self.assertEqual(g["phase"], "sunrise")
+            chars = [p["character"] for p in g["players"]]
+            fhs = [p["farmhouse"] for p in g["players"]]
+            self.assertEqual(len(set(chars)), 4)
+            self.assertEqual(len(set(fhs)), 4)
+            for p in g["players"]:
+                self.assertEqual(p["character_choices"], [])
+                self.assertEqual(p["farmhouse_choices"], [])
+                self.assertEqual(H._board_summary(p)["forest"], 6)
         self.assertGreater(len(seen), 4)
+        # An undealt choice is rejected; NPCs choose by themselves.
+        g = H.new_game(1, 1, "A")
+        g["players"][0]["npc"] = True
+        g["players"].append(H.new_player(2, "B"))
+        self.assertIsNone(H.start_game(g, random.Random(1)))
+        dealt = list(g["players"][0]["character_choices"])
+        undealt = next(c for c in H.CHARACTERS if c not in dealt)
+        self.assertIn("not dealt", H.apply_action(
+            g, 0, f"setup:char:{undealt}"))
+        H.autoplay_npcs(g, [])
+        # NPC chose by itself; now the human's setup turn.
+        self.assertEqual(g["phase"], "setup")
+        self.assertEqual(g["pending"]["player"], 1)
+        self.assertIn(g["players"][0]["character"], dealt)
+        self.assertIsNotNone(g["players"][0]["farmhouse"])
         # FB-0274/FB-0275: fertiliser/water/bucket markers on the
         # printed tracks (BGA data-val geometry), summary kept.
         root = os.path.join(os.path.dirname(__file__), "..", "..")
@@ -624,7 +701,7 @@ class WiringTests(unittest.TestCase):
         self.assertIn("qrco.de/beRZMd", js)
         self.assertIn('id="hvHowToOfficial"', html)
         self.assertIn("🎥 How to play - OFFICIAL", html)
-        self.assertEqual(bot.WEB_VER, 162)
+        self.assertEqual(bot.WEB_VER, 163)
         # FB-0247: action choice = prompt + big tappable tile cards,
         # not bare text buttons. FB-0248: workshop building tiles on
         # the Workshop board section + readable cards, tappable to build.

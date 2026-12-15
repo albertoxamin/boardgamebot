@@ -48,7 +48,7 @@ STATE_FILE = os.environ.get("FLIP7_STATE") or os.path.join(
 #                     -> legacy Telegram HTML5 Game; currently unused (no
 #                     /play command sends a game message)
 WEB_URL = os.environ.get("FLIP7_WEB_URL", "")
-WEB_VER = 162
+WEB_VER = 163
 GAME_URL = os.environ.get("FLIP7_GAME_URL", "")
 GAME_SHORT_NAME = os.environ.get("FLIP7_GAME_SHORT_NAME", "")
 # Mini App assets: per-game scripts in assets/<game>/scripts/, per-game
@@ -5770,7 +5770,7 @@ def harvest_keyboard(g):
         for opt in HV.available_spaces(g, actor):
             kb.append([{"text": opt["label"][:40],
                         "callback_data": f"hv:pl:{chat_id}:{opt['id']}"}])
-    elif g["phase"] == "pending":
+    elif g["phase"] in ("setup", "pending"):
         for opt in HV.pending_options(g)[:12]:
             if not opt.get("enabled", True):
                 continue
@@ -5800,7 +5800,7 @@ def harvest_board_json(g, viewer_id=None):
     npc_turn = cur is not None and _is_npc(cur)
     view = me if me is not None else (actor if npc_turn and actor is not None else 0)
     board = HV.state_for_player(g, view)
-    can_act = (board.get("phase") in ("sunrise", "placement", "pending")
+    can_act = (board.get("phase") in ("setup", "sunrise", "placement", "pending")
                and (me == actor or npc_turn))
     board.update({"chat_id": g.get("chat_id"), "actor": actor, "can_act": can_act,
                   "is_player": me is not None, "me": me if me is not None else 0,

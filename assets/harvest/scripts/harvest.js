@@ -193,13 +193,24 @@ const HV_CHARS = {1:['Mick the Badger','Savvy Supervisor','Extra Field Action an
   6:['River the Fox','Mischievous Merchant','Pay coin costs with fertilizer/water/coins in any mix.'],
   7:['Jaime the Bunny','Hasty Herald','Extra wheelbarrow; sunrise tiles give 1 fewer coin.'],
   8:['Penny the Pig','Curious Cultivator','All crops cost 1 fewer fertilizer to plant (min 0).']};
+// FB-0276/FB-0267: farmhouse tile sunrise effects, written under
+// the tile during the setup choice.
+const HV_FARMHOUSES = {1:'remove a forest tile, reveal its building into the workshop',
+  2:'bucket capacity +1 (water unchanged)', 3:'+2 coins',
+  4:'build from the workshop at row cost (3/2/1) or +1 coin',
+  5:'roll the forest die twice',
+  6:'gain a wheat seed, then upgrade a seed',
+  7:'pay 1 coin for +1 water, or +2 fertilizer',
+  8:'one field action (plant, tend, or harvest)'};
 
 function hvCharCard(p) {
   // FB-0236: chars.jpg is 8 cards left-to-right (BGA background-size
-  // 800% 119.0476%). FB-0273: no seat-order fallback — that made the
-  // first player always show the same character in the lobby; the
-  // engine deals a random distinct character on joining.
-  const id = p.character || 1;
+  // 800% 119.0476%). FB-0276: no character until setup — each player
+  // is dealt 2 character cards at the start and chooses 1, so the
+  // lobby shows a placeholder, never a seat-order fallback.
+  if (!p.character)
+    return `<div class="hv-charwrap"><div class="hv-char hv-charblank" role="img" aria-label="Character to choose">🎴</div><div class="hv-charname">${escapeHtml(p.name)}<br>Character to choose</div><div class="hv-charability">At the start you are dealt 2 character cards and choose 1.</div></div>`;
+  const id = p.character;
   const info = p.character_info || {};
   const name = info.name || (HV_CHARS[id] || [])[0] || '';
   const ability = info.ability || (HV_CHARS[id] || [])[1] || '';
@@ -237,11 +248,12 @@ function hvFarm(p, me) {
   }
   const farmClass = 'hv-farm hv-farm' + (p.index >= 0 && p.index < 4 ? String(p.index + 1) : '1');
   // FB-0255: farmhouse tile (first row of icons.png) in its space on
-  // the farm board (BGA .hrv-icon-farmhouse position). Older games
-  // without a dealt tile fall back to seat order.
-  const fh = p.farmhouse || ((p.index % 8) + 1);
-  const fhx = ((fh - 1) * 14.2857142857).toFixed(4);
-  const farmhouse = `<div class="hv-farmhouse" role="img" aria-label="Farmhouse tile" title="Farmhouse tile" style="background-position:${fhx}% 0"></div>`;
+  // the farm board (BGA .hrv-icon-farmhouse position). FB-0276: it
+  // is chosen at setup from 2 dealt tiles — before that, its space
+  // stays empty (no seat-order fallback).
+  const fh = p.farmhouse;
+  const fhx = fh ? ((fh - 1) * 14.2857142857).toFixed(4) : 0;
+  const farmhouse = fh ? `<div class="hv-farmhouse" role="img" aria-label="Farmhouse tile" title="Farmhouse tile" style="background-position:${fhx}% 0"></div>` : '';
   // FB-0274/FB-0275: track markers on the printed tracks, as on
   // BGA (sources/harvest/bga/harvest.css .hrv-icon[data-val]):
   // fertilizer symbol on the left track at the fertilizer level,
@@ -277,17 +289,17 @@ function hvRender() {
     // FB-0253: summary like BGA's player board — character portrait,
     // sunrise tile, wheelbarrows left/total, fertilizer /9, water
     // /bucket, coins, VP, and every seed type with its count.
-    const cid = p.character || 1; // FB-0273: dealt at random, no seat fallback
+    const cid = p.character || 0; // FB-0276: chosen at setup from 2 dealt
     const cinfo = p.character_info || {};
-    const cname = cinfo.name || (HV_CHARS[cid] || [])[0] || '';
+    const cname = cinfo.name || (HV_CHARS[cid] || [])[0] || 'Character to choose';
     // FB-0256: summary portrait = character icon from the second
     // row of chars.jpg (BGA .hrv-thumbnail geometry), not the card.
-    const cx = ((cid - 1) * 12.9310344828).toFixed(4);
+    const cx = cid ? ((cid - 1) * 12.9310344828).toFixed(4) : 0;
     const seeds = [['wheat', 1], ['strawberry', 2], ['blueberry_bush', 3],
                    ['pumpkin', 4]]
       .map(([k, n]) => hvIcon('seed' + n, (p.seeds || {})[k] || 0)).join(' ');
     return `<div class="hv-player ${i === b.current ? 'hv-active' : ''}">
-      <div class="hv-sumhead"><div class="hv-charmini" role="img" aria-label="${escapeHtml(cname)}" title="${escapeHtml(cname)}" style="background-position:${cx}% 100%"></div>
+      <div class="hv-sumhead">${cid ? `<div class="hv-charmini" role="img" aria-label="${escapeHtml(cname)}" title="${escapeHtml(cname)}" style="background-position:${cx}% 100%"></div>` : '<div class="hv-charmini hv-charminiblank" role="img" aria-label="Character to choose">🎴</div>'}
       <div><b>${escapeHtml(p.name)}</b><br><small>${escapeHtml(cname)}</small></div> ${sun}</div>
       <div class="hv-res">${hvIcon('worker' + ((i % 4) + 1), p.wheelbarrows_left)}/${p.wheelbarrows_total || 3}
         ${hvIcon('fert', p.fertilizer)}/${p.max_fertilizer || 9}
@@ -320,6 +332,25 @@ function hvRender() {
     html = '<p class="lobby-note">👁 Spectating — view only (join in Telegram to play)</p>';
   } else if (!b.can_act) {
     html = '<p>Waiting for the active player.</p>';
+  } else if (b.phase === 'setup') {
+    // FB-0276: setup draft — tap 1 of your 2 character cards, then
+    // 1 of your 2 farmhouse tiles (the cards/tiles themselves are
+    // the buttons, with what they do written under them).
+    const kind = (b.pending || {}).kind || '';
+    if (kind === 'setup_character') {
+      html = '<div class="hv-prompt">🎴 Setup — you were dealt 2 character cards: tap the one you want to play (the other returns to the box):</div><div class="hv-setuprow">' +
+        ((you && you.character_choices) || []).map(cid => {
+          const c = HV_CHARS[cid] || [];
+          const x = ((cid - 1) / 7 * 100).toFixed(4);
+          return `<button class="hv-choice hv-setupchoice" id="hvAct" data-act="setup:char:${cid}"><span class="hv-char" role="img" aria-label="${escapeHtml(c[0] || '')}" style="background-position:${x}% 0"></span><b>${escapeHtml(c[0] || '')}</b><span>${escapeHtml(c[1] || '')} — ${escapeHtml(c[2] || '')}</span><span class="hv-tap">👆 tap to choose</span></button>`;
+        }).join('') + '</div>';
+    } else {
+      html = '<div class="hv-prompt">🏡 Setup — you were dealt 2 farmhouse tiles: tap the one for your farm board (50-point side down; the other returns to the box):</div><div class="hv-setuprow">' +
+        ((you && you.farmhouse_choices) || []).map(fh => {
+          const x = ((fh - 1) * 14.2857142857).toFixed(4);
+          return `<button class="hv-choice hv-setupchoice" id="hvAct" data-act="setup:fh:${fh}"><span class="hv-fhtile" role="img" aria-label="Farmhouse tile" style="background-position:${x}% 0"></span><b>Farmhouse tile</b><span>At sunrise: ${escapeHtml(HV_FARMHOUSES[fh] || '')}</span><span class="hv-tap">👆 tap to choose</span></button>`;
+        }).join('') + '</div>';
+    }
   } else if (b.phase === 'sunrise') {
     // FB-0247: choosing was bare text buttons detached from the
     // tiles. Now a clear prompt + the sunrise tiles themselves as

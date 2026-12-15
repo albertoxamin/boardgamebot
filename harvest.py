@@ -70,7 +70,11 @@ HARVEST_FERT = {"wheat": 1, "strawberry": 0, "pumpkin": 0, "blueberry": 0}
 # the engine too, so a 3x1 wheat can never overlap another tile.
 PLOT_ROWS = 6
 PLOT_COLS = 6
-START_FORESTS = [(0, 4), (2, 1)]  # 2x2 anchors
+# FB-0276: setup places 6 building tiles face-down (forest side)
+# on the farm board, covering the field spaces as in Annalisa's
+# photo: the whole right-hand 4x6, leaving the brown 2x4 fields
+# (top left) and the 2x2 farmhouse corner (bottom left) open.
+START_FORESTS = [(0, 2), (0, 4), (2, 2), (2, 4), (4, 2), (4, 4)]
 HOUSE_CELLS = [(4, 0), (4, 1), (5, 0), (5, 1)]
 
 SUNRISE_TILES = [
@@ -312,14 +316,19 @@ def new_player(user_id, name):
         "vp_tokens": 0,
         "forests_cleared": 0,
         "character": None,
+        "farmhouse": None,
+        "character_choices": [],
+        "farmhouse_choices": [],
     }
 
 def ensure_characters(g, rng=None):
-    """FB-0273: deal each player a random distinct character as
-    soon as they are in the lobby (creator included), instead of
-    only at start — before, the Mini App fell back to seat order in
-    the lobby, so the first player always showed the same character.
-    Already-dealt characters are kept."""
+    """Legacy games only: fill in a random distinct character for
+    anyone seated without one. FB-0276 supersedes FB-0273's lobby
+    deal — at setup each player is dealt 2 character cards and
+    chooses 1, so nothing is dealt in the lobby any more and this
+    must not pre-empt that choice."""
+    if g.get("phase") in ("lobby", "setup"):
+        return g
     rng = rng or random.Random()
     taken = {p.get("character") for p in g.get("players", [])}
     taken.discard(None)
@@ -373,9 +382,8 @@ def new_game(chat_id, creator_id, creator_name, rng=None):
         "events": [],
         "winner": None,
     }
-    # FB-0273: the creator's character is drawn at random right
-    # away, not fixed by seat order in the lobby.
-    ensure_characters(g, rng)
+    # FB-0276: no character in the lobby — characters are dealt
+    # (2 each, choose 1) when the game starts.
     return g
 
 def start_game(g, rng=None):
@@ -390,17 +398,46 @@ def start_game(g, rng=None):
     _fill_market(g, rng)
     g["occupancy"] = {}
     g["workshop"] = _building_market(rng)
-
-    # FB-0273: characters were dealt at random on joining; fill in
-    # anyone who joined through a path that did not deal one, and
-    # keep the dealt ones (no re-deal at start).
-    ensure_characters(g, rng)
-    # FB-0255: farmhouse tiles (first row of icons.png, 8 tiles),
-    # dealt distinct like the characters, shown on the farm board.
+    # FB-0276 setup (rulebook): shuffle the Character Cards and
+    # Farmhouse Tiles separately and deal each player 2 of each;
+    # each player selects 1 character and 1 farmhouse to use and
+    # returns the others to the box. The character then sits next
+    # to their farm board and the farmhouse tile in its space on
+    # the board (50-point side down). Each player also takes 6
+    # building tiles face-down (forest side) covering the field
+    # spaces as shown — that is the fresh board (_new_board,
+    # START_FORESTS). Choices are made in seat order (pending
+    # setup_character, then setup_farmhouse) before round 1.
+    characters = list(CHARACTERS)
+    rng.shuffle(characters)
     farmhouses = list(range(1, 9))
     rng.shuffle(farmhouses)
     for p in g["players"]:
-        p["farmhouse"] = farmhouses.pop()
+        p["board"] = _new_board()
+        p["buildings"] = []
+        p["forests_cleared"] = 0
+        p["character"] = None
+        p["farmhouse"] = None
+        p["character_choices"] = [characters.pop(), characters.pop()]
+        p["farmhouse_choices"] = [farmhouses.pop(), farmhouses.pop()]
+        p["bucket_cap"] = 3
+        p["sunrise"] = None
+    g["round"] = 1
+    g["phase"] = "setup"
+    g["turn_order"] = list(range(len(g["players"])))
+    g["turn_index"] = 0
+    g["pending"] = {"kind": "setup_character", "player": 0}
+    g["events"].append(
+        "🎴 Setup: each player was dealt 2 character cards and 2 "
+        "farmhouse tiles — choose 1 of each. 6 building tiles lie "
+        "face-down (forest side) on every farm board.")
+    return None
+
+def _begin_round_one(g, rng):
+    """Setup choices are all made: deal sunrise tiles (character
+    effects like Leland's bucket / Jaime's wheelbarrows now known),
+    set up Mayor Gairy for solo, and open round 1 sunrise."""
+    for p in g["players"]:
         if p["character"] == 3:  # Leland: bucket starts at 6
             p["bucket_cap"] = 6
         p["sunrise"] = g["sunrise_deck"].pop()
@@ -418,6 +455,7 @@ def start_game(g, rng=None):
                            "Interrupting Cow, will block action spaces.")
     else:
         g["gairy"] = None
+    g["pending"] = None
     g["round"] = 1
     g["phase"] = "sunrise"
     _setup_sunrise_display(g, rng)
@@ -475,7 +513,7 @@ def _set_placement_order(g):
     g["turn_index"] = 0
 
 def current_player(g):
-    if g.get("phase") not in ("sunrise", "placement", "pending"):
+    if g.get("phase") not in ("setup", "sunrise", "placement", "pending"):
         return None
     if not g.get("turn_order"):
         return None
@@ -1040,7 +1078,18 @@ def pending_options(g):
     kind = pnd["kind"]
     p = g["players"][pnd["player"]]
     opts = []
-    if kind == "fh_build":
+    if kind == "setup_character":
+        for cid in p.get("character_choices", []):
+            ch = CHARACTERS[cid]
+            opts.append({"id": f"setup:char:{cid}",
+                         "label": f"{ch['name']} — {ch['ability']}: {ch['text']}",
+                         "enabled": True})
+    elif kind == "setup_farmhouse":
+        for fh in p.get("farmhouse_choices", []):
+            opts.append({"id": f"setup:fh:{fh}",
+                         "label": f"Farmhouse tile: {FARMHOUSE_EFFECTS[fh]}",
+                         "enabled": True})
+    elif kind == "fh_build":
         for i, b in enumerate(g.get("workshop", [])[:4]):
             cost = FH_ROW_COSTS[i]
             opts.append({"id": f"fh:build:{i}",
@@ -1265,6 +1314,36 @@ def apply_action(g, player_index, action_id, rng=None):
     p = g["players"][player_index]
     _ensure_board(p)
 
+    if kind == "setup_character":
+        if not action_id.startswith("setup:char:"):
+            return "Choose a character card."
+        cid = int(action_id.split(":")[2])
+        if cid not in p.get("character_choices", []):
+            return "That character was not dealt to you."
+        p["character"] = cid
+        p["character_choices"] = []  # the other returns to the box
+        ch = CHARACTERS[cid]
+        g["events"].append(
+            f"🎴 {p['name']} chose {ch['name']} ({ch['ability']}).")
+        g["pending"] = {"kind": "setup_farmhouse", "player": player_index}
+        return None
+    if kind == "setup_farmhouse":
+        if not action_id.startswith("setup:fh:"):
+            return "Choose a farmhouse tile."
+        fh = int(action_id.split(":")[2])
+        if fh not in p.get("farmhouse_choices", []):
+            return "That farmhouse tile was not dealt to you."
+        p["farmhouse"] = fh
+        p["farmhouse_choices"] = []  # the other returns to the box
+        g["events"].append(
+            f"🏡 {p['name']} placed their farmhouse tile "
+            f"({FARMHOUSE_EFFECTS[fh]}).")
+        nxt = player_index + 1
+        if nxt < len(g["players"]):
+            g["turn_index"] = nxt
+            g["pending"] = {"kind": "setup_character", "player": nxt}
+            return None
+        return _begin_round_one(g, rng)
     if kind == "fh_build":
         if action_id == "fh:coin":
             p["coins"] += 1
@@ -1789,9 +1868,8 @@ def _board_summary(p):
     return counts
 
 def state_for_player(g, player_index):
-    # FB-0273: anyone seated without a character (join/rematch/NPC
-    # paths) gets a random distinct one before rendering, so the
-    # Mini App never falls back to seat order.
+    # Legacy in-progress games: fill a missing character. Lobby /
+    # setup games are left alone (FB-0276 choice still to make).
     ensure_characters(g)
     for pl in g.get("players", []):
         _ensure_board(pl)
@@ -1800,7 +1878,7 @@ def state_for_player(g, player_index):
         "phase": g.get("phase"),
         "round": g.get("round"),
         "you": player_index,
-        "current": (g["turn_order"][g["turn_index"]] if g.get("turn_order") and g.get("phase") in ("sunrise","placement","pending") and g["turn_index"] < len(g["turn_order"]) else None),
+        "current": (g["turn_order"][g["turn_index"]] if g.get("turn_order") and g.get("phase") in ("setup","sunrise","placement","pending") and g["turn_index"] < len(g["turn_order"]) else None),
         "players": [
             {
                 "index": i,
@@ -1824,6 +1902,12 @@ def state_for_player(g, player_index):
                 "character": pl.get("character"),
                 "character_info": CHARACTERS.get(pl.get("character")),
                 "farmhouse": pl.get("farmhouse"),
+                # FB-0276: dealt choices are private — only the
+                # viewing player's own 2+2 are sent.
+                "character_choices": (list(pl.get("character_choices", []))
+                                      if i == player_index else []),
+                "farmhouse_choices": (list(pl.get("farmhouse_choices", []))
+                                      if i == player_index else []),
                 "score": _score_player(pl),
             } for i, pl in enumerate(g["players"])
         ],
@@ -2020,7 +2104,7 @@ def npc_move(g, events=None, rng=None):
         best = max(opts, key=lambda o: _npc_space_value(g, cur, o["id"])
                    + rng.random() * 2)
         err = place_wheelbarrow(g, pi, best["id"], rng)
-    elif g["phase"] == "pending":
+    elif g["phase"] in ("setup", "pending"):
         choice = _npc_pending_choice(g, cur)
         if choice is None:
             return "npc-has-no-move"
@@ -2036,7 +2120,7 @@ def autoplay_npcs(g, events=None, rng=None):
     """FB-0230: keep playing NPC steps until a human must act (or the
     game ends) — same pattern as fugu/cafebaras autoplay_npcs."""
     guard = 0
-    while g.get("phase") in ("sunrise", "placement", "pending") and guard < 1000:
+    while g.get("phase") in ("setup", "sunrise", "placement", "pending") and guard < 1000:
         guard += 1
         cur = current_player(g)
         if cur is None or not cur.get("npc"):
@@ -2050,7 +2134,7 @@ def autoplay_npcs(g, events=None, rng=None):
 
 
 RULES = (
-    "Harvest (1-4p, 4 rounds). Each round: sunrise pick (lowest first) swaps your sunrise tile and triggers its bonus; "
+    "Harvest (1-4p, 4 rounds). Setup: each player is dealt 2 character cards and 2 farmhouse tiles and chooses 1 of each (the others return to the box); 6 building tiles lie face-down (forest side) on each farm board. Each round: sunrise pick (lowest first) swaps your sunrise tile and triggers its bonus; "
     "then in sunrise order place 3 wheelbarrows to take actions. "
     "General Store: +1 fertilizer / fill bucket for 1 coin / buy seeds (wheat1 strawberry2 blueberry bush3 pumpkin4). "
     "Fields: pay round coins for 3-action slot, or take 1 action and gain +1 water/fertilizer; actions are Plant (pay fert), Tend (pay water, add crop/blueberry), Harvest (remove all crops for coins/VP/fert; bush stays). "

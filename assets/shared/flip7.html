@@ -917,7 +917,15 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .kn-boardrow{display:flex;gap:8px;flex-wrap:wrap}
 .kn-slot{display:flex;flex-direction:column;align-items:center;gap:2px}
 .kn-slotlabel{width:34px;height:14px;background-image:url(/assets/knarr/images/knarr-colors.png);background-size:500% 100%;background-repeat:no-repeat;border-radius:3px}
-.kn-card{width:64px;aspect-ratio:120/221;background-image:url(/assets/knarr/images/knarr-cards.jpg);background-size:2100% 100%;background-repeat:no-repeat;border-radius:6px;border:1px solid #334155;flex:none}
+.kn-card{width:64px;aspect-ratio:120/221;background-image:url(/assets/knarr/images/knarr-cards.jpg);background-size:2100% 100%;background-repeat:no-repeat;border-radius:6px;border:1px solid #334155;flex:none;position:relative;transition:transform .15s}
+.kn-cardwrap{display:flex;flex-direction:column;align-items:center;gap:2px;width:76px}
+.kn-carddesc{font-size:10px;line-height:1.25;color:#e2e8f0;text-align:center}
+.kn-crewdesc{max-width:64px;margin-top:2px}
+/* FB-0280: hover/tap enlarges the card in place (transform, no reflow),
+   like .ftr-card:hover / .tiley:hover. */
+.kn-card:hover,.kn-card:active{transform:scale(2);transform-origin:50% 100%;z-index:30;box-shadow:0 8px 24px #000c}
+.kn-dest{position:relative;transition:transform .15s}
+.kn-dest:hover,.kn-dest:active{transform:scale(1.6);transform-origin:50% 100%;z-index:30;box-shadow:0 8px 24px #000c}
 .kn-card.kn-mini{width:52px}
 .kn-card.kn-overlap{margin-top:-72px}
 .kn-card.kn-empty{background:#1e293b;border-style:dashed}
@@ -1398,6 +1406,6 @@ window.PXSCROLL={
 <script data-cfasync="false" src="/assets/cafebaras/scripts/cafebaras.js?v=2"></script>
 <script data-cfasync="false" src="/assets/harvest/scripts/harvest.js?v=20"></script>
 <script data-cfasync="false" src="/assets/rivervalleyglassworks/scripts/rivervalleyglassworks.js?v=8"></script>
-<script data-cfasync="false" src="/assets/knarr/scripts/knarr.js?v=1"></script>
+<script data-cfasync="false" src="/assets/knarr/scripts/knarr.js?v=2"></script>
 <script data-cfasync="false" src="/assets/agentavenue/scripts/agentavenue.js?v=1"></script>
 </body></html>

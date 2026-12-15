@@ -28,7 +28,36 @@ function knCard(card, act, cls) {
   const click = act ? ` kn-clickable" data-kn-act="${escapeHtml(act)}` : '';
   return `<div class="kn-card ${cls || ''}${click}" ` +
     `style="background-position:${(idx / 20 * 100).toFixed(2)}% 0" ` +
-    `title="${KN_COLORS[card.color]} Viking — ${KN_GAIN_LABEL[KN_GAINS[card.gain]]}"></div>`;
+    `title="${knCardDesc(card)}"></div>`;
+}
+// FB-0280: short description shown under each card (colour + the asset
+// its icon gives when its column is recruited), mirroring the spots
+// tiledesc / fellowship card-description pattern.
+function knCardDesc(card) {
+  if (!card) return 'empty';
+  const color = KN_COLORS[card.color];
+  return color.charAt(0).toUpperCase() + color.slice(1) +
+    ' Viking — ' + KN_GAIN_LABEL[KN_GAINS[card.gain]];
+}
+function knCardWithDesc(card, act, cls) {
+  return '<div class="kn-cardwrap">' + knCard(card, act, cls) +
+    `<div class="kn-carddesc">${escapeHtml(knCardDesc(card))}</div></div>`;
+}
+// Crew cards overlap, so a description between them would break the
+// column: list every card's asset, top to bottom, under the column.
+function knCrewDesc(cards) {
+  if (!cards.length) return '';
+  const assets = cards.map(c => KN_GAIN_LABEL[KN_GAINS[c.gain]]).join(' + ');
+  return `<div class="kn-carddesc kn-crewdesc" title="Column assets, top to bottom">${escapeHtml(assets)}</div>`;
+}
+function knCostWords(d) {
+  const cost = d.cost || [];
+  if (cost[0] === 'diff') return cost.length + ' different colours';
+  if (cost[0] === 'same') return cost.length + ' same colour';
+  return cost.map(c => KN_COLORS[c]).join(' + ');
+}
+function knTradeLabel(d) {
+  return (d.trade || []).map(a => a ? KN_GAIN_LABEL[a] : '–').join(' / ');
 }
 function knDest(b, destId, act, cls) {
   const d = (b.destinations || {})[String(destId)];
@@ -36,13 +65,15 @@ function knDest(b, destId, act, cls) {
   const row = d.type === 1 ? d.id : d.id - 20;
   const click = act ? ` kn-clickable" data-kn-act="${escapeHtml(act)}` : '';
   const cost = knCostLabel(d);
-  const costText = (d.cost[0] === 'diff' || d.cost[0] === 'same')
-    ? cost : d.cost.map(c => KN_COLORS[c]).join(' ');
   const gain = knAssetsLabel(d.gain) || '—';
+  const type = d.type === 1 ? 'Trading Lands' : 'Lands of Influence';
+  const desc = `${type} — cost ${knCostWords(d)}, gain ${gain}, ` +
+    `trade ${knTradeLabel(d)}`;
   return `<div class="kn-destwrap"><div class="kn-dest ${cls || ''}${click}" ` +
     `style="background-position:${d.type === 1 ? 0 : 100}% ${(row / 20 * 100).toFixed(2)}%" ` +
-    `title="${d.type === 1 ? 'Trading Lands' : 'Lands of Influence'} #${d.id}: cost ${costText}, gain ${gain}"></div>` +
-    `<div class="kn-destlabel">#${d.id} ${cost} → ${gain}</div></div>`;
+    `title="#${d.id}: ${desc}"></div>` +
+    `<div class="kn-destlabel">#${d.id} ${cost} → ${gain}</div>` +
+    `<div class="kn-carddesc">${escapeHtml(desc)}</div></div>`;
 }
 function knCostLabel(d) {
   const cost = d.cost || [];
@@ -82,7 +113,7 @@ function knMain(b) {
     '</div><div class="kn-boardrow">';
   html += (b.board || []).map((card, slot) =>
     `<div class="kn-slot"><div class="kn-slotlabel" style="background-position:${slot / 4 * 100}% 0"></div>` +
-    knCard(card, knCan(b, 'pick' + slot) ? 'pick' + slot : '',
+    knCardWithDesc(card, knCan(b, 'pick' + slot) ? 'pick' + slot : '',
       b.step === 'recruit_pick' && slot + 1 === b.recruit_color ? 'kn-target' : '') +
     '</div>').join('');
   html += '</div>';
@@ -111,7 +142,7 @@ function knPlayer(b, p, i) {
         (selected[color + '_' + j] ? ' kn-selected' : '');
       return knCard(card, act, cls);
     }).join('');
-    crew += '</div>';
+    crew += knCrewDesc(cards) + '</div>';
   }
   crew += '</div>';
   const dests = (p.destinations || []).length
@@ -119,7 +150,7 @@ function knPlayer(b, p, i) {
     : '';
   const hand = me && (p.hand || []).length
     ? '<div class="kn-section">🖐 Your hand — tap a Viking to recruit it</div><div class="kn-hand">' +
-      p.hand.map((card, j) => knCard(card, knCan(b, 'recruit' + j) ? 'recruit' + j : '')).join('') + '</div>'
+      p.hand.map((card, j) => knCardWithDesc(card, knCan(b, 'recruit' + j) ? 'recruit' + j : '')).join('') + '</div>'
     : `<div class="kn-line">🖐 Hand: ${p.hand_count} card${p.hand_count === 1 ? '' : 's'}</div>`;
   return `<div class="kn-player${b.phase === 'play' && i === b.current ? ' kn-current' : ''}">` +
     `<div class="kn-phead"><b>${b.phase === 'play' && i === b.current ? '▶️ ' : ''}${escapeHtml(p.name)}${p.npc ? ' 🤖' : ''}${me ? ' (you)' : ''}</b>` +

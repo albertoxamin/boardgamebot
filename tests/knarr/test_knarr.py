@@ -150,3 +150,24 @@ def test_state_hides_other_hands():
     assert len(state["players"][0]["hand"]) == 3
     assert state["players"][1]["hand"] == []
     assert state["players"][1]["hand_count"] == 3
+
+
+def test_fb0280_card_descriptions_and_hover_enlarge():
+    root = Path(__file__).resolve().parents[2]
+    js = (root / "assets/knarr/scripts/knarr.js").read_text()
+    html = (root / "assets/shared/flip7.html").read_text()
+    # Description under hand and board Vikings, crew column assets under
+    # the (overlapping) column, destination type/cost/gain/trade under
+    # each destination card.
+    assert "function knCardDesc(card)" in js
+    assert "kn-carddesc" in js and "kn-cardwrap" in js
+    assert js.count("knCardWithDesc(card") == 3  # definition + board + hand
+    assert "knCrewDesc(cards)" in js
+    assert "knCostWords(d)" in js and "knTradeLabel(d)" in js
+    assert "trade ${knTradeLabel(d)}" in js
+    # Hover/tap enlarges in place via transform (no reflow), above
+    # neighbours, for both Viking and destination cards.
+    assert ".kn-card:hover,.kn-card:active{transform:scale(2)" in html
+    assert ".kn-dest:hover,.kn-dest:active{transform:scale(1.6)" in html
+    assert ".kn-carddesc{" in html
+    assert "knarr.js?v=2" in html

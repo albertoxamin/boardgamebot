@@ -62,7 +62,16 @@ function hvFarm(p, me) {
       const cell = (p.board && p.board[r] && p.board[r][c]) || {};
       const kind = cell.kind || 'empty';
       const label = cell.name || kind;
-      cells += `<div class="hv-plot hv-${kind}" title="${escapeHtml(label)}">${hvCrop(cell)}${kind === 'forest' ? '🌲' : kind === 'building' ? '🏠' : ''}</div>`;
+      // FB-0238: sit each tile exactly on a printed plot of the
+      // player-board art. BGA cell geometry (sources/harvest/bga/
+      // harvest.css .hrv-x*/.hrv-y*/.hrv-cell): 6x6 plots starting at
+      // left 16.1972%/top 8.7179%, step 11.3099%/13.7265%, cell
+      // 10.9859% x 13.3333%. Our 4x4 board maps onto the centred
+      // columns 1-4, rows 0-3, so tiles overlap the printed squares
+      // instead of floating off-centre across them.
+      const left = (27.5070 + c * 11.3099).toFixed(4);
+      const top = (8.7179 + r * 13.7265).toFixed(4);
+      cells += `<div class="hv-plot hv-${kind}" style="left:${left}%;top:${top}%" title="${escapeHtml(label)}">${hvCrop(cell)}${kind === 'forest' ? '🌲' : kind === 'building' ? '🏠' : ''}</div>`;
     }
   }
   const farmClass = 'hv-farm hv-farm' + (p.index >= 0 && p.index < 4 ? String(p.index + 1) : '1');

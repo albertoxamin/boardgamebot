@@ -309,7 +309,14 @@ class WiringTests(unittest.TestCase):
         self.assertIn("'hv-farm hv-farm'", js)
         self.assertIn("hvCharCard", js)
         self.assertIn("harvest-chars.jpg", html)
-        self.assertIn("harvest.js?v=5", html)
+        # FB-0238: tiles must sit exactly on the printed plots (BGA
+        # cell geometry), not in a padded 4x4 grid floating over them.
+        self.assertIn("27.5070 + c * 11.3099", js)
+        self.assertIn("8.7179 + r * 13.7265", js)
+        self.assertIn(".hv-plot{position:absolute;width:10.9859%;"
+                      "height:13.3333%", html)
+        self.assertNotIn("padding:16% 10% 8% 12%", html)
+        self.assertIn("harvest.js?v=6", html)
         readme = open(os.path.join(root, "README.md")).read()
         self.assertIn("River Valley Glassworks (1-5 players)", readme)
         self.assertIn("boardgame/407297/river-valley-glassworks", readme)

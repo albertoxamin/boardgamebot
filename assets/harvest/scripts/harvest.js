@@ -1,4 +1,4 @@
-const HV_ = {chat_id: null, init: '', board: null, timer: null};
+const HV_ = {chat_id: null, init: '', board: null, timer: null, sig: ''};
 
 function hvLog(s) {
   const e = document.getElementById('hvLog');
@@ -55,6 +55,11 @@ function hvFarm(p, me) {
 function hvRender() {
   const b = HV_.board;
   if (!b) return;
+  // Same anti-flicker guard as RVG (FB-0228): don't repaint the whole
+  // board on every 3s poll when nothing changed.
+  const sig = JSON.stringify(b);
+  if (sig === HV_.sig) return;
+  HV_.sig = sig;
   const turn = document.getElementById('hvTurn');
   const me = b.me || 0;
   const you = b.players && b.players[me];

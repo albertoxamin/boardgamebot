@@ -1,4 +1,4 @@
-const RVG_ = {chat_id: null, init: '', board: null, timer: null, pending: false, retry: null};
+const RVG_ = {chat_id: null, init: '', board: null, timer: null, pending: false, retry: null, sig: ''};
 
 const RVG_COLORS = ['white', 'purple', 'cobalt', 'turqoise', 'green', 'arctic', 'orange', 'yellow', 'black'];
 const RVG_SHAPES = ['circle', 'oval', 'rhombus', 'pentagon', 'heart', 'triangle'];
@@ -92,6 +92,13 @@ function rvgPlayer(p, b, i) {
 function rvgRender() {
   const b = RVG_.board;
   if (!b) return;
+  // FB-0228: the 3s poll re-rendered the whole board (river tiles,
+  // lake, glassworks) even when nothing changed — that repaint is the
+  // flicker. Skip the render when the board is identical (Artichokes
+  // sig pattern).
+  const sig = JSON.stringify(b);
+  if (sig === RVG_.sig) return;
+  RVG_.sig = sig;
   const turn = document.getElementById('rvTurn');
   const me = b.me || 0;
   const cur = (b.current !== null && b.current !== undefined) ? (b.players[b.current] || {}).name : '';

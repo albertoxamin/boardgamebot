@@ -358,6 +358,25 @@ class WiringTests(unittest.TestCase):
         self.assertEqual(wp["fertilizer"], 1)
         self.assertTrue(all(c["kind"] == "empty"
                             for row in wp["board"] for c in row))
+        # FB-0270: blueberry bush occupies 1 vertical x 2 horizontal
+        # squares, cannot overlap another tile, and stays on the
+        # board (both squares) after its berries are harvested.
+        bp = H.new_player(9, "Bea")
+        self.assertTrue(H._can_plant_at(bp, "blueberry_bush", 0, 0))
+        self.assertFalse(H._can_plant_at(bp, "blueberry_bush", 0, 5))
+        self.assertFalse(H._can_plant_at(bp, "blueberry_bush", 0, 3))
+        H._place_crop(bp, "blueberry_bush", 0, 0)
+        self.assertEqual(bp["board"][0][1]["crop"], "blueberry_bush")
+        self.assertFalse(H._can_plant_at(bp, "strawberry", 0, 1))
+        self.assertEqual(H._count_crop_tiles(bp, "blueberry_bush"), 1)
+        bp["board"][0][0]["has_blueberry"] = True
+        H._do_harvest(g, bp)
+        self.assertEqual(bp["board"][0][0]["kind"], "crop")
+        self.assertEqual(bp["board"][0][1]["kind"], "crop")
+        self.assertFalse(bp["board"][0][0]["has_blueberry"])
+        # Pumpkin is the 2x2 crop (BGA shape 40-43).
+        self.assertFalse(H._can_plant_at(bp, "pumpkin", 0, 0))
+        self.assertTrue(H._can_plant_at(bp, "pumpkin", 3, 3))
         # Penny plants for 1 fewer fertilizer; Floyd builds free;
         # River pays coin costs with fertilizer/water; Jaime has an
         # extra wheelbarrow; Leland's bucket starts at 6.
@@ -440,7 +459,7 @@ class WiringTests(unittest.TestCase):
         self.assertIn(".hv-plot{position:absolute;width:10.9859%;"
                       "height:13.3333%", html)
         self.assertNotIn("padding:16% 10% 8% 12%", html)
-        self.assertIn("harvest.js?v=16", html)
+        self.assertIn("harvest.js?v=17", html)
         readme = open(os.path.join(root, "README.md")).read()
         self.assertIn("River Valley Glassworks (1-5 players)", readme)
         self.assertIn("boardgame/407297/river-valley-glassworks", readme)
@@ -473,7 +492,7 @@ class WiringTests(unittest.TestCase):
         self.assertIn("qrco.de/beRZMd", js)
         self.assertIn('id="hvHowToOfficial"', html)
         self.assertIn("🎥 How to play - OFFICIAL", html)
-        self.assertEqual(bot.WEB_VER, 159)
+        self.assertEqual(bot.WEB_VER, 160)
         # FB-0247: action choice = prompt + big tappable tile cards,
         # not bare text buttons. FB-0248: workshop building tiles on
         # the Workshop board section + readable cards, tappable to build.

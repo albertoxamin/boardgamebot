@@ -178,12 +178,15 @@ def _crop_tile(crop, tended=False, blueberry=False, anchor=True):
     return {"kind": "crop", "crop": crop, "tended": tended,
             "has_blueberry": blueberry, "anchor": anchor}
 
-# FB-0265: a wheat tile occupies 3 vertical x 1 horizontal squares
-# of the personal board (BGA .hrv-icon-crop1 is 60x219, three 73px
-# cells tall), drawn with the wheat symbol from icons.png. The
-# other crops still occupy one square here. Only the anchor square
-# counts as the crop for harvest/scoring/tending.
-CROP_SHAPE = {"wheat": (3, 1)}
+# FB-0265/FB-0270: crop footprints on the personal board, as
+# (rows, cols) — wheat 3 vertical x 1 horizontal (BGA shape 10/11),
+# blueberry bush 1 vertical x 2 horizontal (shape 30/31, the bush
+# tile in icons.png), pumpkin 2x2 (shape 40-43), strawberry 1x1.
+# A crop can only be planted where its whole footprint is empty,
+# never overlapping another tile. Only the anchor square counts
+# as the crop for harvest/scoring/tending.
+CROP_SHAPE = {"wheat": (3, 1), "blueberry_bush": (1, 2),
+              "pumpkin": (2, 2)}
 
 def _crop_shape(crop):
     return CROP_SHAPE.get(crop, (1, 1))
@@ -905,7 +908,8 @@ def pending_options(g):
         for r in range(PLOT_ROWS):
             for c in range(PLOT_COLS):
                 if _can_plant_at(p, s, r, c):
-                    shape = " (3x1)" if s == "wheat" else ""
+                    h, w = _crop_shape(s)
+                    shape = f" ({h}x{w})" if (h, w) != (1, 1) else ""
                     opts.append({"id": f"plot:{r}:{c}", "label": f"Plot {r+1},{c+1}{shape}", "enabled": True})
         opts.append({"id": "back", "label": "Back", "enabled": True})
     elif kind == "tend_pick":
@@ -981,7 +985,8 @@ def pending_options(g):
         for r in range(PLOT_ROWS):
             for c in range(PLOT_COLS):
                 if _can_plant_at(p, s, r, c):
-                    shape = " (3x1)" if s == "wheat" else ""
+                    h, w = _crop_shape(s)
+                    shape = f" ({h}x{w})" if (h, w) != (1, 1) else ""
                     opts.append({"id": f"plot:{r}:{c}", "label": f"Plot {r+1},{c+1}{shape}", "enabled": True})
         opts.append({"id": "back", "label": "Back", "enabled": True})
     elif kind == "tend_pick_free":
@@ -1037,7 +1042,7 @@ def _can_tend(p):
 def _has_tendable_any(p):
     for row in p["board"]:
         for cell in row:
-            if cell.get("kind") == "crop":
+            if _is_crop_anchor(cell):
                 crop = cell.get("crop")
                 if crop == "blueberry_bush" and not cell.get("has_blueberry"):
                     return True
@@ -1544,7 +1549,8 @@ def _do_harvest(g, p):
             crop = cell.get("crop")
             types.add("blueberry" if crop == "blueberry_bush" and cell.get("has_blueberry") else crop)
             if not cell.get("anchor", True):
-                p["board"][r][c] = _empty_plot()
+                if crop != "blueberry_bush":
+                    p["board"][r][c] = _empty_plot()
                 continue
             if crop == "blueberry_bush":
 
@@ -1733,7 +1739,7 @@ def _npc_pending_choice(g, p):
         # fields -> tend_pick (only Back) -> fields forever.
         free = kind == "ta_fields"
         can_tend = any(
-            cell.get("kind") == "crop" and (
+            _is_crop_anchor(cell) and (
                 (cell.get("crop") == "blueberry_bush"
                  and not cell.get("has_blueberry")
                  and (free or p["water"] >= TEND_WATER["blueberry_bush"]))

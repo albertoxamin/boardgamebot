@@ -140,10 +140,19 @@ function hvCrop(cell) {
   // (hv-crop1) stretched over the three squares.
   if (cell.crop === 'wheat')
     return '<span class="hv-icon hv-wheattile" title="wheat (3x1)"></span>';
-  const map = {wheat: 'hv-crop1', strawberry: 'hv-crop2', pumpkin: 'hv-crop3', blueberry_bush: 'hv-crop4'};
-  let out = `<span class="hv-icon ${map[cell.crop] || ''}" title="${escapeHtml(cell.crop)}"></span>`;
-  if (cell.has_blueberry) out += '<span class="hv-berry">🫐</span>';
-  return out;
+  // FB-0270: blueberry bush = the bush tile from icons.png
+  // (BGA .hrv-icon-bush), 1 vertical x 2 horizontal squares;
+  // tended berries (hv-crop3) sit on top of it. Pumpkin is the
+  // 2x2 hv-crop4 tile (the two were swapped before).
+  if (cell.crop === 'blueberry_bush') {
+    let out = '<span class="hv-icon hv-bushtile" title="blueberry bush (1x2)"></span>';
+    if (cell.has_blueberry)
+      out += '<span class="hv-icon hv-berrytile" title="blueberries"></span>';
+    return out;
+  }
+  if (cell.crop === 'pumpkin')
+    return '<span class="hv-icon hv-pumpkintile" title="pumpkin (2x2)"></span>';
+  return `<span class="hv-icon hv-crop2" title="${escapeHtml(cell.crop)}"></span>`;
 }
 
 // FB-0250: [name, ability, ability description] — the description is

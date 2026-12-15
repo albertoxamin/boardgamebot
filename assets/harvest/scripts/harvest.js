@@ -27,11 +27,46 @@ function hvIcon(kind, n) {
   return cls ? `<span class="hv-icon ${cls}"></span>${n === undefined ? '' : n}` : '';
 }
 
-function hvSunTile(tile) {
+function hvSunTile(tile, big) {
   if (!tile) return '<span class="hv-sunblank">?</span>';
   const x = {1: 0, 2: 25, 3: 50, 4: 75, 5: 100, 6: 0, 7: 25, 8: 50, 9: 75, 10: 100}[tile.id] || 0;
   const y = {1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 33.3333, 7: 33.3333, 8: 33.3333, 9: 33.3333, 10: 66.6667}[tile.id] || 0;
-  return `<span class="hv-sun" style="background-position:${x}% ${y}%"></span>`;
+  return `<span class="hv-sun${big ? ' hv-sunbig' : ''}" style="background-position:${x}% ${y}%"></span>`;
+}
+
+// FB-0248: the available building tiles, as readable cards (and, in
+// mini form, overlaid on the Workshop section of the board itself).
+// When a build choice is pending the cards are tappable.
+function hvWorkshopAct(b, i) {
+  if (!b.can_act) return null;
+  const opt = (b.pending_options || []).find(o =>
+    (o.id === 'ws:build:' + i || o.id === 'rose:build:' + i) &&
+    o.enabled !== false);
+  return opt ? opt.id : null;
+}
+
+// FB-0249: real tile art from the BGA sheets Annalisa pointed to
+// (buildings.jpg 10x4, marketTiles.jpg 10x6; icons already come
+// from icons.png via .hv-icon).
+function hvSheetPos(art, cols, rows) {
+  const col = ((art || 0) % cols), row = Math.floor((art || 0) / cols);
+  return `background-position:${(col / (cols - 1) * 100).toFixed(3)}% ${(row / (rows - 1) * 100).toFixed(3)}%`;
+}
+
+function hvWorkshopTiles(b, mini) {
+  return (b.workshop || []).map((x, i) => {
+    const act = hvWorkshopAct(b, i);
+    const click = act ? ` hv-clickable" data-hv-act="${act}` : '';
+    const art = `<div class="hv-bldart${mini ? ' hv-bldartmini' : ''}" style="${hvSheetPos(x.art, 10, 4)}" role="img" aria-label="${escapeHtml(x.name)}"></div>`;
+    if (mini) return `<div class="hv-wsmini${click}" title="${escapeHtml(x.name)} — ${escapeHtml(x.desc || '')}">${art}<div>${escapeHtml(x.name)} · ${x.cost}🪙 · ${x.vp}VP</div></div>`;
+    return `<div class="hv-wstile${click}" title="${escapeHtml(x.desc || '')}">${art}<b>${escapeHtml(x.name)}</b><span>${x.cost}🪙 · ${x.vp}VP</span><small>${escapeHtml(x.desc || '')}</small>${act ? '<span class="hv-tap">👆 tap to build</span>' : ''}</div>`;
+  }).join('') || '<span class="hv-hint">no building tiles left</span>';
+}
+
+function hvMarketTiles(b) {
+  return (b.market_row || []).map(x =>
+    `<div class="hv-mkttile"><div class="hv-mktart" style="${hvSheetPos(x.art, 10, 6)}" role="img" aria-label="${escapeHtml(x.label || '')}"></div><span>${escapeHtml(x.label || '')}</span></div>`
+  ).join('') || '<span class="hv-hint">no market tiles</span>';
 }
 
 function hvCrop(cell) {
@@ -110,12 +145,14 @@ function hvRender() {
 
   const board = document.getElementById('hvBoard');
   const sunrow = (b.sunrise_display || []).map(t => hvSunTile(t)).join(' ');
-  const market = (b.market_row || []).map(t => `<span class="hv-market">${escapeHtml(t.label || '')}</span>`).join(' ');
-  const buildings = (b.workshop || []).map(x => `<span class="hv-building">${escapeHtml(x.name)} (${x.cost})</span>`).join(' ');
+  // FB-0248: building tiles ON the Workshop section of the board
+  // (overlay on the right board part) and as readable cards below —
+  // before, they were tiny text chips under the board and the
+  // Workshop section looked empty.
   board.innerHTML = `<div class="hv-chars">${(b.players || []).map(p => hvCharCard(p)).join('')}</div>
-    <div class="hv-boardstrip"><img src="/assets/harvest/images/harvest-board-left.jpg" alt="General Store"><img src="/assets/harvest/images/harvest-board-center.jpg" alt="Fields"><img src="/assets/harvest/images/harvest-board-right.jpg" alt="Workshop"></div>
-    <div class="hv-marketrow"><b>Sunrise display:</b> ${sunrow || '—'} <b>Market:</b> ${market || '—'}</div>
-    <div class="hv-workshop"><b>Workshop:</b> ${buildings || '—'}</div>
+    <div class="hv-boardstrip"><div class="hv-boardpart"><img src="/assets/harvest/images/harvest-board-left.jpg" alt="General Store"></div><div class="hv-boardpart"><img src="/assets/harvest/images/harvest-board-center.jpg" alt="Fields"></div><div class="hv-boardpart"><img src="/assets/harvest/images/harvest-board-right.jpg" alt="Workshop"><div class="hv-wsoverlay">${hvWorkshopTiles(b, true)}</div></div></div>
+    <div class="hv-marketrow"><b>🌅 Sunrise display:</b> ${sunrow || '—'}<div><b>🧺 Farmer's Market tiles:</b><div class="hv-wsrow">${hvMarketTiles(b)}</div></div></div>
+    <div class="hv-workshop"><b>🔨 Workshop — available building tiles:</b><div class="hv-wsrow">${hvWorkshopTiles(b, false)}</div></div>
     <div class="hv-farms">${(b.players || []).map(p => hvFarm(p, me)).join('')}</div>`;
 
   const actions = document.getElementById('hvActions');
@@ -129,12 +166,37 @@ function hvRender() {
   } else if (!b.can_act) {
     html = '<p>Waiting for the active player.</p>';
   } else if (b.phase === 'sunrise') {
-    html = (b.sunrise_options || []).map(o => `<button id="hvSun${o.index}">Pick sunrise ${o.value} — ${escapeHtml(o.label)}</button>`).join('');
+    // FB-0247: choosing was bare text buttons detached from the
+    // tiles. Now a clear prompt + the sunrise tiles themselves as
+    // big tappable cards (value + what you gain).
+    html = '<div class="hv-prompt">🌅 Your turn — tap a sunrise tile to take it (you gain what it shows, and it sets your turn order):</div>' +
+      (b.sunrise_options || []).map(o => {
+        const tile = (b.sunrise_display || [])[o.index];
+        return `<button class="hv-choice hv-sunchoice" id="hvSun${o.index}">${hvSunTile(tile, true)}<b>Sunrise ${o.value}</b><span>${escapeHtml(o.label)}</span></button>`;
+      }).join('');
   } else if (b.phase === 'placement') {
-    html = (b.available_spaces || []).map(o => `<button id="hvPlace" data-space="${escapeHtml(o.id)}">${escapeHtml(o.label)}</button>`).join('');
+    const icons = {general_store: '🏪', fields: '🌱', workshop: '🔨',
+                   market: '🧺', trading: '🤝'};
+    html = '<div class="hv-prompt">🚜 Your turn — tap an action space to place a wheelbarrow there:</div>' +
+      (b.available_spaces || []).map(o =>
+        `<button class="hv-choice" id="hvPlace" data-space="${escapeHtml(o.id)}"><b>${icons[o.kind] || '🚜'} ${escapeHtml(o.label)}</b></button>`).join('');
   } else if (b.phase === 'pending') {
-    html = '<p>' + escapeHtml((b.pending || {}).kind || '') + '</p>' +
-      (b.pending_options || []).filter(o => o.enabled).map(o => `<button id="hvAct" data-act="${escapeHtml(o.id)}">${escapeHtml(o.label)}</button>`).join('');
+    const kind = (b.pending || {}).kind || '';
+    const prompts = {
+      workshop: '🔨 Workshop — tap a building tile on the board above to build it, or choose:',
+      rose: '🌹 Sunrise action — tap a building tile above to build it, or choose:',
+      buy_seed: '🏪 General Store — tap a seed to buy it:',
+      fields: '🌱 Fields — what do you want to do?',
+      fields_bonus: '🌱 Fields — take your bonus:',
+      plant_pick: '🌱 Tap a seed to plant it:',
+      plant_plot: '🌱 Tap a plot on your farm (or a button) to plant there:',
+      tend_pick: '💧 Tap a crop to tend it:',
+      clear_forest: '🪓 Tap a forest to clear it:',
+      build_pick_plot: '🏠 Tap where the building goes (2×2):',
+      trading_pay: '🤝 Trading Post — how do you pay?',
+    };
+    html = `<div class="hv-prompt">${escapeHtml(prompts[kind] || '👆 Choose an action:')}</div>` +
+      (b.pending_options || []).filter(o => o.enabled).map(o => `<button class="hv-choice" id="hvAct" data-act="${escapeHtml(o.id)}"><b>${escapeHtml(o.label)}</b></button>`).join('');
   }
   actions.innerHTML = html;
 
@@ -239,6 +301,12 @@ function hvWire() {
   const howtoOfficial = document.getElementById('hvHowToOfficial');
   if (howtoOfficial) howtoOfficial.addEventListener(
     'click', openHowTo(HV_HOW_TO_PLAY_OFFICIAL_URL));
+  // FB-0248: tap a workshop building tile on the board to build it.
+  const board = document.getElementById('hvBoard');
+  if (board) board.addEventListener('click', ev => {
+    const target = ev.target.closest('[data-hv-act]');
+    if (target) hvMove('act', {choice: target.dataset.hvAct});
+  });
   const actions = document.getElementById('hvActions');
   if (actions) actions.addEventListener('click', ev => {
     const btn = ev.target.closest('button');

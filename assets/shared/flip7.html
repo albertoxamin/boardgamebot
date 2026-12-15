@@ -760,7 +760,24 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .hvturn{font-size:17px;font-weight:800}
 .hvdisplay,.hvplayers,.hvactions{display:flex;flex-wrap:wrap;gap:6px;align-items:flex-start}
 .hv-boardstrip{display:flex;width:100%;gap:2px}
-.hv-boardstrip img{width:33.333%;min-width:0;border-radius:5px;border:1px solid #334155;display:block}
+.hv-boardpart{position:relative;flex:1 1 0;min-width:0}
+.hv-boardstrip img{width:100%;min-width:0;border-radius:5px;border:1px solid #334155;display:block}
+.hv-wsoverlay{position:absolute;left:7%;right:7%;top:37%;display:grid;grid-template-columns:1fr 1fr;gap:4px}
+.hv-wsmini{background:rgba(255,251,235,.94);color:#451a03;border:2px solid #b45309;border-radius:6px;padding:3px 4px;font-size:11px;font-weight:700;text-align:center;line-height:1.3;box-shadow:0 1px 4px #0007;overflow:hidden}
+.hv-bldart{width:100%;aspect-ratio:1;background-image:url(/assets/harvest/images/harvest-buildings.jpg);background-size:1000% 400%;background-repeat:no-repeat;border-radius:5px;border:1px solid #b45309}
+.hv-bldartmini{aspect-ratio:2.2;background-size:1000% 400%}
+.hv-mkttile{flex:1 1 140px;max-width:200px;background:#f0fdf4;color:#14532d;border:2px solid #16a34a;border-radius:8px;padding:6px;display:flex;flex-direction:column;gap:3px;font-size:13px;font-weight:700;text-align:center}
+.hv-mktart{width:100%;aspect-ratio:1.72;background-image:url(/assets/harvest/images/harvest-marketTiles.jpg);background-size:1000% 600%;background-repeat:no-repeat;border-radius:5px;border:1px solid #16a34a}
+.hv-wsrow{display:flex;flex-wrap:wrap;gap:6px;margin-top:5px}
+.hv-wstile{flex:1 1 130px;max-width:220px;background:#fffbeb;color:#451a03;border:2px solid #b45309;border-radius:8px;padding:7px 9px;display:flex;flex-direction:column;gap:2px;font-size:13px;box-shadow:0 1px 4px #0006}
+.hv-wstile small{color:#78350f;line-height:1.3}
+.hv-wstile .hv-tap{font-weight:800;color:#166534}
+.hv-clickable{cursor:pointer}
+.hv-wstile.hv-clickable:hover,.hv-wsmini.hv-clickable:hover{outline:3px solid #facc15;transform:translateY(-1px)}
+.hv-prompt{width:100%;font-size:15px;font-weight:800;color:#fde68a;background:#451a03cc;border:1px solid #b45309;border-radius:8px;padding:8px 10px}
+.hv-choice{display:flex;flex-direction:column;align-items:center;gap:3px;padding:10px 14px;font-size:14px;border-radius:10px}
+.hv-choice:hover{outline:3px solid #facc15}
+.hv-sunbig{height:52px;width:118px;border:2px solid #facc15;border-radius:6px}
 .hv-marketrow,.hv-workshop{width:100%;font-size:12px;background:#0f172acc;border:1px solid #334155;border-radius:6px;padding:4px 6px}
 .hv-player{flex:1 1 250px;min-width:230px;background:#111c2ecc;border:1px solid #334155;border-radius:8px;padding:6px;font-size:12px}
 .hv-player.hv-active{border-color:#fbbf24;box-shadow:0 0 0 1px #fbbf24 inset}
@@ -802,7 +819,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .hv-market{display:inline-block;background:#1e293b;border:1px solid #475569;border-radius:4px;padding:1px 5px;font-size:11px}
 .hv-building{display:inline-block;background:#1e293b;border:1px solid #475569;border-radius:4px;padding:1px 5px;font-size:11px}
 .hvactions button{max-width:100%}
-@media (max-width:600px){.hv-farm{min-width:100%}.hv-boardstrip img{width:33%}}
+@media (max-width:600px){.hv-farm{min-width:100%}.hv-wsmini{font-size:8px;padding:2px}.hv-sunbig{height:40px;width:92px}}
 .rvturn{font-size:17px;font-weight:800}
 .rv-trig{color:#fbbf24}
 .rvmain{width:100%}
@@ -1243,6 +1260,6 @@ window.PXSCROLL={
 <script data-cfasync="false" src="/assets/fugu/scripts/fugu.js?v=6"></script>
 <script data-cfasync="false" src="/assets/lodge/scripts/lodge.js?v=11"></script>
 <script data-cfasync="false" src="/assets/cafebaras/scripts/cafebaras.js?v=2"></script>
-<script data-cfasync="false" src="/assets/harvest/scripts/harvest.js?v=8"></script>
+<script data-cfasync="false" src="/assets/harvest/scripts/harvest.js?v=10"></script>
 <script data-cfasync="false" src="/assets/rivervalleyglassworks/scripts/rivervalleyglassworks.js?v=7"></script>
 </body></html>

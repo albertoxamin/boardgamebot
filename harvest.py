@@ -73,26 +73,30 @@ SUNRISE_TILES = [
     {"id": 10, "value": 10, "ability": {"seed": "any"}, "label": "+1 any seed"},
 ]
 
+# FB-0249: "art" is the tile's index in the real BGA sheets
+# (sources/harvest/bga/img/buildings.jpg, 10x4; marketTiles.jpg,
+# 10x6), copied to assets/harvest/images/harvest-*.jpg. Building
+# names match the printed tile names.
 BUILDINGS = [
-    {"id": "b_silo", "name": "Silo", "cost": 4, "vp": 5, "end": {"per": "wheat", "pts": 1}, "desc": "5 VP +1 VP per unharvested wheat"},
-    {"id": "b_jam", "name": "Jam Shed", "cost": 4, "vp": 4, "end": {"per": "strawberry", "pts": 1}, "desc": "4 VP +1 VP per unharvested strawberry"},
-    {"id": "b_patch", "name": "Pumpkin Patch", "cost": 5, "vp": 6, "end": {"per": "pumpkin", "pts": 2}, "desc": "6 VP +2 VP per unharvested pumpkin"},
-    {"id": "b_berry", "name": "Berry Barn", "cost": 5, "vp": 5, "end": {"per": "blueberry_bush", "pts": 2}, "desc": "5 VP +2 VP per blueberry bush"},
-    {"id": "b_well", "name": "Well", "cost": 3, "vp": 3, "end": {"per": "forest_cleared", "pts": 1}, "desc": "3 VP +1 VP per cleared forest"},
-    {"id": "b_market", "name": "Market Stall", "cost": 3, "vp": 2, "end": {"per": "coin", "pts": 0}, "desc": "2 VP +1 VP per 3 coins (end)"},
-    {"id": "b_green", "name": "Greenhouse", "cost": 6, "vp": 8, "end": {"per": "crop_types", "pts": 2}, "desc": "8 VP +2 VP per crop type present"},
-    {"id": "b_coop", "name": "Coop", "cost": 2, "vp": 2, "end": {"per": "none", "pts": 0}, "desc": "2 VP"},
+    {"id": "b_silo", "name": "Silo", "art": 10, "cost": 4, "vp": 5, "end": {"per": "wheat", "pts": 1}, "desc": "5 VP +1 VP per unharvested wheat"},
+    {"id": "b_jam", "name": "Bakery", "art": 27, "cost": 4, "vp": 4, "end": {"per": "strawberry", "pts": 1}, "desc": "4 VP +1 VP per unharvested strawberry"},
+    {"id": "b_patch", "name": "Garden Beds", "art": 26, "cost": 5, "vp": 6, "end": {"per": "pumpkin", "pts": 2}, "desc": "6 VP +2 VP per unharvested pumpkin"},
+    {"id": "b_berry", "name": "Barn", "art": 7, "cost": 5, "vp": 5, "end": {"per": "blueberry_bush", "pts": 2}, "desc": "5 VP +2 VP per blueberry bush"},
+    {"id": "b_well", "name": "Well", "art": 13, "cost": 3, "vp": 3, "end": {"per": "forest_cleared", "pts": 1}, "desc": "3 VP +1 VP per cleared forest"},
+    {"id": "b_market", "name": "Mercantile", "art": 3, "cost": 3, "vp": 2, "end": {"per": "coin", "pts": 0}, "desc": "2 VP +1 VP per 3 coins (end)"},
+    {"id": "b_green", "name": "Greenhouse", "art": 6, "cost": 6, "vp": 8, "end": {"per": "crop_types", "pts": 2}, "desc": "8 VP +2 VP per crop type present"},
+    {"id": "b_coop", "name": "Longhouse", "art": 21, "cost": 2, "vp": 2, "end": {"per": "none", "pts": 0}, "desc": "2 VP"},
 ]
 
 MARKET_TILES = [
-    {"id": "m1", "label": "+2 coins", "effect": {"coins": 2}},
-    {"id": "m2", "label": "+2 fertilizer", "effect": {"fertilizer": 2}},
-    {"id": "m3", "label": "+2 water", "effect": {"water": 2}},
-    {"id": "m4", "label": "+1 pumpkin seed", "effect": {"seed": "pumpkin"}},
-    {"id": "m5", "label": "+1 any seed +1 coin", "effect": {"seed": "any", "coins": 1}},
-    {"id": "m6", "label": "+1 wheat +1 strawberry seed", "effect": {"seeds": ["wheat", "strawberry"]}},
-    {"id": "m7", "label": "+3 coins", "effect": {"coins": 3}},
-    {"id": "m8", "label": "+1 blueberry bush seed", "effect": {"seed": "blueberry_bush"}},
+    {"id": "m1", "art": 7, "label": "+2 coins", "effect": {"coins": 2}},
+    {"id": "m2", "art": 16, "label": "+2 fertilizer", "effect": {"fertilizer": 2}},
+    {"id": "m3", "art": 10, "label": "+2 water", "effect": {"water": 2}},
+    {"id": "m4", "art": 14, "label": "+1 pumpkin seed", "effect": {"seed": "pumpkin"}},
+    {"id": "m5", "art": 4, "label": "+1 any seed +1 coin", "effect": {"seed": "any", "coins": 1}},
+    {"id": "m6", "art": 50, "label": "+1 wheat +1 strawberry seed", "effect": {"seeds": ["wheat", "strawberry"]}},
+    {"id": "m7", "art": 2, "label": "+3 coins", "effect": {"coins": 3}},
+    {"id": "m8", "art": 0, "label": "+1 blueberry bush seed", "effect": {"seed": "blueberry_bush"}},
 ]
 
 FOREST_DIE = [

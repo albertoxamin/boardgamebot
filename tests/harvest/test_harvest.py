@@ -316,7 +316,7 @@ class WiringTests(unittest.TestCase):
         self.assertIn(".hv-plot{position:absolute;width:10.9859%;"
                       "height:13.3333%", html)
         self.assertNotIn("padding:16% 10% 8% 12%", html)
-        self.assertIn("harvest.js?v=8", html)
+        self.assertIn("harvest.js?v=10", html)
         readme = open(os.path.join(root, "README.md")).read()
         self.assertIn("River Valley Glassworks (1-5 players)", readme)
         self.assertIn("boardgame/407297/river-valley-glassworks", readme)
@@ -350,6 +350,30 @@ class WiringTests(unittest.TestCase):
         self.assertIn('id="hvHowToOfficial"', html)
         self.assertIn("🎥 How to play - OFFICIAL", html)
         self.assertEqual(bot.WEB_VER, 152)
+        # FB-0247: action choice = prompt + big tappable tile cards,
+        # not bare text buttons. FB-0248: workshop building tiles on
+        # the Workshop board section + readable cards, tappable to build.
+        self.assertIn("hv-prompt", js)
+        self.assertIn("tap a sunrise tile", js)
+        self.assertIn("hv-sunchoice", js)
+        self.assertIn("hvWorkshopTiles", js)
+        self.assertIn("hv-wsoverlay", js)
+        self.assertIn("available building tiles", js)
+        self.assertIn("data-hv-act", js)
+        self.assertIn(".hv-wsoverlay{position:absolute", html)
+        self.assertIn(".hv-wstile{", html)
+        self.assertIn(".hv-choice{", html)
+        # FB-0249: real BGA tile sheets for workshop + market
+        # (icons already from icons.png); names match printed tiles.
+        self.assertIn("harvest-buildings.jpg", html)
+        self.assertIn("harvest-marketTiles.jpg", html)
+        self.assertIn("harvest-icons.png", html)
+        self.assertIn("hvMarketTiles", js)
+        self.assertIn("hvSheetPos", js)
+        import harvest as HV
+        self.assertTrue(all("art" in x for x in HV.BUILDINGS))
+        self.assertTrue(all("art" in x for x in HV.MARKET_TILES))
+        self.assertIn("Bakery", [x["name"] for x in HV.BUILDINGS])
 
 
 if __name__ == "__main__":

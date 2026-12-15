@@ -29,11 +29,34 @@ function hvIcon(kind, n) {
   return cls ? `<span class="hv-icon ${cls}"></span>${n === undefined ? '' : n}` : '';
 }
 
+// FB-0271: sunriseGairy.jpg is a 5x4 sheet — index 0 is the farm
+// sunrise art, sunrise tiles 1-10 are indices 1-10, index 11 is
+// "Hullo, pardon me!" (Mayor Gairy), and the 8 Gairy tiles are
+// indices 12-19. (The old mapping was off by one tile.)
+function hvSunSheetPos(art) {
+  const col = (art || 0) % 5, row = Math.floor((art || 0) / 5);
+  return `background-position:${col / 4 * 100}% ${(row / 3 * 100).toFixed(4)}%`;
+}
 function hvSunTile(tile, big) {
   if (!tile) return '<span class="hv-sunblank">?</span>';
-  const x = {1: 0, 2: 25, 3: 50, 4: 75, 5: 100, 6: 0, 7: 25, 8: 50, 9: 75, 10: 100}[tile.id] || 0;
-  const y = {1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 33.3333, 7: 33.3333, 8: 33.3333, 9: 33.3333, 10: 66.6667}[tile.id] || 0;
-  return `<span class="hv-sun${big ? ' hv-sunbig' : ''}" style="background-position:${x}% ${y}%"></span>`;
+  return `<span class="hv-sun${big ? ' hv-sunbig' : ''}" style="${hvSunSheetPos(tile.id)}"></span>`;
+}
+function hvGairyTile(tile) {
+  return `<span class="hv-sun hv-sunbig" title="${escapeHtml(tile.label || '')}" style="${hvSunSheetPos(tile.art)}"></span>`;
+}
+// FB-0271: Mayor Gairy panel for solo games — his sunrise tile (turn
+// order), wheelbarrows left, the Gairy tiles he revealed, and which
+// spaces he has blocked.
+function hvGairyPanel(b) {
+  const ga = b.gairy;
+  if (!ga) return '';
+  const blocked = (ga.blocked || []).map(sid =>
+    escapeHtml(HV_SPACE_SHORT[sid] || sid)).join(', ') || 'none yet';
+  const revealed = (ga.revealed || []).map(hvGairyTile).join(' ');
+  return `<div class="hv-gairy"><span class="hv-sun hv-sunbig" title="Mayor Gairy" style="${hvSunSheetPos(11)}"></span>
+    <div><b>🐮 Mayor Gairy</b> (solo) — sunrise ${ga.sunrise ? ga.sunrise.value : '?'} ${hvSunTile(ga.sunrise)}
+    · 🚜 ${ga.wheelbarrows_left}/${ga.wheelbarrows_total || 6} left<br>
+    <small>Blocked: ${blocked}</small>${revealed ? `<div class="hv-gairytiles">${revealed}</div>` : ''}</div></div>`;
 }
 
 // FB-0248: the available building tiles, as readable cards (and, in
@@ -120,6 +143,11 @@ function hvWheelbarrows(b, part) {
     const pos = HV_SPACES[sid];
     if (!pos || pos[0] !== part) return;
     (occupants || []).forEach((pi, k) => {
+      if (pi === 'gairy') {
+        // FB-0271: Mayor Gairy's blocking wheelbarrow on the space.
+        out += `<div class="hv-wb hv-wbgairy" style="left:${pos[1] + k * 4}%;top:${pos[2]}%" title="Mayor Gairy blocked this space — ${escapeHtml(sid)}">🐮 Gairy</div>`;
+        return;
+      }
       const pl = (b.players || [])[pi] || {};
       out += `<div class="hv-wb" style="left:${pos[1] + k * 4}%;top:${pos[2]}%;background:${HV_PCOLORS[pi % 4]}" title="${escapeHtml(pl.name || '')} — ${escapeHtml(sid)}"><span class="hv-icon hv-worker${(pi % 4) + 1}"></span>${escapeHtml(pl.name || '')}</div>`;
     });
@@ -264,7 +292,7 @@ function hvRender() {
   // (overlay on the right board part) and as readable cards below —
   // before, they were tiny text chips under the board and the
   // Workshop section looked empty.
-  board.innerHTML = `<div class="hv-chars">${(b.players || []).map(p => hvCharCard(p)).join('')}</div>
+  board.innerHTML = `<div class="hv-chars">${(b.players || []).map(p => hvCharCard(p)).join('')}</div>${hvGairyPanel(b)}
     <div class="hv-boardstrip"><div class="hv-boardpart"><img src="/assets/harvest/images/harvest-board-left.jpg" alt="General Store">${hvWheelbarrows(b, 'left')}${hvSpaceTargets(b, 'left')}</div><div class="hv-boardpart"><img src="/assets/harvest/images/harvest-board-center.jpg" alt="Fields">${hvWheelbarrows(b, 'center')}${hvSpaceTargets(b, 'center')}</div><div class="hv-boardpart"><img src="/assets/harvest/images/harvest-board-right.jpg" alt="Workshop">${hvWheelbarrows(b, 'right')}${hvSpaceTargets(b, 'right')}<div class="hv-wsoverlay">${hvWorkshopTiles(b, true)}</div></div></div>
     <div class="hv-marketrow"><b>🌅 Sunrise display:</b> ${sunrow || '—'}<div><b>🧺 Farmer's Market tiles:</b><div class="hv-wsrow">${hvMarketTiles(b)}</div></div></div>
     <div class="hv-workshop"><b>🔨 Workshop — available building tiles:</b><div class="hv-wsrow">${hvWorkshopTiles(b, false)}</div></div>

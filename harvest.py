@@ -27,7 +27,15 @@ This is a compact, faithful implementation of the public BGA help rules:
   (ignoring normal field costs), mimic Forest Clearing (no cost, no die), or
   upgrade a seed (+1 coin, wheat->strawberry->blueberry bush->pumpkin).
 
-Solo is supported (single player vs target score bands from BGA help).
+Solo is supported with Mayor Gairy, the Interrupting Cow automa
+(FB-0271/FB-0272, solo rulebook in assets/harvest/solo-rulebook.pdf):
+Gairy is dealt his own sunrise tile each round (not choosable), takes
+turns interleaved with the player in sunrise order, and on each turn
+reveals 2 Gairy tiles (8 in the deck, sunriseGairy.jpg) placing a
+wheelbarrow to block that section's highest/lowest/leftmost/rightmost
+open action space — 6 wheelbarrows in solo. A section with no open
+space draws a replacement tile; visiting the Workshop also reveals a
+building. The solo score is compared to the rulebook bands.
 """
 from __future__ import annotations
 
@@ -77,6 +85,32 @@ SUNRISE_TILES = [
     {"id": 9, "value": 9, "ability": {"coins": 1, "fertilizer": 1}, "label": "+1 coin +1 fert"},
     {"id": 10, "value": 10, "ability": {"seed": "any"}, "label": "+1 any seed"},
 ]
+
+# FB-0271: the 8 Mayor Gairy tiles (bottom of sunriseGairy.jpg,
+# 5x4 sheet: art 12-19). On Gairy's turn he reveals tiles and blocks
+# an action space in that section: up = highest-value open space,
+# down = lowest, left/right = leftmost/rightmost (core rulebook
+# p.13, solo rulebook assets/harvest/solo-rulebook.pdf).
+GAIRY_TILES = [
+    {"id": "g_fields_up", "section": "fields", "arrow": "up",
+     "art": 12, "label": "The Fields \u2191"},
+    {"id": "g_fields_down", "section": "fields", "arrow": "down",
+     "art": 13, "label": "The Fields \u2193"},
+    {"id": "g_store_up1", "section": "general_store", "arrow": "up",
+     "art": 14, "label": "General Store \u2191"},
+    {"id": "g_store_up2", "section": "general_store", "arrow": "up",
+     "art": 15, "label": "General Store \u2191"},
+    {"id": "g_market_left", "section": "market", "arrow": "left",
+     "art": 16, "label": "Farmer's Market \u2190"},
+    {"id": "g_market_right", "section": "market", "arrow": "right",
+     "art": 17, "label": "Farmer's Market \u2192"},
+    {"id": "g_workshop_up", "section": "workshop", "arrow": "up",
+     "art": 18, "label": "The Workshop \u2191"},
+    {"id": "g_workshop_down", "section": "workshop", "arrow": "down",
+     "art": 19, "label": "The Workshop \u2193"},
+]
+GAIRY_WHEELBARROWS = 6   # solo: 2 unused colours x 3
+GAIRY_TILES_PER_TURN = 2  # solo reveals two tiles per Gairy turn
 
 # FB-0249: "art" is the tile's index in the real BGA sheets
 # (sources/harvest/bga/img/buildings.jpg, 10x4; marketTiles.jpg,
@@ -353,6 +387,17 @@ def start_game(g, rng=None):
         p["wheelbarrows_left"] = _wheelbarrows(p)
         ch = CHARACTERS[p["character"]]
         g["events"].append(f"🎴 {p['name']} is {ch['name']} ({ch['ability']}).")
+    # FB-0271: solo games get Mayor Gairy as the automa opponent.
+    if len(g["players"]) == 1:
+        deck = [dict(t) for t in GAIRY_TILES]
+        rng.shuffle(deck)
+        g["gairy"] = {"sunrise": None,
+                      "wheelbarrows_left": GAIRY_WHEELBARROWS,
+                      "deck": deck, "revealed": [], "blocked": []}
+        g["events"].append("\U0001f42e Solo game: Mayor Gairy, the "
+                           "Interrupting Cow, will block action spaces.")
+    else:
+        g["gairy"] = None
     g["round"] = 1
     g["phase"] = "sunrise"
     _setup_sunrise_display(g, rng)
@@ -366,13 +411,34 @@ def _setup_sunrise_display(g, rng=None):
     n = max(2, len(g["players"]) + 1)
     g["sunrise_display"] = []
     held = {p.get("sunrise", {}).get("id") for p in g["players"]}
+    gairy = g.get("gairy")
+    if gairy is not None:
+        # Sunset: Gairy's old sunrise tile shuffles back into the
+        # deck; he is dealt a fresh one, placed next to his card —
+        # it is not part of the display and cannot be chosen.
+        if gairy.get("sunrise"):
+            g["sunrise_deck"].append(gairy["sunrise"])
+            rng.shuffle(g["sunrise_deck"])
+            gairy["sunrise"] = None
+        if not g["sunrise_deck"]:
+            g["sunrise_deck"] = [dict(t) for t in SUNRISE_TILES
+                                 if t["id"] not in held]
+            rng.shuffle(g["sunrise_deck"])
+        if g["sunrise_deck"]:
+            gairy["sunrise"] = g["sunrise_deck"].pop()
+            held.add(gairy["sunrise"]["id"])
+            g["events"].append(
+                f"\U0001f42e Mayor Gairy's sunrise tile: "
+                f"{gairy['sunrise']['value']}.")
     for _ in range(n):
         if not g["sunrise_deck"]:
             g["sunrise_deck"] = [dict(t) for t in SUNRISE_TILES
                                  if t["id"] not in held]
             rng.shuffle(g["sunrise_deck"])
         if g["sunrise_deck"]:
-            g["sunrise_display"].append(g["sunrise_deck"].pop())
+            tile = g["sunrise_deck"].pop()
+            g["sunrise_display"].append(tile)
+            held.add(tile["id"])
 
 def _set_sunrise_order(g):
 
@@ -580,6 +646,14 @@ def _advance_sunrise(g, rng):
         for p in g["players"]:
             p["wheelbarrows_left"] = _wheelbarrows(p)
         g["events"].append(f"🚜 Round {g['round']} placement begins.")
+        gairy = g.get("gairy")
+        if gairy and gairy.get("sunrise") and g["players"]:
+            # Turns interleave in sunrise order: if Gairy's tile is
+            # lower he blocks before the player's first wheelbarrow;
+            # otherwise he acts after each player placement
+            # (_after_action).
+            if gairy["sunrise"]["value"] < g["players"][0]["sunrise"]["value"]:
+                _gairy_turn(g, rng)
     _auto_advance(g, rng)
     return None
 
@@ -605,7 +679,83 @@ ACTION_SPACES = [
 def _space_open(g, space_id, player_index):
 
     occ = g.setdefault("occupancy", {})
-    return player_index not in occ.get(space_id, [])
+    occupants = occ.get(space_id, [])
+    # FB-0271: the Trading Post is an always-open (infinity) space —
+    # any number of wheelbarrows may go there, so a solo player whose
+    # other spaces Gairy blocked (or Jaime's 4th wheelbarrow) always
+    # has somewhere to place.
+    if space_id == "trading":
+        return True
+    # A space Mayor Gairy blocked is closed to the player.
+    return player_index not in occupants and "gairy" not in occupants
+
+# FB-0271: each town section's action spaces, highest/leftmost
+# first, for resolving a Gairy tile's arrow.
+GAIRY_SECTION_SPACES = {
+    "fields": ["fields_3", "fields_1"],
+    "general_store": ["gs_seed", "gs_water", "gs_fert"],
+    "market": ["market_1", "market_2"],
+    "workshop": ["workshop"],
+}
+
+def _gairy_target(g, tile):
+    spaces = GAIRY_SECTION_SPACES.get(tile["section"], [])
+    if tile["arrow"] in ("down", "right"):
+        spaces = list(reversed(spaces))
+    occ = g.setdefault("occupancy", {})
+    for sid in spaces:
+        if not occ.get(sid):
+            return sid
+    return None
+
+def _gairy_turn(g, rng=None):
+    """Mayor Gairy's turn (solo): reveal 2 Gairy tiles, blocking an
+    action space with each. A tile whose section has no open space
+    draws a replacement. Visiting the Workshop also reveals a
+    building into the workshop display."""
+    rng = rng or random.Random()
+    gairy = g.get("gairy")
+    if not gairy or gairy.get("wheelbarrows_left", 0) <= 0:
+        return
+    labels = {sid: label for sid, label, _ in ACTION_SPACES}
+    for _ in range(min(GAIRY_TILES_PER_TURN,
+                       gairy["wheelbarrows_left"])):
+        placed = False
+        for _guard in range(24):
+            if not gairy["deck"]:
+                gairy["deck"] = gairy["revealed"]
+                gairy["revealed"] = []
+                rng.shuffle(gairy["deck"])
+                if not gairy["deck"]:
+                    break
+            tile = gairy["deck"].pop()
+            gairy["revealed"].append(tile)
+            target = _gairy_target(g, tile)
+            if target is None:
+                g["events"].append(
+                    f"\U0001f42e Mayor Gairy drew {tile['label']} but "
+                    f"that section is full — drawing a replacement.")
+                continue
+            g.setdefault("occupancy", {}).setdefault(
+                target, []).append("gairy")
+            gairy["blocked"].append(target)
+            gairy["wheelbarrows_left"] -= 1
+            placed = True
+            g["events"].append(
+                f"\U0001f42e Mayor Gairy ({tile['label']}) blocked "
+                f"{labels.get(target, target)}.")
+            if tile["section"] == "workshop" and len(
+                    g.get("workshop", [])) > 4:
+                revealed = g["workshop"].pop()
+                g["workshop"].insert(0, revealed)
+                g["events"].append(
+                    f"\U0001f42e Gairy's workshop visit revealed "
+                    f"{revealed['name']} in the workshop.")
+            break
+        if not placed:
+            g["events"].append(
+                "\U0001f42e Mayor Gairy could not block any space.")
+            break
 
 def available_spaces(g, player_index):
     if g.get("phase") != "placement":
@@ -704,6 +854,12 @@ def _after_action(g, player_index, rng):
 
     g["phase"] = "placement"
     g["pending"] = None
+    # FB-0271: solo turns interleave in sunrise order — after the
+    # player's wheelbarrow, Mayor Gairy reveals his tiles and
+    # blocks spaces (his opening turn, when his sunrise is lower,
+    # already ran at placement start).
+    if g.get("gairy"):
+        _gairy_turn(g, rng)
 
     n = len(g["turn_order"])
     for step in range(1, n + 1):
@@ -744,6 +900,15 @@ def _end_round(g, rng):
     for p in g["players"]:
         p["wheelbarrows_left"] = _wheelbarrows(p)
     g["occupancy"] = {}
+    gairy = g.get("gairy")
+    if gairy:
+        # Sunset: Gairy's wheelbarrows come back and his revealed
+        # tiles shuffle back into his deck for the next round.
+        gairy["wheelbarrows_left"] = GAIRY_WHEELBARROWS
+        gairy["deck"] = gairy["deck"] + gairy["revealed"]
+        gairy["revealed"] = []
+        gairy["blocked"] = []
+        rng.shuffle(gairy["deck"])
 
     for b in g.get("workshop", []):
         if b.get("cost", 0) > 0:
@@ -980,6 +1145,13 @@ def pending_options(g):
         opts.append({"id": "field:tend", "label": "Tend (ignore water cost)", "enabled": _has_tendable_any(p)})
         opts.append({"id": "field:harvest", "label": "Harvest ALL crops", "enabled": _has_any_crop(p)})
         opts.append({"id": "done", "label": "Done", "enabled": True})
+    elif kind == "plant_pick_free":
+        # Trading Post mimic-Fields plant: no fertilizer cost. This
+        # pending kind had no options at all, soft-locking the UI.
+        for s in SEEDS:
+            if p["seeds"].get(s, 0) > 0 and _find_crop_spot(p, s):
+                opts.append({"id": f"plant:{s}", "label": f"Plant {s.replace('_',' ')} (free)", "enabled": True})
+        opts.append({"id": "back", "label": "Back", "enabled": True})
     elif kind == "plant_plot_free":
         s = pnd.get("crop")
         for r in range(PLOT_ROWS):
@@ -1035,9 +1207,21 @@ def _has_any_crop(p):
     return any(cell.get("kind") == "crop" for row in p["board"] for cell in row)
 
 def _can_tend(p):
-    if p["water"] <= 0:
-        return False
-    return _has_tendable_any(p)
+    # Must be able to afford tending at least one crop — water > 0
+    # alone enabled Tend with only a strawberry (cost 2) and 1
+    # water, leaving tend_pick with nothing but Back (a loop).
+    for row in p["board"]:
+        for cell in row:
+            if _is_crop_anchor(cell):
+                crop = cell.get("crop")
+                if (crop == "blueberry_bush"
+                        and not cell.get("has_blueberry")
+                        and p["water"] >= TEND_WATER["blueberry_bush"]):
+                    return True
+                if crop in ("wheat", "strawberry") and \
+                        p["water"] >= TEND_WATER[crop]:
+                    return True
+    return False
 
 def _has_tendable_any(p):
     for row in p["board"]:
@@ -1629,6 +1813,14 @@ def state_for_player(g, player_index):
             (m["art"] for m in BUILDINGS if m["id"] == t.get("id")), 0)))
             for t in g.get("workshop", [])[:4]],
         "occupancy": g.get("occupancy", {}),
+        # FB-0271: Mayor Gairy (solo automa) for the Mini App.
+        "gairy": ({"sunrise": g["gairy"].get("sunrise"),
+                   "wheelbarrows_left": g["gairy"].get(
+                       "wheelbarrows_left", 0),
+                   "wheelbarrows_total": GAIRY_WHEELBARROWS,
+                   "blocked": list(g["gairy"].get("blocked", [])),
+                   "revealed": list(g["gairy"].get("revealed", []))}
+                  if g.get("gairy") else None),
         "pending": g.get("pending"),
         "pending_options": pending_options(g) if g.get("pending") and g["pending"].get("player") == player_index else [],
         "available_spaces": available_spaces(g, player_index),
@@ -1644,6 +1836,13 @@ def render_text(g):
         sun = (p.get("sunrise") or {}).get("value","?")
         ch = CHARACTERS.get(p.get("character"), {})
         lines.append(f"{i+1}. {p['name']}" + (f" ({ch['name']})" if ch else "") + f" [sun {sun}] 💰{p['coins']} 🧪{p['fertilizer']} 💧{p['water']}/{p['bucket_cap']} 🚜{p.get('wheelbarrows_left',0)} VP{_score_player(p)} seeds:{' '.join(f'{SEED_EMOJI[k]}{v}' for k,v in p['seeds'].items() if v)}")
+    if g.get("gairy"):
+        ga = g["gairy"]
+        sun = (ga.get("sunrise") or {}).get("value", "?")
+        blocked = ", ".join(ga.get("blocked", [])) or "none"
+        lines.append(f"\U0001f42e Mayor Gairy [sun {sun}] "
+                     f"\U0001f69c{ga.get('wheelbarrows_left', 0)} "
+                     f"blocked: {blocked}")
     if g.get("pending"):
         pnd=g["pending"]; lines.append(f"Pending: {pnd['kind']} for {g['players'][pnd['player']]['name']}")
     if g.get("events"):
@@ -1833,5 +2032,6 @@ RULES = (
     "Fields: pay round coins for 3-action slot, or take 1 action and gain +1 water/fertilizer; actions are Plant (pay fert), Tend (pay water, add crop/blueberry), Harvest (remove all crops for coins/VP/fert; bush stays). "
     "Workshop: upgrade bucket 1c, clear forest 2c + die reward, build building. Farmer's Market: take tile bonus. "
     "Trading Post: pay 1 seed / 2 fert / 3 water then mimic Fields / clear forest / upgrade seed. "
-    "End: building VP + end bonuses + 1VP per unharvested crop (+2 bush, blueberry counts) + 1VP per 2 coins. Most VP wins."
+    "End: building VP + end bonuses + 1VP per unharvested crop (+2 bush, blueberry counts) + 1VP per 2 coins. Most VP wins. "
+    "Solo: Mayor Gairy the Interrupting Cow is dealt his own sunrise tile each round and, interleaved in sunrise order, reveals 2 Gairy tiles per turn to block action spaces (6 wheelbarrows); your score is compared to the solo bands."
 )

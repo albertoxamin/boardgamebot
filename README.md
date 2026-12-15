@@ -678,7 +678,7 @@ rounds starts with a sunrise-tile draft for turn order and small bonuses, then
 players place three wheelbarrows across the General Store, Fields, Workshop,
 Farmer's Market and Trading Post. Plant and tend crops, harvest them for points
 and coins, clear forests, and build workshop buildings that score at the end.
-Solo play scores against the BGA challenge bands. Rules were checked against
+Solo play is against Mayor Gairy, the Interrupting Cow automa: he is dealt his own sunrise tile each round and reveals Gairy tiles to block action spaces with his 6 wheelbarrows, and your score is compared to the solo bands (solo rulebook saved in `assets/harvest/solo-rulebook.pdf`). Rules were checked against
 the [BGA rules summary](https://en.doc.boardgamearena.com/Gamehelpharvest).
 Board, player-farm, sunrise, market, building, crop and character art was
 extracted from [the BGA table](https://boardgamearena.com/tableview?table=959323716)

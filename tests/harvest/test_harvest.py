@@ -146,6 +146,106 @@ class AutoplayTests(unittest.TestCase):
                 self.assertEqual(len(g["scores"]), players)
 
 
+
+class GairyTests(unittest.TestCase):
+    """FB-0271/FB-0272: Mayor Gairy solo automa (solo rulebook in
+    assets/harvest/solo-rulebook.pdf)."""
+
+    def test_solo_game_gets_gairy_multiplayer_does_not(self):
+        g, _ = make_game(1, 3)
+        self.assertIsNotNone(g["gairy"])
+        self.assertEqual(g["gairy"]["wheelbarrows_left"], 6)
+        self.assertEqual(len(g["gairy"]["deck"]), 8)
+        # His sunrise tile is his own: not in the display, not the
+        # player's, and the player cannot pick it.
+        self.assertNotIn(g["gairy"]["sunrise"]["id"],
+                         [t["id"] for t in g["sunrise_display"]])
+        self.assertNotEqual(g["gairy"]["sunrise"]["id"],
+                            g["players"][0]["sunrise"]["id"])
+        for n in (2, 3, 4):
+            g, _ = make_game(n, 3)
+            self.assertIsNone(g["gairy"])
+
+    def test_gairy_tiles_block_by_arrow(self):
+        g, _ = make_game(1, 3)
+        g["occupancy"] = {}
+        by_id = {t["id"]: t for t in H.GAIRY_TILES}
+        self.assertEqual(H._gairy_target(g, by_id["g_fields_up"]),
+                         "fields_3")
+        self.assertEqual(H._gairy_target(g, by_id["g_fields_down"]),
+                         "fields_1")
+        self.assertEqual(H._gairy_target(g, by_id["g_market_left"]),
+                         "market_1")
+        self.assertEqual(H._gairy_target(g, by_id["g_market_right"]),
+                         "market_2")
+        self.assertEqual(H._gairy_target(g, by_id["g_workshop_up"]),
+                         "workshop")
+        # Highest open space: with the top store space taken, the
+        # next one down is blocked.
+        g["occupancy"] = {"gs_seed": [0]}
+        self.assertEqual(H._gairy_target(g, by_id["g_store_up1"]),
+                         "gs_water")
+        # A full section has no target (replacement tile is drawn).
+        g["occupancy"] = {"workshop": ["gairy"]}
+        self.assertIsNone(H._gairy_target(g, by_id["g_workshop_down"]))
+
+    def test_blocked_space_closed_trading_always_open(self):
+        g, _ = make_game(1, 3)
+        g["phase"] = "placement"
+        g["turn_order"] = [0]
+        g["turn_index"] = 0
+        g["occupancy"] = {"fields_3": ["gairy"], "trading": [0]}
+        self.assertFalse(H._space_open(g, "fields_3", 0))
+        self.assertNotIn("fields_3",
+                         [o["id"] for o in H.available_spaces(g, 0)])
+        # Always-open: even after using it, Jaime's extra wheelbarrow
+        # (or a fully blocked board) can still go to the Trading Post.
+        self.assertTrue(H._space_open(g, "trading", 0))
+        self.assertIn("trading",
+                      [o["id"] for o in H.available_spaces(g, 0)])
+
+    def test_gairy_turn_blocks_two_and_workshop_reveals(self):
+        g, _ = make_game(1, 3)
+        g["occupancy"] = {}
+        by_id = {t["id"]: dict(t) for t in H.GAIRY_TILES}
+        # Deck pops from the end: workshop first, then fields.
+        g["gairy"]["deck"] = [by_id["g_fields_up"],
+                              by_id["g_workshop_up"]]
+        g["gairy"]["revealed"] = []
+        before = [b["id"] for b in g["workshop"][:4]]
+        H._gairy_turn(g, random.Random(1))
+        self.assertEqual(g["gairy"]["blocked"],
+                         ["workshop", "fields_3"])
+        self.assertEqual(g["gairy"]["wheelbarrows_left"], 4)
+        self.assertEqual(g["occupancy"]["workshop"], ["gairy"])
+        # Workshop visit revealed a new building into the display.
+        self.assertNotEqual([b["id"] for b in g["workshop"][:4]], before)
+
+    def test_solo_round_interleaves_and_resets(self):
+        # A full solo game finishes with Gairy blocking each round,
+        # and his state is exposed for the Mini App.
+        for seed in range(6):
+            g = autoplay(1, seed)
+            self.assertEqual(g["phase"], "game_end")
+            self.assertTrue(any("Mayor Gairy" in e
+                                for e in g["events"]))
+            state = H.state_for_player(g, 0)
+            self.assertIsNotNone(state["gairy"])
+            self.assertIn("blocked", state["gairy"])
+            self.assertIn("Mayor Gairy", H.render_text(g))
+        root = os.path.join(os.path.dirname(__file__), "..", "..")
+        self.assertTrue(os.path.exists(os.path.join(
+            root, "assets/harvest/solo-rulebook.pdf")))
+        js = open(os.path.join(
+            root, "assets/harvest/scripts/harvest.js")).read()
+        self.assertIn("hvGairyPanel", js)
+        self.assertIn("Mayor Gairy", js)
+        self.assertIn("hv-wbgairy", js)
+        html = open(os.path.join(
+            root, "assets/shared/flip7.html")).read()
+        self.assertIn(".hv-gairy{", html)
+        self.assertIn("harvest.js?v=18", html)
+
 class WiringTests(unittest.TestCase):
     def test_registry_and_bot_wiring(self):
         spec = GR.GAMES_BY_KEY["harvest"]
@@ -459,7 +559,7 @@ class WiringTests(unittest.TestCase):
         self.assertIn(".hv-plot{position:absolute;width:10.9859%;"
                       "height:13.3333%", html)
         self.assertNotIn("padding:16% 10% 8% 12%", html)
-        self.assertIn("harvest.js?v=17", html)
+        self.assertIn("harvest.js?v=18", html)
         readme = open(os.path.join(root, "README.md")).read()
         self.assertIn("River Valley Glassworks (1-5 players)", readme)
         self.assertIn("boardgame/407297/river-valley-glassworks", readme)
@@ -492,7 +592,7 @@ class WiringTests(unittest.TestCase):
         self.assertIn("qrco.de/beRZMd", js)
         self.assertIn('id="hvHowToOfficial"', html)
         self.assertIn("🎥 How to play - OFFICIAL", html)
-        self.assertEqual(bot.WEB_VER, 160)
+        self.assertEqual(bot.WEB_VER, 161)
         # FB-0247: action choice = prompt + big tappable tile cards,
         # not bare text buttons. FB-0248: workshop building tiles on
         # the Workshop board section + readable cards, tappable to build.

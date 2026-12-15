@@ -93,6 +93,25 @@ const HV_SPACES = {
   trading: ['center', 43.39, 79.23],
 };
 const HV_PCOLORS = ['#dc2626', '#2563eb', '#16a34a', '#ea580c'];
+// FB-0257/FB-0258: place the wheelbarrow by tapping the action space
+// on the board itself (glowing target with its label), not only via
+// the detached buttons below.
+const HV_SPACE_SHORT = {
+  gs_fert: '🧪 +1 fert', gs_water: '💧 fill bucket', gs_seed: '🌱 buy seed',
+  fields_3: '🌱 3 actions', fields_1: '🌱 1 action',
+  workshop: '🔨 Workshop', market_1: '🧺 Market 1', market_2: '🧺 Market 2',
+  trading: '🤝 Trading Post',
+};
+function hvSpaceTargets(b, part) {
+  if (b.phase !== 'placement' || !b.can_act) return '';
+  return (b.available_spaces || []).filter(o => {
+    const pos = HV_SPACES[o.id];
+    return pos && pos[0] === part;
+  }).map(o => {
+    const pos = HV_SPACES[o.id];
+    return `<button class="hv-spacetarget" data-hv-space="${escapeHtml(o.id)}" style="left:${pos[1]}%;top:${pos[2]}%" title="${escapeHtml(o.label)}">🚜 ${escapeHtml(HV_SPACE_SHORT[o.id] || o.label)}</button>`;
+  }).join('');
+}
 function hvWheelbarrows(b, part) {
   let out = '';
   Object.entries(b.occupancy || {}).forEach(([sid, occupants]) => {
@@ -173,7 +192,13 @@ function hvFarm(p, me) {
     }
   }
   const farmClass = 'hv-farm hv-farm' + (p.index >= 0 && p.index < 4 ? String(p.index + 1) : '1');
-  return `<div class="${farmClass}"><div class="hv-farmname">${escapeHtml(p.name)}</div>${cells}</div>`;
+  // FB-0255: farmhouse tile (first row of icons.png) in its space on
+  // the farm board (BGA .hrv-icon-farmhouse position). Older games
+  // without a dealt tile fall back to seat order.
+  const fh = p.farmhouse || ((p.index % 8) + 1);
+  const fhx = ((fh - 1) * 14.2857142857).toFixed(4);
+  const farmhouse = `<div class="hv-farmhouse" role="img" aria-label="Farmhouse tile" title="Farmhouse tile" style="background-position:${fhx}% 0"></div>`;
+  return `<div class="${farmClass}"><div class="hv-farmname">${escapeHtml(p.name)}</div>${cells}${farmhouse}</div>`;
 }
 
 function hvRender() {
@@ -200,12 +225,14 @@ function hvRender() {
     const cid = p.character || ((i % 8) + 1);
     const cinfo = p.character_info || {};
     const cname = cinfo.name || (HV_CHARS[cid] || [])[0] || '';
-    const cx = ((cid - 1) / 7 * 100).toFixed(4);
+    // FB-0256: summary portrait = character icon from the second
+    // row of chars.jpg (BGA .hrv-thumbnail geometry), not the card.
+    const cx = ((cid - 1) * 12.9310344828).toFixed(4);
     const seeds = [['wheat', 1], ['strawberry', 2], ['blueberry_bush', 3],
                    ['pumpkin', 4]]
       .map(([k, n]) => hvIcon('seed' + n, (p.seeds || {})[k] || 0)).join(' ');
     return `<div class="hv-player ${i === b.current ? 'hv-active' : ''}">
-      <div class="hv-sumhead"><div class="hv-charmini" role="img" aria-label="${escapeHtml(cname)}" title="${escapeHtml(cname)}" style="background-position:${cx}% 0"></div>
+      <div class="hv-sumhead"><div class="hv-charmini" role="img" aria-label="${escapeHtml(cname)}" title="${escapeHtml(cname)}" style="background-position:${cx}% 100%"></div>
       <div><b>${escapeHtml(p.name)}</b><br><small>${escapeHtml(cname)}</small></div> ${sun}</div>
       <div class="hv-res">${hvIcon('worker', p.wheelbarrows_left)}/${p.wheelbarrows_total || 3}
         ${hvIcon('fert', p.fertilizer)}/${p.max_fertilizer || 9}
@@ -223,7 +250,7 @@ function hvRender() {
   // before, they were tiny text chips under the board and the
   // Workshop section looked empty.
   board.innerHTML = `<div class="hv-chars">${(b.players || []).map(p => hvCharCard(p)).join('')}</div>
-    <div class="hv-boardstrip"><div class="hv-boardpart"><img src="/assets/harvest/images/harvest-board-left.jpg" alt="General Store">${hvWheelbarrows(b, 'left')}</div><div class="hv-boardpart"><img src="/assets/harvest/images/harvest-board-center.jpg" alt="Fields">${hvWheelbarrows(b, 'center')}</div><div class="hv-boardpart"><img src="/assets/harvest/images/harvest-board-right.jpg" alt="Workshop">${hvWheelbarrows(b, 'right')}<div class="hv-wsoverlay">${hvWorkshopTiles(b, true)}</div></div></div>
+    <div class="hv-boardstrip"><div class="hv-boardpart"><img src="/assets/harvest/images/harvest-board-left.jpg" alt="General Store">${hvWheelbarrows(b, 'left')}${hvSpaceTargets(b, 'left')}</div><div class="hv-boardpart"><img src="/assets/harvest/images/harvest-board-center.jpg" alt="Fields">${hvWheelbarrows(b, 'center')}${hvSpaceTargets(b, 'center')}</div><div class="hv-boardpart"><img src="/assets/harvest/images/harvest-board-right.jpg" alt="Workshop">${hvWheelbarrows(b, 'right')}${hvSpaceTargets(b, 'right')}<div class="hv-wsoverlay">${hvWorkshopTiles(b, true)}</div></div></div>
     <div class="hv-marketrow"><b>🌅 Sunrise display:</b> ${sunrow || '—'}<div><b>🧺 Farmer's Market tiles:</b><div class="hv-wsrow">${hvMarketTiles(b)}</div></div></div>
     <div class="hv-workshop"><b>🔨 Workshop — available building tiles:</b><div class="hv-wsrow">${hvWorkshopTiles(b, false)}</div></div>
     <div class="hv-farms">${(b.players || []).map(p => hvFarm(p, me)).join('')}</div>`;
@@ -250,7 +277,7 @@ function hvRender() {
   } else if (b.phase === 'placement') {
     const icons = {general_store: '🏪', fields: '🌱', workshop: '🔨',
                    market: '🧺', trading: '🤝'};
-    html = '<div class="hv-prompt">🚜 Your turn — tap an action space to place a wheelbarrow there:</div>' +
+    html = '<div class="hv-prompt">🚜 Your turn — tap a glowing action space on the board to place your wheelbarrow there (or use the buttons):</div>' +
       (b.available_spaces || []).map(o =>
         `<button class="hv-choice" id="hvPlace" data-space="${escapeHtml(o.id)}"><b>${icons[o.kind] || '🚜'} ${escapeHtml(o.label)}</b></button>`).join('');
   } else if (b.phase === 'pending') {
@@ -377,6 +404,8 @@ function hvWire() {
   // FB-0248: tap a workshop building tile on the board to build it.
   const board = document.getElementById('hvBoard');
   if (board) board.addEventListener('click', ev => {
+    const space = ev.target.closest('[data-hv-space]');
+    if (space) { hvMove('place', {space_id: space.dataset.hvSpace}); return; }
     const target = ev.target.closest('[data-hv-act]');
     if (target) hvMove('act', {choice: target.dataset.hvAct});
   });

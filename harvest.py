@@ -254,7 +254,12 @@ def start_game(g, rng=None):
 
     chars = list(CHARACTERS)
     rng.shuffle(chars)
+    # FB-0255: farmhouse tiles (first row of icons.png, 8 tiles),
+    # dealt distinct like the characters, shown on the farm board.
+    farmhouses = list(range(1, 9))
+    rng.shuffle(farmhouses)
     for p in g["players"]:
+        p["farmhouse"] = farmhouses.pop()
         p["character"] = chars.pop()
         if p["character"] == 3:  # Leland: bucket starts at 6
             p["bucket_cap"] = 6
@@ -1309,6 +1314,7 @@ def state_for_player(g, player_index):
                 "summary": _board_summary(pl),
                 "character": pl.get("character"),
                 "character_info": CHARACTERS.get(pl.get("character")),
+                "farmhouse": pl.get("farmhouse"),
                 "score": _score_player(pl),
             } for i, pl in enumerate(g["players"])
         ],

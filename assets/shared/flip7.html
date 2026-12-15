@@ -764,6 +764,8 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .hv-boardstrip img{width:100%;min-width:0;border-radius:5px;border:1px solid #334155;display:block}
 .hv-wsoverlay{position:absolute;left:7.4468%;width:80.8511%;top:29.2308%;height:61.3846%;display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(3,1fr);gap:1.5%}
 .hv-wsempty{border:2px dashed rgba(69,26,3,.45);border-radius:6px;background:rgba(255,251,235,.18)}
+.hv-spacetarget{position:absolute;z-index:6;transform:translate(-10%,-130%);background:#fef9c3;color:#451a03;font-size:11px;font-weight:800;border:3px solid #facc15;border-radius:999px;padding:2px 8px;box-shadow:0 0 0 3px #facc1566,0 2px 8px #000a;white-space:nowrap;cursor:pointer;animation:hvpulse 1.2s ease-in-out infinite}
+@keyframes hvpulse{50%{box-shadow:0 0 0 7px #facc1544,0 2px 8px #000a}}
 .hv-wb{position:absolute;z-index:5;transform:translate(-10%,-30%);color:#fff;font-size:11px;font-weight:800;border:2px solid #fff;border-radius:999px;padding:1px 7px;box-shadow:0 2px 6px #000a;white-space:nowrap}
 .hv-wsmini{background:rgba(255,251,235,.94);color:#451a03;border:2px solid #b45309;border-radius:6px;padding:2px;font-size:10px;font-weight:700;text-align:center;line-height:1.25;box-shadow:0 1px 4px #0007;overflow:hidden;display:flex;flex-direction:column}
 .hv-bldart{width:100%;aspect-ratio:1;background-image:url(/assets/harvest/images/harvest-buildings.jpg);background-size:1000% 400%;background-repeat:no-repeat;border-radius:5px;border:1px solid #b45309}
@@ -785,7 +787,8 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .hv-player.hv-active{border-color:#fbbf24;box-shadow:0 0 0 1px #fbbf24 inset}
 .hv-res,.hv-seeds{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin-top:3px}
 .hv-sumhead{display:flex;align-items:center;gap:8px}
-.hv-charmini{width:44px;aspect-ratio:200/280;background-image:url(/assets/harvest/images/harvest-chars.jpg);background-size:800% 119.0476%;background-repeat:no-repeat;border-radius:4px;border:1px solid #334155;flex:none}
+.hv-charmini{width:52px;height:52px;background-image:url(/assets/harvest/images/harvest-chars.jpg);background-size:3000% 625%;background-repeat:no-repeat;border-radius:6px;border:1px solid #334155;flex:none}
+.hv-farmhouse{position:absolute;left:14.2254%;top:84.6154%;width:19.7183%;height:10.2564%;background-image:url(/assets/harvest/images/harvest-icons.png);background-size:804.0936% 500%;background-repeat:no-repeat;border-radius:3px;box-shadow:0 1px 4px #0007}
 .hv-farms{display:flex;flex-wrap:wrap;gap:8px;width:100%}
 .hv-chars{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;width:100%}
 .hv-charwrap{display:flex;flex-direction:column;align-items:center;gap:2px;width:160px;max-width:44vw}
@@ -1267,6 +1270,6 @@ window.PXSCROLL={
 <script data-cfasync="false" src="/assets/fugu/scripts/fugu.js?v=6"></script>
 <script data-cfasync="false" src="/assets/lodge/scripts/lodge.js?v=11"></script>
 <script data-cfasync="false" src="/assets/cafebaras/scripts/cafebaras.js?v=2"></script>
-<script data-cfasync="false" src="/assets/harvest/scripts/harvest.js?v=12"></script>
+<script data-cfasync="false" src="/assets/harvest/scripts/harvest.js?v=13"></script>
 <script data-cfasync="false" src="/assets/rivervalleyglassworks/scripts/rivervalleyglassworks.js?v=7"></script>
 </body></html>

@@ -51,8 +51,11 @@ function rvgRiver(b) {
   return (b.river || []).map((t, i) => {
     const si = RVG_SHAPE_INDEX[t.shape];
     const cls = allowed[i] || '';
-    return `<div class="rv-tile ${cls}" style="background-image:url(/assets/rivervalleyglassworks/tile${si}.png)">
-      <span class="rv-tilelabel">${i + 1} ${RVG_SHAPE_SYMBOL[t.shape] || ''} ${t.stones}◆</span>
+    // FB-0239: tile/board art via CSS classes, not inline dynamic URLs —
+    // web_assets only serves assets referenced literally, so tile${si}.png
+    // inline 404'd and the river tiles never showed their BGA art.
+    return `<div class="rv-tile rv-tile${si} ${cls}">
+      <span class="rv-tilelabel">${i + 1}</span>
       <div class="rv-gems">${(t.gems || []).map(rvgGem).join('')}</div>
     </div>`;
   }).join('');
@@ -64,28 +67,39 @@ function rvgLake(b) {
   </div>`;
 }
 
-function rvgGlassworks(p) {
-  let cols = '';
+// FB-0239: player boards are the real BGA board art
+// (sources/rivervalleyglassworks/bga/img/img_board0-4.jpg, copied to
+// assets/.../board0-4.jpg), one per player, with the glass sitting in
+// the printed cells. Geometry from the BGA CSS: board 741x456,
+// board_tiles_section_N at left/top below, 7x5 spaces of 35px with
+// 25px column gaps (pitch 60) and 22.5px row gaps (pitch 57.5).
+const RVG_BOARD_LEFT = [306, 305, 304, 303, 307];
+const RVG_BOARD_TOP = [104, 102, 101, 97, 108];
+
+function rvgGlassworks(p, i) {
+  const bi = ((i % 5) + 5) % 5;
+  let gems = '';
   for (let c = 0; c < 7; c++) {
     const col = p.glassworks[c] || {gems: []};
-    const gems = col.gems || [];
-    let slots = '';
-    for (let r = 0; r < 5; r++) {
-      slots += gems[r] ? rvgGem(gems[r]) : '<span class="rv-slot"></span>';
-    }
-    cols += `<div class="rv-colwrap"><span class="rv-colnum">${c + 1}</span><div class="rv-col">${slots}</div></div>`;
+    (col.gems || []).forEach((gem, r) => {
+      const left = ((RVG_BOARD_LEFT[bi] - 2.5 + c * 60) / 741 * 100).toFixed(3);
+      const top = ((RVG_BOARD_TOP[bi] + 6 + (4 - r) * 57.5) / 456 * 100).toFixed(3);
+      gems += `<span class="rv-gem rv-boardgem" style="left:${left}%;top:${top}%;${rvgGemPos(gem)}" title="${escapeHtml(gem.color)} ${escapeHtml(gem.shape)}"></span>`;
+    });
   }
-  return `<div class="rv-glassworks">${cols}</div>`;
+  const overflow = (p.overflow || []).length
+    ? `<div class="rv-overflow">${(p.overflow || []).map(rvgGem).join('')}</div>` : '';
+  return `<div class="rv-board rv-board${bi}">${gems}${overflow}</div>`;
 }
 
 function rvgPlayer(p, b, i) {
   const sc = p.score || {};
   return `<div class="rv-player ${i === b.current ? 'rv-active' : ''}">
-    <div class="rv-pname">${escapeHtml(p.name)} — ${p.inventory}/17 ${p.npc ? '🤖' : ''}</div>
-    ${rvgGlassworks(p)}
-    <div class="rv-line">Satchel: ${(p.satchel || []).map(rvgGem).join('') || '—'}</div>
-    <div class="rv-line">Overflow: ${(p.overflow || []).map(rvgGem).join('') || '0'} (${(p.overflow || []).length} × -3)</div>
-    <div class="rv-line rv-score">Score so far: ${sc.total || 0} (rows ${sc.rows || 0} + cols ${sc.columns || 0})</div>
+    <div class="rv-handlabel">${escapeHtml(p.name)}'s hand (max 5)${p.npc ? ' 🤖' : ''}</div>
+    <div class="rv-hand">${(p.satchel || []).map(rvgGem).join('') || '<span class="rv-hint">empty</span>'}</div>
+    <div class="rv-handlabel">${escapeHtml(p.name)}'s glassworks</div>
+    ${rvgGlassworks(p, i)}
+    <div class="rv-line">Glass on board: ${p.inventory}/17 · Overflow: ${(p.overflow || []).length} × -3 · Score so far: ${sc.total || 0} (rows ${sc.rows || 0} + cols ${sc.columns || 0})</div>
   </div>`;
 }
 
@@ -107,8 +121,8 @@ function rvgRender() {
     (cur ? ` — ${b.can_act ? 'your move' : escapeHtml(cur)}` : '');
 
   const main = document.getElementById('rvMain');
-  main.innerHTML = `<div class="rv-river"><b>🌊 River</b> <span class="rv-hint">start → lake</span><div class="rv-tiles">${rvgRiver(b)}</div></div>
-    <div class="rv-lakeside"><b>🏞 Lake</b>${rvgLake(b)}</div>`;
+  // FB-0239: river tiles flow into the lake in one strip, as on BGA.
+  main.innerHTML = `<div class="rv-water"><div class="rv-tiles">${rvgRiver(b)}</div>${rvgLake(b)}</div>`;
 
   const players = document.getElementById('rvPlayers');
   players.innerHTML = (b.players || []).map((p, i) => rvgPlayer(p, b, i)).join('');

@@ -318,6 +318,37 @@ class WiringTests(unittest.TestCase):
         rb = os.path.join(root, "assets", "rivervalleyglassworks", "rulebook.pdf")
         self.assertTrue(os.path.getsize(rb) > 1000000)
 
+    def test_miniapp_uses_bga_board_and_tile_art(self):
+        # FB-0239: like the BGA table in Annalisa's photo — each player
+        # gets their real board art (board0-4.jpg from
+        # sources/rivervalleyglassworks/bga/img) with glass in the
+        # printed cells, hand above the board, river flowing into the
+        # lake. Art must be referenced literally in CSS: web_assets
+        # only serves literally-referenced files, so the old inline
+        # tile<N>.png URLs 404'd.
+        root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        html = open(os.path.join(root, "assets", "shared", "flip7.html"),
+                    encoding="utf-8").read()
+        js = open(os.path.join(root, "assets", "rivervalleyglassworks",
+                               "scripts", "rivervalleyglassworks.js"),
+                  encoding="utf-8").read()
+        import web_assets
+        for i in range(5):
+            self.assertIn(f".rv-board{i}{{background-image:url("
+                          f"/assets/rivervalleyglassworks/board{i}.jpg)}}", html)
+            self.assertTrue(web_assets.resolve(
+                f"/assets/rivervalleyglassworks/board{i}.jpg"))
+        for i in range(6):
+            self.assertIn(f".rv-tile{i}{{background-image:url("
+                          f"/assets/rivervalleyglassworks/tile{i}.png)}}", html)
+            self.assertTrue(web_assets.resolve(
+                f"/assets/rivervalleyglassworks/tile{i}.png"))
+        self.assertIn("rv-board${bi}", js)
+        self.assertIn("RVG_BOARD_LEFT", js)
+        self.assertIn("rv-water", js)
+        self.assertIn("rivervalleyglassworks.js?v=4", html)
+        self.assertEqual(bot.WEB_VER, 149)
+
     def test_npc_lobby_and_npc_turn_control(self):
         state = {"rivervalleyglassworks": {}}
         g = bot.RV.new_game(56, 1, "A")

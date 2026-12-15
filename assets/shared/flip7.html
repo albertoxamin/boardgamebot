@@ -804,33 +804,46 @@ button:disabled{opacity:.45;cursor:not-allowed}
 @media (max-width:600px){.hv-farm{min-width:100%}.hv-boardstrip img{width:33%}}
 .rvturn{font-size:17px;font-weight:800}
 .rv-trig{color:#fbbf24}
-.rvmain{display:flex;flex-wrap:wrap;gap:8px;width:100%}
-.rv-river,.rv-lakeside{flex:1 1 320px;min-width:280px;background:#0f172acc;border:1px solid #334155;border-radius:8px;padding:6px}
+.rvmain{width:100%}
 .rv-hint{font-size:11px;color:#94a3b8;font-weight:400}
-.rv-tiles{display:flex;flex-wrap:wrap;gap:5px;margin-top:4px}
-.rv-tile{position:relative;width:76px;height:82px;background-size:100% 100%;background-repeat:no-repeat;border-radius:6px;border:2px solid #334155;flex:none}
-.rv-tile.rv-target{border-color:#fbbf24;box-shadow:0 0 0 2px #fbbf2466}
-.rv-tile.rv-adj{border-color:#38bdf8;box-shadow:0 0 0 2px #38bdf866}
-.rv-tilelabel{position:absolute;left:2px;top:1px;font-size:10px;font-weight:800;color:#fff;text-shadow:0 1px 2px #000}
-.rv-gems{position:absolute;left:2px;right:2px;bottom:2px;display:flex;flex-wrap:wrap;gap:1px}
+.rv-water{display:flex;align-items:center;width:100%}
+.rv-tiles{display:flex;flex:6 1 0;min-width:0}
+.rv-tile{position:relative;flex:1 1 0;aspect-ratio:139.6/150.1;background-size:100% 100%;background-repeat:no-repeat;margin-left:-6px}
+.rv-tile:first-child{margin-left:0}
+.rv-tile0{background-image:url(/assets/rivervalleyglassworks/tile0.png)}
+.rv-tile1{background-image:url(/assets/rivervalleyglassworks/tile1.png)}
+.rv-tile2{background-image:url(/assets/rivervalleyglassworks/tile2.png)}
+.rv-tile3{background-image:url(/assets/rivervalleyglassworks/tile3.png)}
+.rv-tile4{background-image:url(/assets/rivervalleyglassworks/tile4.png)}
+.rv-tile5{background-image:url(/assets/rivervalleyglassworks/tile5.png)}
+.rv-tile.rv-target{filter:drop-shadow(0 0 3px #fbbf24) drop-shadow(0 0 3px #fbbf24)}
+.rv-tile.rv-adj{filter:drop-shadow(0 0 3px #38bdf8) drop-shadow(0 0 3px #38bdf8)}
+.rv-tilelabel{position:absolute;left:12%;top:2px;font-size:10px;font-weight:800;color:#fff;text-shadow:0 1px 2px #000}
+.rv-gems{position:absolute;left:8%;right:8%;bottom:14%;display:flex;flex-wrap:wrap;justify-content:center;gap:1px}
 .rv-gem{display:inline-block;background-image:url(/assets/rivervalleyglassworks/tiles.png);background-size:1000% 600%;background-repeat:no-repeat;height:16px;width:16px;border-radius:50%;box-shadow:0 0 0 1px #0006;vertical-align:middle;flex:none}
-.rv-lakebox{margin-top:4px;background-size:100% 100%;background-repeat:no-repeat;border-radius:8px;min-height:80px;display:flex;align-items:center;justify-content:center;border:1px solid #334155}
-.rv-lakegems{display:flex;flex-wrap:wrap;gap:2px;background:#0b1220aa;border-radius:6px;padding:3px}
-.rv-lakegems .rv-gem{height:20px;width:20px}
+.rv-gems .rv-gem{height:15px;width:15px}
+.rv-lakebox{flex:1.9 1 0;min-width:0;margin-left:-6px;background-size:100% 100%;background-repeat:no-repeat;aspect-ratio:286/209;display:flex;align-items:center;justify-content:center}
+.rv-lakegems{display:flex;flex-wrap:wrap;justify-content:center;gap:2px;max-width:55%}
+.rv-lakegems .rv-gem{height:18px;width:18px}
 .rvplayers{display:flex;flex-wrap:wrap;gap:8px;width:100%}
-.rv-player{flex:1 1 300px;min-width:270px;background:#111c2ecc;border:1px solid #334155;border-radius:8px;padding:6px;font-size:12px}
+.rv-player{flex:1 1 480px;min-width:min(100%,340px);background:#111c2ecc;border:1px solid #334155;border-radius:8px;padding:6px;font-size:12px}
 .rv-player.rv-active{border-color:#fbbf24;box-shadow:0 0 0 1px #fbbf24 inset}
-.rv-pname{font-weight:800;margin-bottom:4px}
-.rv-glassworks{display:flex;gap:4px;margin:3px 0}
-.rv-colwrap{display:flex;flex-direction:column;align-items:center;gap:1px}
-.rv-colnum{font-size:10px;color:#94a3b8}
-.rv-col{display:flex;flex-direction:column-reverse;gap:2px;background:#0b1220;border:1px solid #334155;border-radius:4px;padding:2px;min-height:96px;justify-content:flex-start}
-.rv-slot{display:inline-block;height:16px;width:16px;border:1px dashed #33415555;border-radius:50%}
-.rv-line{display:flex;flex-wrap:wrap;gap:2px;align-items:center;margin-top:2px}
-.rv-score{color:#cbd5e1}
+.rv-handlabel{text-align:center;font-weight:800;margin:4px 0 2px}
+.rv-hand{display:flex;justify-content:center;gap:3px;min-height:26px;align-items:center}
+.rv-hand .rv-gem{height:24px;width:24px}
+.rv-board{position:relative;width:100%;aspect-ratio:741/456;background-size:100% 100%;background-repeat:no-repeat;border-radius:8px}
+.rv-board0{background-image:url(/assets/rivervalleyglassworks/board0.jpg)}
+.rv-board1{background-image:url(/assets/rivervalleyglassworks/board1.jpg)}
+.rv-board2{background-image:url(/assets/rivervalleyglassworks/board2.jpg)}
+.rv-board3{background-image:url(/assets/rivervalleyglassworks/board3.jpg)}
+.rv-board4{background-image:url(/assets/rivervalleyglassworks/board4.jpg)}
+.rv-boardgem{position:absolute;width:4.7226%;height:7.6754%}
+.rv-overflow{position:absolute;right:5%;top:10.5%;width:32%;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:1px}
+.rv-overflow .rv-gem{width:13%;height:auto;aspect-ratio:1}
+.rv-line{display:flex;flex-wrap:wrap;gap:2px;align-items:center;justify-content:center;margin-top:3px;text-align:center}
 .rvactions{display:flex;flex-wrap:wrap;gap:6px;width:100%}
 .rvactions button{max-width:100%}
-@media (max-width:600px){.rv-player{min-width:100%}.rv-river,.rv-lakeside{min-width:100%}}
+@media (max-width:600px){.rv-player{min-width:100%}}
 </style></head><body>
 <h1>🎴 Flip 7</h1>
 <button id="guideBtn" class="guide-btn hidden" type="button" aria-label="How to play">?</button>
@@ -1224,5 +1237,5 @@ window.PXSCROLL={
 <script data-cfasync="false" src="/assets/lodge/scripts/lodge.js?v=11"></script>
 <script data-cfasync="false" src="/assets/cafebaras/scripts/cafebaras.js?v=2"></script>
 <script data-cfasync="false" src="/assets/harvest/scripts/harvest.js?v=6"></script>
-<script data-cfasync="false" src="/assets/rivervalleyglassworks/scripts/rivervalleyglassworks.js?v=3"></script>
+<script data-cfasync="false" src="/assets/rivervalleyglassworks/scripts/rivervalleyglassworks.js?v=4"></script>
 </body></html>

@@ -600,6 +600,8 @@ def state_for_player(g, player_index):
         "round": g.get("round"),
         "you": player_index,
         "current": _current_index(g),
+        # FB-0262: first-player marker next to that player's name.
+        "first_player": (g["turn_order"][0] if g.get("turn_order") else None),
         "triggered": bool(g.get("triggered")),
         "players": [
             {

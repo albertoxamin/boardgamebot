@@ -793,6 +793,9 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .hv-chars{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;width:100%}
 .hv-charwrap{display:flex;flex-direction:column;align-items:center;gap:2px;width:160px;max-width:44vw}
 .hv-char{width:110px;aspect-ratio:200/280;background-image:url(/assets/harvest/images/harvest-chars.jpg);background-size:800% 119.0476%;background-repeat:no-repeat;border-radius:6px;border:1px solid #334155}
+.hv-char{transition:transform .18s ease;position:relative}
+.hv-char:hover{transform:scale(1.9);z-index:30;box-shadow:0 10px 30px #000c}
+.hv-charwrap:hover{z-index:30}
 .hv-charname{font-size:11px;font-weight:700;color:#fff;text-shadow:0 1px 3px #000;text-align:center;line-height:1.25}
 .hv-charability{font-size:11px;color:#fde68a;background:#451a03cc;border:1px solid #b45309;border-radius:6px;padding:4px 6px;text-align:center;line-height:1.3;width:100%}
 .hv-farm{position:relative;flex:1 1 280px;min-width:260px;background:#6b8e4e;background-size:100% 100%;background-repeat:no-repeat;border:1px solid #475569;border-radius:8px;aspect-ratio:710/585}
@@ -819,6 +822,10 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .hv-bucket{background-position:39.4797245601% 47.868852459%;background-size:2022.0588235294% 608.3333333333%;height:20px;width:23px}
 .hv-vp{background-position:26.4006139678% 99.6587030717%;background-size:1909.7222222222% 506.9444444444%;height:20px;width:20px}
 .hv-worker{background-position:26.6873545384% 70.4180064309%;background-size:1598.8372093023% 675.9259259259%;height:20px;width:32px}
+.hv-worker1{background-position:26.6873545384% 70.4180064309%;background-size:1598.8372093023% 675.9259259259%;height:20px;width:32px}
+.hv-worker2{background-position:33.359193173% 70.4180064309%;background-size:1598.8372093023% 675.9259259259%;height:20px;width:32px}
+.hv-worker3{background-position:40.0310318076% 70.4180064309%;background-size:1598.8372093023% 675.9259259259%;height:20px;width:32px}
+.hv-worker4{background-position:46.7028704422% 70.4180064309%;background-size:1598.8372093023% 675.9259259259%;height:20px;width:32px}
 .hv-tractor{background-position:73.3902249806% 48.6666666667%;background-size:1598.8372093023% 561.5384615385%;height:20px;width:26px}
 .hv-crop1{background-position:19.6197718631% 100%;background-size:2291.6666666667% 166.6666666667%;height:20px;width:5px}
 .hv-crop2{background-position:0 50%;background-size:2291.6666666667% 500%;height:20px;width:16px}
@@ -831,6 +838,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .hvactions button{max-width:100%}
 @media (max-width:600px){.hv-farm{min-width:100%}.hv-wsmini{font-size:8px;padding:2px}.hv-sunbig{height:40px;width:92px}}
 .rvturn{font-size:17px;font-weight:800}
+.rv-firstplayer{height:24px;width:auto;vertical-align:middle}
 .rv-trig{color:#fbbf24}
 .rvmain{width:100%}
 .rv-hint{font-size:11px;color:#94a3b8;font-weight:400}
@@ -1270,6 +1278,6 @@ window.PXSCROLL={
 <script data-cfasync="false" src="/assets/fugu/scripts/fugu.js?v=6"></script>
 <script data-cfasync="false" src="/assets/lodge/scripts/lodge.js?v=11"></script>
 <script data-cfasync="false" src="/assets/cafebaras/scripts/cafebaras.js?v=2"></script>
-<script data-cfasync="false" src="/assets/harvest/scripts/harvest.js?v=13"></script>
-<script data-cfasync="false" src="/assets/rivervalleyglassworks/scripts/rivervalleyglassworks.js?v=7"></script>
+<script data-cfasync="false" src="/assets/harvest/scripts/harvest.js?v=14"></script>
+<script data-cfasync="false" src="/assets/rivervalleyglassworks/scripts/rivervalleyglassworks.js?v=8"></script>
 </body></html>

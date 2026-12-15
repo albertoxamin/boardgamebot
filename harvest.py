@@ -356,6 +356,72 @@ def sunrise_options(g, player_index):
         opts.append({"index": i, "value": t["value"], "label": t.get("label", ""), "id": t["id"]})
     return opts
 
+# FB-0255: farmhouse tile sunrise effects, interpreted from the
+# icons in the first row of icons.png (Annalisa chose this over
+# explaining them; rulebook shows icons only). Applied automatically
+# when the player picks their sunrise tile.
+FARMHOUSE_EFFECTS = {
+    1: "clear a forest free (no die)",        # crossed axes
+    2: "upgrade bucket +1",                   # bucket + up arrow
+    3: "+2 coins",                            # two acorns
+    4: "upgrade bucket +1 or +1 coin",        # tools / acorn
+    5: "swap a seed for any seed",            # two dice, swap arrows
+    6: "upgrade a seed",                      # wheat + seed packet up
+    7: "+2 fertilizer",                       # cupcake + 2 fertilizer
+    8: "+1 wheat seed +1 fertilizer",         # farm
+}
+
+def _apply_farmhouse(g, p):
+    fh = p.get("farmhouse")
+    if not fh:
+        return []
+    ev = []
+    if fh == 1:
+        for r in range(PLOT_ROWS):
+            for c in range(PLOT_COLS):
+                if p["board"][r][c].get("kind") == "forest":
+                    p["board"][r][c] = {"kind": "empty"}
+                    p["forests_cleared"] = p.get("forests_cleared", 0) + 1
+                    ev.append("cleared a forest (farmhouse)")
+                    return ev
+        ev.append("farmhouse: no forest to clear")
+    elif fh == 2:
+        if p["bucket_cap"] < 9:
+            p["bucket_cap"] += 1
+            ev.append("bucket upgraded (farmhouse)")
+    elif fh == 3:
+        ev += _apply_effect(p, {"coins": 2}, g)
+    elif fh == 4:
+        if p["bucket_cap"] < 6:
+            p["bucket_cap"] += 1
+            ev.append("bucket upgraded (farmhouse)")
+        else:
+            ev += _apply_effect(p, {"coins": 1}, g)
+    elif fh == 5:
+        order = ["wheat", "strawberry", "blueberry_bush", "pumpkin"]
+        have = [k for k in order if p["seeds"].get(k)]
+        if have:
+            p["seeds"][have[0]] -= 1
+            p["seeds"]["pumpkin"] += 1
+            ev.append(f"swapped {have[0]} seed for pumpkin (farmhouse)")
+        else:
+            ev += _apply_effect(p, {"seed": "wheat"}, g)
+    elif fh == 6:
+        order = ["wheat", "strawberry", "blueberry_bush", "pumpkin"]
+        for i, k in enumerate(order[:-1]):
+            if p["seeds"].get(k):
+                p["seeds"][k] -= 1
+                p["seeds"][order[i + 1]] += 1
+                ev.append(f"upgraded {k} seed (farmhouse)")
+                break
+        else:
+            ev += _apply_effect(p, {"seed": "wheat"}, g)
+    elif fh == 7:
+        ev += _apply_effect(p, {"fertilizer": 2}, g)
+    elif fh == 8:
+        ev += _apply_effect(p, {"seed": "wheat", "fertilizer": 1}, g)
+    return ev
+
 def pick_sunrise(g, player_index, display_index, rng=None):
     rng = rng or random.Random()
     if g.get("phase") != "sunrise":
@@ -379,6 +445,7 @@ def pick_sunrise(g, player_index, display_index, rng=None):
         if not extra:
             extra = {"coins": 1}
         ev += _apply_effect(cur, extra, g)
+    ev += _apply_farmhouse(g, cur)
     abil = f" ({', '.join(ev)})" if ev else ""
     g["events"].append(f"🌅 {cur['name']} picked sunrise {chosen['value']}{abil}.")
     if _char(cur) == 5:  # Rose: sunrise workshop choice, then resume
@@ -801,11 +868,12 @@ def _has_build_space(p):
     return False
 
 def _can_build_at(p, r, c):
-
+    # FB-0261: a building tile (2x2) may never overlap another
+    # building, a forest, or a planted seed/crop — all 4 squares
+    # must be empty.
     for rr in (r, r+1):
         for cc in (c, c+1):
-            k = p["board"][rr][cc].get("kind")
-            if k in ("forest", "building"):
+            if p["board"][rr][cc].get("kind") != "empty":
                 return False
     return True
 

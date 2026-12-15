@@ -287,6 +287,27 @@ class WiringTests(unittest.TestCase):
         self.assertEqual(len(set(fhs)), 2)
         self.assertTrue(all(1 <= f <= 8 for f in fhs))
         self.assertEqual(st["players"][0]["farmhouse"], fhs[0])
+        # FB-0261: building may not overlap building/forest/crop.
+        bp = {"board": [[{"kind": "empty"}] * 4 for _ in range(4)]}
+        self.assertTrue(H._can_build_at(bp, 0, 0))
+        for kind in ("building", "forest", "crop"):
+            bp["board"][1][1] = {"kind": kind}
+            self.assertFalse(H._can_build_at(bp, 0, 0), kind)
+            bp["board"][1][1] = {"kind": "empty"}
+        # FB-0255: farmhouse sunrise effects (from the icons).
+        fp = {"farmhouse": 3, "coins": 0, "fertilizer": 0, "water": 0,
+              "bucket_cap": 3, "seeds": {"wheat": 1, "strawberry": 0,
+              "blueberry_bush": 0, "pumpkin": 0},
+              "board": [[{"kind": "forest"}] + [{"kind": "empty"}] * 3
+                        for _ in range(4)], "forests_cleared": 0}
+        H._apply_farmhouse(g, fp)
+        self.assertEqual(fp["coins"], 2)
+        fp["farmhouse"] = 1
+        H._apply_farmhouse(g, fp)
+        self.assertEqual(fp["board"][0][0]["kind"], "empty")
+        fp["farmhouse"] = 6
+        H._apply_farmhouse(g, fp)
+        self.assertEqual(fp["seeds"]["strawberry"], 1)
         # Penny plants for 1 fewer fertilizer; Floyd builds free;
         # River pays coin costs with fertilizer/water; Jaime has an
         # extra wheelbarrow; Leland's bucket starts at 6.
@@ -306,6 +327,7 @@ class WiringTests(unittest.TestCase):
         # Force Rose onto whoever picks first.
         first = g["turn_order"][0]
         g["players"][first]["character"] = 5
+        g["players"][first]["farmhouse"] = 3  # coins, not bucket
         self.assertIsNone(H.pick_sunrise(g, first, 0, random.Random(5)))
         self.assertEqual(g["phase"], "pending")
         self.assertEqual(g["pending"]["kind"], "rose")
@@ -352,6 +374,10 @@ class WiringTests(unittest.TestCase):
         self.assertIn('hvSpaceTargets', js)
         self.assertIn('data-hv-space', js)
         self.assertIn('.hv-spacetarget{', html)
+        # FB-0259/0260: coloured wheelbarrows, hover-zoom card.
+        self.assertIn('hv-worker1', js)
+        self.assertIn('.hv-worker4{', html)
+        self.assertIn('.hv-char:hover{transform:scale(1.9)', html)
         self.assertIn("hvCharCard", js)
         self.assertIn("harvest-chars.jpg", html)
         # FB-0238: tiles must sit exactly on the printed plots (BGA
@@ -361,7 +387,7 @@ class WiringTests(unittest.TestCase):
         self.assertIn(".hv-plot{position:absolute;width:10.9859%;"
                       "height:13.3333%", html)
         self.assertNotIn("padding:16% 10% 8% 12%", html)
-        self.assertIn("harvest.js?v=13", html)
+        self.assertIn("harvest.js?v=14", html)
         readme = open(os.path.join(root, "README.md")).read()
         self.assertIn("River Valley Glassworks (1-5 players)", readme)
         self.assertIn("boardgame/407297/river-valley-glassworks", readme)
@@ -394,7 +420,7 @@ class WiringTests(unittest.TestCase):
         self.assertIn("qrco.de/beRZMd", js)
         self.assertIn('id="hvHowToOfficial"', html)
         self.assertIn("🎥 How to play - OFFICIAL", html)
-        self.assertEqual(bot.WEB_VER, 156)
+        self.assertEqual(bot.WEB_VER, 157)
         # FB-0247: action choice = prompt + big tappable tile cards,
         # not bare text buttons. FB-0248: workshop building tiles on
         # the Workshop board section + readable cards, tappable to build.

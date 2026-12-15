@@ -22,7 +22,9 @@ function hvIcon(kind, n) {
   const cls = {
     seed1: 'hv-seed1', seed2: 'hv-seed2', seed3: 'hv-seed3', seed4: 'hv-seed4',
     coins: 'hv-coin', fert: 'hv-fert', water: 'hv-water', bucket: 'hv-bucket',
-    vp: 'hv-vp', worker: 'hv-worker', tractor: 'hv-tractor'
+    vp: 'hv-vp', worker: 'hv-worker', worker1: 'hv-worker1',
+    worker2: 'hv-worker2', worker3: 'hv-worker3', worker4: 'hv-worker4',
+    tractor: 'hv-tractor'
   }[kind] || '';
   return cls ? `<span class="hv-icon ${cls}"></span>${n === undefined ? '' : n}` : '';
 }
@@ -119,7 +121,7 @@ function hvWheelbarrows(b, part) {
     if (!pos || pos[0] !== part) return;
     (occupants || []).forEach((pi, k) => {
       const pl = (b.players || [])[pi] || {};
-      out += `<div class="hv-wb" style="left:${pos[1] + k * 4}%;top:${pos[2]}%;background:${HV_PCOLORS[pi % 4]}" title="${escapeHtml(pl.name || '')} — ${escapeHtml(sid)}">🚜 ${escapeHtml(pl.name || '')}</div>`;
+      out += `<div class="hv-wb" style="left:${pos[1] + k * 4}%;top:${pos[2]}%;background:${HV_PCOLORS[pi % 4]}" title="${escapeHtml(pl.name || '')} — ${escapeHtml(sid)}"><span class="hv-icon hv-worker${(pi % 4) + 1}"></span>${escapeHtml(pl.name || '')}</div>`;
     });
   });
   return out;
@@ -234,7 +236,7 @@ function hvRender() {
     return `<div class="hv-player ${i === b.current ? 'hv-active' : ''}">
       <div class="hv-sumhead"><div class="hv-charmini" role="img" aria-label="${escapeHtml(cname)}" title="${escapeHtml(cname)}" style="background-position:${cx}% 100%"></div>
       <div><b>${escapeHtml(p.name)}</b><br><small>${escapeHtml(cname)}</small></div> ${sun}</div>
-      <div class="hv-res">${hvIcon('worker', p.wheelbarrows_left)}/${p.wheelbarrows_total || 3}
+      <div class="hv-res">${hvIcon('worker' + ((i % 4) + 1), p.wheelbarrows_left)}/${p.wheelbarrows_total || 3}
         ${hvIcon('fert', p.fertilizer)}/${p.max_fertilizer || 9}
         ${hvIcon('water', p.water)}/${p.bucket_cap}
         ${hvIcon('coins', p.coins)} ${hvIcon('vp', p.score)}</div>

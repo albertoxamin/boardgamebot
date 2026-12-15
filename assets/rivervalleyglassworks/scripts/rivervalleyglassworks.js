@@ -130,7 +130,7 @@ function rvgGlassworks(p, i) {
 function rvgPlayer(p, b, i) {
   const sc = p.score || {};
   return `<div class="rv-player ${i === b.current ? 'rv-active' : ''}">
-    <div class="rv-handlabel">${escapeHtml(p.name)}'s hand (max 5)${p.npc ? ' 🤖' : ''}</div>
+    <div class="rv-handlabel">${i === b.first_player ? '<img class="rv-firstplayer" src="/assets/rivervalleyglassworks/first-player.png" alt="First player" title="First player"> ' : ''}${escapeHtml(p.name)}'s hand (max 5)${p.npc ? ' 🤖' : ''}</div>
     <div class="rv-hand">${(p.satchel || []).map((gem, gi) =>
       // FB-0246: tap a hand piece to choose it (pick_gem/pick_second),
       // so the whole turn can be played on the board.

@@ -353,8 +353,11 @@ class WiringTests(unittest.TestCase):
         # centres), not the BGA section offsets that sat too high.
         self.assertIn("RVG_BOARD_CY = [35.8, 34.8, 34.5, 34.0, 36.0]", js)
         self.assertNotIn("RVG_BOARD_TOP", js)
-        self.assertIn("rivervalleyglassworks.js?v=7", html)
-        self.assertEqual(bot.WEB_VER, 156)
+        self.assertIn("rivervalleyglassworks.js?v=8", html)
+        # FB-0262: first-player marker next to the name.
+        self.assertIn('rv-firstplayer', js)
+        self.assertIn('first-player.png', js)
+        self.assertEqual(bot.WEB_VER, 157)
         # FB-0246: glass centred on the river tiles (not low), bigger,
         # hover-zoom, and river/lake/hand taps play the turn.
         self.assertIn(".rv-gems{position:absolute;left:7%;right:7%;"

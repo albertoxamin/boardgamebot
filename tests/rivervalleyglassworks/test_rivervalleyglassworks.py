@@ -353,8 +353,21 @@ class WiringTests(unittest.TestCase):
         # centres), not the BGA section offsets that sat too high.
         self.assertIn("RVG_BOARD_CY = [35.8, 34.8, 34.5, 34.0, 36.0]", js)
         self.assertNotIn("RVG_BOARD_TOP", js)
-        self.assertIn("rivervalleyglassworks.js?v=6", html)
-        self.assertEqual(bot.WEB_VER, 151)
+        self.assertIn("rivervalleyglassworks.js?v=7", html)
+        self.assertEqual(bot.WEB_VER, 152)
+        # FB-0246: glass centred on the river tiles (not low), bigger,
+        # hover-zoom, and river/lake/hand taps play the turn.
+        self.assertIn(".rv-gems{position:absolute;left:7%;right:7%;"
+                      "top:50%;transform:translateY(-50%)", html)
+        self.assertNotIn("bottom:14%", html)
+        self.assertIn(".rv-gems .rv-gem{width:23%;height:auto;"
+                      "aspect-ratio:1}", html)
+        self.assertIn(".rv-gems .rv-gem:hover", html)
+        self.assertIn("transform:scale(1.9)", html)
+        self.assertIn("data-rv-act", js)
+        self.assertIn("acts[i] = 'place'", js)
+        self.assertIn('data-rv-act="draw', js)
+        self.assertIn("acts[i] = 't' + i", js)
 
     def test_lobby_how_to_play_button(self):
         # FB-0240: lobby message (and Mini App lobby) link the tutorial.

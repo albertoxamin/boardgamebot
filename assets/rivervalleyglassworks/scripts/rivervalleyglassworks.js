@@ -33,39 +33,66 @@ function rvgGemPos(piece) {
   return 'background-position:' + (col / 9 * 100).toFixed(3) + '% ' + (row / 5 * 100).toFixed(3) + '%';
 }
 
-function rvgGem(piece) {
+function rvgGem(piece, act) {
   if (!piece) return '';
-  return `<span class="rv-gem" style="${rvgGemPos(piece)}" title="${escapeHtml(piece.color)} ${escapeHtml(piece.shape)}"></span>`;
+  const click = act ? ` rv-clickable" data-rv-act="${escapeHtml(act)}` : '';
+  return `<span class="rv-gem${click}" style="${rvgGemPos(piece)}" title="${escapeHtml(piece.color)} ${escapeHtml(piece.shape)}"></span>`;
+}
+
+function rvgOptionEnabled(b, id) {
+  return !!(b.can_act && (b.pending_options || []).some(
+    o => o.id === id && o.enabled !== false));
 }
 
 function rvgRiver(b) {
   const allowed = {};
+  const acts = {};
   if (b.pending && b.pending.kind === 'pick_place') {
     (b.pending_options || []).forEach(o => {
-      if (o.id[0] === 'p' && o.enabled !== false) allowed[parseInt(o.id.slice(1), 10)] = 'rv-target';
+      if (o.id[0] === 'p' && o.enabled !== false) {
+        const i = parseInt(o.id.slice(1), 10);
+        allowed[i] = 'rv-target';
+        if (b.can_act) acts[i] = o.id;
+      }
     });
   }
   if (b.pending && b.pending.kind === 'pick_take') {
     const place = b.pending.place;
-    if (place - 1 >= 0) allowed[place - 1] = 'rv-adj';
-    if (place + 1 < (b.river || []).length) allowed[place + 1] = 'rv-adj';
+    [place - 1, place + 1].forEach(i => {
+      if (i >= 0 && i < (b.river || []).length) {
+        allowed[i] = 'rv-adj';
+        // FB-0246: tap the adjacent tile itself to gather from it.
+        if (rvgOptionEnabled(b, 't' + i)) acts[i] = 't' + i;
+      }
+    });
+  }
+  // FB-0246: at turn start, tapping a river tile starts
+  // place-&-gather (the lake tap below draws instead).
+  if (b.pending && b.pending.kind === 'turn' &&
+      rvgOptionEnabled(b, 'place')) {
+    (b.river || []).forEach((t, i) => { acts[i] = 'place'; });
   }
   return (b.river || []).map((t, i) => {
     const si = RVG_SHAPE_INDEX[t.shape];
     const cls = allowed[i] || '';
+    const act = acts[i] ? ` rv-clickable" data-rv-act="${acts[i]}` : '';
     // FB-0239: tile/board art via CSS classes, not inline dynamic URLs —
     // web_assets only serves assets referenced literally, so tile${si}.png
     // inline 404'd and the river tiles never showed their BGA art.
-    return `<div class="rv-tile rv-tile${si} ${cls}">
+    return `<div class="rv-tile rv-tile${si} ${cls}${act}">
       <span class="rv-tilelabel">${i + 1}</span>
-      <div class="rv-gems">${(t.gems || []).map(rvgGem).join('')}</div>
+      <div class="rv-gems">${(t.gems || []).map(g => rvgGem(g)).join('')}</div>
     </div>`;
   }).join('');
 }
 
 function rvgLake(b) {
-  return `<div class="rv-lakebox" style="background-image:url(/assets/rivervalleyglassworks/lake.png)">
-    <div class="rv-lakegems">${(b.lake || []).map(rvgGem).join('')}</div>
+  // FB-0246: tap the lake itself to draw from it.
+  const act = (b.pending && b.pending.kind === 'turn' &&
+               rvgOptionEnabled(b, 'draw'))
+    ? ' rv-clickable" data-rv-act="draw' : '';
+  return `<div class="rv-lakebox${act}" style="background-image:url(/assets/rivervalleyglassworks/lake.png)">
+    <div class="rv-lakegems">${(b.lake || []).map(g => rvgGem(g)).join('')}</div>
   </div>`;
 }
 
@@ -104,7 +131,11 @@ function rvgPlayer(p, b, i) {
   const sc = p.score || {};
   return `<div class="rv-player ${i === b.current ? 'rv-active' : ''}">
     <div class="rv-handlabel">${escapeHtml(p.name)}'s hand (max 5)${p.npc ? ' 🤖' : ''}</div>
-    <div class="rv-hand">${(p.satchel || []).map(rvgGem).join('') || '<span class="rv-hint">empty</span>'}</div>
+    <div class="rv-hand">${(p.satchel || []).map((gem, gi) =>
+      // FB-0246: tap a hand piece to choose it (pick_gem/pick_second),
+      // so the whole turn can be played on the board.
+      rvgGem(gem, i === b.me && rvgOptionEnabled(b, 'g' + gi)
+        ? 'g' + gi : null)).join('') || '<span class="rv-hint">empty</span>'}</div>
     <div class="rv-handlabel">${escapeHtml(p.name)}'s glassworks</div>
     ${rvgGlassworks(p, i)}
     <div class="rv-line">Glass on board: ${p.inventory}/17 · Overflow: ${(p.overflow || []).length} × -3 · Score so far: ${sc.total || 0} (rows ${sc.rows || 0} + cols ${sc.columns || 0})</div>
@@ -255,6 +286,14 @@ function rvgWire() {
     const btn = ev.target.closest('button');
     if (!btn) return;
     if (btn.id === 'rvAct') rvgMove('act', {choice: btn.dataset.act});
+  });
+  // FB-0246: board taps — river tile, lake, hand piece.
+  ['rvMain', 'rvPlayers'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener('click', ev => {
+      const target = ev.target.closest('[data-rv-act]');
+      if (target) rvgMove('act', {choice: target.dataset.rvAct});
+    });
   });
 }
 

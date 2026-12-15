@@ -48,7 +48,7 @@ STATE_FILE = os.environ.get("FLIP7_STATE") or os.path.join(
 #                     -> legacy Telegram HTML5 Game; currently unused (no
 #                     /play command sends a game message)
 WEB_URL = os.environ.get("FLIP7_WEB_URL", "")
-WEB_VER = 151
+WEB_VER = 152
 GAME_URL = os.environ.get("FLIP7_GAME_URL", "")
 GAME_SHORT_NAME = os.environ.get("FLIP7_GAME_SHORT_NAME", "")
 # Mini App assets: per-game scripts in assets/<game>/scripts/, per-game
@@ -5710,6 +5710,8 @@ def _turn_ping_lines(g, cur):
 HARVEST_RULES = HV.RULES
 # FB-0241: Harvest tutorial, linked from the lobby message.
 HV_HOW_TO_PLAY_URL = "https://youtu.be/ZIHu4NqatVs?si=Qac_vbYKaZ13Jple&t=87"
+# FB-0245: official Harvest video, second lobby button.
+HV_HOW_TO_PLAY_OFFICIAL_URL = "https://qrco.de/beRZMd"
 
 def harvest_get(state, chat_id):
     return state.setdefault("harvest", {}).get(str(chat_id))
@@ -5750,6 +5752,8 @@ def harvest_keyboard(g):
             kb.extend(remove_player_rows("hv", g))
         kb.append([{"text": "▶️ Start game", "callback_data": f"hv:start:{chat_id}"}])
         kb.append([{"text": "🎥 How to play", "url": HV_HOW_TO_PLAY_URL}])
+        kb.append([{"text": "🎥 How to play - OFFICIAL",
+                    "url": HV_HOW_TO_PLAY_OFFICIAL_URL}])
         return kb + wk
     if g["phase"] == "game_end":
         return [[{"text": "🔄 Rematch!", "callback_data": f"hv:rematch:{chat_id}"}]] + wk

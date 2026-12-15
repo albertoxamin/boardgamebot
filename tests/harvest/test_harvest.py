@@ -316,7 +316,7 @@ class WiringTests(unittest.TestCase):
         self.assertIn(".hv-plot{position:absolute;width:10.9859%;"
                       "height:13.3333%", html)
         self.assertNotIn("padding:16% 10% 8% 12%", html)
-        self.assertIn("harvest.js?v=7", html)
+        self.assertIn("harvest.js?v=8", html)
         readme = open(os.path.join(root, "README.md")).read()
         self.assertIn("River Valley Glassworks (1-5 players)", readme)
         self.assertIn("boardgame/407297/river-valley-glassworks", readme)
@@ -337,7 +337,19 @@ class WiringTests(unittest.TestCase):
         self.assertIn("HV_HOW_TO_PLAY_URL", js)
         self.assertIn("youtu.be/ZIHu4NqatVs", js)
         self.assertIn('id="hvHowTo"', html)
-        self.assertEqual(bot.WEB_VER, 151)
+        # FB-0245: second lobby button, official video.
+        official = [b for b in flat
+                    if b.get("text") == "🎥 How to play - OFFICIAL"]
+        self.assertEqual(len(official), 1)
+        self.assertEqual(official[0].get("url"),
+                         "https://qrco.de/beRZMd")
+        self.assertEqual(official[0].get("url"),
+                         bot.HV_HOW_TO_PLAY_OFFICIAL_URL)
+        self.assertIn("HV_HOW_TO_PLAY_OFFICIAL_URL", js)
+        self.assertIn("qrco.de/beRZMd", js)
+        self.assertIn('id="hvHowToOfficial"', html)
+        self.assertIn("🎥 How to play - OFFICIAL", html)
+        self.assertEqual(bot.WEB_VER, 152)
 
 
 if __name__ == "__main__":

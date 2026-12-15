@@ -346,8 +346,26 @@ class WiringTests(unittest.TestCase):
         self.assertIn("rv-board${bi}", js)
         self.assertIn("RVG_BOARD_LEFT", js)
         self.assertIn("rv-water", js)
-        self.assertIn("rivervalleyglassworks.js?v=4", html)
-        self.assertEqual(bot.WEB_VER, 149)
+        self.assertIn("rivervalleyglassworks.js?v=5", html)
+        self.assertEqual(bot.WEB_VER, 150)
+
+    def test_lobby_how_to_play_button(self):
+        # FB-0240: lobby message (and Mini App lobby) link the tutorial.
+        g = bot.RV.new_game(-1004393094474, 1, "Alice")
+        flat = [b for row in bot.rvg_keyboard(g) for b in row]
+        howto = [b for b in flat if b.get("text") == "🎥 How to play"]
+        self.assertEqual(len(howto), 1)
+        self.assertEqual(howto[0].get("url"), bot.RVG_HOW_TO_PLAY_URL)
+        self.assertIn("youtube.com/watch?v=Te14hvoJ0JQ", howto[0]["url"])
+        root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        js = open(os.path.join(root, "assets", "rivervalleyglassworks",
+                               "scripts", "rivervalleyglassworks.js"),
+                  encoding="utf-8").read()
+        html = open(os.path.join(root, "assets", "shared", "flip7.html"),
+                    encoding="utf-8").read()
+        self.assertIn("RVG_HOW_TO_PLAY_URL", js)
+        self.assertIn("youtube.com/watch?v=Te14hvoJ0JQ", js)
+        self.assertIn('id="rvHowTo"', html)
 
     def test_npc_lobby_and_npc_turn_control(self):
         state = {"rivervalleyglassworks": {}}

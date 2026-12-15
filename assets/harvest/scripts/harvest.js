@@ -1,4 +1,6 @@
 const HV_ = {chat_id: null, init: '', board: null, timer: null, sig: ''};
+// FB-0241: same tutorial as the Telegram lobby button.
+const HV_HOW_TO_PLAY_URL = 'https://youtu.be/ZIHu4NqatVs?si=Qac_vbYKaZ13Jple&t=87';
 
 function hvLog(s) {
   const e = document.getElementById('hvLog');
@@ -141,6 +143,7 @@ function hvRender() {
   if (lobby && b.is_player) show('hvNpc'); else hide('hvNpc');
   if (lobby && b.is_player) show('hvStart'); else hide('hvStart');
   if (b.phase === 'game_end') show('hvRematch'); else hide('hvRematch');
+  if (lobby) show('hvHowTo'); else hide('hvHowTo');
   const log = document.getElementById('hvLog');
   if (log) log.innerHTML = (b.log || []).map(x => escapeHtml(x)).join('<br>');
 }
@@ -221,6 +224,14 @@ function hvWire() {
   if (start) start.addEventListener('click', () => hvMove('start'));
   const rematch = document.getElementById('hvRematch');
   if (rematch) rematch.addEventListener('click', () => hvMove('rematch'));
+  const howto = document.getElementById('hvHowTo');
+  if (howto) howto.addEventListener('click', () => {
+    try {
+      if (window.Telegram && Telegram.WebApp && Telegram.WebApp.openLink)
+        Telegram.WebApp.openLink(HV_HOW_TO_PLAY_URL);
+      else window.open(HV_HOW_TO_PLAY_URL, '_blank');
+    } catch (e) { window.open(HV_HOW_TO_PLAY_URL, '_blank'); }
+  });
   const actions = document.getElementById('hvActions');
   if (actions) actions.addEventListener('click', ev => {
     const btn = ev.target.closest('button');

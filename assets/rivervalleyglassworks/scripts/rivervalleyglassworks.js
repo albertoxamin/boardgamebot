@@ -1,4 +1,6 @@
 const RVG_ = {chat_id: null, init: '', board: null, timer: null, pending: false, retry: null, sig: ''};
+// FB-0240: same tutorial as the Telegram lobby button.
+const RVG_HOW_TO_PLAY_URL = 'https://www.youtube.com/watch?v=Te14hvoJ0JQ';
 
 const RVG_COLORS = ['white', 'purple', 'cobalt', 'turqoise', 'green', 'arctic', 'orange', 'yellow', 'black'];
 const RVG_SHAPES = ['circle', 'oval', 'rhombus', 'pentagon', 'heart', 'triangle'];
@@ -154,6 +156,7 @@ function rvgRender() {
   if (lobby && b.is_player) show('rvNpc'); else hide('rvNpc');
   if (lobby && b.is_player) show('rvStart'); else hide('rvStart');
   if (b.phase === 'game_end') show('rvRematch'); else hide('rvRematch');
+  if (lobby) show('rvHowTo'); else hide('rvHowTo');
 }
 
 async function rvgMove(action, extra) {
@@ -233,6 +236,14 @@ function rvgWire() {
   if (start) start.addEventListener('click', () => rvgMove('start'));
   const rematch = document.getElementById('rvRematch');
   if (rematch) rematch.addEventListener('click', () => rvgMove('rematch'));
+  const howto = document.getElementById('rvHowTo');
+  if (howto) howto.addEventListener('click', () => {
+    try {
+      if (window.Telegram && Telegram.WebApp && Telegram.WebApp.openLink)
+        Telegram.WebApp.openLink(RVG_HOW_TO_PLAY_URL);
+      else window.open(RVG_HOW_TO_PLAY_URL, '_blank');
+    } catch (e) { window.open(RVG_HOW_TO_PLAY_URL, '_blank'); }
+  });
   const actions = document.getElementById('rvActions');
   if (actions) actions.addEventListener('click', ev => {
     const btn = ev.target.closest('button');

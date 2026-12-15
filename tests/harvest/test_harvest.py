@@ -316,10 +316,28 @@ class WiringTests(unittest.TestCase):
         self.assertIn(".hv-plot{position:absolute;width:10.9859%;"
                       "height:13.3333%", html)
         self.assertNotIn("padding:16% 10% 8% 12%", html)
-        self.assertIn("harvest.js?v=6", html)
+        self.assertIn("harvest.js?v=7", html)
         readme = open(os.path.join(root, "README.md")).read()
         self.assertIn("River Valley Glassworks (1-5 players)", readme)
         self.assertIn("boardgame/407297/river-valley-glassworks", readme)
+
+    def test_lobby_how_to_play_button(self):
+        # FB-0241: lobby message (and Mini App lobby) link the tutorial.
+        import bot
+        g = bot.HV.new_game(-1004393094474, 1, "Alice")
+        flat = [b for row in bot.harvest_keyboard(g) for b in row]
+        howto = [b for b in flat if b.get("text") == "🎥 How to play"]
+        self.assertEqual(len(howto), 1)
+        self.assertEqual(howto[0].get("url"), bot.HV_HOW_TO_PLAY_URL)
+        self.assertIn("youtu.be/ZIHu4NqatVs", howto[0]["url"])
+        self.assertIn("&t=87", howto[0]["url"])
+        root = os.path.join(os.path.dirname(__file__), "..", "..")
+        js = open(os.path.join(root, "assets/harvest/scripts/harvest.js")).read()
+        html = open(os.path.join(root, "assets/shared/flip7.html")).read()
+        self.assertIn("HV_HOW_TO_PLAY_URL", js)
+        self.assertIn("youtu.be/ZIHu4NqatVs", js)
+        self.assertIn('id="hvHowTo"', html)
+        self.assertEqual(bot.WEB_VER, 150)
 
 
 if __name__ == "__main__":

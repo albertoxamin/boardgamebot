@@ -53,19 +53,62 @@ function hvSheetPos(art, cols, rows) {
   return `background-position:${(col / (cols - 1) * 100).toFixed(3)}% ${(row / (rows - 1) * 100).toFixed(3)}%`;
 }
 
+// FB-0252: tiles from games started before "art" existed have no art
+// field and all rendered as tile 0 (the forest). Fall back by id.
+const HV_BLD_ART = {b_silo: 10, b_jam: 27, b_patch: 26, b_berry: 7,
+  b_well: 13, b_market: 3, b_green: 6, b_coop: 21};
+const HV_MKT_ART = {m1: 7, m2: 16, m3: 10, m4: 14, m5: 4, m6: 50, m7: 2, m8: 0};
+function hvBldArt(x) { return x.art != null ? x.art : (HV_BLD_ART[x.id] || 0); }
+
 function hvWorkshopTiles(b, mini) {
-  return (b.workshop || []).map((x, i) => {
+  const tiles = (b.workshop || []).map((x, i) => {
     const act = hvWorkshopAct(b, i);
     const click = act ? ` hv-clickable" data-hv-act="${act}` : '';
-    const art = `<div class="hv-bldart${mini ? ' hv-bldartmini' : ''}" style="${hvSheetPos(x.art, 10, 4)}" role="img" aria-label="${escapeHtml(x.name)}"></div>`;
+    const art = `<div class="hv-bldart${mini ? ' hv-bldartmini' : ''}" style="${hvSheetPos(hvBldArt(x), 10, 4)}" role="img" aria-label="${escapeHtml(x.name)}"></div>`;
     if (mini) return `<div class="hv-wsmini${click}" title="${escapeHtml(x.name)} — ${escapeHtml(x.desc || '')}">${art}<div>${escapeHtml(x.name)} · ${x.cost}🪙 · ${x.vp}VP</div></div>`;
     return `<div class="hv-wstile${click}" title="${escapeHtml(x.desc || '')}">${art}<b>${escapeHtml(x.name)}</b><span>${x.cost}🪙 · ${x.vp}VP</span><small>${escapeHtml(x.desc || '')}</small>${act ? '<span class="hv-tap">👆 tap to build</span>' : ''}</div>`;
-  }).join('') || '<span class="hv-hint">no building tiles left</span>';
+  });
+  if (!mini) return tiles.join('') || '<span class="hv-hint">no building tiles left</span>';
+  // FB-0252: Workshop section is a 3-row x 4-column grid (BGA
+  // .hrv-buildingRow geometry); each building tile occupies one
+  // square. Dealt 2 + 2 into the top two rows, rest empty squares.
+  const slots = ['<div class="hv-wsempty"></div>', '<div class="hv-wsempty"></div>'];
+  const cells = [];
+  for (let i = 0; i < 12; i++) {
+    const t = i < 2 ? tiles[i] : (i >= 4 && i < 6 ? tiles[i - 2] : null);
+    cells.push(t || slots[0]);
+  }
+  return cells.join('');
+}
+
+// FB-0252: wheelbarrow markers on the board spaces where each player
+// placed them. Coordinates are the BGA .hrv-spaceNN positions (% of
+// the left/center/right board part), mapped to our action spaces.
+const HV_SPACES = {
+  gs_fert: ['left', 32.67, 20.15], gs_water: ['left', 22.80, 14.46],
+  gs_seed: ['left', 15.50, 7.08],
+  fields_3: ['center', 14.41, 39.38], fields_1: ['center', 11.11, 32.0],
+  workshop: ['right', 39.51, 20.0],
+  market_1: ['left', 27.05, 40.15], market_2: ['left', 51.37, 40.15],
+  trading: ['center', 43.39, 79.23],
+};
+const HV_PCOLORS = ['#dc2626', '#2563eb', '#16a34a', '#ea580c'];
+function hvWheelbarrows(b, part) {
+  let out = '';
+  Object.entries(b.occupancy || {}).forEach(([sid, occupants]) => {
+    const pos = HV_SPACES[sid];
+    if (!pos || pos[0] !== part) return;
+    (occupants || []).forEach((pi, k) => {
+      const pl = (b.players || [])[pi] || {};
+      out += `<div class="hv-wb" style="left:${pos[1] + k * 4}%;top:${pos[2]}%;background:${HV_PCOLORS[pi % 4]}" title="${escapeHtml(pl.name || '')} — ${escapeHtml(sid)}">🚜 ${escapeHtml(pl.name || '')}</div>`;
+    });
+  });
+  return out;
 }
 
 function hvMarketTiles(b) {
   return (b.market_row || []).map(x =>
-    `<div class="hv-mkttile"><div class="hv-mktart" style="${hvSheetPos(x.art, 10, 6)}" role="img" aria-label="${escapeHtml(x.label || '')}"></div><span>${escapeHtml(x.label || '')}</span></div>`
+    `<div class="hv-mkttile"><div class="hv-mktart" style="${hvSheetPos(x.art != null ? x.art : (HV_MKT_ART[x.id] || 0), 10, 6)}" role="img" aria-label="${escapeHtml(x.label || '')}"></div><span>${escapeHtml(x.label || '')}</span></div>`
   ).join('') || '<span class="hv-hint">no market tiles</span>';
 }
 
@@ -118,8 +161,15 @@ function hvFarm(p, me) {
       const left = (27.5070 + c * 11.3099).toFixed(4);
       const top = (8.7179 + r * 13.7265).toFixed(4);
       // FB-0251: forest tile = first tile of buildings.jpg (art 0).
-      const forest = kind === 'forest' ? `<div class="hv-forestart" style="${hvSheetPos(0, 10, 4)}" role="img" aria-label="Forest"></div>` : '';
-      cells += `<div class="hv-plot hv-${kind}" style="left:${left}%;top:${top}%" title="${escapeHtml(label)}">${hvCrop(cell)}${forest}${kind === 'building' ? '🏠' : ''}</div>`;
+      // FB-0254: like a building tile it occupies 4 squares (2x2) on
+      // the personal board, extending inward at the board edges.
+      const forest = kind === 'forest'
+        ? `<div class="hv-forestart" style="${hvSheetPos(0, 10, 4)};left:${c > 1 ? -103 : 0}%;top:${r > 1 ? -103 : 0}%" role="img" aria-label="Forest"></div>` : '';
+      // FB-0252: a building occupies 4 squares (2x2) on the personal
+      // board — draw its real tile art spanning them from the anchor.
+      const bld = kind === 'building' && cell.anchor
+        ? `<div class="hv-bldfarm" style="${hvSheetPos(HV_BLD_ART[cell.building_id] || 0, 10, 4)}" role="img" aria-label="${escapeHtml(label)}"></div>` : '';
+      cells += `<div class="hv-plot hv-${kind}" style="left:${left}%;top:${top}%" title="${escapeHtml(label)}">${hvCrop(cell)}${forest}${bld}</div>`;
     }
   }
   const farmClass = 'hv-farm hv-farm' + (p.index >= 0 && p.index < 4 ? String(p.index + 1) : '1');
@@ -144,11 +194,25 @@ function hvRender() {
   players.innerHTML = (b.players || []).map((p, i) => {
     const sun = hvSunTile(p.sunrise);
     const s = p.summary || {};
+    // FB-0253: summary like BGA's player board — character portrait,
+    // sunrise tile, wheelbarrows left/total, fertilizer /9, water
+    // /bucket, coins, VP, and every seed type with its count.
+    const cid = p.character || ((i % 8) + 1);
+    const cinfo = p.character_info || {};
+    const cname = cinfo.name || (HV_CHARS[cid] || [])[0] || '';
+    const cx = ((cid - 1) / 7 * 100).toFixed(4);
+    const seeds = [['wheat', 1], ['strawberry', 2], ['blueberry_bush', 3],
+                   ['pumpkin', 4]]
+      .map(([k, n]) => hvIcon('seed' + n, (p.seeds || {})[k] || 0)).join(' ');
     return `<div class="hv-player ${i === b.current ? 'hv-active' : ''}">
-      <b>${escapeHtml(p.name)}</b> ${sun}
-      <div class="hv-res">${hvIcon('coins', p.coins)} ${hvIcon('fert', p.fertilizer)} ${hvIcon('water', p.water)}/${p.bucket_cap} ${hvIcon('vp', p.score)}
-        🌾${s.wheat || 0} 🍓${s.strawberry || 0} 🎃${s.pumpkin || 0} 🫐${s.blueberry_bush || 0}</div>
-      <div class="hv-seeds">${Object.entries(p.seeds || {}).filter(e => e[1]).map(e => hvIcon('seed' + ({wheat: 1, strawberry: 2, blueberry_bush: 3, pumpkin: 4}[e[0]] || 1), e[1])).join(' ')}</div>
+      <div class="hv-sumhead"><div class="hv-charmini" role="img" aria-label="${escapeHtml(cname)}" title="${escapeHtml(cname)}" style="background-position:${cx}% 0"></div>
+      <div><b>${escapeHtml(p.name)}</b><br><small>${escapeHtml(cname)}</small></div> ${sun}</div>
+      <div class="hv-res">${hvIcon('worker', p.wheelbarrows_left)}/${p.wheelbarrows_total || 3}
+        ${hvIcon('fert', p.fertilizer)}/${p.max_fertilizer || 9}
+        ${hvIcon('water', p.water)}/${p.bucket_cap}
+        ${hvIcon('coins', p.coins)} ${hvIcon('vp', p.score)}</div>
+      <div class="hv-seeds">${seeds}
+        <span title="crops in field">🌾${s.wheat || 0} 🍓${s.strawberry || 0} 🎃${s.pumpkin || 0} 🫐${s.blueberry_bush || 0}</span></div>
     </div>`;
   }).join('');
 
@@ -159,7 +223,7 @@ function hvRender() {
   // before, they were tiny text chips under the board and the
   // Workshop section looked empty.
   board.innerHTML = `<div class="hv-chars">${(b.players || []).map(p => hvCharCard(p)).join('')}</div>
-    <div class="hv-boardstrip"><div class="hv-boardpart"><img src="/assets/harvest/images/harvest-board-left.jpg" alt="General Store"></div><div class="hv-boardpart"><img src="/assets/harvest/images/harvest-board-center.jpg" alt="Fields"></div><div class="hv-boardpart"><img src="/assets/harvest/images/harvest-board-right.jpg" alt="Workshop"><div class="hv-wsoverlay">${hvWorkshopTiles(b, true)}</div></div></div>
+    <div class="hv-boardstrip"><div class="hv-boardpart"><img src="/assets/harvest/images/harvest-board-left.jpg" alt="General Store">${hvWheelbarrows(b, 'left')}</div><div class="hv-boardpart"><img src="/assets/harvest/images/harvest-board-center.jpg" alt="Fields">${hvWheelbarrows(b, 'center')}</div><div class="hv-boardpart"><img src="/assets/harvest/images/harvest-board-right.jpg" alt="Workshop">${hvWheelbarrows(b, 'right')}<div class="hv-wsoverlay">${hvWorkshopTiles(b, true)}</div></div></div>
     <div class="hv-marketrow"><b>🌅 Sunrise display:</b> ${sunrow || '—'}<div><b>🧺 Farmer's Market tiles:</b><div class="hv-wsrow">${hvMarketTiles(b)}</div></div></div>
     <div class="hv-workshop"><b>🔨 Workshop — available building tiles:</b><div class="hv-wsrow">${hvWorkshopTiles(b, false)}</div></div>
     <div class="hv-farms">${(b.players || []).map(p => hvFarm(p, me)).join('')}</div>`;

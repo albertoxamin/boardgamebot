@@ -273,6 +273,15 @@ class WiringTests(unittest.TestCase):
         self.assertIn("name", st["players"][0]["character_info"])
         # FB-0250: ability description written under the tile.
         self.assertTrue(st["players"][0]["character_info"]["text"])
+        # FB-0252: old workshop/market tiles without art get it by id.
+        g["workshop"] = [{"id": "b_berry", "name": "Berry Barn",
+                          "cost": 5, "vp": 5}]
+        g["market_row"] = [{"id": "m7", "label": "+3 coins"}]
+        st = H.state_for_player(g, 0)
+        self.assertEqual(st["workshop"][0]["art"], 7)
+        self.assertEqual(st["market_row"][0]["art"], 2)
+        self.assertEqual(st["players"][0]["max_fertilizer"], 9)
+        self.assertIn("wheelbarrows_total", st["players"][0])
         # Penny plants for 1 fewer fertilizer; Floyd builds free;
         # River pays coin costs with fertilizer/water; Jaime has an
         # extra wheelbarrow; Leland's bucket starts at 6.
@@ -315,6 +324,20 @@ class WiringTests(unittest.TestCase):
         self.assertIn('hv-forestart', js)
         self.assertIn('hvSheetPos(0, 10, 4)', js)
         self.assertIn('.hv-forestart{', html)
+        # FB-0252: wheelbarrow markers, 3x4 workshop grid, art
+        # fallback by id, building art spanning 2x2 on the farm.
+        self.assertIn('hvWheelbarrows', js)
+        self.assertIn('HV_BLD_ART', js)
+        self.assertIn('hv-bldfarm', js)
+        self.assertIn('grid-template-columns:repeat(4,1fr)', html)
+        self.assertIn('grid-template-rows:repeat(3,1fr)', html)
+        self.assertIn('.hv-wb{', html)
+        # FB-0253: BGA-style player summary.
+        self.assertIn('hv-charmini', js)
+        self.assertIn('wheelbarrows_total', js)
+        self.assertIn('.hv-charmini{', html)
+        # FB-0254: forest tile spans 2x2 like a building.
+        self.assertIn('.hv-forestart{position:absolute;width:203%', html)
         self.assertIn("hvCharCard", js)
         self.assertIn("harvest-chars.jpg", html)
         # FB-0238: tiles must sit exactly on the printed plots (BGA
@@ -324,7 +347,7 @@ class WiringTests(unittest.TestCase):
         self.assertIn(".hv-plot{position:absolute;width:10.9859%;"
                       "height:13.3333%", html)
         self.assertNotIn("padding:16% 10% 8% 12%", html)
-        self.assertIn("harvest.js?v=11", html)
+        self.assertIn("harvest.js?v=12", html)
         readme = open(os.path.join(root, "README.md")).read()
         self.assertIn("River Valley Glassworks (1-5 players)", readme)
         self.assertIn("boardgame/407297/river-valley-glassworks", readme)
@@ -357,7 +380,7 @@ class WiringTests(unittest.TestCase):
         self.assertIn("qrco.de/beRZMd", js)
         self.assertIn('id="hvHowToOfficial"', html)
         self.assertIn("🎥 How to play - OFFICIAL", html)
-        self.assertEqual(bot.WEB_VER, 154)
+        self.assertEqual(bot.WEB_VER, 155)
         # FB-0247: action choice = prompt + big tappable tile cards,
         # not bare text buttons. FB-0248: workshop building tiles on
         # the Workshop board section + readable cards, tappable to build.

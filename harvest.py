@@ -1294,6 +1294,9 @@ def state_for_player(g, player_index):
                 "npc": bool(pl.get("npc")),
                 "sunrise": pl.get("sunrise"),
                 "wheelbarrows_left": pl.get("wheelbarrows_left"),
+                # FB-0253: BGA-style player summary counters.
+                "wheelbarrows_total": _wheelbarrows(pl),
+                "max_fertilizer": MAX_FERTILIZER,
                 "coins": pl.get("coins"),
                 "fertilizer": pl.get("fertilizer"),
                 "water": pl.get("water"),
@@ -1310,8 +1313,14 @@ def state_for_player(g, player_index):
             } for i, pl in enumerate(g["players"])
         ],
         "sunrise_display": g.get("sunrise_display", []),
-        "market_row": g.get("market_row", []),
-        "workshop": g.get("workshop", [])[:4],
+        # FB-0252: enrich tiles from older games that lack "art"
+        # (they all rendered as the forest tile).
+        "market_row": [dict(t, art=t.get("art", next(
+            (m["art"] for m in MARKET_TILES if m["id"] == t.get("id")), 0)))
+            for t in g.get("market_row", [])],
+        "workshop": [dict(t, art=t.get("art", next(
+            (m["art"] for m in BUILDINGS if m["id"] == t.get("id")), 0)))
+            for t in g.get("workshop", [])[:4]],
         "occupancy": g.get("occupancy", {}),
         "pending": g.get("pending"),
         "pending_options": pending_options(g) if g.get("pending") and g["pending"].get("player") == player_index else [],

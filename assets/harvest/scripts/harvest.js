@@ -77,10 +77,16 @@ function hvCrop(cell) {
   return out;
 }
 
-const HV_CHARS = {1:['Mick the Badger','Savvy Supervisor'],2:['Floyd the Beaver','Ace Architect'],
-  3:['Leland the Frog','Water Wrangler'],4:['Remi the Deer','Gregarious Gatherer'],
-  5:['Rose the Woodpecker','Humble Handybird'],6:['River the Fox','Mischievous Merchant'],
-  7:['Jaime the Bunny','Hasty Herald'],8:['Penny the Pig','Curious Cultivator']};
+// FB-0250: [name, ability, ability description] — the description is
+// written under the character tile, not just in the tooltip.
+const HV_CHARS = {1:['Mick the Badger','Savvy Supervisor','Extra Field Action any time you take Field Actions (once per turn).'],
+  2:['Floyd the Beaver','Ace Architect','Never pay coin costs to build Buildings.'],
+  3:['Leland the Frog','Water Wrangler','Bucket starts on the 6 space instead of the 3 space.'],
+  4:['Remi the Deer','Gregarious Gatherer','Gain the non-coin Sunrise benefit again (or +1 coin).'],
+  5:['Rose the Woodpecker','Humble Handybird','At sunrise: clear land (no die), upgrade bucket, or build.'],
+  6:['River the Fox','Mischievous Merchant','Pay coin costs with fertilizer/water/coins in any mix.'],
+  7:['Jaime the Bunny','Hasty Herald','Extra wheelbarrow; sunrise tiles give 1 fewer coin.'],
+  8:['Penny the Pig','Curious Cultivator','All crops cost 1 fewer fertilizer to plant (min 0).']};
 
 function hvCharCard(p) {
   // FB-0236: chars.jpg is 8 cards left-to-right (BGA background-size
@@ -90,8 +96,9 @@ function hvCharCard(p) {
   const info = p.character_info || {};
   const name = info.name || (HV_CHARS[id] || [])[0] || '';
   const ability = info.ability || (HV_CHARS[id] || [])[1] || '';
+  const text = info.text || (HV_CHARS[id] || [])[2] || '';
   const x = ((id - 1) / 7 * 100).toFixed(4);
-  return `<div class="hv-charwrap"><div class="hv-char" role="img" aria-label="${escapeHtml(name)}" title="${escapeHtml(name + ' — ' + ability + (info.text ? ': ' + info.text : ''))}" style="background-position:${x}% 0"></div><div class="hv-charname">${escapeHtml(p.name)}<br>${escapeHtml(name)}</div></div>`;
+  return `<div class="hv-charwrap"><div class="hv-char" role="img" aria-label="${escapeHtml(name)}" title="${escapeHtml(name + ' — ' + ability + (text ? ': ' + text : ''))}" style="background-position:${x}% 0"></div><div class="hv-charname">${escapeHtml(p.name)}<br>${escapeHtml(name)}</div><div class="hv-charability"><b>${escapeHtml(ability)}</b><br>${escapeHtml(text)}</div></div>`;
 }
 
 function hvFarm(p, me) {
@@ -110,7 +117,9 @@ function hvFarm(p, me) {
       // instead of floating off-centre across them.
       const left = (27.5070 + c * 11.3099).toFixed(4);
       const top = (8.7179 + r * 13.7265).toFixed(4);
-      cells += `<div class="hv-plot hv-${kind}" style="left:${left}%;top:${top}%" title="${escapeHtml(label)}">${hvCrop(cell)}${kind === 'forest' ? '🌲' : kind === 'building' ? '🏠' : ''}</div>`;
+      // FB-0251: forest tile = first tile of buildings.jpg (art 0).
+      const forest = kind === 'forest' ? `<div class="hv-forestart" style="${hvSheetPos(0, 10, 4)}" role="img" aria-label="Forest"></div>` : '';
+      cells += `<div class="hv-plot hv-${kind}" style="left:${left}%;top:${top}%" title="${escapeHtml(label)}">${hvCrop(cell)}${forest}${kind === 'building' ? '🏠' : ''}</div>`;
     }
   }
   const farmClass = 'hv-farm hv-farm' + (p.index >= 0 && p.index < 4 ? String(p.index + 1) : '1');

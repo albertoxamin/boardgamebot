@@ -271,6 +271,8 @@ class WiringTests(unittest.TestCase):
         st = H.state_for_player(g, 0)
         self.assertEqual(st["players"][0]["character"], chars[0])
         self.assertIn("name", st["players"][0]["character_info"])
+        # FB-0250: ability description written under the tile.
+        self.assertTrue(st["players"][0]["character_info"]["text"])
         # Penny plants for 1 fewer fertilizer; Floyd builds free;
         # River pays coin costs with fertilizer/water; Jaime has an
         # extra wheelbarrow; Leland's bucket starts at 6.
@@ -307,6 +309,12 @@ class WiringTests(unittest.TestCase):
         # FB-0234 root cause: hvFarm emitted only hv-farmN, missing the
         # base hv-farm class that carries the player-board layout.
         self.assertIn("'hv-farm hv-farm'", js)
+        self.assertIn('hv-charability', js)
+        self.assertIn('.hv-charability{', html)
+        # FB-0251: forest = first buildings.jpg tile (art 0).
+        self.assertIn('hv-forestart', js)
+        self.assertIn('hvSheetPos(0, 10, 4)', js)
+        self.assertIn('.hv-forestart{', html)
         self.assertIn("hvCharCard", js)
         self.assertIn("harvest-chars.jpg", html)
         # FB-0238: tiles must sit exactly on the printed plots (BGA
@@ -316,7 +324,7 @@ class WiringTests(unittest.TestCase):
         self.assertIn(".hv-plot{position:absolute;width:10.9859%;"
                       "height:13.3333%", html)
         self.assertNotIn("padding:16% 10% 8% 12%", html)
-        self.assertIn("harvest.js?v=10", html)
+        self.assertIn("harvest.js?v=11", html)
         readme = open(os.path.join(root, "README.md")).read()
         self.assertIn("River Valley Glassworks (1-5 players)", readme)
         self.assertIn("boardgame/407297/river-valley-glassworks", readme)
@@ -349,7 +357,7 @@ class WiringTests(unittest.TestCase):
         self.assertIn("qrco.de/beRZMd", js)
         self.assertIn('id="hvHowToOfficial"', html)
         self.assertIn("🎥 How to play - OFFICIAL", html)
-        self.assertEqual(bot.WEB_VER, 152)
+        self.assertEqual(bot.WEB_VER, 154)
         # FB-0247: action choice = prompt + big tappable tile cards,
         # not bare text buttons. FB-0248: workshop building tiles on
         # the Workshop board section + readable cards, tappable to build.

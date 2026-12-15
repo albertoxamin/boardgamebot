@@ -337,6 +337,17 @@ GAME_SPECS = (
                        "tile5.png", "lake.png"),
         start_prefix="rvg",
     ),
+    GameSpec(
+        key="knarr", name="⛵ Knarr", command="/knarr", join_command="/knarr_join",
+        description="recruit Vikings, explore lands, first to 40 VP",
+        help_commands=("/knarr_join", "/knarr_join_npc", "/knarr_start",
+                       "/knarr_act", "/knarr_cancel", "/knarr_rules",
+                       "/knarr_rematch"),
+        web_label="🎮 Play Knarr (HTML)", callback_prefix="kn",
+        min_players=2, max_players=4, npc_full="⛔ Knarr is 2-4 players (full).",
+        rematch_phases=("game_end",), cover="knarr.jpg",
+        module="knarr", web_module="knarr", static_assets=("knarr.js",),
+    ),
 )
 
 

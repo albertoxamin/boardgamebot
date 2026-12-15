@@ -725,6 +725,34 @@ Text commands: `/rvg`, `/rvg_join`, `/rvg_join_npc`, `/rvg_start`,
 use `?app=rivervalleyglassworks`). Engine: `rivervalleyglassworks.py`; tests
 in `tests/rivervalleyglassworks/test_rivervalleyglassworks.py`.
 
+## Knarr (2-4 players)
+
+BGG: https://boardgamegeek.com/boardgame/379629/knarr
+How to play: https://www.youtube.com/watch?v=vTdIdRR_vm0
+
+A digital adaptation of *Knarr* (Bombyx, 2023) — recruit Vikings into
+colour columns (taking the asset at the top of every card in the column,
+then the board Viking from the matching colour space), explore Trading
+Lands / Lands of Influence by discarding crew Vikings, and trade silver
+bracelets for the assets in your ship/destination trade columns.
+Reputation scores VP at the start of your turn; first to 40 VP triggers
+the final round. Card/destination/boat art was extracted from
+[the BGA table](https://boardgamearena.com/tableview?table=963575075)
+into `assets/knarr/`, the cover at
+`assets/shared/images/covers/knarr.jpg`, BGA sources at
+`sources/knarr/bga/`, and the rulebook Annalisa attached is saved at
+`assets/knarr/rulebook.pdf`.
+
+Rules notes: normal ship side only (advanced side and the Artifact
+variant are not implemented yet); Viking deck composition by player
+count follows the BGA help page distribution table.
+
+Text commands: `/knarr`, `/knarr_join`, `/knarr_join_npc`, `/knarr_start`,
+`/knarr_act <action_id>`, `/knarr_rules`, `/knarr_cancel` (creator) and
+`/knarr_rematch`. Mini App: board button = `?startapp=knarr<chat>`
+(private chats use `?app=knarr`). Engine: `knarr.py`; tests in
+`tests/knarr/test_knarr.py`.
+
 ## Files
 
 - `game.py` – pure engine: deck, scoring, bust/Flip 7, actions, rounds.
@@ -739,6 +767,7 @@ in `tests/rivervalleyglassworks/test_rivervalleyglassworks.py`.
 - `cafebaras.py` – pure engine: dual-purpose café/customer cards, display refill, Regulars, Special Guests and scoring.
 - `harvest.py` – pure engine: sunrise draft, wheelbarrow placement, crops, markets, workshop buildings and scoring.
 - `rivervalleyglassworks.py` – pure engine: satchel/lake drafting, river place-and-gather, glassworks fill, overflow and scoring.
+- `knarr.py` – pure engine: Viking recruiting columns, destination exploration, bracelet trading, reputation and the 40 VP end.
 - `yahtzee.py` – pure engine: dice, scorecard, turns, scoring.
 - `fliptoons.py` – pure engine: deck, grid, abilities, market, final flip.
 - `tornado.py` – pure engine: boats, decks, courses, ranks, movement, Grand Prix.
@@ -778,6 +807,7 @@ in `tests/rivervalleyglassworks/test_rivervalleyglassworks.py`.
 - `tests/cafebaras/test_cafebaras.py` – Café Baras engine tests: `python3 -m pytest tests/cafebaras/test_cafebaras.py`
 - `tests/harvest/test_harvest.py` – Harvest engine/autoplay/wiring tests: `python3 -m pytest tests/harvest/test_harvest.py`
 - `tests/rivervalleyglassworks/test_rivervalleyglassworks.py` – River Valley Glassworks engine/autoplay/wiring tests: `python3 -m pytest tests/rivervalleyglassworks/test_rivervalleyglassworks.py`
+- `tests/knarr/test_knarr.py` – Knarr engine tests: `python3 -m pytest tests/knarr/test_knarr.py`
 - `assets/shared/flip7.html` – Mini App shell for all games (synced; one page, per-game view scripts)
 - `assets/yahtzee/scripts/yahtzee.js` – Yahtzee Mini App view (synced)
 - `assets/regicide/scripts/regicide.js` – Regicide Mini App view (synced, viewer-filtered hands)
@@ -819,6 +849,10 @@ in `tests/rivervalleyglassworks/test_rivervalleyglassworks.py`.
 - `assets/rivervalleyglassworks/{tiles,tile0..5,lake}.png` and `assets/shared/images/covers/rivervalleyglassworks.jpg` – BGA-extracted glass sprites, river tiles, lake and cover
 - `assets/rivervalleyglassworks/rulebook.pdf` – River Valley Glassworks rulebook
 - `sources/rivervalleyglassworks/bga/` – BGA River Valley Glassworks CSS/JS modules and original extracted art
+- `assets/knarr/scripts/knarr.js` – Knarr Mini App view (destinations, board Vikings, crew columns, ship, hand)
+- `assets/knarr/images/knarr-*.jpg|png` and `assets/shared/images/covers/knarr.jpg` – BGA-extracted Knarr cards, destinations, boats, board, icons and cover
+- `assets/knarr/rulebook.pdf` – Knarr rulebook (attached by Annalisa, FB-0277)
+- `sources/knarr/bga/` – BGA Knarr CSS and original extracted art
 - `sources/cafebaras/tts-mod-3182017757/` – Café Baras TTS mod, decoded assets, OCR/build scripts and rulebook
 - `sources/popcorn/bga/` – BGA Popcorn box/banner/display screenshots
 - `sources/lodge/bga/` – BGA Lodge sprite sheets and client modules

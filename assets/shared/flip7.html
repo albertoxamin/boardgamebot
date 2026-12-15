@@ -756,7 +756,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .cbhand{width:112px}
 .cbscore{font-size:13px;line-height:1.45}
 .cbdisplay,.cbguests,.cbplayers{display:flex;flex-wrap:wrap;gap:6px;align-items:flex-start}.hvboard{background:linear-gradient(rgba(15,23,42,.82),rgba(15,23,42,.82)),url(/assets/harvest/images/harvest-board-center.jpg) center/cover;border:1px solid #475569;border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px}
-.hvboard.hidden,.cbboard.hidden{display:none}
+.hvboard.hidden,.cbboard.hidden,.knboard.hidden{display:none}
 .hvturn{font-size:17px;font-weight:800}
 .hvdisplay,.hvplayers,.hvactions{display:flex;flex-wrap:wrap;gap:6px;align-items:flex-start}
 .hv-boardstrip{display:flex;width:100%;gap:2px}
@@ -900,6 +900,48 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .rvactions{display:flex;flex-wrap:wrap;gap:6px;width:100%}
 .rvactions button{max-width:100%}
 @media (max-width:600px){.rv-player{min-width:100%}}
+
+.knboard{background:linear-gradient(rgba(8,20,32,.86),rgba(8,20,32,.86)),url(/assets/knarr/images/knarr-bg.jpg) center/cover;border:1px solid #475569;border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px}
+.knturn{font-size:18px;font-weight:700}
+.kn-trig{color:#fbbf24}
+.knmain,.knplayers,.knactions{width:100%}
+.kn-section{font-weight:800;margin:6px 0 4px;font-size:13px}
+.kn-dests{display:flex;gap:8px;flex-wrap:wrap}
+.kn-destwrap{flex:1 1 180px;min-width:min(100%,160px)}
+.kn-dest{width:100%;aspect-ratio:221/120;background-image:url(/assets/knarr/images/knarr-destinations.jpg);background-size:200% 2100%;background-repeat:no-repeat;border-radius:8px;border:1px solid #334155}
+.kn-dest.kn-dim{filter:grayscale(55%) brightness(.72)}
+.kn-destlabel{font-size:11px;text-align:center;margin-top:2px;display:flex;align-items:center;justify-content:center;gap:2px;flex-wrap:wrap}
+.kn-owned{display:flex;gap:4px;flex-wrap:wrap;margin:4px 0}
+.kn-owned .kn-destwrap{flex:0 1 150px}
+.kn-destmini{border-color:#b45309}
+.kn-boardrow{display:flex;gap:8px;flex-wrap:wrap}
+.kn-slot{display:flex;flex-direction:column;align-items:center;gap:2px}
+.kn-slotlabel{width:34px;height:14px;background-image:url(/assets/knarr/images/knarr-colors.png);background-size:500% 100%;background-repeat:no-repeat;border-radius:3px}
+.kn-card{width:64px;aspect-ratio:120/221;background-image:url(/assets/knarr/images/knarr-cards.jpg);background-size:2100% 100%;background-repeat:no-repeat;border-radius:6px;border:1px solid #334155;flex:none}
+.kn-card.kn-mini{width:52px}
+.kn-card.kn-overlap{margin-top:-72px}
+.kn-card.kn-empty{background:#1e293b;border-style:dashed}
+.kn-card.kn-target{box-shadow:0 0 0 2px #fbbf24}
+.kn-card.kn-selected{box-shadow:0 0 0 3px #f97316;filter:brightness(1.15)}
+.kn-clickable{cursor:pointer}
+.kn-clickable:hover{filter:brightness(1.14) drop-shadow(0 0 4px #fbbf24)}
+.kn-players,.knplayers{display:flex;flex-wrap:wrap;gap:8px}
+.kn-player{flex:1 1 420px;min-width:min(100%,320px);background:#0b1a2acc;border:1px solid #334155;border-radius:8px;padding:8px;font-size:12px}
+.kn-player.kn-current{border-color:#fbbf24;box-shadow:0 0 0 1px #fbbf24 inset}
+.kn-phead{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.kn-pill{background:#1e293b;border:1px solid #475569;border-radius:999px;padding:2px 8px;display:inline-flex;align-items:center;gap:3px}
+.kn-icon{display:inline-block;width:16px;height:16px;background-image:url(/assets/knarr/images/knarr-icons.png);background-size:900% 100%;background-repeat:no-repeat;border-radius:50%;vertical-align:middle}
+.kn-color{display:inline-block;width:14px;height:14px;background-image:url(/assets/knarr/images/knarr-colors.png);background-size:500% 100%;background-repeat:no-repeat;border-radius:2px;vertical-align:middle}
+.kn-boat{width:min(309px,100%);aspect-ratio:309/149;background-image:url(/assets/knarr/images/knarr-boats-normal.png);background-size:100% 400%;background-repeat:no-repeat;margin:4px auto}
+.kn-crew{display:flex;gap:6px;justify-content:center;align-items:flex-start}
+.kn-column{display:flex;flex-direction:column;align-items:center;gap:2px}
+.kn-hand{display:flex;gap:8px;flex-wrap:wrap}
+.kn-line{margin-top:4px}
+.kn-paybar{background:#451a03;border:1px solid #f97316;border-radius:8px;padding:8px;margin-top:8px;font-size:13px}
+.knactions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.kn-actbtn{max-width:100%}
+.kn-hint{font-size:12px;color:#cbd5e1;width:100%}
+@media (max-width:600px){.kn-player{min-width:100%}.kn-card{width:56px}.kn-card.kn-mini{width:46px}.kn-card.kn-overlap{margin-top:-64px}}
 </style></head><body>
 <h1>🎴 Flip 7</h1>
 <button id="guideBtn" class="guide-btn hidden" type="button" aria-label="How to play">?</button>
@@ -1186,6 +1228,18 @@ button:disabled{opacity:.45;cursor:not-allowed}
   <button class="primary hidden" id="rvHowTo">🎥 How to play</button>
   <div class="log" id="rvLog"></div>
 </div>
+<div id="knarr" class="hidden knboard">
+  <div id="knTurn" class="knturn"></div>
+  <div id="knMain" class="knmain"></div>
+  <div id="knPlayers" class="knplayers"></div>
+  <div id="knActions" class="knactions"></div>
+  <button class="primary hidden" id="knJoin">🙋 Join Knarr</button>
+  <button class="primary hidden" id="knNpc">🤖 Add NPC</button>
+  <button class="primary hidden" id="knStart">🎮 Start game</button>
+  <button class="primary hidden" id="knRematch">🔄 Rematch!</button>
+  <button class="primary hidden" id="knHowTo">🎥 How to play</button>
+  <div class="log" id="knLog"></div>
+</div>
 <div id="lodge" class="hidden ldboard">
   <div id="ldTurn" class="ldturn"></div>
   <div id="ldDisplay" class="lddisplay"></div>
@@ -1297,4 +1351,5 @@ window.PXSCROLL={
 <script data-cfasync="false" src="/assets/cafebaras/scripts/cafebaras.js?v=2"></script>
 <script data-cfasync="false" src="/assets/harvest/scripts/harvest.js?v=20"></script>
 <script data-cfasync="false" src="/assets/rivervalleyglassworks/scripts/rivervalleyglassworks.js?v=8"></script>
+<script data-cfasync="false" src="/assets/knarr/scripts/knarr.js?v=1"></script>
 </body></html>

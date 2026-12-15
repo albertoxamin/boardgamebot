@@ -72,11 +72,15 @@ function rvgLake(b) {
 // FB-0239: player boards are the real BGA board art
 // (sources/rivervalleyglassworks/bga/img/img_board0-4.jpg, copied to
 // assets/.../board0-4.jpg), one per player, with the glass sitting in
-// the printed cells. Geometry from the BGA CSS: board 741x456,
-// board_tiles_section_N at left/top below, 7x5 spaces of 35px with
-// 25px column gaps (pitch 60) and 22.5px row gaps (pitch 57.5).
-const RVG_BOARD_LEFT = [306, 305, 304, 303, 307];
-const RVG_BOARD_TOP = [104, 102, 101, 97, 108];
+// the printed cells. FB-0243: the BGA CSS section offsets put the
+// glass ~8% of the board height too high (over the score shields,
+// above the printed indents), so the indent centres below are
+// measured on the board art itself: first-column / top-row centre
+// and pitch, as % of board width/height, per board.
+const RVG_BOARD_CX = [43.3, 43.3, 43.0, 43.0, 43.4];
+const RVG_BOARD_CY = [35.8, 34.8, 34.5, 34.0, 36.0];
+const RVG_BOARD_PX = [8.05, 8.07, 8.05, 8.05, 8.07];
+const RVG_BOARD_PY = [12.55, 12.55, 12.6, 12.6, 12.55];
 
 function rvgGlassworks(p, i) {
   const bi = ((i % 5) + 5) % 5;
@@ -84,8 +88,10 @@ function rvgGlassworks(p, i) {
   for (let c = 0; c < 7; c++) {
     const col = p.glassworks[c] || {gems: []};
     (col.gems || []).forEach((gem, r) => {
-      const left = ((RVG_BOARD_LEFT[bi] - 2.5 + c * 60) / 741 * 100).toFixed(3);
-      const top = ((RVG_BOARD_TOP[bi] + 6 + (4 - r) * 57.5) / 456 * 100).toFixed(3);
+      // .rv-boardgem is 4.7226% x 7.6754% (flip7.html); centre it
+      // on the printed indent.
+      const left = (RVG_BOARD_CX[bi] + c * RVG_BOARD_PX[bi] - 2.3613).toFixed(3);
+      const top = (RVG_BOARD_CY[bi] + (4 - r) * RVG_BOARD_PY[bi] - 3.8377).toFixed(3);
       gems += `<span class="rv-gem rv-boardgem" style="left:${left}%;top:${top}%;${rvgGemPos(gem)}" title="${escapeHtml(gem.color)} ${escapeHtml(gem.shape)}"></span>`;
     });
   }

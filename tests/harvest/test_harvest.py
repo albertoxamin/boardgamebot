@@ -337,7 +337,7 @@ class WiringTests(unittest.TestCase):
         self.assertIn("HV_HOW_TO_PLAY_URL", js)
         self.assertIn("youtu.be/ZIHu4NqatVs", js)
         self.assertIn('id="hvHowTo"', html)
-        self.assertEqual(bot.WEB_VER, 150)
+        self.assertEqual(bot.WEB_VER, 151)
 
 
 if __name__ == "__main__":

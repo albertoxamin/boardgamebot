@@ -344,10 +344,17 @@ class WiringTests(unittest.TestCase):
             self.assertTrue(web_assets.resolve(
                 f"/assets/rivervalleyglassworks/tile{i}.png"))
         self.assertIn("rv-board${bi}", js)
-        self.assertIn("RVG_BOARD_LEFT", js)
+        self.assertIn("RVG_BOARD_CY", js)
         self.assertIn("rv-water", js)
-        self.assertIn("rivervalleyglassworks.js?v=5", html)
-        self.assertEqual(bot.WEB_VER, 150)
+        # FB-0242: .hvboard/.cbboard display:flex must not override
+        # .hidden (the Harvest strip showed on the RVG page).
+        self.assertIn(".hvboard.hidden,.cbboard.hidden{display:none}", html)
+        # FB-0243: glass centred on the printed indents (measured
+        # centres), not the BGA section offsets that sat too high.
+        self.assertIn("RVG_BOARD_CY = [35.8, 34.8, 34.5, 34.0, 36.0]", js)
+        self.assertNotIn("RVG_BOARD_TOP", js)
+        self.assertIn("rivervalleyglassworks.js?v=6", html)
+        self.assertEqual(bot.WEB_VER, 151)
 
     def test_lobby_how_to_play_button(self):
         # FB-0240: lobby message (and Mini App lobby) link the tutorial.

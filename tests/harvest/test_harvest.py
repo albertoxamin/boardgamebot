@@ -244,7 +244,7 @@ class GairyTests(unittest.TestCase):
         html = open(os.path.join(
             root, "assets/shared/flip7.html")).read()
         self.assertIn(".hv-gairy{", html)
-        self.assertIn("harvest.js?v=18", html)
+        self.assertIn("harvest.js?v=19", html)
 
 class WiringTests(unittest.TestCase):
     def test_registry_and_bot_wiring(self):
@@ -559,10 +559,42 @@ class WiringTests(unittest.TestCase):
         self.assertIn(".hv-plot{position:absolute;width:10.9859%;"
                       "height:13.3333%", html)
         self.assertNotIn("padding:16% 10% 8% 12%", html)
-        self.assertIn("harvest.js?v=18", html)
+        self.assertIn("harvest.js?v=19", html)
         readme = open(os.path.join(root, "README.md")).read()
         self.assertIn("River Valley Glassworks (1-5 players)", readme)
         self.assertIn("boardgame/407297/river-valley-glassworks", readme)
+
+    def test_random_character_and_track_markers(self):
+        # FB-0273: character dealt at random in the lobby (creator
+        # included), distinct, kept at start; no seat-order fallback.
+        seen = set()
+        for seed in range(40):
+            g = H.new_game(1, 1, "A", random.Random(seed))
+            self.assertIn(g["players"][0]["character"], H.CHARACTERS)
+            seen.add(g["players"][0]["character"])
+            g["players"].append(H.new_player(2, "B"))
+            st = H.state_for_player(g, 0)
+            chars = [p["character"] for p in st["players"]]
+            self.assertEqual(len(set(chars)), 2)
+            self.assertIsNone(H.start_game(g, random.Random(seed)))
+            self.assertEqual([p["character"] for p in g["players"]], chars)
+        self.assertGreater(len(seen), 4)
+        # FB-0274/FB-0275: fertiliser/water/bucket markers on the
+        # printed tracks (BGA data-val geometry), summary kept.
+        root = os.path.join(os.path.dirname(__file__), "..", "..")
+        js = open(os.path.join(
+            root, "assets/harvest/scripts/harvest.js")).read()
+        html = open(os.path.join(root, "assets/shared/flip7.html")).read()
+        self.assertIn("hv-trackfert", js)
+        self.assertIn("hv-trackwater", js)
+        self.assertIn("hv-trackbucket", js)
+        self.assertIn("88.5 - Math.max(0, Math.min(10", js)
+        self.assertIn("(p.bucket_cap || 3) + 1", js)
+        self.assertNotIn("p.character || ((p.index", js)
+        self.assertNotIn("p.character || ((i % 8)", js)
+        self.assertIn(".hv-trackfert{left:2.25%", html)
+        self.assertIn(".hv-trackwater{right:2.8%", html)
+        self.assertIn(".hv-trackbucket{right:1.9%", html)
 
     def test_lobby_how_to_play_button(self):
         # FB-0241: lobby message (and Mini App lobby) link the tutorial.
@@ -592,7 +624,7 @@ class WiringTests(unittest.TestCase):
         self.assertIn("qrco.de/beRZMd", js)
         self.assertIn('id="hvHowToOfficial"', html)
         self.assertIn("🎥 How to play - OFFICIAL", html)
-        self.assertEqual(bot.WEB_VER, 161)
+        self.assertEqual(bot.WEB_VER, 162)
         # FB-0247: action choice = prompt + big tappable tile cards,
         # not bare text buttons. FB-0248: workshop building tiles on
         # the Workshop board section + readable cards, tappable to build.

@@ -196,9 +196,10 @@ const HV_CHARS = {1:['Mick the Badger','Savvy Supervisor','Extra Field Action an
 
 function hvCharCard(p) {
   // FB-0236: chars.jpg is 8 cards left-to-right (BGA background-size
-  // 800% 119.0476%); games started before characters were dealt fall
-  // back to seat order so the card is still visible.
-  const id = p.character || ((p.index % 8) + 1);
+  // 800% 119.0476%). FB-0273: no seat-order fallback — that made the
+  // first player always show the same character in the lobby; the
+  // engine deals a random distinct character on joining.
+  const id = p.character || 1;
   const info = p.character_info || {};
   const name = info.name || (HV_CHARS[id] || [])[0] || '';
   const ability = info.ability || (HV_CHARS[id] || [])[1] || '';
@@ -241,7 +242,18 @@ function hvFarm(p, me) {
   const fh = p.farmhouse || ((p.index % 8) + 1);
   const fhx = ((fh - 1) * 14.2857142857).toFixed(4);
   const farmhouse = `<div class="hv-farmhouse" role="img" aria-label="Farmhouse tile" title="Farmhouse tile" style="background-position:${fhx}% 0"></div>`;
-  return `<div class="${farmClass}"><div class="hv-farmname">${escapeHtml(p.name)}</div>${cells}${farmhouse}</div>`;
+  // FB-0274/FB-0275: track markers on the printed tracks, as on
+  // BGA (sources/harvest/bga/harvest.css .hrv-icon[data-val]):
+  // fertilizer symbol on the left track at the fertilizer level,
+  // water drop on the right track at the water level, and the
+  // bucket one space above the bucket capacity. The summary below
+  // still shows the numbers too.
+  const trackTop = v => (88.5 - Math.max(0, Math.min(10, v || 0)) * 8.277778).toFixed(4);
+  const tracks =
+    `<span class="hv-icon hv-fert hv-track hv-trackfert" role="img" aria-label="Fertilizer ${p.fertilizer || 0}" title="Fertilizer ${p.fertilizer || 0}/${p.max_fertilizer || 9}" style="top:${trackTop(p.fertilizer)}%"></span>` +
+    `<span class="hv-icon hv-water hv-track hv-trackwater" role="img" aria-label="Water ${p.water || 0}" title="Water ${p.water || 0}/${p.bucket_cap || 3}" style="top:${trackTop(p.water)}%"></span>` +
+    `<span class="hv-icon hv-bucket hv-track hv-trackbucket" role="img" aria-label="Bucket capacity ${p.bucket_cap || 3}" title="Bucket capacity ${p.bucket_cap || 3}" style="top:${trackTop((p.bucket_cap || 3) + 1)}%"></span>`;
+  return `<div class="${farmClass}"><div class="hv-farmname">${escapeHtml(p.name)}</div>${cells}${farmhouse}${tracks}</div>`;
 }
 
 function hvRender() {
@@ -265,7 +277,7 @@ function hvRender() {
     // FB-0253: summary like BGA's player board — character portrait,
     // sunrise tile, wheelbarrows left/total, fertilizer /9, water
     // /bucket, coins, VP, and every seed type with its count.
-    const cid = p.character || ((i % 8) + 1);
+    const cid = p.character || 1; // FB-0273: dealt at random, no seat fallback
     const cinfo = p.character_info || {};
     const cname = cinfo.name || (HV_CHARS[cid] || [])[0] || '';
     // FB-0256: summary portrait = character icon from the second

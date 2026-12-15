@@ -314,6 +314,22 @@ def new_player(user_id, name):
         "character": None,
     }
 
+def ensure_characters(g, rng=None):
+    """FB-0273: deal each player a random distinct character as
+    soon as they are in the lobby (creator included), instead of
+    only at start — before, the Mini App fell back to seat order in
+    the lobby, so the first player always showed the same character.
+    Already-dealt characters are kept."""
+    rng = rng or random.Random()
+    taken = {p.get("character") for p in g.get("players", [])}
+    taken.discard(None)
+    free = [c for c in CHARACTERS if c not in taken]
+    rng.shuffle(free)
+    for p in g.get("players", []):
+        if p.get("character") not in CHARACTERS and free:
+            p["character"] = free.pop()
+    return g
+
 def _seed_deck(rng):
     tiles = list(SUNRISE_TILES)
     rng.shuffle(tiles)
@@ -357,6 +373,9 @@ def new_game(chat_id, creator_id, creator_name, rng=None):
         "events": [],
         "winner": None,
     }
+    # FB-0273: the creator's character is drawn at random right
+    # away, not fixed by seat order in the lobby.
+    ensure_characters(g, rng)
     return g
 
 def start_game(g, rng=None):
@@ -372,15 +391,16 @@ def start_game(g, rng=None):
     g["occupancy"] = {}
     g["workshop"] = _building_market(rng)
 
-    chars = list(CHARACTERS)
-    rng.shuffle(chars)
+    # FB-0273: characters were dealt at random on joining; fill in
+    # anyone who joined through a path that did not deal one, and
+    # keep the dealt ones (no re-deal at start).
+    ensure_characters(g, rng)
     # FB-0255: farmhouse tiles (first row of icons.png, 8 tiles),
     # dealt distinct like the characters, shown on the farm board.
     farmhouses = list(range(1, 9))
     rng.shuffle(farmhouses)
     for p in g["players"]:
         p["farmhouse"] = farmhouses.pop()
-        p["character"] = chars.pop()
         if p["character"] == 3:  # Leland: bucket starts at 6
             p["bucket_cap"] = 6
         p["sunrise"] = g["sunrise_deck"].pop()
@@ -1769,6 +1789,10 @@ def _board_summary(p):
     return counts
 
 def state_for_player(g, player_index):
+    # FB-0273: anyone seated without a character (join/rematch/NPC
+    # paths) gets a random distinct one before rendering, so the
+    # Mini App never falls back to seat order.
+    ensure_characters(g)
     for pl in g.get("players", []):
         _ensure_board(pl)
     p = g["players"][player_index]

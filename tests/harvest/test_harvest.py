@@ -72,6 +72,9 @@ class SetupTests(unittest.TestCase):
         before = g["players"][pi]["sunrise"]
         chosen = g["sunrise_display"][0]
         coins = g["players"][pi]["coins"]
+        # Bucket farmhouse (auto) + non-Rose character: no pending.
+        g["players"][pi]["farmhouse"] = 2
+        g["players"][pi]["character"] = 1
         self.assertIsNone(H.pick_sunrise(g, pi, 0))
         self.assertEqual(g["players"][pi]["sunrise"], chosen)
         self.assertEqual(g["sunrise_display"][0], before)
@@ -306,8 +309,55 @@ class WiringTests(unittest.TestCase):
         H._apply_farmhouse(g, fp)
         self.assertEqual(fp["board"][0][0]["kind"], "empty")
         fp["farmhouse"] = 6
-        H._apply_farmhouse(g, fp)
-        self.assertEqual(fp["seeds"]["strawberry"], 1)
+        # FB-0267: gain a wheat seed first, then choose a seed to
+        # upgrade (pending), so strawberry is not upgraded yet.
+        self.assertEqual(H._apply_farmhouse(g, fp), "fh_upgrade")
+        self.assertEqual(fp["seeds"]["wheat"], 2)
+        self.assertEqual(fp["seeds"]["strawberry"], 0)
+        # FB-0269: forest die faces — fertilizer x2, coin x2,
+        # strawberry x1, wheat x1.
+        self.assertEqual(H.FOREST_DIE.count({"fertilizer": 1}), 2)
+        self.assertEqual(H.FOREST_DIE.count({"coins": 1}), 2)
+        self.assertEqual(H.FOREST_DIE.count({"seed": "strawberry"}), 1)
+        self.assertEqual(H.FOREST_DIE.count({"seed": "wheat"}), 1)
+        # FB-0268: 6x6 board, forest tiles occupy a full 2x2
+        # footprint and wheat cannot overlap them or the house.
+        nb = H._new_board()
+        self.assertEqual((len(nb), len(nb[0])), (6, 6))
+        np_ = {"board": nb}
+        self.assertEqual(H._board_summary(np_)["forest"], 2)
+        self.assertFalse(H._can_plant_at(np_, "wheat", 0, 4))  # forest
+        self.assertFalse(H._can_plant_at(np_, "wheat", 1, 1))  # forest
+        self.assertFalse(H._can_plant_at(np_, "wheat", 3, 0))  # house
+        self.assertTrue(H._can_plant_at(np_, "wheat", 0, 0))
+        self.assertTrue(H._can_plant_at(np_, "wheat", 3, 5))
+        H._clear_forest_at(np_, 1, 5)
+        self.assertTrue(all(nb[r][c]["kind"] == "empty"
+                            for r in (0, 1) for c in (4, 5)))
+        # FB-0267: choice farmhouse tiles become pendings.
+        for fh, kind in ((4, "fh_build"), (7, "fh_choice"), (8, "fh_field")):
+            fp["farmhouse"] = fh
+            self.assertEqual(H._apply_farmhouse(g, fp), kind)
+        # FB-0265: wheat occupies 3 vertical x 1 horizontal squares,
+        # counted once; it cannot be planted where it does not fit.
+        wp = {"name": "Ada", "board": [[{"kind": "empty"}] * 4 for _ in range(4)],
+              "coins": 0, "fertilizer": 0, "vp_tokens": 0, "buildings": []}
+        self.assertTrue(H._can_plant_at(wp, "wheat", 0, 0))
+        self.assertTrue(H._can_plant_at(wp, "wheat", 1, 3))
+        self.assertFalse(H._can_plant_at(wp, "wheat", 2, 0))
+        wp["board"][1][0] = {"kind": "forest"}
+        self.assertFalse(H._can_plant_at(wp, "wheat", 0, 0))
+        wp["board"][1][0] = {"kind": "empty"}
+        H._place_crop(wp, "wheat", 0, 1)
+        self.assertEqual([wp["board"][r][1]["kind"] for r in range(4)],
+                         ["crop", "crop", "crop", "empty"])
+        self.assertEqual(H._count_crop_tiles(wp, "wheat"), 1)
+        self.assertEqual(H._board_summary(wp)["wheat"], 1)
+        H._do_harvest(g, wp)
+        self.assertEqual(wp["vp_tokens"], 1)
+        self.assertEqual(wp["fertilizer"], 1)
+        self.assertTrue(all(c["kind"] == "empty"
+                            for row in wp["board"] for c in row))
         # Penny plants for 1 fewer fertilizer; Floyd builds free;
         # River pays coin costs with fertilizer/water; Jaime has an
         # extra wheelbarrow; Leland's bucket starts at 6.
@@ -378,16 +428,19 @@ class WiringTests(unittest.TestCase):
         self.assertIn('hv-worker1', js)
         self.assertIn('.hv-worker4{', html)
         self.assertIn('.hv-char:hover{transform:scale(1.9)', html)
+        # FB-0265: wheat tile 3x1 with the icons.png wheat symbol.
+        self.assertIn('hv-wheattile', js)
+        self.assertIn('.hv-wheattile{', html)
         self.assertIn("hvCharCard", js)
         self.assertIn("harvest-chars.jpg", html)
         # FB-0238: tiles must sit exactly on the printed plots (BGA
         # cell geometry), not in a padded 4x4 grid floating over them.
-        self.assertIn("27.5070 + c * 11.3099", js)
+        self.assertIn("16.1972 + c * 11.3099", js)
         self.assertIn("8.7179 + r * 13.7265", js)
         self.assertIn(".hv-plot{position:absolute;width:10.9859%;"
                       "height:13.3333%", html)
         self.assertNotIn("padding:16% 10% 8% 12%", html)
-        self.assertIn("harvest.js?v=14", html)
+        self.assertIn("harvest.js?v=16", html)
         readme = open(os.path.join(root, "README.md")).read()
         self.assertIn("River Valley Glassworks (1-5 players)", readme)
         self.assertIn("boardgame/407297/river-valley-glassworks", readme)
@@ -420,7 +473,7 @@ class WiringTests(unittest.TestCase):
         self.assertIn("qrco.de/beRZMd", js)
         self.assertIn('id="hvHowToOfficial"', html)
         self.assertIn("🎥 How to play - OFFICIAL", html)
-        self.assertEqual(bot.WEB_VER, 157)
+        self.assertEqual(bot.WEB_VER, 159)
         # FB-0247: action choice = prompt + big tappable tile cards,
         # not bare text buttons. FB-0248: workshop building tiles on
         # the Workshop board section + readable cards, tappable to build.

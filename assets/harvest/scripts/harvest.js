@@ -134,7 +134,12 @@ function hvMarketTiles(b) {
 }
 
 function hvCrop(cell) {
-  if (!cell || cell.kind !== 'crop') return '';
+  if (!cell || cell.kind !== 'crop' || cell.anchor === false) return '';
+  // FB-0265: wheat occupies 3 vertical x 1 horizontal squares,
+  // drawn once from its anchor with the icons.png wheat symbol
+  // (hv-crop1) stretched over the three squares.
+  if (cell.crop === 'wheat')
+    return '<span class="hv-icon hv-wheattile" title="wheat (3x1)"></span>';
   const map = {wheat: 'hv-crop1', strawberry: 'hv-crop2', pumpkin: 'hv-crop3', blueberry_bush: 'hv-crop4'};
   let out = `<span class="hv-icon ${map[cell.crop] || ''}" title="${escapeHtml(cell.crop)}"></span>`;
   if (cell.has_blueberry) out += '<span class="hv-berry">🫐</span>';
@@ -167,8 +172,8 @@ function hvCharCard(p) {
 
 function hvFarm(p, me) {
   let cells = '';
-  for (let r = 0; r < 4; r++) {
-    for (let c = 0; c < 4; c++) {
+  for (let r = 0; r < 6; r++) {
+    for (let c = 0; c < 6; c++) {
       const cell = (p.board && p.board[r] && p.board[r][c]) || {};
       const kind = cell.kind || 'empty';
       const label = cell.name || kind;
@@ -176,16 +181,15 @@ function hvFarm(p, me) {
       // player-board art. BGA cell geometry (sources/harvest/bga/
       // harvest.css .hrv-x*/.hrv-y*/.hrv-cell): 6x6 plots starting at
       // left 16.1972%/top 8.7179%, step 11.3099%/13.7265%, cell
-      // 10.9859% x 13.3333%. Our 4x4 board maps onto the centred
-      // columns 1-4, rows 0-3, so tiles overlap the printed squares
-      // instead of floating off-centre across them.
-      const left = (27.5070 + c * 11.3099).toFixed(4);
+      // 10.9859% x 13.3333% — the engine board is the full 6x6
+      // (FB-0268), so no tile is drawn over another tile.
+      const left = (16.1972 + c * 11.3099).toFixed(4);
       const top = (8.7179 + r * 13.7265).toFixed(4);
       // FB-0251: forest tile = first tile of buildings.jpg (art 0).
-      // FB-0254: like a building tile it occupies 4 squares (2x2) on
-      // the personal board, extending inward at the board edges.
-      const forest = kind === 'forest'
-        ? `<div class="hv-forestart" style="${hvSheetPos(0, 10, 4)};left:${c > 1 ? -103 : 0}%;top:${r > 1 ? -103 : 0}%" role="img" aria-label="Forest"></div>` : '';
+      // FB-0254/FB-0268: like a building tile it occupies exactly
+      // its 2x2 engine footprint, drawn once from the anchor.
+      const forest = kind === 'forest' && cell.anchor !== false
+        ? `<div class="hv-forestart" style="${hvSheetPos(0, 10, 4)};left:0;top:0" role="img" aria-label="Forest"></div>` : '';
       // FB-0252: a building occupies 4 squares (2x2) on the personal
       // board — draw its real tile art spanning them from the anchor.
       const bld = kind === 'building' && cell.anchor
@@ -291,11 +295,15 @@ function hvRender() {
       fields: '🌱 Fields — what do you want to do?',
       fields_bonus: '🌱 Fields — take your bonus:',
       plant_pick: '🌱 Tap a seed to plant it:',
-      plant_plot: '🌱 Tap a plot on your farm (or a button) to plant there:',
+      plant_plot: '🌱 Tap a plot on your farm (or a button) to plant there — wheat takes 3 vertical squares:',
       tend_pick: '💧 Tap a crop to tend it:',
       clear_forest: '🪓 Tap a forest to clear it:',
       build_pick_plot: '🏠 Tap where the building goes (2×2):',
       trading_pay: '🤝 Trading Post — how do you pay?',
+      fh_build: '🏡 Farmhouse — build from the Workshop at the row cost, or take 1 coin:',
+      fh_upgrade: '🏡 Farmhouse — you gained a wheat seed; upgrade a seed:',
+      fh_choice: '🏡 Farmhouse — pay 1 coin for +1 water, or take +2 fertilizer:',
+      fh_field: '🏡 Farmhouse — take one field action:',
     };
     html = `<div class="hv-prompt">${escapeHtml(prompts[kind] || '👆 Choose an action:')}</div>` +
       (b.pending_options || []).filter(o => o.enabled).map(o => `<button class="hv-choice" id="hvAct" data-act="${escapeHtml(o.id)}"><b>${escapeHtml(o.label)}</b></button>`).join('');

@@ -56,9 +56,14 @@ TEND_WATER = {"wheat": 1, "strawberry": 2, "blueberry_bush": 1}
 HARVEST_PTS = {"wheat": 1, "strawberry": 1, "pumpkin": 6, "blueberry": 4}
 HARVEST_FERT = {"wheat": 1, "strawberry": 0, "pumpkin": 0, "blueberry": 0}
 
-PLOT_ROWS = 4
-PLOT_COLS = 4
-START_FORESTS = [(0, 3), (3, 0)]
+# FB-0268: the real farm board is 6x6 printed squares (BGA
+# .hrv-x0..x5/.hrv-y0..y5), minus the 2x2 farmhouse corner at the
+# bottom left. Forest/building tiles occupy a full 2x2 footprint in
+# the engine too, so a 3x1 wheat can never overlap another tile.
+PLOT_ROWS = 6
+PLOT_COLS = 6
+START_FORESTS = [(0, 4), (2, 1)]  # 2x2 anchors
+HOUSE_CELLS = [(4, 0), (4, 1), (5, 0), (5, 1)]
 
 SUNRISE_TILES = [
     {"id": 1, "value": 1, "ability": {"coins": 1}, "label": "+1 coin"},
@@ -99,9 +104,12 @@ MARKET_TILES = [
     {"id": "m8", "art": 0, "label": "+1 blueberry bush seed", "effect": {"seed": "blueberry_bush"}},
 ]
 
+# FB-0269: the forest die has 6 faces — fertilizer x2, coin x2,
+# strawberry seed x1, wheat seed x1 (icons.png).
 FOREST_DIE = [
-    {"coins": 2}, {"fertilizer": 2}, {"water": 2}, {"seed": "any"},
-    {"coins": 1, "fertilizer": 1}, {"vp": 2},
+    {"fertilizer": 1}, {"fertilizer": 1},
+    {"coins": 1}, {"coins": 1},
+    {"seed": "strawberry"}, {"seed": "wheat"},
 ]
 
 # FB-0233..FB-0236: character cards (sources/harvest/bga/img/chars.jpg,
@@ -166,15 +174,90 @@ def _pay_coins(p, cost):
 def _empty_plot():
     return {"kind": "empty"}
 
-def _crop_tile(crop, tended=False, blueberry=False):
+def _crop_tile(crop, tended=False, blueberry=False, anchor=True):
+    return {"kind": "crop", "crop": crop, "tended": tended,
+            "has_blueberry": blueberry, "anchor": anchor}
 
-    return {"kind": "crop", "crop": crop, "tended": tended, "has_blueberry": blueberry}
+# FB-0265: a wheat tile occupies 3 vertical x 1 horizontal squares
+# of the personal board (BGA .hrv-icon-crop1 is 60x219, three 73px
+# cells tall), drawn with the wheat symbol from icons.png. The
+# other crops still occupy one square here. Only the anchor square
+# counts as the crop for harvest/scoring/tending.
+CROP_SHAPE = {"wheat": (3, 1)}
+
+def _crop_shape(crop):
+    return CROP_SHAPE.get(crop, (1, 1))
+
+def _can_plant_at(p, crop, r, c):
+    h, w = _crop_shape(crop)
+    if r < 0 or c < 0 or r + h > PLOT_ROWS or c + w > PLOT_COLS:
+        return False
+    if r + h > len(p["board"]) or c + w > len(p["board"][0]):
+        return False
+    return all(p["board"][rr][cc].get("kind") == "empty"
+               for rr in range(r, r + h) for cc in range(c, c + w))
+
+def _place_crop(p, crop, r, c, tended=False):
+    h, w = _crop_shape(crop)
+    for rr in range(r, r + h):
+        for cc in range(c, c + w):
+            p["board"][rr][cc] = _crop_tile(
+                crop, tended=tended, anchor=(rr == r and cc == c))
+
+def _find_crop_spot(p, crop):
+    for r in range(PLOT_ROWS):
+        for c in range(PLOT_COLS):
+            if _can_plant_at(p, crop, r, c):
+                return (r, c)
+    return None
+
+def _is_crop_anchor(cell):
+    return cell.get("kind") == "crop" and cell.get("anchor", True)
+
+def _place_forest(board, r, c):
+    for rr in (r, r + 1):
+        for cc in (c, c + 1):
+            board[rr][cc] = {"kind": "forest", "anchor": (rr == r and cc == c)}
 
 def _new_board():
     board = [[_empty_plot() for _ in range(PLOT_COLS)] for _ in range(PLOT_ROWS)]
+    for r, c in HOUSE_CELLS:
+        board[r][c] = {"kind": "house"}
     for r, c in START_FORESTS:
-        board[r][c] = {"kind": "forest"}
+        _place_forest(board, r, c)
     return board
+
+def _ensure_board(p):
+    """Pad a pre-FB-0268 4x4 board onto the 6x6 printed board
+    (it was drawn on columns 1-4, rows 0-3)."""
+    b = p.get("board") or []
+    if len(b) == PLOT_ROWS and b and len(b[0]) == PLOT_COLS:
+        return
+    board = [[_empty_plot() for _ in range(PLOT_COLS)]
+             for _ in range(PLOT_ROWS)]
+    for r, c in HOUSE_CELLS:
+        board[r][c] = {"kind": "house"}
+    for r, row in enumerate(b[:PLOT_ROWS]):
+        for c, cell in enumerate(row[:PLOT_COLS - 1]):
+            board[r][c + 1] = cell
+    p["board"] = board
+
+def _clear_forest_at(p, r, c):
+    """Clear the whole 2x2 forest tile containing (r, c)."""
+    board = p["board"]
+    for ar in range(max(0, r - 1), min(PLOT_ROWS - 1, r + 1)):
+        for ac in range(max(0, c - 1), min(PLOT_COLS - 1, c + 1)):
+            cell = board[ar][ac]
+            if cell.get("kind") == "forest" and cell.get("anchor", True):
+                for rr in (ar, ar + 1):
+                    for cc in (ac, ac + 1):
+                        if board[rr][cc].get("kind") == "forest":
+                            board[rr][cc] = _empty_plot()
+                return True
+    if board[r][c].get("kind") == "forest":  # legacy single cell
+        board[r][c] = _empty_plot()
+        return True
+    return False
 
 def new_player(user_id, name):
     return {
@@ -356,71 +439,75 @@ def sunrise_options(g, player_index):
         opts.append({"index": i, "value": t["value"], "label": t.get("label", ""), "id": t["id"]})
     return opts
 
-# FB-0255: farmhouse tile sunrise effects, interpreted from the
-# icons in the first row of icons.png (Annalisa chose this over
-# explaining them; rulebook shows icons only). Applied automatically
-# when the player picks their sunrise tile.
+# FB-0255/FB-0267: farmhouse tile sunrise effects, as interpreted
+# by Annalisa from the icons (first row of icons.png). Applied at
+# every sunrise; the ones needing a choice become a pending action
+# that resumes the sunrise order afterwards.
 FARMHOUSE_EFFECTS = {
-    1: "clear a forest free (no die)",        # crossed axes
-    2: "upgrade bucket +1",                   # bucket + up arrow
-    3: "+2 coins",                            # two acorns
-    4: "upgrade bucket +1 or +1 coin",        # tools / acorn
-    5: "swap a seed for any seed",            # two dice, swap arrows
-    6: "upgrade a seed",                      # wheat + seed packet up
-    7: "+2 fertilizer",                       # cupcake + 2 fertilizer
-    8: "+1 wheat seed +1 fertilizer",         # farm
+    1: "remove a forest tile, reveal its building into the workshop",  # axes
+    2: "bucket capacity +1 (water unchanged)",       # bucket + arrow
+    3: "+2 coins",                                   # two acorns
+    4: "build from the workshop at row cost (3/2/1) or +1 coin",  # tools/acorn
+    5: "roll the forest die twice",                  # two dice
+    6: "gain a wheat seed, then upgrade a seed",     # wheat + seed arrow
+    7: "pay 1 coin for +1 water, or +2 fertilizer",  # bucket + fertilizer
+    8: "one field action (plant, tend, or harvest)",  # farmhouse
 }
+# Workshop row costs for farmhouse 4, by display position.
+FH_ROW_COSTS = [3, 2, 1, 1]
 
-def _apply_farmhouse(g, p):
+def _roll_forest_die(g, p, rng):
+    reward = rng.choice(FOREST_DIE)
+    return _apply_effect(p, reward, g)
+
+def _apply_farmhouse(g, p, rng=None):
+    """Auto effects only; returns a pending kind for choice effects
+    (4, 6, 7, 8), else None. Events are appended to g."""
+    rng = rng or random.Random()
     fh = p.get("farmhouse")
     if not fh:
-        return []
+        return None
+    _ensure_board(p)
     ev = []
     if fh == 1:
+        cleared = False
         for r in range(PLOT_ROWS):
             for c in range(PLOT_COLS):
-                if p["board"][r][c].get("kind") == "forest":
-                    p["board"][r][c] = {"kind": "empty"}
+                cell = p["board"][r][c]
+                if cell.get("kind") == "forest" and cell.get("anchor", True):
+                    _clear_forest_at(p, r, c)
                     p["forests_cleared"] = p.get("forests_cleared", 0) + 1
-                    ev.append("cleared a forest (farmhouse)")
-                    return ev
-        ev.append("farmhouse: no forest to clear")
+                    cleared = True
+                    break
+            if cleared:
+                break
+        if cleared:
+            # Reveal the face-down building into the workshop display.
+            if len(g.get("workshop", [])) > 4:
+                revealed = g["workshop"].pop()
+                g["workshop"].insert(0, revealed)
+                ev.append(f"revealed {revealed['name']} into the workshop")
+            ev.append("removed a forest tile (farmhouse)")
+        else:
+            ev.append("farmhouse: no forest to remove")
     elif fh == 2:
         if p["bucket_cap"] < 9:
             p["bucket_cap"] += 1
-            ev.append("bucket upgraded (farmhouse)")
+        ev.append(f"bucket capacity {p['bucket_cap']} (farmhouse)")
     elif fh == 3:
         ev += _apply_effect(p, {"coins": 2}, g)
-    elif fh == 4:
-        if p["bucket_cap"] < 6:
-            p["bucket_cap"] += 1
-            ev.append("bucket upgraded (farmhouse)")
-        else:
-            ev += _apply_effect(p, {"coins": 1}, g)
     elif fh == 5:
-        order = ["wheat", "strawberry", "blueberry_bush", "pumpkin"]
-        have = [k for k in order if p["seeds"].get(k)]
-        if have:
-            p["seeds"][have[0]] -= 1
-            p["seeds"]["pumpkin"] += 1
-            ev.append(f"swapped {have[0]} seed for pumpkin (farmhouse)")
-        else:
-            ev += _apply_effect(p, {"seed": "wheat"}, g)
+        for _ in range(2):
+            ev += _roll_forest_die(g, p, rng)
+        ev.append("rolled the forest die twice (farmhouse)")
     elif fh == 6:
-        order = ["wheat", "strawberry", "blueberry_bush", "pumpkin"]
-        for i, k in enumerate(order[:-1]):
-            if p["seeds"].get(k):
-                p["seeds"][k] -= 1
-                p["seeds"][order[i + 1]] += 1
-                ev.append(f"upgraded {k} seed (farmhouse)")
-                break
-        else:
-            ev += _apply_effect(p, {"seed": "wheat"}, g)
-    elif fh == 7:
-        ev += _apply_effect(p, {"fertilizer": 2}, g)
-    elif fh == 8:
-        ev += _apply_effect(p, {"seed": "wheat", "fertilizer": 1}, g)
-    return ev
+        ev += _apply_effect(p, {"seed": "wheat"}, g)
+    if ev:
+        g["events"].append(f"🏡 {p.get('name', '?')} farmhouse: {', '.join(ev)}.")
+    if fh in (4, 6, 7, 8):
+        return {4: "fh_build", 6: "fh_upgrade",
+                7: "fh_choice", 8: "fh_field"}[fh]
+    return None
 
 def pick_sunrise(g, player_index, display_index, rng=None):
     rng = rng or random.Random()
@@ -445,16 +532,42 @@ def pick_sunrise(g, player_index, display_index, rng=None):
         if not extra:
             extra = {"coins": 1}
         ev += _apply_effect(cur, extra, g)
-    ev += _apply_farmhouse(g, cur)
     abil = f" ({', '.join(ev)})" if ev else ""
     g["events"].append(f"🌅 {cur['name']} picked sunrise {chosen['value']}{abil}.")
+    resume = g["turn_index"] + 1
+    fh_pending = _apply_farmhouse(g, cur, rng)
+    if fh_pending:
+        g["phase"] = "pending"
+        g["pending"] = {"kind": fh_pending, "player": player_index,
+                        "resume_turn_index": resume,
+                        "then_rose": _char(cur) == 5}
+        _auto_advance(g, rng)
+        return None
     if _char(cur) == 5:  # Rose: sunrise workshop choice, then resume
         g["phase"] = "pending"
         g["pending"] = {"kind": "rose", "player": player_index,
-                        "resume_turn_index": g["turn_index"] + 1}
+                        "resume_turn_index": resume}
         _auto_advance(g, rng)
         return None
     return _advance_sunrise(g, rng)
+
+def _finish_sunrise_pending(g, player_index, pnd, rng):
+    """A sunrise pending (farmhouse/Rose) is done: run Rose next if
+    queued, else resume the sunrise order."""
+    resume = pnd.get("resume_turn_index", g["turn_index"] + 1)
+    if pnd.get("then_rose"):
+        g["phase"] = "pending"
+        g["pending"] = {"kind": "rose", "player": player_index,
+                        "resume_turn_index": resume}
+        _auto_advance(g, rng)
+        return None
+    g["turn_index"] = resume
+    return _resume_sunrise(g, rng)
+
+def _done_pending(g, player_index, pnd, rng):
+    if pnd.get("resume_turn_index") is not None:
+        return _finish_sunrise_pending(g, player_index, pnd, rng)
+    return _after_action(g, player_index, rng)
 
 def _advance_sunrise(g, rng):
     g["turn_index"] += 1
@@ -657,7 +770,7 @@ def _count_crop_tiles(p, crop_name):
     n = 0
     for row in p["board"]:
         for cell in row:
-            if cell.get("kind") == "crop":
+            if _is_crop_anchor(cell):
                 if crop_name == "blueberry_bush" and cell.get("crop") == "blueberry_bush":
                     n += 1
                 elif crop_name == "blueberry" and cell.get("crop") == "blueberry_bush" and cell.get("has_blueberry"):
@@ -699,7 +812,7 @@ def _score_player(p):
 
     for row in p["board"]:
         for cell in row:
-            if cell.get("kind") == "crop":
+            if _is_crop_anchor(cell):
                 if cell.get("crop") == "blueberry_bush":
                     score += 2
                     if cell.get("has_blueberry"):
@@ -731,13 +844,43 @@ def _end_game(g):
     return g
 
 def pending_options(g):
+    for pl in g.get("players", []):
+        _ensure_board(pl)
     pnd = g.get("pending")
     if not pnd:
         return []
     kind = pnd["kind"]
     p = g["players"][pnd["player"]]
     opts = []
-    if kind == "buy_seed":
+    if kind == "fh_build":
+        for i, b in enumerate(g.get("workshop", [])[:4]):
+            cost = FH_ROW_COSTS[i]
+            opts.append({"id": f"fh:build:{i}",
+                         "label": f"Build {b['name']} ({cost}c row cost, {b.get('vp', 0)}vp)",
+                         "enabled": _can_pay_coins(p, cost) and _has_build_space(p)})
+        opts.append({"id": "fh:coin", "label": "Gain 1 coin instead", "enabled": True})
+    elif kind == "fh_upgrade":
+        mapping = [("wheat", "strawberry"), ("strawberry", "blueberry_bush"),
+                   ("blueberry_bush", "pumpkin")]
+        for src, dst in mapping:
+            if p["seeds"].get(src, 0) > 0:
+                opts.append({"id": f"fh:upg:{src}",
+                             "label": f"Upgrade {src.replace('_', ' ')} -> {dst.replace('_', ' ')}",
+                             "enabled": True})
+        opts.append({"id": "fh:skip", "label": "Upgrade nothing", "enabled": True})
+    elif kind == "fh_choice":
+        opts.append({"id": "fh:water", "label": "Pay 1 coin: +1 water",
+                     "enabled": _can_pay_coins(p, 1) and p["water"] < p["bucket_cap"]})
+        opts.append({"id": "fh:fert", "label": "+2 fertilizer", "enabled": True})
+    elif kind == "fh_field":
+        opts.append({"id": "field:plant", "label": "Field action: plant",
+                     "enabled": any(p["seeds"][s] > 0 and p["fertilizer"] >= _plant_fert(p, s) and _find_crop_spot(p, s) for s in SEEDS)})
+        opts.append({"id": "field:tend", "label": "Field action: tend",
+                     "enabled": _can_tend(p)})
+        opts.append({"id": "field:harvest", "label": "Field action: harvest ALL crops",
+                     "enabled": _has_any_crop(p)})
+        opts.append({"id": "fh:skip", "label": "No field action", "enabled": True})
+    elif kind == "buy_seed":
         for s in SEEDS:
             cost = SEED_COST[s]
             affordable = _can_pay_coins(p, cost)
@@ -748,28 +891,29 @@ def pending_options(g):
         opts.append({"id": "bonus:fert", "label": "+1 fertilizer", "enabled": p["fertilizer"] < MAX_FERTILIZER})
         opts.append({"id": "bonus:none", "label": "No bonus", "enabled": True})
     elif kind == "fields":
-        opts.append({"id": "field:plant", "label": "Plant crops", "enabled": any(p["seeds"][s] > 0 and p["fertilizer"] >= _plant_fert(p, s) for s in SEEDS)})
+        opts.append({"id": "field:plant", "label": "Plant crops", "enabled": any(p["seeds"][s] > 0 and p["fertilizer"] >= _plant_fert(p, s) and _find_crop_spot(p, s) for s in SEEDS)})
         opts.append({"id": "field:tend", "label": "Tend crops", "enabled": _can_tend(p)})
         opts.append({"id": "field:harvest", "label": "Harvest ALL crops", "enabled": _has_any_crop(p)})
         opts.append({"id": "done", "label": "Done with Fields", "enabled": True})
     elif kind == "plant_pick":
         for s in SEEDS:
-            if p["seeds"].get(s, 0) > 0 and p["fertilizer"] >= _plant_fert(p, s):
+            if p["seeds"].get(s, 0) > 0 and p["fertilizer"] >= _plant_fert(p, s) and _find_crop_spot(p, s):
                 opts.append({"id": f"plant:{s}", "label": f"Plant {s.replace('_',' ')} (fert {_plant_fert(p, s)})", "enabled": True})
         opts.append({"id": "back", "label": "Back", "enabled": True})
     elif kind == "plant_plot":
         s = pnd.get("crop")
         for r in range(PLOT_ROWS):
             for c in range(PLOT_COLS):
-                if p["board"][r][c]["kind"] == "empty":
-                    opts.append({"id": f"plot:{r}:{c}", "label": f"Plot {r+1},{c+1}", "enabled": True})
+                if _can_plant_at(p, s, r, c):
+                    shape = " (3x1)" if s == "wheat" else ""
+                    opts.append({"id": f"plot:{r}:{c}", "label": f"Plot {r+1},{c+1}{shape}", "enabled": True})
         opts.append({"id": "back", "label": "Back", "enabled": True})
     elif kind == "tend_pick":
 
         for r in range(PLOT_ROWS):
             for c in range(PLOT_COLS):
                 cell = p["board"][r][c]
-                if cell.get("kind") == "crop":
+                if _is_crop_anchor(cell):
                     crop = cell.get("crop")
                     if crop == "blueberry_bush" and not cell.get("has_blueberry") and p["water"] >= TEND_WATER["blueberry_bush"]:
                         opts.append({"id": f"tend:{r}:{c}", "label": f"Tend blueberry bush at {r+1},{c+1}", "enabled": True})
@@ -794,8 +938,9 @@ def pending_options(g):
     elif kind in ("clear_forest", "rose_clear"):
         for r in range(PLOT_ROWS):
             for c in range(PLOT_COLS):
-                if p["board"][r][c].get("kind") == "forest":
-                    opts.append({"id": f"clear:{r}:{c}", "label": f"Clear forest {r+1},{c+1}", "enabled": True})
+                cell = p["board"][r][c]
+                if cell.get("kind") == "forest" and cell.get("anchor", True):
+                    opts.append({"id": f"clear:{r}:{c}", "label": f"Clear forest {r+1},{c+1} (2x2)", "enabled": True})
         opts.append({"id": "back", "label": "Back", "enabled": True})
     elif kind == "build_pick_plot":
 
@@ -827,7 +972,7 @@ def pending_options(g):
                 opts.append({"id": f"upg:{src}", "label": f"Upgrade {src.replace('_',' ')} -> {dst.replace('_',' ')} (+1 coin)", "enabled": True})
         opts.append({"id": "back", "label": "Back", "enabled": True})
     elif kind == "ta_fields":
-        opts.append({"id": "field:plant", "label": "Plant (ignore normal field costs except seed/fert?)", "enabled": any(p["seeds"][s] > 0 for s in SEEDS)})
+        opts.append({"id": "field:plant", "label": "Plant (ignore normal field costs except seed/fert?)", "enabled": any(p["seeds"][s] > 0 and _find_crop_spot(p, s) for s in SEEDS)})
         opts.append({"id": "field:tend", "label": "Tend (ignore water cost)", "enabled": _has_tendable_any(p)})
         opts.append({"id": "field:harvest", "label": "Harvest ALL crops", "enabled": _has_any_crop(p)})
         opts.append({"id": "done", "label": "Done", "enabled": True})
@@ -835,14 +980,15 @@ def pending_options(g):
         s = pnd.get("crop")
         for r in range(PLOT_ROWS):
             for c in range(PLOT_COLS):
-                if p["board"][r][c]["kind"] == "empty":
-                    opts.append({"id": f"plot:{r}:{c}", "label": f"Plot {r+1},{c+1}", "enabled": True})
+                if _can_plant_at(p, s, r, c):
+                    shape = " (3x1)" if s == "wheat" else ""
+                    opts.append({"id": f"plot:{r}:{c}", "label": f"Plot {r+1},{c+1}{shape}", "enabled": True})
         opts.append({"id": "back", "label": "Back", "enabled": True})
     elif kind == "tend_pick_free":
         for r in range(PLOT_ROWS):
             for c in range(PLOT_COLS):
                 cell = p["board"][r][c]
-                if cell.get("kind") == "crop":
+                if _is_crop_anchor(cell):
                     crop = cell.get("crop")
                     if crop == "blueberry_bush" and not cell.get("has_blueberry"):
                         opts.append({"id": f"tend:{r}:{c}", "label": f"Tend blueberry bush at {r+1},{c+1}", "enabled": True})
@@ -852,8 +998,9 @@ def pending_options(g):
     elif kind == "clear_forest_free":
         for r in range(PLOT_ROWS):
             for c in range(PLOT_COLS):
-                if p["board"][r][c].get("kind") == "forest":
-                    opts.append({"id": f"clear:{r}:{c}", "label": f"Clear forest {r+1},{c+1}", "enabled": True})
+                cell = p["board"][r][c]
+                if cell.get("kind") == "forest" and cell.get("anchor", True):
+                    opts.append({"id": f"clear:{r}:{c}", "label": f"Clear forest {r+1},{c+1} (2x2)", "enabled": True})
         opts.append({"id": "back", "label": "Back", "enabled": True})
     return opts
 
@@ -868,6 +1015,8 @@ def _has_build_space(p):
     return False
 
 def _can_build_at(p, r, c):
+    if r < 0 or c < 0 or r + 2 > len(p["board"]) or c + 2 > len(p["board"][0]):
+        return False
     # FB-0261: a building tile (2x2) may never overlap another
     # building, a forest, or a planted seed/crop — all 4 squares
     # must be empty.
@@ -905,7 +1054,66 @@ def apply_action(g, player_index, action_id, rng=None):
         return "Not your pending action."
     kind = pnd["kind"]
     p = g["players"][player_index]
+    _ensure_board(p)
 
+    if kind == "fh_build":
+        if action_id == "fh:coin":
+            p["coins"] += 1
+            g["events"].append(f"🏡 {p['name']} took +1 coin (farmhouse).")
+            return _finish_sunrise_pending(g, player_index, pnd, rng)
+        if action_id.startswith("fh:build:"):
+            bi = int(action_id.split(":")[2])
+            if bi < 0 or bi >= len(g.get("workshop", [])[:4]):
+                return "Invalid building."
+            cost = FH_ROW_COSTS[bi]
+            if not _can_pay_coins(p, cost):
+                return "Not enough coins."
+            if not _has_build_space(p):
+                return "No space for building."
+            g["pending"] = {"kind": "build_pick_plot", "player": player_index,
+                            "building_index": bi, "cost_override": cost,
+                            "resume_turn_index": pnd.get("resume_turn_index"),
+                            "then_rose": pnd.get("then_rose")}
+            return None
+        return "Invalid action."
+    if kind == "fh_upgrade":
+        if action_id == "fh:skip":
+            return _finish_sunrise_pending(g, player_index, pnd, rng)
+        if action_id.startswith("fh:upg:"):
+            src = action_id.split(":")[2]
+            mapping = {"wheat": "strawberry", "strawberry": "blueberry_bush",
+                       "blueberry_bush": "pumpkin"}
+            if src not in mapping or p["seeds"].get(src, 0) <= 0:
+                return "Cannot upgrade that seed."
+            p["seeds"][src] -= 1
+            p["seeds"][mapping[src]] += 1
+            g["events"].append(
+                f"🏡 {p['name']} upgraded {src.replace('_', ' ')} seed "
+                f"to {mapping[src].replace('_', ' ')} (farmhouse).")
+            return _finish_sunrise_pending(g, player_index, pnd, rng)
+        return "Invalid action."
+    if kind == "fh_choice":
+        if action_id == "fh:water":
+            if not _pay_coins(p, 1):
+                return "Not enough coins."
+            p["water"] = min(p["bucket_cap"], p["water"] + 1)
+            g["events"].append(f"🏡 {p['name']} paid 1 coin for +1 water (farmhouse).")
+            return _finish_sunrise_pending(g, player_index, pnd, rng)
+        if action_id == "fh:fert":
+            p["fertilizer"] = min(MAX_FERTILIZER, p["fertilizer"] + 2)
+            g["events"].append(f"🏡 {p['name']} gained +2 fertilizer (farmhouse).")
+            return _finish_sunrise_pending(g, player_index, pnd, rng)
+        return "Invalid action."
+    if kind == "fh_field":
+        if action_id == "fh:skip":
+            return _finish_sunrise_pending(g, player_index, pnd, rng)
+        if action_id in ("field:plant", "field:tend", "field:harvest"):
+            g["pending"] = {"kind": "fields", "player": player_index,
+                            "actions_left": 1,
+                            "resume_turn_index": pnd.get("resume_turn_index"),
+                            "then_rose": pnd.get("then_rose")}
+            return apply_action(g, player_index, action_id, rng)
+        return "Invalid action."
     if kind == "buy_seed":
         if action_id == "pass":
             g["events"].append(f"🧺 {p['name']} bought nothing.")
@@ -938,28 +1146,32 @@ def apply_action(g, player_index, action_id, rng=None):
         return None
 
     if kind == "fields":
+        keep = {"resume_turn_index": pnd.get("resume_turn_index"),
+                "then_rose": pnd.get("then_rose")}
         if action_id == "done":
-            return _after_action(g, player_index, rng)
+            return _done_pending(g, player_index, pnd, rng)
         if action_id == "field:plant":
-            g["pending"] = {"kind": "plant_pick", "player": player_index, "actions_left": pnd.get("actions_left",1), "free": False}
+            g["pending"] = {"kind": "plant_pick", "player": player_index, "actions_left": pnd.get("actions_left",1), "free": False, **keep}
             return None
         if action_id == "field:tend":
             if not _can_tend(p): return "Cannot tend now."
-            g["pending"] = {"kind": "tend_pick", "player": player_index, "actions_left": pnd.get("actions_left",1), "free": False}
+            g["pending"] = {"kind": "tend_pick", "player": player_index, "actions_left": pnd.get("actions_left",1), "free": False, **keep}
             return None
         if action_id == "field:harvest":
             if not _has_any_crop(p): return "No crops to harvest."
             _do_harvest(g, p)
             pnd["actions_left"] -= 1
             if pnd["actions_left"] <= 0:
-                return _after_action(g, player_index, rng)
+                return _done_pending(g, player_index, pnd, rng)
             g["pending"] = pnd
             return None
         return "Invalid action."
 
     if kind == "plant_pick":
         if action_id == "back":
-            g["pending"] = {"kind": "fields", "player": player_index, "actions_left": pnd.get("actions_left",1)}
+            g["pending"] = {"kind": "fields", "player": player_index, "actions_left": pnd.get("actions_left",1),
+                            "resume_turn_index": pnd.get("resume_turn_index"),
+                            "then_rose": pnd.get("then_rose")}
             return None
         if action_id.startswith("plant:"):
             s = action_id.split(":",1)[1]
@@ -967,40 +1179,48 @@ def apply_action(g, player_index, action_id, rng=None):
             if p["seeds"].get(s,0) <= 0: return "No seed."
             fert = _plant_fert(p, s)
             if p["fertilizer"] < fert: return "Not enough fertilizer."
-            g["pending"] = {"kind": "plant_plot", "player": player_index, "actions_left": pnd.get("actions_left",1), "crop": s, "free": False}
+            g["pending"] = {"kind": "plant_plot", "player": player_index, "actions_left": pnd.get("actions_left",1), "crop": s, "free": False,
+                            "resume_turn_index": pnd.get("resume_turn_index"),
+                            "then_rose": pnd.get("then_rose")}
             return None
         return "Invalid action."
 
     if kind == "plant_plot":
         if action_id == "back":
-            g["pending"] = {"kind": "plant_pick", "player": player_index, "actions_left": pnd.get("actions_left",1), "free": pnd.get("free")}
+            g["pending"] = {"kind": "plant_pick", "player": player_index, "actions_left": pnd.get("actions_left",1), "free": pnd.get("free"),
+                            "resume_turn_index": pnd.get("resume_turn_index"),
+                            "then_rose": pnd.get("then_rose")}
             return None
         if action_id.startswith("plot:"):
             _, rs, cs = action_id.split(":")
             r,c = int(rs), int(cs)
             if not (0<=r<PLOT_ROWS and 0<=c<PLOT_COLS): return "Invalid plot."
-            if p["board"][r][c]["kind"] != "empty": return "Plot not empty."
             s = pnd.get("crop")
+            if not _can_plant_at(p, s, r, c): return "Crop does not fit there."
             fert = 0 if pnd.get("free") else _plant_fert(p, s)
             if p["fertilizer"] < fert: return "Not enough fertilizer."
             p["fertilizer"] -= fert
             p["seeds"][s] -= 1
-            p["board"][r][c] = _crop_tile(s, tended=False, blueberry=False)
+            _place_crop(p, s, r, c)
             g["events"].append(f"🌱 {p['name']} planted {s.replace('_',' ')}.")
-            pnd2 = {"kind": "fields", "player": player_index, "actions_left": pnd.get("actions_left",1) - 1}
+            pnd2 = {"kind": "fields", "player": player_index, "actions_left": pnd.get("actions_left",1) - 1,
+                    "resume_turn_index": pnd.get("resume_turn_index"),
+                    "then_rose": pnd.get("then_rose")}
             if pnd.get("free"):
 
                 g["pending"] = None
                 return _after_action(g, player_index, rng)
             if pnd2["actions_left"] <= 0:
-                return _after_action(g, player_index, rng)
+                return _done_pending(g, player_index, pnd, rng)
             g["pending"] = pnd2
             return None
         return "Invalid action."
 
     if kind == "tend_pick":
         if action_id == "back":
-            g["pending"] = {"kind": "fields", "player": player_index, "actions_left": pnd.get("actions_left",1)}
+            g["pending"] = {"kind": "fields", "player": player_index, "actions_left": pnd.get("actions_left",1),
+                            "resume_turn_index": pnd.get("resume_turn_index"),
+                            "then_rose": pnd.get("then_rose")}
             return None
         if action_id.startswith("tend:"):
             _, rs, cs = action_id.split(":")
@@ -1023,13 +1243,11 @@ def apply_action(g, player_index, action_id, rng=None):
 
                 added = 0
                 need = 2 if crop == "strawberry" else 1
-                for rr in range(PLOT_ROWS):
-                    for cc in range(PLOT_COLS):
-                        if added >= need: break
-                        if p["board"][rr][cc]["kind"] == "empty":
-                            p["board"][rr][cc] = _crop_tile(crop, tended=True)
-                            added += 1
-                    if added >= need: break
+                while added < need:
+                    spot = _find_crop_spot(p, crop)
+                    if not spot: break
+                    _place_crop(p, crop, spot[0], spot[1], tended=True)
+                    added += 1
                 g["events"].append(f"🌿 {p['name']} tended {crop} (+{added}).")
             else:
                 return "That crop cannot be tended."
@@ -1038,8 +1256,10 @@ def apply_action(g, player_index, action_id, rng=None):
                 return _after_action(g, player_index, rng)
             left = pnd.get("actions_left",1) - 1
             if left <= 0:
-                return _after_action(g, player_index, rng)
-            g["pending"] = {"kind":"fields","player":player_index,"actions_left":left}
+                return _done_pending(g, player_index, pnd, rng)
+            g["pending"] = {"kind":"fields","player":player_index,"actions_left":left,
+                            "resume_turn_index": pnd.get("resume_turn_index"),
+                            "then_rose": pnd.get("then_rose")}
             return None
         return "Invalid action."
 
@@ -1070,14 +1290,12 @@ def apply_action(g, player_index, action_id, rng=None):
     if kind == "rose":
         resume = pnd.get("resume_turn_index", g["turn_index"] + 1)
         if action_id == "rose:skip":
-            g["turn_index"] = resume
-            return _resume_sunrise(g, rng)
+            return _finish_sunrise_pending(g, player_index, pnd, rng)
         if action_id == "rose:bucket":
             if p["bucket_cap"] >= 6: return "Bucket maxed."
             p["bucket_cap"] += 1
             g["events"].append(f"🪣 {p['name']} upgraded bucket to {p['bucket_cap']} (Rose).")
-            g["turn_index"] = resume
-            return _resume_sunrise(g, rng)
+            return _finish_sunrise_pending(g, player_index, pnd, rng)
         if action_id == "rose:clear":
             if not _has_forest(p): return "No forest."
             g["pending"] = {"kind": "rose_clear", "player": player_index, "resume_turn_index": resume}
@@ -1102,11 +1320,10 @@ def apply_action(g, player_index, action_id, rng=None):
             _, rs, cs = action_id.split(":")
             r, c = int(rs), int(cs)
             if p["board"][r][c].get("kind") != "forest": return "Not a forest."
-            p["board"][r][c] = _empty_plot()
+            _clear_forest_at(p, r, c)
             p["forests_cleared"] = p.get("forests_cleared", 0) + 1
             g["events"].append(f"🪓 {p['name']} cleared a forest (Rose, no die).")
-            g["turn_index"] = pnd.get("resume_turn_index", g["turn_index"] + 1)
-            return _resume_sunrise(g, rng)
+            return _finish_sunrise_pending(g, player_index, pnd, rng)
         return "Invalid action."
 
     if kind == "clear_forest":
@@ -1118,7 +1335,7 @@ def apply_action(g, player_index, action_id, rng=None):
             r,c = int(rs), int(cs)
             if p["board"][r][c].get("kind") != "forest": return "Not a forest."
             if not _pay_coins(p, 2): return "Not enough coins."
-            p["board"][r][c] = _empty_plot()
+            _clear_forest_at(p, r, c)
             p["forests_cleared"] = p.get("forests_cleared",0) + 1
 
             reward = rng.choice(FOREST_DIE)
@@ -1129,16 +1346,26 @@ def apply_action(g, player_index, action_id, rng=None):
 
     if kind == "build_pick_plot":
         if action_id == "back":
-            g["pending"] = {"kind":"workshop","player":player_index}
+            if pnd.get("cost_override") is not None:
+                g["pending"] = {"kind": "fh_build", "player": player_index,
+                                "resume_turn_index": pnd.get("resume_turn_index"),
+                                "then_rose": pnd.get("then_rose")}
+            elif pnd.get("resume_turn_index") is not None:
+                g["pending"] = {"kind": "rose", "player": player_index,
+                                "resume_turn_index": pnd.get("resume_turn_index")}
+            else:
+                g["pending"] = {"kind":"workshop","player":player_index}
             return None
         if action_id.startswith("buildat:"):
             _, rs, cs = action_id.split(":")
             r,c = int(rs), int(cs)
             bi = pnd.get("building_index")
             b = g["workshop"][bi]
-            if not _can_pay_coins(p, _building_cost(p, b)): return "Not enough coins."
+            cost = pnd.get("cost_override")
+            cost = _building_cost(p, b) if cost is None else cost
+            if not _can_pay_coins(p, cost): return "Not enough coins."
             if not _can_build_at(p, r, c): return "Cannot build there."
-            _pay_coins(p, _building_cost(p, b))
+            _pay_coins(p, cost)
 
             for rr in (r,r+1):
                 for cc in (c,c+1):
@@ -1146,10 +1373,7 @@ def apply_action(g, player_index, action_id, rng=None):
             p["buildings"].append(dict(b))
             g["workshop"].pop(bi)
             g["events"].append(f"🏗️ {p['name']} built {b['name']}.")
-            if pnd.get("resume_turn_index") is not None:  # Rose sunrise build
-                g["turn_index"] = pnd["resume_turn_index"]
-                return _resume_sunrise(g, rng)
-            return _after_action(g, player_index, rng)
+            return _done_pending(g, player_index, pnd, rng)
         return "Invalid action."
 
     if kind == "trading_pay":
@@ -1254,10 +1478,10 @@ def apply_action(g, player_index, action_id, rng=None):
         if action_id.startswith("plot:"):
             _, rs, cs = action_id.split(":")
             r,c = int(rs), int(cs)
-            if p["board"][r][c]["kind"] != "empty": return "Plot not empty."
             s = pnd.get("crop")
+            if not _can_plant_at(p, s, r, c): return "Crop does not fit there."
             p["seeds"][s] -= 1
-            p["board"][r][c] = _crop_tile(s, tended=False, blueberry=False)
+            _place_crop(p, s, r, c)
             g["events"].append(f"🌱 {p['name']} planted {s.replace('_',' ')} (Trading Post).")
             return _after_action(g, player_index, rng)
         return "Invalid action."
@@ -1279,13 +1503,11 @@ def apply_action(g, player_index, action_id, rng=None):
             elif crop in ("wheat","strawberry"):
                 added = 0
                 need = 2 if crop == "strawberry" else 1
-                for rr in range(PLOT_ROWS):
-                    for cc in range(PLOT_COLS):
-                        if added >= need: break
-                        if p["board"][rr][cc]["kind"] == "empty":
-                            p["board"][rr][cc] = _crop_tile(crop, tended=True)
-                            added += 1
-                    if added >= need: break
+                while added < need:
+                    spot = _find_crop_spot(p, crop)
+                    if not spot: break
+                    _place_crop(p, crop, spot[0], spot[1], tended=True)
+                    added += 1
                 g["events"].append(f"🌿 {p['name']} tended {crop} (free, +{added}).")
             else:
                 return "Cannot tend that."
@@ -1300,7 +1522,7 @@ def apply_action(g, player_index, action_id, rng=None):
             _, rs, cs = action_id.split(":")
             r,c = int(rs), int(cs)
             if p["board"][r][c].get("kind") != "forest": return "Not a forest."
-            p["board"][r][c] = _empty_plot()
+            _clear_forest_at(p, r, c)
             p["forests_cleared"] = p.get("forests_cleared",0) + 1
             g["events"].append(f"🪓 {p['name']} cleared a forest (Trading Post, no die).")
             return _after_action(g, player_index, rng)
@@ -1314,13 +1536,16 @@ def _do_harvest(g, p):
     fert = 0
     pts = 0
     coins = 0
-    for r in range(PLOT_ROWS):
-        for c in range(PLOT_COLS):
+    for r in range(len(p["board"])):
+        for c in range(len(p["board"][r])):
             cell = p["board"][r][c]
             if cell.get("kind") != "crop":
                 continue
             crop = cell.get("crop")
             types.add("blueberry" if crop == "blueberry_bush" and cell.get("has_blueberry") else crop)
+            if not cell.get("anchor", True):
+                p["board"][r][c] = _empty_plot()
+                continue
             if crop == "blueberry_bush":
 
                 if cell.get("has_blueberry"):
@@ -1345,15 +1570,17 @@ def _board_summary(p):
             k = cell.get("kind")
             if k == "crop":
                 c = cell.get("crop")
-                counts[c] = counts.get(c,0)+1
+                if cell.get("anchor", True):
+                    counts[c] = counts.get(c,0)+1
                 if c == "blueberry_bush" and cell.get("has_blueberry"):
                     counts["blueberry"] += 1
-            elif k in counts:
+            elif k in counts and cell.get("anchor", True):
                 counts[k] += 1
     return counts
 
 def state_for_player(g, player_index):
-
+    for pl in g.get("players", []):
+        _ensure_board(pl)
     p = g["players"][player_index]
     return {
         "phase": g.get("phase"),
@@ -1495,7 +1722,7 @@ def _npc_pending_choice(g, p):
                     and not cell.get("has_blueberry"))
             else 0
             for row in p["board"] for cell in row
-            if cell.get("kind") == "crop")
+            if _is_crop_anchor(cell))
         if "field:harvest" in opts and (
                 harvest_pts >= 4 or g["round"] >= ROUNDS):
             return "field:harvest"

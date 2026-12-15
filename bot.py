@@ -34,6 +34,7 @@ import cafebaras as CB
 import harvest as HV
 import rivervalleyglassworks as RV
 import knarr as KN
+import agentavenue as AA
 import game_registry as GR
 import web_assets
 from game_modules.leaves import LEAVES_MODULE
@@ -49,7 +50,7 @@ STATE_FILE = os.environ.get("FLIP7_STATE") or os.path.join(
 #                     -> legacy Telegram HTML5 Game; currently unused (no
 #                     /play command sends a game message)
 WEB_URL = os.environ.get("FLIP7_WEB_URL", "")
-WEB_VER = 164
+WEB_VER = 165
 GAME_URL = os.environ.get("FLIP7_GAME_URL", "")
 GAME_SHORT_NAME = os.environ.get("FLIP7_GAME_SHORT_NAME", "")
 # Mini App assets: per-game scripts in assets/<game>/scripts/, per-game
@@ -490,6 +491,7 @@ NPC_PLAYERS = {
     "harvest": lambda uid=NPC_ID, name="🤖 NPC": {**HV.new_player(uid, name), **_npc_player(uid, name)},
     "rivervalleyglassworks": lambda uid=NPC_ID, name="🤖 NPC": {**RV.new_player(uid, name), **_npc_player(uid, name)},
     "knarr": lambda uid=NPC_ID, name="🤖 NPC": {**KN.new_player(uid, name), **_npc_player(uid, name)},
+    "agentavenue": lambda uid=NPC_ID, name="🤖 NPC": {**AA.new_player(uid, name), **_npc_player(uid, name)},
 }
 
 
@@ -6332,6 +6334,198 @@ def knarr_api_move(state, chat_id, user_id, body):
         return [], "unknown action"
     knarr_render(g, ev); return ev, None
 
+
+# ============================================================ Agent Avenue
+AGENTAVENUE_RULES = AA.RULES
+# FB-0279: tutorial Annalisa linked for the 🎥 How to play button.
+AGENTAVENUE_HOW_TO_PLAY_URL = "https://www.youtube.com/watch?v=BrNGWU092Dc"
+
+def agentavenue_get(state, chat_id):
+    return state.setdefault("agentavenue", {}).get(str(chat_id))
+
+def agentavenue_actor_idx(g, uid):
+    cur = AA.current_player(g)
+    if cur is None:
+        return None
+    idx = g["players"].index(cur)
+    return idx if cur["user_id"] == uid or _is_npc(cur) else None
+
+def agentavenue_board_text(g):
+    return AA.render_text(g)
+
+def agentavenue_keyboard(g):
+    chat_id = g["chat_id"]
+    ct = g.get("chat_type") or ("supergroup" if int(chat_id) < 0 else "private")
+    wk = web_keyboard(ct, chat_id, game="agentavenue") or []
+    if g["phase"] == "lobby":
+        kb = [[{"text": "🙋 Join Agent Avenue",
+                "callback_data": f"aa:join:{chat_id}"}]]
+        if can_add_npc("agentavenue", g):
+            kb.append([{"text": "🤖 Add NPC",
+                        "callback_data": f"aa:npc:{chat_id}"}])
+        if can_remove_player(g):
+            kb.extend(remove_player_rows("aa", g))
+        kb.append([{"text": "▶️ Start game",
+                    "callback_data": f"aa:start:{chat_id}"}])
+        kb.append([{"text": "🎥 How to play",
+                    "url": AGENTAVENUE_HOW_TO_PLAY_URL}])
+        return kb + wk
+    if g["phase"] == "game_end":
+        return [[{"text": "🔄 Rematch!",
+                  "callback_data": f"aa:rematch:{chat_id}"}]] + wk
+    kb = []
+    for opt in AA.pending_options(g)[:16]:
+        if not opt.get("enabled", True):
+            continue
+        kb.append([{"text": opt["label"][:56],
+                    "callback_data": f"aa:act:{chat_id}:{opt['id']}"}])
+    return kb + wk
+
+def agentavenue_render(g, events=None):
+    ev = list(events or [])
+    AA.autoplay_npcs(g)
+    lines = [html.escape(e) for e in ev[-8:] if e]
+    lines += _turn_ping_lines(g, AA.current_player(g))
+    text = "\n".join(lines + [agentavenue_board_text(g)])
+    _send_game_board(g, "agentavenue", text, agentavenue_keyboard(g))
+
+def agentavenue_board_json(g, viewer_id=None):
+    cur0 = AA.current_player(g)
+    if cur0 is not None and _is_npc(cur0):
+        agentavenue_render(g, [])
+    me = next((i for i, p in enumerate(g["players"])
+               if p["user_id"] == viewer_id), None)
+    cur = AA.current_player(g)
+    actor = g["players"].index(cur) if cur is not None else None
+    npc_turn = cur is not None and _is_npc(cur)
+    view = me if me is not None else -1
+    if g["players"]:
+        board = AA.state_for_player(g, view)
+    else:
+        board = {"phase": g.get("phase"), "players": []}
+    can_act = (board.get("phase") == "play"
+               and (me == actor or npc_turn))
+    board.update({"chat_id": g.get("chat_id"), "actor": actor,
+                  "can_act": can_act, "is_player": me is not None,
+                  "me": me if me is not None else 0,
+                  "max_players": AA.MAX_PLAYERS, "rules": AA.RULES,
+                  "log": board.get("events", [])})
+    return board
+
+def handle_agentavenue(state, msg, cmd, text, uid, name):
+    chat_id = msg["chat"]["id"]
+    games = state.setdefault("agentavenue", {})
+    g = games.get(str(chat_id))
+    parts = text.split()
+    if cmd == "/agentavenue_rules":
+        send(chat_id, AA.RULES); return True
+    if cmd == "/agentavenue":
+        if not g:
+            g = AA.new_game(chat_id, uid, name)
+            g["chat_type"] = msg.get("chat", {}).get("type", "private")
+            games[str(chat_id)] = g
+            agentavenue_render(g, [f"🕵️ Agent Avenue game created by {name}!"])
+        else:
+            g["chat_type"] = g.get("chat_type") or msg.get("chat", {}).get("type", "private")
+            agentavenue_render(g)
+        return True
+    if not g:
+        send(chat_id, "No Agent Avenue game here yet - send /agentavenue to create one.")
+        return True
+    g["chat_type"] = g.get("chat_type") or msg.get("chat", {}).get("type", "private")
+    if cmd == "/agentavenue_join":
+        if g["phase"] != "lobby":
+            send(chat_id, "⛔ Game already started.")
+        elif any(p["user_id"] == uid for p in g["players"]):
+            send(chat_id, "You're already in!")
+        elif len(g["players"]) >= AA.MAX_PLAYERS:
+            send(chat_id, "⛔ Agent Avenue is 2 players (full).")
+        else:
+            g["players"].append(AA.new_player(uid, name))
+            send(chat_id, f"🙋 <b>{name}</b> joined Agent Avenue.")
+            agentavenue_render(g)
+        return True
+    if cmd == "/agentavenue_join_npc":
+        err = add_npc("agentavenue", g)
+        send(chat_id, err or "🤖 NPC joined - it plays by itself!")
+        if not err:
+            agentavenue_render(g)
+        return True
+    if cmd == "/agentavenue_start":
+        if g["phase"] != "lobby":
+            send(chat_id, "Already started.")
+        else:
+            err = AA.start_game(g)
+            send(chat_id, f"⛔ {err}" if err else "🕵️ Agent Avenue started!")
+            if not err:
+                agentavenue_render(g)
+        return True
+    if cmd == "/agentavenue_rematch":
+        ev, err = rematch_game(state, "agentavenue", chat_id, uid)
+        send(chat_id, f"⛔ {err}" if err else "🔄 Rematch!")
+        return True
+    if cmd == "/agentavenue_cancel":
+        if uid != g.get("created_by"):
+            send(chat_id, "⛔ Only the creator can cancel.")
+        else:
+            games.pop(str(chat_id), None)
+            send(chat_id, "🗑 Agent Avenue game cancelled.")
+        return True
+    if cmd == "/agentavenue_act":
+        actor = agentavenue_actor_idx(g, uid)
+        if actor is None:
+            send(chat_id, "⛔ Not your turn."); return True
+        if len(parts) < 2:
+            send(chat_id, "Usage: /agentavenue_act <action_id>"); return True
+        err = AA.apply_action(g, actor, parts[1])
+        if err:
+            send(chat_id, f"⛔ {err}"); return True
+        agentavenue_render(g); return True
+    return False
+
+def agentavenue_api_move(state, chat_id, user_id, body):
+    g = agentavenue_get(state, chat_id)
+    if not g:
+        return [], "no Agent Avenue game in that chat"
+    action = body.get("action"); ev = []
+    if action == "join":
+        if g["phase"] != "lobby":
+            return [], "already started"
+        if any(p["user_id"] == user_id for p in g["players"]):
+            return ev, None
+        if len(g["players"]) >= AA.MAX_PLAYERS:
+            return [], "Agent Avenue is 2 players (full)"
+        iu_name = (init_user(body.get("init_data", "")) or (None, "Player"))[1]
+        g["players"].append(AA.new_player(user_id, iu_name)); ev.append("joined")
+    elif action in ("npc", "join_npc"):
+        if g["phase"] != "lobby":
+            return [], "already started"
+        err = add_npc("agentavenue", g)
+        if err:
+            return [], err
+        ev.append("npc joined")
+    elif action == "start":
+        if g["phase"] != "lobby":
+            return [], "already started"
+        err = AA.start_game(g)
+        if err:
+            return [], err
+        ev.append("started")
+    elif action in ("act", "move"):
+        actor = agentavenue_actor_idx(g, user_id)
+        if actor is None:
+            return [], "not your turn"
+        choice = str(body.get("choice") or body.get("action_id") or "")
+        err = AA.apply_action(g, actor, choice)
+        if err:
+            return [], err
+    elif action == "rematch":
+        return rematch_game(state, "agentavenue", chat_id, user_id)
+    else:
+        return [], "unknown action"
+    agentavenue_render(g, ev); return ev, None
+
+
 FUGU_RULES = FG.RULES
 FG_LEN = 4
 # FB-0191: same tutorial Annalisa linked for the Mini App lobby button
@@ -8040,7 +8234,8 @@ RENDERERS = {"games": render, "regicide": rg_render, "odin": odin_render,
                    "lodge": lodge_render, "cafebaras": cafebaras_render,
                    "harvest": harvest_render,
                    "rivervalleyglassworks": rvg_render,
-                   "knarr": knarr_render}
+                   "knarr": knarr_render,
+                   "agentavenue": agentavenue_render}
 
 RULES_BY_KEY = {"games": RULES, "regicide": REGICIDE_RULES, "odin": ODIN_RULES,
                 "leaves": LEAVES_MODULE.rules(), "lsd": LSD_RULES, "spots": SPOTS_RULES,
@@ -8055,7 +8250,8 @@ RULES_BY_KEY = {"games": RULES, "regicide": REGICIDE_RULES, "odin": ODIN_RULES,
                     "popcorn": POPCORN_RULES, "fugu": FUGU_RULES, "harvest": HARVEST_RULES,
                     "lodge": LG.RULES, "cafebaras": CB.RULES,
                     "rivervalleyglassworks": RVG_RULES,
-                    "knarr": KNARR_RULES}
+                    "knarr": KNARR_RULES,
+                    "agentavenue": AGENTAVENUE_RULES}
 
 
 def guide_payload(key):
@@ -8095,6 +8291,7 @@ PLAYER_MAKERS = {
     "harvest": lambda u, n: HV.new_player(u, n),
     "rivervalleyglassworks": lambda u, n: RV.new_player(u, n),
     "knarr": lambda u, n: KN.new_player(u, n),
+    "agentavenue": lambda u, n: AA.new_player(u, n),
 }
 
 GAME_MAKERS = {"games": G.new_game, "regicide": R.new_game, "odin": O.new_game,
@@ -8111,7 +8308,8 @@ GAME_MAKERS = {"games": G.new_game, "regicide": R.new_game, "odin": O.new_game,
                    "lodge": LG.new_game, "cafebaras": CB.new_game,
                    "harvest": HV.new_game,
                    "rivervalleyglassworks": RV.new_game,
-                   "knarr": KN.new_game}
+                   "knarr": KN.new_game,
+                   "agentavenue": AA.new_game}
 
 
 def rematch_game(state, key, chat_id, uid):
@@ -8264,6 +8462,10 @@ def handle_command(state, msg):
         return
     if cmd.startswith("/knarr"):
         if handle_knarr(state, msg, cmd, text, uid, name):
+            return
+        return
+    if cmd.startswith("/agentavenue"):
+        if handle_agentavenue(state, msg, cmd, text, uid, name):
             return
         return
     if cmd.startswith("/lodge"):
@@ -9186,6 +9388,46 @@ def handle_callback(state, cb):
         answer_cb(cb["id"], err or "Done")
         if not err:
             knarr_render(g)
+        return
+    if data.startswith("aa:"):
+        g = agentavenue_get(state, chat_id)
+        if not g:
+            return answer_cb(cb["id"], "No Agent Avenue game here.")
+        parts = data.split(":", 3)
+        action = parts[1] if len(parts) > 1 else ""
+        if action == "join":
+            if g["phase"] != "lobby": return answer_cb(cb["id"], "Already started.")
+            if any(p["user_id"] == uid for p in g["players"]): return answer_cb(cb["id"], "Already in.")
+            if len(g["players"]) >= AA.MAX_PLAYERS: return answer_cb(cb["id"], "Full.")
+            g["players"].append(AA.new_player(uid, cb["from"].get("first_name") or "Player"))
+            answer_cb(cb["id"], "Joined!"); agentavenue_render(g); return
+        if action == "npc":
+            err = add_npc("agentavenue", g)
+            answer_cb(cb["id"], err or "🤖 NPC joined")
+            if not err: agentavenue_render(g)
+            return
+        if action == "rm":
+            if handle_remove_player(cb, g, "aa", agentavenue_render):
+                return
+        if action == "start":
+            if g["phase"] != "lobby": return answer_cb(cb["id"], "Already started.")
+            err = AA.start_game(g)
+            if err: return answer_cb(cb["id"], err)
+            answer_cb(cb["id"], "Started!"); agentavenue_render(g); return
+        if action == "rematch":
+            ev, err = rematch_game(state, "agentavenue", chat_id, uid)
+            answer_cb(cb["id"], err or "Rematch!")
+            if not err: save_state(state)
+            return
+        actor = agentavenue_actor_idx(g, uid)
+        if actor is None: return answer_cb(cb["id"], "Not your turn.")
+        if action == "act":
+            err = AA.apply_action(g, actor, parts[3] if len(parts) > 3 else "")
+        else:
+            return answer_cb(cb["id"], "Unknown button.")
+        answer_cb(cb["id"], err or "Done")
+        if not err:
+            agentavenue_render(g)
         return
     if data.startswith("fg:"):
         g = fugu_get(state, chat_id)
@@ -11181,6 +11423,26 @@ def start_web_server(state):
                     board = knarr_board_json(g, uid) if g else None
                 return self._send(200 if board else 404, {"ok": bool(board), "game": board})
 
+            if u.path == "/api/agentavenue/mygames":
+                q = urllib.parse.parse_qs(u.query)
+                uid = verify_init_data(q.get("init_data", [""])[0])
+                if uid is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                with STATE_LOCK:
+                    games = [agentavenue_board_json(g, uid) for g in state.get("agentavenue", {}).values()
+                             if any(p["user_id"] == uid for p in g["players"])]
+                return self._send(200, {"ok": True, "games": games})
+            if u.path == "/api/agentavenue/game":
+                q = urllib.parse.parse_qs(u.query)
+                uid = verify_init_data(q.get("init_data", [""])[0])
+                if uid is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                chat_id = q.get("chat_id", [""])[0]
+                with STATE_LOCK:
+                    g = agentavenue_get(state, chat_id)
+                    board = agentavenue_board_json(g, uid) if g else None
+                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+
             if u.path == "/api/lodge/mygames":
                 q = urllib.parse.parse_qs(u.query)
                 uid = verify_init_data(q.get("init_data", [""])[0])
@@ -12148,6 +12410,53 @@ def start_web_server(state):
                     events, err = knarr_api_move(state, chat_id, uid, body)
                     g = knarr_get(state, chat_id)
                     board = knarr_board_json(g, uid) if g else None
+                    save_state(state)
+                return self._send(200 if not err else 400,
+                                  {"ok": not err, "error": err, "events": events, "game": board})
+
+            if path in ("/api/agentavenue/create", "/api/agentavenue/move"):
+                try:
+                    body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+                except Exception:
+                    return self._send(400, {"ok": False, "error": "bad json"})
+                iu = init_user(body.get("init_data", ""))
+                if iu is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                uid, name, start_param, chat_instance = iu
+                if path == "/api/agentavenue/create":
+                    chat_id = None
+                    for cand in (start_param, str(body.get("chat_id") or ""), chat_instance):
+                        cand = str(cand)
+                        if cand.startswith("agentavenue"):
+                            cand = cand[len("agentavenue"):]
+                        try:
+                            chat_id = int(cand)
+                            break
+                        except (TypeError, ValueError):
+                            continue
+                    if not chat_id:
+                        return self._send(400, {"ok": False, "error": "open the Mini App from a chat (startapp link)"})
+                    with STATE_LOCK:
+                        g = agentavenue_get(state, chat_id)
+                        if g and g["phase"] != "game_end":
+                            return self._send(200, {"ok": True, "game": agentavenue_board_json(g, uid), "created": False})
+                        g = AA.new_game(chat_id, uid, name)
+                        g["chat_type"] = "supergroup" if chat_id < 0 else "private"
+                        state.setdefault("agentavenue", {})[str(chat_id)] = g
+                        agentavenue_render(g, [f"🕵️ Agent Avenue game created by {html.escape(name)} via Mini App!"])
+                        save_state(state)
+                        board = agentavenue_board_json(g, uid)
+                    return self._send(200, {"ok": True, "game": board, "created": True})
+                chat_id = body.get("chat_id")
+                if not chat_id and str(start_param).startswith("agentavenue"):
+                    try:
+                        chat_id = int(str(start_param)[len("agentavenue"):])
+                    except ValueError:
+                        pass
+                with STATE_LOCK:
+                    events, err = agentavenue_api_move(state, chat_id, uid, body)
+                    g = agentavenue_get(state, chat_id)
+                    board = agentavenue_board_json(g, uid) if g else None
                     save_state(state)
                 return self._send(200 if not err else 400,
                                   {"ok": not err, "error": err, "events": events, "game": board})

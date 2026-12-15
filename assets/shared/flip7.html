@@ -756,7 +756,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .cbhand{width:112px}
 .cbscore{font-size:13px;line-height:1.45}
 .cbdisplay,.cbguests,.cbplayers{display:flex;flex-wrap:wrap;gap:6px;align-items:flex-start}.hvboard{background:linear-gradient(rgba(15,23,42,.82),rgba(15,23,42,.82)),url(/assets/harvest/images/harvest-board-center.jpg) center/cover;border:1px solid #475569;border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px}
-.hvboard.hidden,.cbboard.hidden,.knboard.hidden{display:none}
+.hvboard.hidden,.cbboard.hidden,.knboard.hidden,.aaboard.hidden{display:none}
 .hvturn{font-size:17px;font-weight:800}
 .hvdisplay,.hvplayers,.hvactions{display:flex;flex-wrap:wrap;gap:6px;align-items:flex-start}
 .hv-boardstrip{display:flex;width:100%;gap:2px}
@@ -942,6 +942,41 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .kn-actbtn{max-width:100%}
 .kn-hint{font-size:12px;color:#cbd5e1;width:100%}
 @media (max-width:600px){.kn-player{min-width:100%}.kn-card{width:56px}.kn-card.kn-mini{width:46px}.kn-card.kn-overlap{margin-top:-64px}}
+
+.aaboard{background:linear-gradient(rgba(10,32,24,.88),rgba(10,32,24,.88)),url(/assets/agentavenue/images/agentavenue-board.webp) center/cover;border:1px solid #475569;border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px}
+.aaturn{font-size:18px;font-weight:700}
+.aamain,.aaplayers,.aaactions{width:100%}
+.aa-street{position:relative;width:min(340px,92vw);aspect-ratio:542/770;margin:0 auto;background-image:url(/assets/agentavenue/images/agentavenue-board.webp);background-size:cover;border-radius:18px;border:1px solid #334155}
+.aa-meeple{position:absolute;width:36px;transform:translate(-50%,-50%);filter:drop-shadow(0 2px 3px #000a);transition:left .5s,top .5s;pointer-events:none}
+.aa-meeple-green{background-image:url(/assets/agentavenue/images/agentavenue-meeple-green.webp);background-size:contain;background-repeat:no-repeat;aspect-ratio:240/260}
+.aa-meeple-blue{background-image:url(/assets/agentavenue/images/agentavenue-meeple-blue.webp);background-size:contain;background-repeat:no-repeat;aspect-ratio:240/260}
+.aa-offer{display:flex;gap:14px;justify-content:center;align-items:flex-end;margin-top:8px}
+.aa-offerslot{display:flex;flex-direction:column;align-items:center;gap:2px}
+.aa-offerlabel{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#cbd5e1}
+.aa-card{width:76px;aspect-ratio:129/180;background-image:url(/assets/agentavenue/images/agentavenue-agents.webp);background-size:600% 800%;background-repeat:no-repeat;border-radius:7px;border:1px solid #334155;flex:none}
+.aa-card.aa-mini{width:52px}
+.aa-card.aa-empty{background:#1e293b;border-style:dashed}
+.aa-card.aa-ghost{opacity:.75;box-shadow:0 0 0 3px #fbbf24}
+.aa-card.aa-target{box-shadow:0 0 0 3px #fbbf24}
+.aa-card.aa-selected{box-shadow:0 0 0 3px #f97316;filter:brightness(1.15);transform:translateY(-6px)}
+.aa-card.aa-dim{filter:brightness(.82)}
+.aa-clickable{cursor:pointer}
+.aa-clickable:hover{filter:brightness(1.14) drop-shadow(0 0 4px #fbbf24)}
+.aa-players,.aaplayers{display:flex;flex-wrap:wrap;gap:8px}
+.aa-player{flex:1 1 300px;min-width:min(100%,280px);background:#0b2018cc;border:1px solid #334155;border-radius:8px;padding:8px;font-size:12px}
+.aa-player.aa-current{border-color:#fbbf24;box-shadow:0 0 0 1px #fbbf24 inset}
+.aa-phead{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.aa-pill{background:#1e293b;border:1px solid #475569;border-radius:999px;padding:2px 8px}
+.aa-dot{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:4px;vertical-align:middle}
+.aa-dot-green{background:#16a34a}.aa-dot-blue{background:#2563eb}
+.aa-section{font-weight:800;margin:6px 0 4px;font-size:13px}
+.aa-agents,.aa-hand{display:flex;gap:6px;flex-wrap:wrap}
+.aa-line{margin-top:4px}
+.aaactions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.aa-actbtn{max-width:100%}
+.aa-actbtn.aa-mode-on{background:#b45309;color:#fff}
+.aa-hint{font-size:12px;color:#cbd5e1;width:100%}
+@media (max-width:600px){.aa-player{min-width:100%}.aa-card{width:64px}.aa-card.aa-mini{width:46px}}
 </style></head><body>
 <h1>🎴 Flip 7</h1>
 <button id="guideBtn" class="guide-btn hidden" type="button" aria-label="How to play">?</button>
@@ -1240,6 +1275,18 @@ button:disabled{opacity:.45;cursor:not-allowed}
   <button class="primary hidden" id="knHowTo">🎥 How to play</button>
   <div class="log" id="knLog"></div>
 </div>
+<div id="agentavenue" class="hidden aaboard">
+  <div id="aaTurn" class="aaturn"></div>
+  <div id="aaMain" class="aamain"></div>
+  <div id="aaPlayers" class="aaplayers"></div>
+  <div id="aaActions" class="aaactions"></div>
+  <button class="primary hidden" id="aaJoin">🙋 Join Agent Avenue</button>
+  <button class="primary hidden" id="aaNpc">🤖 Add NPC</button>
+  <button class="primary hidden" id="aaStart">🎮 Start game</button>
+  <button class="primary hidden" id="aaRematch">🔄 Rematch!</button>
+  <button class="primary hidden" id="aaHowTo">🎥 How to play</button>
+  <div class="log" id="aaLog"></div>
+</div>
 <div id="lodge" class="hidden ldboard">
   <div id="ldTurn" class="ldturn"></div>
   <div id="ldDisplay" class="lddisplay"></div>
@@ -1352,4 +1399,5 @@ window.PXSCROLL={
 <script data-cfasync="false" src="/assets/harvest/scripts/harvest.js?v=20"></script>
 <script data-cfasync="false" src="/assets/rivervalleyglassworks/scripts/rivervalleyglassworks.js?v=8"></script>
 <script data-cfasync="false" src="/assets/knarr/scripts/knarr.js?v=1"></script>
+<script data-cfasync="false" src="/assets/agentavenue/scripts/agentavenue.js?v=1"></script>
 </body></html>

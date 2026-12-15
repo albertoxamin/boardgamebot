@@ -348,7 +348,7 @@ class WiringTests(unittest.TestCase):
         self.assertIn("rv-water", js)
         # FB-0242: .hvboard/.cbboard display:flex must not override
         # .hidden (the Harvest strip showed on the RVG page).
-        self.assertIn(".hvboard.hidden,.cbboard.hidden{display:none}", html)
+        self.assertIn(".hvboard.hidden,.cbboard.hidden,.knboard.hidden,.aaboard.hidden{display:none}", html)
         # FB-0243: glass centred on the printed indents (measured
         # centres), not the BGA section offsets that sat too high.
         self.assertIn("RVG_BOARD_CY = [35.8, 34.8, 34.5, 34.0, 36.0]", js)
@@ -357,7 +357,7 @@ class WiringTests(unittest.TestCase):
         # FB-0262: first-player marker next to the name.
         self.assertIn('rv-firstplayer', js)
         self.assertIn('first-player.png', js)
-        self.assertEqual(bot.WEB_VER, 164)
+        self.assertEqual(bot.WEB_VER, 165)
         # FB-0246: glass centred on the river tiles (not low), bigger,
         # hover-zoom, and river/lake/hand taps play the turn.
         self.assertIn(".rv-gems{position:absolute;left:7%;right:7%;"

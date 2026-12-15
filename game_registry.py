@@ -348,6 +348,21 @@ GAME_SPECS = (
         rematch_phases=("game_end",), cover="knarr.jpg",
         module="knarr", web_module="knarr", static_assets=("knarr.js",),
     ),
+    GameSpec(
+        key="agentavenue", name="🕵️ Agent Avenue", command="/agentavenue",
+        join_command="/agentavenue_join",
+        description="spy duel: offer 2 agents, catch your neighbour",
+        help_commands=("/agentavenue_join", "/agentavenue_join_npc",
+                       "/agentavenue_start", "/agentavenue_act",
+                       "/agentavenue_cancel", "/agentavenue_rules",
+                       "/agentavenue_rematch"),
+        web_label="🎮 Play Agent Avenue (HTML)", callback_prefix="aa",
+        min_players=2, max_players=2,
+        npc_full="⛔ Agent Avenue is 2 players (full).",
+        rematch_phases=("game_end",), cover="agentavenue.jpg",
+        module="agentavenue", web_module="agentavenue",
+        static_assets=("agentavenue.js",),
+    ),
 )
 
 

@@ -753,6 +753,40 @@ Text commands: `/knarr`, `/knarr_join`, `/knarr_join_npc`, `/knarr_start`,
 (private chats use `?app=knarr`). Engine: `knarr.py`; tests in
 `tests/knarr/test_knarr.py`.
 
+## Agent Avenue (2 players)
+
+BGG: https://boardgamegeek.com/boardgame/422732/agent-avenue
+How to play: https://www.youtube.com/watch?v=BrNGWU092Dc
+
+A digital adaptation of *Agent Avenue* (Nerdlab, 2024) — two spies
+chase each other around a 14-space street. Each turn you play 2 agent
+cards (1 face up, 1 face down, different names) and draw back up to
+4; your opponent recruits 1 of the 2, you recruit the other, and
+both meeples move by the icon matching how many agents of that name
+you now have in play (Enforcer 1/2/3, Daredevil 2/3/✕, Double Agent
+-1/6/-1, Sentinel 0/2/6, Saboteur -1/-1/-2, Codebreaker 0/0/✓,
+Mole -3, Sidekick 4). Catch the opponent's meeple or collect 3
+Codebreakers to win; 3 Daredevils loses. Discard-and-redraw up to 4
+times per game. Card/board/meeple art was extracted from
+[the BGA table](https://boardgamearena.com/tableview?table=963570248)
+into `assets/agentavenue/`, the cover at
+`assets/shared/images/covers/agentavenue.jpg`, BGA sources at
+`sources/agentavenue/bga/`, and the rulebook Annalisa attached is
+saved at `assets/agentavenue/rulebook.pdf`.
+
+Rules notes: simple mode only (the advanced black-market mode and
+the 3-4 player team variant are not implemented yet; their art is
+already extracted to `agentavenue-blackmarket.webp` /
+`agentavenue-board-advanced.webp`).
+
+Text commands: `/agentavenue`, `/agentavenue_join`,
+`/agentavenue_join_npc`, `/agentavenue_start`,
+`/agentavenue_act <action_id>`, `/agentavenue_rules`,
+`/agentavenue_cancel` (creator) and `/agentavenue_rematch`. Mini
+App: board button = `?startapp=agentavenue<chat>` (private chats use
+`?app=agentavenue`). Engine: `agentavenue.py`; tests in
+`tests/agentavenue/test_agentavenue.py`.
+
 ## Files
 
 - `game.py` – pure engine: deck, scoring, bust/Flip 7, actions, rounds.
@@ -768,6 +802,7 @@ Text commands: `/knarr`, `/knarr_join`, `/knarr_join_npc`, `/knarr_start`,
 - `harvest.py` – pure engine: sunrise draft, wheelbarrow placement, crops, markets, workshop buildings and scoring.
 - `rivervalleyglassworks.py` – pure engine: satchel/lake drafting, river place-and-gather, glassworks fill, overflow and scoring.
 - `knarr.py` – pure engine: Viking recruiting columns, destination exploration, bracelet trading, reputation and the 40 VP end.
+- `agentavenue.py` – pure engine: offer/recruit agent cards, meeple chase on the 14-space street, Codebreaker/Daredevil ends.
 - `yahtzee.py` – pure engine: dice, scorecard, turns, scoring.
 - `fliptoons.py` – pure engine: deck, grid, abilities, market, final flip.
 - `tornado.py` – pure engine: boats, decks, courses, ranks, movement, Grand Prix.
@@ -808,6 +843,7 @@ Text commands: `/knarr`, `/knarr_join`, `/knarr_join_npc`, `/knarr_start`,
 - `tests/harvest/test_harvest.py` – Harvest engine/autoplay/wiring tests: `python3 -m pytest tests/harvest/test_harvest.py`
 - `tests/rivervalleyglassworks/test_rivervalleyglassworks.py` – River Valley Glassworks engine/autoplay/wiring tests: `python3 -m pytest tests/rivervalleyglassworks/test_rivervalleyglassworks.py`
 - `tests/knarr/test_knarr.py` – Knarr engine tests: `python3 -m pytest tests/knarr/test_knarr.py`
+- `tests/agentavenue/test_agentavenue.py` – Agent Avenue engine tests: `python3 -m pytest tests/agentavenue/test_agentavenue.py`
 - `assets/shared/flip7.html` – Mini App shell for all games (synced; one page, per-game view scripts)
 - `assets/yahtzee/scripts/yahtzee.js` – Yahtzee Mini App view (synced)
 - `assets/regicide/scripts/regicide.js` – Regicide Mini App view (synced, viewer-filtered hands)
@@ -853,6 +889,10 @@ Text commands: `/knarr`, `/knarr_join`, `/knarr_join_npc`, `/knarr_start`,
 - `assets/knarr/images/knarr-*.jpg|png` and `assets/shared/images/covers/knarr.jpg` – BGA-extracted Knarr cards, destinations, boats, board, icons and cover
 - `assets/knarr/rulebook.pdf` – Knarr rulebook (attached by Annalisa, FB-0277)
 - `sources/knarr/bga/` – BGA Knarr CSS and original extracted art
+- `assets/agentavenue/scripts/agentavenue.js` – Agent Avenue Mini App view (street board with meeples, offered pair, recruited agents, hand)
+- `assets/agentavenue/images/agentavenue-*.webp` and `assets/shared/images/covers/agentavenue.jpg` – BGA-extracted Agent Avenue agents, boards, black market, meeples and cover
+- `assets/agentavenue/rulebook.pdf` – Agent Avenue rulebook (attached by Annalisa, FB-0279)
+- `sources/agentavenue/bga/` – BGA Agent Avenue CSS/JS and original extracted art
 - `sources/cafebaras/tts-mod-3182017757/` – Café Baras TTS mod, decoded assets, OCR/build scripts and rulebook
 - `sources/popcorn/bga/` – BGA Popcorn box/banner/display screenshots
 - `sources/lodge/bga/` – BGA Lodge sprite sheets and client modules

@@ -48,7 +48,7 @@ STATE_FILE = os.environ.get("FLIP7_STATE") or os.path.join(
 #                     -> legacy Telegram HTML5 Game; currently unused (no
 #                     /play command sends a game message)
 WEB_URL = os.environ.get("FLIP7_WEB_URL", "")
-WEB_VER = 145
+WEB_VER = 146
 GAME_URL = os.environ.get("FLIP7_GAME_URL", "")
 GAME_SHORT_NAME = os.environ.get("FLIP7_GAME_SHORT_NAME", "")
 # Mini App assets: per-game scripts in assets/<game>/scripts/, per-game
@@ -5700,7 +5700,7 @@ def _turn_ping_lines(g, cur):
     if cur is None:
         return []
     if _is_npc(cur):
-        return ["👉 🤖 NPC's turn - anyone can play for it!"]
+        return ["👉 🤖 NPC is playing by itself…"]
     mention = (f'<a href="tg://user?id={cur["user_id"]}">'
                f'{html.escape(str(cur["name"]))}</a>')
     return [f"👉 {mention} - your move."]
@@ -5772,12 +5772,21 @@ def harvest_keyboard(g):
     return kb + wk
 
 def harvest_render(g, events=None):
-    lines = [html.escape(e) for e in (events or [])[-8:] if e]
+    # FB-0230: the NPC plays by itself — resolve its steps before
+    # posting the board (cafebaras/lodge pattern).
+    ev = list(events or [])
+    HV.autoplay_npcs(g, ev)
+    lines = [html.escape(e) for e in ev[-8:] if e]
     lines += _turn_ping_lines(g, HV.current_player(g))
     text = "\n".join(lines + [harvest_board_text(g)])
     _send_game_board(g, "harvest", text, harvest_keyboard(g))
 
 def harvest_board_json(g, viewer_id=None):
+    # FB-0230: a game left on an NPC turn (e.g. from before autoplay)
+    # unsticks as soon as the Mini App polls it.
+    cur0 = HV.current_player(g)
+    if cur0 is not None and _is_npc(cur0):
+        harvest_render(g, [])
     me = next((i for i,p in enumerate(g["players"]) if p["user_id"]==viewer_id), None)
     cur = HV.current_player(g)
     actor = g["players"].index(cur) if cur is not None else None
@@ -5829,7 +5838,7 @@ def handle_harvest(state, msg, cmd, text, uid, name):
         return True
     if cmd == "/harvest_join_npc":
         err = add_npc("harvest", g)
-        send(chat_id, err or "🤖 NPC joined - anyone can play for it!")
+        send(chat_id, err or "🤖 NPC joined - it plays by itself!")
         if not err:
             harvest_render(g)
         return True
@@ -5975,12 +5984,20 @@ def rvg_keyboard(g):
     return kb + wk
 
 def rvg_render(g, events=None):
-    lines = [html.escape(e) for e in (events or [])[-8:] if e]
+    # FB-0230: the NPC plays by itself — resolve its turns before
+    # posting the board (cafebaras/lodge pattern).
+    ev = list(events or [])
+    RV.autoplay_npcs(g, ev)
+    lines = [html.escape(e) for e in ev[-8:] if e]
     lines += _turn_ping_lines(g, RV.current_player(g))
     text = "\n".join(lines + [rvg_board_text(g)])
     _send_game_board(g, "rivervalleyglassworks", text, rvg_keyboard(g))
 
 def rvg_board_json(g, viewer_id=None):
+    # FB-0230: a game left on an NPC turn unsticks on Mini App poll.
+    cur0 = RV.current_player(g)
+    if cur0 is not None and _is_npc(cur0):
+        rvg_render(g, [])
     me = next((i for i, p in enumerate(g["players"]) if p["user_id"] == viewer_id), None)
     cur = RV.current_player(g)
     actor = g["players"].index(cur) if cur is not None else None
@@ -6042,7 +6059,7 @@ def handle_rvg(state, msg, cmd, text, uid, name):
         return True
     if cmd == "/rvg_join_npc":
         err = add_npc("rivervalleyglassworks", g)
-        send(chat_id, err or "🤖 NPC joined - anyone can play for it!")
+        send(chat_id, err or "🤖 NPC joined - it plays by itself!")
         if not err:
             rvg_render(g)
         return True

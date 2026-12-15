@@ -292,6 +292,32 @@ class WiringTests(unittest.TestCase):
         self.assertEqual(g["board_message_id"], 42)
         api.assert_called_once_with("deleteMessage", chat_id=-100, message_id=41)
 
+    def test_npc_plays_by_itself(self):
+        # FB-0230: the NPC must play on its own.
+        for n in (2, 5):
+            for seed in range(6):
+                g = RV.new_game(1, -1, "NPC")
+                g["players"][0]["npc"] = True
+                for i in range(1, n):
+                    pl = RV.new_player(-1 - i, f"NPC{i}")
+                    pl["npc"] = True
+                    g["players"].append(pl)
+                self.assertIsNone(RV.start_game(g, random.Random(seed)))
+                RV.autoplay_npcs(g, [], random.Random(seed))
+                self.assertEqual(g["phase"], "game_end", (n, seed))
+
+    def test_no_flicker_sig_guard_and_rulebook(self):
+        # FB-0228: poll re-render guard. FB-0231: rulebook in assets
+        # (the generic rulebook button links assets/<game>/rulebook.pdf).
+        root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        js = open(os.path.join(root, "assets", "rivervalleyglassworks",
+                               "scripts", "rivervalleyglassworks.js"),
+                  encoding="utf-8").read()
+        self.assertIn("RVG_.sig", js)
+        self.assertIn("sig === RVG_.sig", js)
+        rb = os.path.join(root, "assets", "rivervalleyglassworks", "rulebook.pdf")
+        self.assertTrue(os.path.getsize(rb) > 1000000)
+
     def test_npc_lobby_and_npc_turn_control(self):
         state = {"rivervalleyglassworks": {}}
         g = bot.RV.new_game(56, 1, "A")
@@ -306,9 +332,13 @@ class WiringTests(unittest.TestCase):
         g["turn_order"] = [1, 0]
         g["turn_index"] = 0
         g["pending"] = {"kind": "turn", "player": 1}
-        board = bot.rvg_board_json(g, 1)
-        self.assertTrue(board["can_act"])
+        # FB-0230: polling the board unsticks the NPC turn — it plays
+        # by itself and hands over to the human.
+        with patch.object(bot, "send_board", return_value={"ok": False}):
+            board = bot.rvg_board_json(g, 1)
         self.assertTrue(board["players"][1]["npc"])
+        self.assertEqual(g["pending"]["player"], 0)
+        self.assertTrue(board["can_act"])
 
 
 if __name__ == "__main__":

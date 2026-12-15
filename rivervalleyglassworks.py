@@ -632,6 +632,117 @@ def state_for_player(g, player_index):
     }
 
 
+def _gather_value(p, pieces):
+    """Rough value of gathering `pieces`: score delta if they all fit,
+    plus a point per piece that lands in the glassworks (overflow is
+    already -3 in the score)."""
+    if not pieces:
+        return 0
+    import copy
+    sim = copy.deepcopy(p)
+    before = _score_player(sim)["total"]
+    before_inv = _inventory(sim)
+    fake = {"events": [], "players": [sim]}
+    _add_to_glassworks(fake, 0, [dict(pc) for pc in pieces])
+    return ((_score_player(sim)["total"] - before)
+            + 2 * (_inventory(sim) - before_inv))
+
+
+def _npc_best_gather(g, pi):
+    """Best legal Place & Gather sequence for player pi, as
+    (value, first, second_or_None, place, take), or None."""
+    p = g["players"][pi]
+    best = None
+    for first, pc in enumerate(p["satchel"]):
+        seconds = [None] + [j for j, other in enumerate(p["satchel"])
+                            if j != first and other["shape"] == pc["shape"]]
+        for second in seconds:
+            for place, tile in enumerate(g["river"]):
+                if second is None and tile["shape"] != pc["shape"]:
+                    continue
+                for take in (place - 1, place + 1):
+                    if not 0 <= take < len(g["river"]):
+                        continue
+                    value = _gather_value(p, g["river"][take]["gems"])
+                    # Spending a second piece for the wild costs a little.
+                    value -= 0.5 if second is not None else 0
+                    if best is None or value > best[0]:
+                        best = (value, first, second, place, take)
+    return best
+
+
+def npc_move(g, events=None, rng=None):
+    """FB-0230: one full NPC turn. Place & gather the most valuable
+    adjacent tile it can reach; draw from the lake when its satchel is
+    empty/low or nothing worth gathering is reachable. Also finishes a
+    half-made choice (pending kinds past 'turn') so a game left mid-NPC
+    -choice unsticks."""
+    rng = rng or random.Random()
+    cur = current_player(g)
+    if cur is None or not cur.get("npc"):
+        return "not-npc-turn"
+    pi = g["players"].index(cur)
+    pnd = g.get("pending") or {}
+    kind = pnd.get("kind")
+    before = len(g.get("events", []))
+    err = None
+    if kind == "turn":
+        best = _npc_best_gather(g, pi)
+        draw = (
+            not cur["satchel"]
+            or best is None
+            or (best[0] <= 0 and len(cur["satchel"]) < SATCHEL_MAX)
+            or (len(cur["satchel"]) <= 1 and best[0] < 4)
+        )
+        if draw and g["lake"]:
+            err = apply_action(g, pi, "draw", rng)
+        elif best is not None:
+            _, first, second, place, take = best
+            for action in ("place", f"g{first}",
+                           "one" if second is None else f"g{second}",
+                           f"p{place}", f"t{take}"):
+                err = apply_action(g, pi, action, rng)
+                if err:
+                    break
+        elif g["lake"]:
+            err = apply_action(g, pi, "draw", rng)
+        else:
+            err = "npc-has-no-move"
+    elif kind == "pick_take":
+        place = pnd["place"]
+        takes = [i for i in (place - 1, place + 1)
+                 if 0 <= i < len(g["river"])]
+        take = max(takes, key=lambda i: _gather_value(cur, g["river"][i]["gems"]))
+        err = apply_action(g, pi, f"t{take}", rng)
+    else:
+        # pick_gem / pick_second / pick_place: first real option, never Back.
+        opts = [o["id"] for o in pending_options(g)
+                if o.get("enabled", True) and o["id"] != "back"]
+        if kind == "pick_second" and "one" in opts:
+            opts = ["one"]
+        err = apply_action(g, pi, opts[0], rng) if opts else "npc-has-no-move"
+    if events is not None:
+        events.extend(g.get("events", [])[before:])
+    return err
+
+
+def autoplay_npcs(g, events=None, rng=None):
+    """FB-0230: keep playing NPC turns until a human must act (or the
+    game ends) — same pattern as fugu/cafebaras autoplay_npcs."""
+    guard = 0
+    while g.get("phase") == "pending" and guard < 200:
+        guard += 1
+        cur = current_player(g)
+        if cur is None or not cur.get("npc"):
+            break
+        err = npc_move(g, events, rng=rng)
+        if err:
+            if events is not None:
+                events.append(f"⛔ NPC error: {err}")
+            break
+    return None
+
+
 RULES = (
     "River Valley Glassworks (2-5p). On your turn choose one: "
     "<b>Place &amp; Gather</b> - place 1 glass from your satchel on the river tile with the matching corner shape "

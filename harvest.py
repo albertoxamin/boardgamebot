@@ -142,9 +142,10 @@ def _market_deck(rng):
 
 def _fill_market(g, rng=None):
     rng = rng or random.Random()
-    if not g.get("market_deck"):
-        g["market_deck"] = _market_deck(rng)
-    while len(g.get("market_row", [])) < 2:
+    g.setdefault("market_row", [])
+    while len(g["market_row"]) < 2:
+        if not g.get("market_deck"):
+            g["market_deck"] = _market_deck(rng)
         g["market_row"].append(g["market_deck"].pop())
 
 def _building_market(rng):
@@ -1188,6 +1189,182 @@ def render_text(g):
     if g.get("events"):
         lines.append("Recent: " + " | ".join(g["events"][-3:]))
     return "\n".join(lines)
+
+def _npc_sunrise_value(tile):
+    ability = tile.get("ability") or {}
+    value = (ability.get("coins", 0) * 1.0
+             + ability.get("fertilizer", 0) * 0.6
+             + ability.get("water", 0) * 0.6
+             + ability.get("vp", 0) * 1.0)
+    seed = ability.get("seed")
+    if seed:
+        value += {"wheat": 0.8, "strawberry": 1.2,
+                  "blueberry_bush": 1.6, "any": 1.0}.get(seed, 0.8)
+    # A low sunrise number also means placing wheelbarrows early.
+    return value - tile.get("value", 10) * 0.12
+
+
+def _npc_space_value(g, p, space_id):
+    seeds = sum(p["seeds"].values())
+    plantable = any(p["seeds"][s] > 0 and p["fertilizer"] >= PLANT_FERT[s]
+                    for s in SEEDS)
+    crops = _has_any_crop(p)
+    if space_id == "fields_3":
+        return 60 if (plantable or crops or _can_tend(p)) else 5
+    if space_id == "fields_1":
+        return 50 if (plantable or crops or _can_tend(p)) else 18
+    if space_id == "gs_seed":
+        if g["round"] >= ROUNDS:
+            return 2
+        return 45 if seeds == 0 and p["coins"] >= 2 else (
+            30 if seeds < 3 and p["coins"] >= 2 else 8)
+    if space_id in ("market_1", "market_2"):
+        slot = 0 if space_id == "market_1" else 1
+        return 35 if slot < len(g.get("market_row", [])) else 1
+    if space_id == "workshop":
+        affordable = [b for b in g.get("workshop", [])[:4]
+                      if p["coins"] >= b.get("cost", 99)]
+        if affordable and _has_build_space(p):
+            return 55
+        if p["coins"] >= 3 and _has_forest(p):
+            return 28
+        return 12
+    if space_id == "gs_fert":
+        return 40 if plantable is False and seeds and p["fertilizer"] < 2 else 22
+    if space_id == "gs_water":
+        return 38 if _has_tendable_any(p) and p["water"] == 0 else 15
+    if space_id == "trading":
+        return 4  # NPC cancels there; only a last resort
+    return 10
+
+
+def _npc_pending_choice(g, p):
+    """Pick the NPC's pending option id: sensible per kind, never a
+    'back' (that would loop), always an enabled option."""
+    opts = [o["id"] for o in pending_options(g) if o.get("enabled", True)]
+    if not opts:
+        return None
+    kind = (g.get("pending") or {}).get("kind")
+    if kind == "buy_seed":
+        if g["round"] < ROUNDS:
+            for s in ("pumpkin", "blueberry_bush", "strawberry", "wheat"):
+                if f"buy:{s}" in opts and p["coins"] >= SEED_COST[s] + 1:
+                    return f"buy:{s}"
+            if "buy:strawberry" in opts and sum(p["seeds"].values()) == 0:
+                return "buy:strawberry"
+            if "buy:wheat" in opts and sum(p["seeds"].values()) == 0:
+                return "buy:wheat"
+        return "pass"
+    if kind == "fields_bonus":
+        if "bonus:water" in opts and _has_tendable_any(p) and p["water"] < 2:
+            return "bonus:water"
+        return "bonus:fert" if "bonus:fert" in opts else opts[0]
+    if kind in ("fields", "ta_fields"):
+        # Harvest a worthwhile crop pile (or anything in the last round),
+        # else plant, else tend, else finish.
+        harvest_pts = sum(
+            HARVEST_PTS.get(cell.get("crop"), 0)
+            if not (cell.get("crop") == "blueberry_bush"
+                    and not cell.get("has_blueberry"))
+            else 0
+            for row in p["board"] for cell in row
+            if cell.get("kind") == "crop")
+        if "field:harvest" in opts and (
+                harvest_pts >= 4 or g["round"] >= ROUNDS):
+            return "field:harvest"
+        if "field:plant" in opts:
+            return "field:plant"
+        # _can_tend only checks water > 0; tending strawberry costs 2,
+        # so verify a crop is actually affordable or NPC loops
+        # fields -> tend_pick (only Back) -> fields forever.
+        free = kind == "ta_fields"
+        can_tend = any(
+            cell.get("kind") == "crop" and (
+                (cell.get("crop") == "blueberry_bush"
+                 and not cell.get("has_blueberry")
+                 and (free or p["water"] >= TEND_WATER["blueberry_bush"]))
+                or (cell.get("crop") in ("wheat", "strawberry")
+                    and (free or p["water"] >= TEND_WATER[cell["crop"]])))
+            for row in p["board"] for cell in row)
+        if "field:tend" in opts and can_tend:
+            return "field:tend"
+        if "field:harvest" in opts:
+            return "field:harvest"
+        return "done"
+    if kind in ("plant_pick", "plant_pick_free"):
+        for s in ("pumpkin", "blueberry_bush", "strawberry", "wheat"):
+            if f"plant:{s}" in opts:
+                return f"plant:{s}"
+    if kind == "workshop":
+        builds = [o for o in opts if o.startswith("ws:build:")]
+        if builds:
+            best = max(builds, key=lambda o: g["workshop"][int(o.split(":")[2])].get("vp", 0))
+            return best
+        if "ws:clear" in opts and p["coins"] >= 4:
+            return "ws:clear"
+        if "ws:bucket" in opts and p["coins"] >= 3 and p["bucket_cap"] < 5:
+            return "ws:bucket"
+        return "done"
+    if kind == "trading_pay":
+        return "cancel"
+    # Generic: first real option that makes progress.
+    for o in opts:
+        if o not in ("back", "done", "pass", "cancel"):
+            return o
+    return opts[0]
+
+
+def npc_move(g, events=None, rng=None):
+    """FB-0230: one NPC step — sunrise pick, wheelbarrow placement, or
+    one pending choice — so autoplay can run until a human must act."""
+    rng = rng or random.Random()
+    cur = current_player(g)
+    if cur is None or not cur.get("npc"):
+        return "not-npc-turn"
+    pi = g["turn_order"][g["turn_index"]]
+    before = len(g.get("events", []))
+    if g["phase"] == "sunrise":
+        opts = sunrise_options(g, pi)
+        if not opts:
+            return "npc-has-no-move"
+        best = max(opts, key=lambda o: _npc_sunrise_value(
+            g["sunrise_display"][o["index"]]))
+        err = pick_sunrise(g, pi, best["index"], rng)
+    elif g["phase"] == "placement":
+        opts = available_spaces(g, pi)
+        if not opts:
+            return "npc-has-no-move"
+        best = max(opts, key=lambda o: _npc_space_value(g, cur, o["id"])
+                   + rng.random() * 2)
+        err = place_wheelbarrow(g, pi, best["id"], rng)
+    elif g["phase"] == "pending":
+        choice = _npc_pending_choice(g, cur)
+        if choice is None:
+            return "npc-has-no-move"
+        err = apply_action(g, pi, choice, rng)
+    else:
+        return "not-npc-turn"
+    if events is not None:
+        events.extend(g.get("events", [])[before:])
+    return err
+
+
+def autoplay_npcs(g, events=None, rng=None):
+    """FB-0230: keep playing NPC steps until a human must act (or the
+    game ends) — same pattern as fugu/cafebaras autoplay_npcs."""
+    guard = 0
+    while g.get("phase") in ("sunrise", "placement", "pending") and guard < 1000:
+        guard += 1
+        cur = current_player(g)
+        if cur is None or not cur.get("npc"):
+            break
+        err = npc_move(g, events, rng=rng)
+        if err:
+            if events is not None:
+                events.append(f"⛔ NPC error: {err}")
+            break
+    return None
+
 
 RULES = (
     "Harvest (1-4p, 4 rounds). Each round: sunrise pick (lowest first) swaps your sunrise tile and triggers its bonus; "

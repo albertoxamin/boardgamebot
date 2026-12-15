@@ -38,6 +38,23 @@ function hvCrop(cell) {
   return out;
 }
 
+const HV_CHARS = {1:['Mick the Badger','Savvy Supervisor'],2:['Floyd the Beaver','Ace Architect'],
+  3:['Leland the Frog','Water Wrangler'],4:['Remi the Deer','Gregarious Gatherer'],
+  5:['Rose the Woodpecker','Humble Handybird'],6:['River the Fox','Mischievous Merchant'],
+  7:['Jaime the Bunny','Hasty Herald'],8:['Penny the Pig','Curious Cultivator']};
+
+function hvCharCard(p) {
+  // FB-0236: chars.jpg is 8 cards left-to-right (BGA background-size
+  // 800% 119.0476%); games started before characters were dealt fall
+  // back to seat order so the card is still visible.
+  const id = p.character || ((p.index % 8) + 1);
+  const info = p.character_info || {};
+  const name = info.name || (HV_CHARS[id] || [])[0] || '';
+  const ability = info.ability || (HV_CHARS[id] || [])[1] || '';
+  const x = ((id - 1) / 7 * 100).toFixed(4);
+  return `<div class="hv-charwrap"><div class="hv-char" role="img" aria-label="${escapeHtml(name)}" title="${escapeHtml(name + ' — ' + ability + (info.text ? ': ' + info.text : ''))}" style="background-position:${x}% 0"></div><div class="hv-charname">${escapeHtml(p.name)}<br>${escapeHtml(name)}</div></div>`;
+}
+
 function hvFarm(p, me) {
   let cells = '';
   for (let r = 0; r < 4; r++) {
@@ -48,7 +65,7 @@ function hvFarm(p, me) {
       cells += `<div class="hv-plot hv-${kind}" title="${escapeHtml(label)}">${hvCrop(cell)}${kind === 'forest' ? '🌲' : kind === 'building' ? '🏠' : ''}</div>`;
     }
   }
-  const farmClass = 'hv-farm' + (p.index >= 0 && p.index < 4 ? String(p.index + 1) : '');
+  const farmClass = 'hv-farm hv-farm' + (p.index >= 0 && p.index < 4 ? String(p.index + 1) : '1');
   return `<div class="${farmClass}"><div class="hv-farmname">${escapeHtml(p.name)}</div>${cells}</div>`;
 }
 
@@ -82,7 +99,8 @@ function hvRender() {
   const sunrow = (b.sunrise_display || []).map(t => hvSunTile(t)).join(' ');
   const market = (b.market_row || []).map(t => `<span class="hv-market">${escapeHtml(t.label || '')}</span>`).join(' ');
   const buildings = (b.workshop || []).map(x => `<span class="hv-building">${escapeHtml(x.name)} (${x.cost})</span>`).join(' ');
-  board.innerHTML = `<div class="hv-boardstrip"><img src="/assets/harvest/images/harvest-board-left.jpg" alt="General Store"><img src="/assets/harvest/images/harvest-board-center.jpg" alt="Fields"><img src="/assets/harvest/images/harvest-board-right.jpg" alt="Workshop"></div>
+  board.innerHTML = `<div class="hv-chars">${(b.players || []).map(p => hvCharCard(p)).join('')}</div>
+    <div class="hv-boardstrip"><img src="/assets/harvest/images/harvest-board-left.jpg" alt="General Store"><img src="/assets/harvest/images/harvest-board-center.jpg" alt="Fields"><img src="/assets/harvest/images/harvest-board-right.jpg" alt="Workshop"></div>
     <div class="hv-marketrow"><b>Sunrise display:</b> ${sunrow || '—'} <b>Market:</b> ${market || '—'}</div>
     <div class="hv-workshop"><b>Workshop:</b> ${buildings || '—'}</div>
     <div class="hv-farms">${(b.players || []).map(p => hvFarm(p, me)).join('')}</div>`;

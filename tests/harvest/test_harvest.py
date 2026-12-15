@@ -57,7 +57,9 @@ class SetupTests(unittest.TestCase):
             self.assertEqual(len(g["players"]), n)
             self.assertEqual(len(g["market_row"]), 2)
             self.assertEqual(len(g["sunrise_display"]), max(2, n + 1))
-            self.assertEqual([p["wheelbarrows_left"] for p in g["players"]], [3] * n)
+            # 3 wheelbarrows each, 4 for Jaime the Bunny (FB-0236).
+            self.assertEqual([p["wheelbarrows_left"] for p in g["players"]],
+                             [H._wheelbarrows(p) for p in g["players"]])
         g = H.new_game(1, 1, "A")
         g["players"] = []
         self.assertEqual(H.start_game(g), "Need at least 1 player.")
@@ -255,6 +257,62 @@ class WiringTests(unittest.TestCase):
         self.assertTrue(board["players"][1]["npc"])
         self.assertEqual(g["turn_order"][g["turn_index"]], 0)
         self.assertTrue(board["can_act"])
+
+
+    def test_characters_dealt_and_abilities(self):
+        # FB-0233..FB-0236: character cards dealt distinct, shown in
+        # board JSON, abilities applied.
+        g = H.new_game(1, 1, "A")
+        g["players"].append(H.new_player(2, "B"))
+        self.assertIsNone(H.start_game(g, random.Random(3)))
+        chars = [p["character"] for p in g["players"]]
+        self.assertEqual(len(set(chars)), 2)
+        self.assertTrue(all(c in H.CHARACTERS for c in chars))
+        st = H.state_for_player(g, 0)
+        self.assertEqual(st["players"][0]["character"], chars[0])
+        self.assertIn("name", st["players"][0]["character_info"])
+        # Penny plants for 1 fewer fertilizer; Floyd builds free;
+        # River pays coin costs with fertilizer/water; Jaime has an
+        # extra wheelbarrow; Leland's bucket starts at 6.
+        penny = {"character": 8}
+        self.assertEqual(H._plant_fert(penny, "wheat"), 0)
+        self.assertEqual(H._plant_fert(penny, "pumpkin"), 2)
+        self.assertEqual(H._building_cost({"character": 2}, {"cost": 5}), 0)
+        river = {"character": 6, "coins": 1, "fertilizer": 2, "water": 1}
+        self.assertTrue(H._pay_coins(river, 3))
+        self.assertEqual((river["coins"], river["fertilizer"]), (0, 0))
+        self.assertEqual(H._wheelbarrows({"character": 7}), 4)
+
+    def test_rose_sunrise_action_resumes_sunrise(self):
+        g = H.new_game(1, 1, "A")
+        g["players"].append(H.new_player(2, "B"))
+        self.assertIsNone(H.start_game(g, random.Random(5)))
+        # Force Rose onto whoever picks first.
+        first = g["turn_order"][0]
+        g["players"][first]["character"] = 5
+        self.assertIsNone(H.pick_sunrise(g, first, 0, random.Random(5)))
+        self.assertEqual(g["phase"], "pending")
+        self.assertEqual(g["pending"]["kind"], "rose")
+        self.assertIsNone(H.apply_action(g, first, "rose:bucket",
+                                         random.Random(5)))
+        self.assertEqual(g["players"][first]["bucket_cap"], 4)
+        self.assertEqual(g["phase"], "sunrise")
+        self.assertEqual(g["turn_index"], 1)
+
+    def test_miniapp_shows_personal_boards_and_characters(self):
+        root = os.path.join(os.path.dirname(__file__), "..", "..")
+        js = open(os.path.join(
+            root, "assets/harvest/scripts/harvest.js")).read()
+        html = open(os.path.join(root, "assets/shared/flip7.html")).read()
+        # FB-0234 root cause: hvFarm emitted only hv-farmN, missing the
+        # base hv-farm class that carries the player-board layout.
+        self.assertIn("'hv-farm hv-farm'", js)
+        self.assertIn("hvCharCard", js)
+        self.assertIn("harvest-chars.jpg", html)
+        self.assertIn("harvest.js?v=5", html)
+        readme = open(os.path.join(root, "README.md")).read()
+        self.assertIn("River Valley Glassworks (1-5 players)", readme)
+        self.assertIn("boardgame/407297/river-valley-glassworks", readme)
 
 
 if __name__ == "__main__":

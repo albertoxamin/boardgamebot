@@ -100,6 +100,65 @@ FOREST_DIE = [
     {"coins": 1, "fertilizer": 1}, {"vp": 2},
 ]
 
+# FB-0233..FB-0236: character cards (sources/harvest/bga/img/chars.jpg,
+# 8 cards left-to-right; names/abilities from the BGA characters module).
+# Dealt distinct at start; abilities implemented in the helpers below.
+CHARACTERS = {
+    1: {"name": "Mick the Badger", "ability": "Savvy Supervisor",
+        "text": "Extra Field Action any time you take Field Actions (once per turn)."},
+    2: {"name": "Floyd the Beaver", "ability": "Ace Architect",
+        "text": "Never pay coin costs to build Buildings."},
+    3: {"name": "Leland the Frog", "ability": "Water Wrangler",
+        "text": "Bucket starts on the 6 space instead of the 3 space."},
+    4: {"name": "Remi the Deer", "ability": "Gregarious Gatherer",
+        "text": "Gain the non-coin Sunrise benefit again (or +1 coin)."},
+    5: {"name": "Rose the Woodpecker", "ability": "Humble Handybird",
+        "text": "At sunrise: clear land (no die), upgrade bucket, or build."},
+    6: {"name": "River the Fox", "ability": "Mischievous Merchant",
+        "text": "Pay coin costs with fertilizer/water/coins in any mix."},
+    7: {"name": "Jaime the Bunny", "ability": "Hasty Herald",
+        "text": "Extra wheelbarrow; sunrise tiles give 1 fewer coin."},
+    8: {"name": "Penny the Pig", "ability": "Curious Cultivator",
+        "text": "All crops cost 1 fewer fertilizer to plant (min 0)."},
+}
+
+def _char(p):
+    return p.get("character")
+
+def _wheelbarrows(p):
+    return WHEELBARROWS + (1 if _char(p) == 7 else 0)  # Jaime
+
+def _plant_fert(p, crop):
+    cost = PLANT_FERT[crop]
+    if _char(p) == 8:  # Penny
+        cost = max(0, cost - 1)
+    return cost
+
+def _building_cost(p, b):
+    return 0 if _char(p) == 2 else b.get("cost", 99)  # Floyd
+
+def _can_pay_coins(p, cost):
+    if _char(p) == 6:  # River: any mix of coins/fertilizer/water
+        return p["coins"] + p["fertilizer"] + p["water"] >= cost
+    return p["coins"] >= cost
+
+def _pay_coins(p, cost):
+    """Pay a coin cost; River may substitute fertilizer then water
+    (coins first, so resources are only spent when coins run out)."""
+    if not _can_pay_coins(p, cost):
+        return False
+    pay = min(p["coins"], cost)
+    p["coins"] -= pay
+    cost -= pay
+    if cost and _char(p) == 6:
+        pay = min(p["fertilizer"], cost)
+        p["fertilizer"] -= pay
+        cost -= pay
+        pay = min(p["water"], cost)
+        p["water"] -= pay
+        cost -= pay
+    return cost == 0
+
 def _empty_plot():
     return {"kind": "empty"}
 
@@ -128,6 +187,7 @@ def new_player(user_id, name):
         "buildings": [],
         "vp_tokens": 0,
         "forests_cleared": 0,
+        "character": None,
     }
 
 def _seed_deck(rng):
@@ -188,9 +248,16 @@ def start_game(g, rng=None):
     g["occupancy"] = {}
     g["workshop"] = _building_market(rng)
 
+    chars = list(CHARACTERS)
+    rng.shuffle(chars)
     for p in g["players"]:
+        p["character"] = chars.pop()
+        if p["character"] == 3:  # Leland: bucket starts at 6
+            p["bucket_cap"] = 6
         p["sunrise"] = g["sunrise_deck"].pop()
-        p["wheelbarrows_left"] = WHEELBARROWS
+        p["wheelbarrows_left"] = _wheelbarrows(p)
+        ch = CHARACTERS[p["character"]]
+        g["events"].append(f"🎴 {p['name']} is {ch['name']} ({ch['ability']}).")
     g["round"] = 1
     g["phase"] = "sunrise"
     _setup_sunrise_display(g, rng)
@@ -294,20 +361,41 @@ def pick_sunrise(g, player_index, display_index, rng=None):
     g["sunrise_display"][display_index] = old
     cur["sunrise"] = chosen
 
-    ev = _apply_effect(cur, chosen.get("ability"), g)
+    effect = dict(chosen.get("ability") or {})
+    if _char(cur) == 7 and effect.get("coins"):  # Jaime: 1 fewer coin
+        effect["coins"] = max(0, effect["coins"] - 1)
+    ev = _apply_effect(cur, effect, g)
+    if _char(cur) == 4:  # Remi: non-coin benefit again, else +1 coin
+        extra = {k: v for k, v in effect.items() if k != "coins"}
+        if not extra:
+            extra = {"coins": 1}
+        ev += _apply_effect(cur, extra, g)
     abil = f" ({', '.join(ev)})" if ev else ""
     g["events"].append(f"🌅 {cur['name']} picked sunrise {chosen['value']}{abil}.")
+    if _char(cur) == 5:  # Rose: sunrise workshop choice, then resume
+        g["phase"] = "pending"
+        g["pending"] = {"kind": "rose", "player": player_index,
+                        "resume_turn_index": g["turn_index"] + 1}
+        _auto_advance(g, rng)
+        return None
+    return _advance_sunrise(g, rng)
+
+def _advance_sunrise(g, rng):
     g["turn_index"] += 1
     if g["turn_index"] >= len(g["turn_order"]):
-
         g["phase"] = "placement"
         _set_placement_order(g)
-
         for p in g["players"]:
-            p["wheelbarrows_left"] = WHEELBARROWS
+            p["wheelbarrows_left"] = _wheelbarrows(p)
         g["events"].append(f"🚜 Round {g['round']} placement begins.")
     _auto_advance(g, rng)
     return None
+
+def _resume_sunrise(g, rng):
+    g["pending"] = None
+    g["phase"] = "sunrise"
+    g["turn_index"] -= 1  # _advance_sunrise steps to resume_turn_index
+    return _advance_sunrise(g, rng)
 
 ACTION_SPACES = [
 
@@ -362,9 +450,9 @@ def place_wheelbarrow(g, player_index, space_id, rng=None):
 
     if space_id == "fields_3":
         cost = g["round"]
-        if cur["coins"] < cost:
+        if not _can_pay_coins(cur, cost):
             return f"Need {cost} coin(s) to use Fields (3 actions) this round."
-        cur["coins"] -= cost
+        _pay_coins(cur, cost)
         g["events"].append(f"💰 {cur['name']} paid {cost} coin(s) for Fields.")
 
     g.setdefault("occupancy", {}).setdefault(space_id, []).append(player_index)
@@ -381,9 +469,9 @@ def _resolve_space(g, player_index, space_id, kind, rng):
         g["events"].append(f"🧪 {cur['name']} gained +{gain} fertilizer.")
         return _after_action(g, player_index, rng)
     if space_id == "gs_water":
-        if cur["coins"] < 1:
+        if not _can_pay_coins(cur, 1):
             return "Need 1 coin."
-        cur["coins"] -= 1
+        _pay_coins(cur, 1)
         cur["water"] = cur["bucket_cap"]
         g["events"].append(f"💧 {cur['name']} filled their bucket ({cur['water']}).")
         return _after_action(g, player_index, rng)
@@ -393,7 +481,7 @@ def _resolve_space(g, player_index, space_id, kind, rng):
         return None
     if space_id == "fields_3":
         g["phase"] = "pending"
-        g["pending"] = {"kind": "fields", "player": player_index, "actions_left": 3, "bonus": None}
+        g["pending"] = {"kind": "fields", "player": player_index, "actions_left": 3 + (1 if _char(cur) == 1 else 0), "bonus": None}
         return None
     if space_id == "fields_1":
         g["phase"] = "pending"
@@ -462,7 +550,7 @@ def _end_round(g, rng):
     g["events"].append(f"🔔 End of round {g['round']}.")
 
     for p in g["players"]:
-        p["wheelbarrows_left"] = WHEELBARROWS
+        p["wheelbarrows_left"] = _wheelbarrows(p)
     g["occupancy"] = {}
 
     for b in g.get("workshop", []):
@@ -576,7 +664,7 @@ def pending_options(g):
     if kind == "buy_seed":
         for s in SEEDS:
             cost = SEED_COST[s]
-            affordable = p["coins"] >= cost
+            affordable = _can_pay_coins(p, cost)
             opts.append({"id": f"buy:{s}", "label": f"Buy {s.replace('_',' ')} ({cost}c)", "enabled": affordable})
         opts.append({"id": "pass", "label": "Pass (buy nothing)", "enabled": True})
     elif kind == "fields_bonus":
@@ -584,14 +672,14 @@ def pending_options(g):
         opts.append({"id": "bonus:fert", "label": "+1 fertilizer", "enabled": p["fertilizer"] < MAX_FERTILIZER})
         opts.append({"id": "bonus:none", "label": "No bonus", "enabled": True})
     elif kind == "fields":
-        opts.append({"id": "field:plant", "label": "Plant crops", "enabled": any(p["seeds"][s] > 0 and p["fertilizer"] >= PLANT_FERT[s] for s in SEEDS)})
+        opts.append({"id": "field:plant", "label": "Plant crops", "enabled": any(p["seeds"][s] > 0 and p["fertilizer"] >= _plant_fert(p, s) for s in SEEDS)})
         opts.append({"id": "field:tend", "label": "Tend crops", "enabled": _can_tend(p)})
         opts.append({"id": "field:harvest", "label": "Harvest ALL crops", "enabled": _has_any_crop(p)})
         opts.append({"id": "done", "label": "Done with Fields", "enabled": True})
     elif kind == "plant_pick":
         for s in SEEDS:
-            if p["seeds"].get(s, 0) > 0 and p["fertilizer"] >= PLANT_FERT[s]:
-                opts.append({"id": f"plant:{s}", "label": f"Plant {s.replace('_',' ')} (fert {PLANT_FERT[s]})", "enabled": True})
+            if p["seeds"].get(s, 0) > 0 and p["fertilizer"] >= _plant_fert(p, s):
+                opts.append({"id": f"plant:{s}", "label": f"Plant {s.replace('_',' ')} (fert {_plant_fert(p, s)})", "enabled": True})
         opts.append({"id": "back", "label": "Back", "enabled": True})
     elif kind == "plant_plot":
         s = pnd.get("crop")
@@ -613,14 +701,21 @@ def pending_options(g):
                         opts.append({"id": f"tend:{r}:{c}", "label": f"Tend {crop} at {r+1},{c+1}", "enabled": True})
         opts.append({"id": "back", "label": "Back", "enabled": True})
     elif kind == "workshop":
-        opts.append({"id": "ws:bucket", "label": f"Upgrade bucket (+1 cap) (1c)", "enabled": p["coins"] >= 1 and p["bucket_cap"] < 6})
-        opts.append({"id": "ws:clear", "label": "Clear a forest (2c)", "enabled": p["coins"] >= 2 and _has_forest(p)})
+        opts.append({"id": "ws:bucket", "label": f"Upgrade bucket (+1 cap) (1c)", "enabled": _can_pay_coins(p, 1) and p["bucket_cap"] < 6})
+        opts.append({"id": "ws:clear", "label": "Clear a forest (2c)", "enabled": _can_pay_coins(p, 2) and _has_forest(p)})
 
         for i, b in enumerate(g.get("workshop", [])[:4]):
-            can = p["coins"] >= b.get("cost", 99) and _has_build_space(p)
-            opts.append({"id": f"ws:build:{i}", "label": f"Build {b['name']} ({b.get('cost',0)}c, {b.get('vp',0)}vp)", "enabled": can})
+            can = _can_pay_coins(p, _building_cost(p, b)) and _has_build_space(p)
+            opts.append({"id": f"ws:build:{i}", "label": f"Build {b['name']} ({_building_cost(p, b)}c, {b.get('vp',0)}vp)", "enabled": can})
         opts.append({"id": "done", "label": "Done", "enabled": True})
-    elif kind == "clear_forest":
+    elif kind == "rose":
+        opts.append({"id": "rose:clear", "label": "Clear land (no forest die)", "enabled": _has_forest(p)})
+        opts.append({"id": "rose:bucket", "label": "Upgrade bucket (+1 cap)", "enabled": p["bucket_cap"] < 6})
+        for i, b in enumerate(g.get("workshop", [])[:4]):
+            can = _can_pay_coins(p, _building_cost(p, b)) and _has_build_space(p)
+            opts.append({"id": f"rose:build:{i}", "label": f"Build {b['name']} ({_building_cost(p, b)}c, {b.get('vp',0)}vp)", "enabled": can})
+        opts.append({"id": "rose:skip", "label": "Skip (no sunrise action)", "enabled": True})
+    elif kind in ("clear_forest", "rose_clear"):
         for r in range(PLOT_ROWS):
             for c in range(PLOT_COLS):
                 if p["board"][r][c].get("kind") == "forest":
@@ -742,8 +837,7 @@ def apply_action(g, player_index, action_id, rng=None):
             s = action_id.split(":",1)[1]
             if s not in SEEDS: return "Unknown seed."
             cost = SEED_COST[s]
-            if p["coins"] < cost: return "Not enough coins."
-            p["coins"] -= cost
+            if not _pay_coins(p, cost): return "Not enough coins."
             p["seeds"][s] += 1
             g["events"].append(f"🌱 {p['name']} bought {s.replace('_',' ')} seed.")
             return _after_action(g, player_index, rng)
@@ -762,7 +856,7 @@ def apply_action(g, player_index, action_id, rng=None):
             pass
         else:
             return "Choose water or fertilizer."
-        g["pending"] = {"kind": "fields", "player": player_index, "actions_left": 1, "bonus": action_id}
+        g["pending"] = {"kind": "fields", "player": player_index, "actions_left": 1 + (1 if _char(p) == 1 else 0), "bonus": action_id}
         g["phase"] = "pending"
         return None
 
@@ -794,7 +888,7 @@ def apply_action(g, player_index, action_id, rng=None):
             s = action_id.split(":",1)[1]
             if s not in SEEDS: return "Unknown seed."
             if p["seeds"].get(s,0) <= 0: return "No seed."
-            fert = PLANT_FERT[s]
+            fert = _plant_fert(p, s)
             if p["fertilizer"] < fert: return "Not enough fertilizer."
             g["pending"] = {"kind": "plant_plot", "player": player_index, "actions_left": pnd.get("actions_left",1), "crop": s, "free": False}
             return None
@@ -810,7 +904,7 @@ def apply_action(g, player_index, action_id, rng=None):
             if not (0<=r<PLOT_ROWS and 0<=c<PLOT_COLS): return "Invalid plot."
             if p["board"][r][c]["kind"] != "empty": return "Plot not empty."
             s = pnd.get("crop")
-            fert = 0 if pnd.get("free") else PLANT_FERT[s]
+            fert = 0 if pnd.get("free") else _plant_fert(p, s)
             if p["fertilizer"] < fert: return "Not enough fertilizer."
             p["fertilizer"] -= fert
             p["seeds"][s] -= 1
@@ -876,14 +970,13 @@ def apply_action(g, player_index, action_id, rng=None):
         if action_id == "done":
             return _after_action(g, player_index, rng)
         if action_id == "ws:bucket":
-            if p["coins"] < 1: return "Not enough coins."
             if p["bucket_cap"] >= 6: return "Bucket maxed."
-            p["coins"] -= 1
+            if not _pay_coins(p, 1): return "Not enough coins."
             p["bucket_cap"] += 1
             g["events"].append(f"🪣 {p['name']} upgraded bucket to {p['bucket_cap']}.")
             return _after_action(g, player_index, rng)
         if action_id == "ws:clear":
-            if p["coins"] < 2: return "Not enough coins."
+            if not _can_pay_coins(p, 2): return "Not enough coins."
             if not _has_forest(p): return "No forest."
             g["pending"] = {"kind":"clear_forest","player":player_index}
             return None
@@ -891,10 +984,52 @@ def apply_action(g, player_index, action_id, rng=None):
             bi = int(action_id.split(":")[2])
             if bi < 0 or bi >= len(g.get("workshop",[])): return "Invalid building."
             b = g["workshop"][bi]
-            if p["coins"] < b.get("cost",99): return "Not enough coins."
+            if not _can_pay_coins(p, _building_cost(p, b)): return "Not enough coins."
             if not _has_build_space(p): return "No space for building."
             g["pending"] = {"kind":"build_pick_plot","player":player_index,"building_index":bi}
             return None
+        return "Invalid action."
+
+    if kind == "rose":
+        resume = pnd.get("resume_turn_index", g["turn_index"] + 1)
+        if action_id == "rose:skip":
+            g["turn_index"] = resume
+            return _resume_sunrise(g, rng)
+        if action_id == "rose:bucket":
+            if p["bucket_cap"] >= 6: return "Bucket maxed."
+            p["bucket_cap"] += 1
+            g["events"].append(f"🪣 {p['name']} upgraded bucket to {p['bucket_cap']} (Rose).")
+            g["turn_index"] = resume
+            return _resume_sunrise(g, rng)
+        if action_id == "rose:clear":
+            if not _has_forest(p): return "No forest."
+            g["pending"] = {"kind": "rose_clear", "player": player_index, "resume_turn_index": resume}
+            return None
+        if action_id.startswith("rose:build:"):
+            bi = int(action_id.split(":")[2])
+            if bi < 0 or bi >= len(g.get("workshop", [])): return "Invalid building."
+            b = g["workshop"][bi]
+            if not _can_pay_coins(p, _building_cost(p, b)): return "Not enough coins."
+            if not _has_build_space(p): return "No space for building."
+            g["pending"] = {"kind": "build_pick_plot", "player": player_index,
+                            "building_index": bi, "resume_turn_index": resume}
+            return None
+        return "Invalid action."
+
+    if kind == "rose_clear":
+        if action_id == "back":
+            g["pending"] = {"kind": "rose", "player": player_index,
+                            "resume_turn_index": pnd.get("resume_turn_index")}
+            return None
+        if action_id.startswith("clear:"):
+            _, rs, cs = action_id.split(":")
+            r, c = int(rs), int(cs)
+            if p["board"][r][c].get("kind") != "forest": return "Not a forest."
+            p["board"][r][c] = _empty_plot()
+            p["forests_cleared"] = p.get("forests_cleared", 0) + 1
+            g["events"].append(f"🪓 {p['name']} cleared a forest (Rose, no die).")
+            g["turn_index"] = pnd.get("resume_turn_index", g["turn_index"] + 1)
+            return _resume_sunrise(g, rng)
         return "Invalid action."
 
     if kind == "clear_forest":
@@ -905,8 +1040,7 @@ def apply_action(g, player_index, action_id, rng=None):
             _, rs, cs = action_id.split(":")
             r,c = int(rs), int(cs)
             if p["board"][r][c].get("kind") != "forest": return "Not a forest."
-            if p["coins"] < 2: return "Not enough coins."
-            p["coins"] -= 2
+            if not _pay_coins(p, 2): return "Not enough coins."
             p["board"][r][c] = _empty_plot()
             p["forests_cleared"] = p.get("forests_cleared",0) + 1
 
@@ -925,9 +1059,9 @@ def apply_action(g, player_index, action_id, rng=None):
             r,c = int(rs), int(cs)
             bi = pnd.get("building_index")
             b = g["workshop"][bi]
-            if p["coins"] < b.get("cost",99): return "Not enough coins."
+            if not _can_pay_coins(p, _building_cost(p, b)): return "Not enough coins."
             if not _can_build_at(p, r, c): return "Cannot build there."
-            p["coins"] -= b.get("cost",0)
+            _pay_coins(p, _building_cost(p, b))
 
             for rr in (r,r+1):
                 for cc in (c,c+1):
@@ -935,6 +1069,9 @@ def apply_action(g, player_index, action_id, rng=None):
             p["buildings"].append(dict(b))
             g["workshop"].pop(bi)
             g["events"].append(f"🏗️ {p['name']} built {b['name']}.")
+            if pnd.get("resume_turn_index") is not None:  # Rose sunrise build
+                g["turn_index"] = pnd["resume_turn_index"]
+                return _resume_sunrise(g, rng)
             return _after_action(g, player_index, rng)
         return "Invalid action."
 
@@ -1163,6 +1300,8 @@ def state_for_player(g, player_index):
                 "buildings": pl.get("buildings"),
                 "forests_cleared": pl.get("forests_cleared",0),
                 "summary": _board_summary(pl),
+                "character": pl.get("character"),
+                "character_info": CHARACTERS.get(pl.get("character")),
                 "score": _score_player(pl),
             } for i, pl in enumerate(g["players"])
         ],
@@ -1183,7 +1322,8 @@ def render_text(g):
     lines = [f"🌾 Harvest — Round {g.get('round',1)}/{ROUNDS} — {g.get('phase')}"]
     for i,p in enumerate(g["players"]):
         sun = (p.get("sunrise") or {}).get("value","?")
-        lines.append(f"{i+1}. {p['name']} [sun {sun}] 💰{p['coins']} 🧪{p['fertilizer']} 💧{p['water']}/{p['bucket_cap']} 🚜{p.get('wheelbarrows_left',0)} VP{_score_player(p)} seeds:{' '.join(f'{SEED_EMOJI[k]}{v}' for k,v in p['seeds'].items() if v)}")
+        ch = CHARACTERS.get(p.get("character"), {})
+        lines.append(f"{i+1}. {p['name']}" + (f" ({ch['name']})" if ch else "") + f" [sun {sun}] 💰{p['coins']} 🧪{p['fertilizer']} 💧{p['water']}/{p['bucket_cap']} 🚜{p.get('wheelbarrows_left',0)} VP{_score_player(p)} seeds:{' '.join(f'{SEED_EMOJI[k]}{v}' for k,v in p['seeds'].items() if v)}")
     if g.get("pending"):
         pnd=g["pending"]; lines.append(f"Pending: {pnd['kind']} for {g['players'][pnd['player']]['name']}")
     if g.get("events"):
@@ -1206,7 +1346,7 @@ def _npc_sunrise_value(tile):
 
 def _npc_space_value(g, p, space_id):
     seeds = sum(p["seeds"].values())
-    plantable = any(p["seeds"][s] > 0 and p["fertilizer"] >= PLANT_FERT[s]
+    plantable = any(p["seeds"][s] > 0 and p["fertilizer"] >= _plant_fert(p, s)
                     for s in SEEDS)
     crops = _has_any_crop(p)
     if space_id == "fields_3":

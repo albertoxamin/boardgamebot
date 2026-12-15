@@ -691,9 +691,9 @@ Text commands: `/harvest`, `/harvest_join`, `/harvest_join_npc`, `/harvest_start
 Mini App: board button = `?startapp=harvest<chat>`. Engine: `harvest.py`;
 tests in `tests/harvest/test_harvest.py`.
 
-## River Valley Glassworks (2-5 players)
+## River Valley Glassworks (1-5 players)
 
-BGG: https://boardgamegeek.com/boardgame/417968/river-valley-glassworks
+BGG: https://boardgamegeek.com/boardgame/407297/river-valley-glassworks
 
 A digital adaptation of *River Valley Glassworks* (Allplay, 2024) — a
 river-drafting, tableau-building game. On your turn either **place & gather**

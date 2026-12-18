@@ -258,7 +258,7 @@ def test_npc_game_completes_and_tiles_conserved():
 
 def test_bot_wiring():
     import bot as BOT
-    assert BOT.WEB_VER == 167
+    assert BOT.WEB_VER == 168
     sent = []
     orig = (BOT.send, BOT.send_board, BOT.edit, BOT.api)
     BOT.send = lambda *a, **k: sent.append(a) or {"ok": True}
@@ -326,4 +326,31 @@ def test_no_match_ghost_slot_and_animations():
     for kf in ("sopopin", "soflipin", "sodrawin", "soghostpulse",
                "sotargetpulse"):
         assert "@keyframes " + kf in html
-    assert "solstis.js?v=2" in html
+    assert "solstis.js?v=3" in html
+
+
+def test_completed_square_spirit_encounter_is_visible():
+    # FB-0285 (Alberto): "when i complete a 2x2 should i get a
+    # spirit?"  Yes -- rulebook: a square of 4 tiles lets you draw
+    # 2 Spirits, meet 1 in the middle of the square (other stays
+    # face up), or take a face-up one; one Spirit per turn.  The
+    # encounter was easy to miss: the square only highlighted
+    # after picking a Spirit and drawing was a button below the
+    # board.  Now the completed square pulses immediately and the
+    # face-down Spirit pile is the tap-to-draw control.
+    g = _square_game()
+    assert g["step"] == "spirit"
+    assert SO._new_squares(g, g["players"][0]) == [(3, 0)]
+    state = SO.state_for_player(g, 0)
+    assert state["new_squares"] == [[3, 0]]
+    root = Path(__file__).resolve().parents[2]
+    js = (root / "assets" / "solstis" / "scripts"
+          / "solstis.js").read_text(encoding="utf-8")
+    html = (root / "assets" / "shared" / "flip7.html").read_text(
+        encoding="utf-8")
+    assert "so-square-done" in js and ".so-square-done" in html
+    assert "You completed a 2×2 square" in js
+    assert 'data-so-act="spirit_draw"' in js
+    assert "tap to draw 2" in js
+    # No draw button below the board any more.
+    assert 'so-actbtn" data-so-act="spirit_draw"' not in js

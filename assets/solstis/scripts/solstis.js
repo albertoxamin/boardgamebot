@@ -117,16 +117,22 @@ function soPanorama(b, p, i) {
       `top:${((s.r + 1) / 6 * 100).toFixed(2)}%">` +
       soSpirit(s.type, 'so-spirit-fill') + '</div>';
   });
-  // Square targets while choosing where a met Spirit sits.
+  // The completed 2x2 square(s) pulse with a ✨ in the middle as
+  // soon as a Spirit can be met (FB-0285: it was invisible until
+  // after picking a Spirit, so the encounter was easy to miss).
+  // Once a Spirit is selected they become the placement targets.
   let squares = '';
-  if (mine && b.can_act && SO_.selSpirit &&
+  if (mine && b.can_act &&
       (b.step === 'spirit' || b.step === 'spirit_pick')) {
     (b.new_squares || []).forEach(sq => {
-      squares += `<div class="so-square-target" ` +
+      squares += `<div class="so-square-target` +
+        (SO_.selSpirit ? '' : ' so-square-done') + `" ` +
         `style="left:${(sq[1] + 1) * 10}%;` +
         `top:${((sq[0] + 1) / 6 * 100).toFixed(2)}%" ` +
-        `data-so-square="${sq[0]}_${sq[1]}" ` +
-        'title="Place the Spirit here">✨</div>';
+        (SO_.selSpirit ? `data-so-square="${sq[0]}_${sq[1]}" ` : '') +
+        'title="' + (SO_.selSpirit ? 'Place the Spirit here'
+          : 'You completed this 2×2 square — meet a Spirit, ' +
+            'it sits here') + '">✨</div>';
     });
   }
   return `<div class="so-panorama" data-so-pano="${i}">` +
@@ -237,9 +243,18 @@ function soBoard(b) {
     `<div class="so-supply">${soTile('rainbow', 'so-mini',
       'data-so-rainbow-supply="1"')}` +
     `<span>rainbows ${b.rainbow_supply}</span></div>` +
-    '<div class="so-supply"><div class="so-spirit so-spirit-mini" ' +
-    'style="background-position:0 0" title="Face-down Spirits"></div>' +
-    `<span>spirits ${b.spirit_deck_count}</span></div>`;
+    // The face-down Spirit pile itself is the draw control while a
+    // 2x2 encounter is pending: tap it to draw 2 and meet 1.
+    (b.can_act && b.step === 'spirit' && soOption(b, 'spirit_draw')
+      ? '<div class="so-supply"><div class="so-spirit ' +
+        'so-spirit-mini so-target so-clickable" ' +
+        'style="background-position:0 0" data-so-act="spirit_draw" ' +
+        'title="Draw 2 Spirits and meet 1"></div>' +
+        `<span>✨ tap to draw 2 (${b.spirit_deck_count})</span></div>`
+      : '<div class="so-supply"><div class="so-spirit ' +
+        'so-spirit-mini" style="background-position:0 0" ' +
+        'title="Face-down Spirits"></div>' +
+        `<span>spirits ${b.spirit_deck_count}</span></div>`);
   (b.spirit_faceup || []).forEach((type, i) => {
     const canTake = b.can_act && b.step === 'spirit' &&
       (b.pending_options || []).some(o =>
@@ -349,14 +364,15 @@ function soRender(force) {
       html = '<p class="so-hint">✨ Tap a highlighted ✨ in your ' +
         'panorama — the Spirit sits in the middle of that square.</p>';
     } else {
-      html = ((b.spirit_faceup || []).length
-        ? '<p class="so-hint">✨ Tap a face-up Spirit above to meet ' +
-          'it, or draw 2 face-down Spirits and meet 1 of them.</p>'
-        : '<p class="so-hint">✨ Draw 2 face-down Spirits and meet ' +
-          '1 of them; the other stays face up.</p>') +
-        (soOption(b, 'spirit_draw')
-          ? '<button class="so-actbtn" data-so-act="spirit_draw">' +
-            '✨ Draw 2 Spirits</button>' : '');
+      html = '<p class="so-hint">✨ You completed a 2×2 square — ' +
+        'yes, you meet a Spirit (one per turn, even for several ' +
+        'squares). ' + ((b.spirit_faceup || []).length
+          ? 'Tap a face-up Spirit above to meet it, or tap the ' +
+            'face-down Spirit pile to draw 2 and meet 1 of them.'
+          : 'Tap the face-down Spirit pile above to draw 2 and ' +
+            'meet 1 of them; the other stays face up.') +
+        ' The Spirit sits in the middle of the ✨ square in your ' +
+        'panorama.</p>';
     }
   } else if (b.step === 'spirit_pick') {
     html = '<p class="so-hint">' + (SO_.selSpirit

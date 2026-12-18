@@ -170,9 +170,20 @@ function knRender() {
   if (sig === KN_.sig) return;
   KN_.sig = sig;
   const cur = (b.players[b.current] || {}).name || '';
+  // Turn rides on the page title; board top is for game end only.
+  const h1 = document.querySelector('h1');
+  if (h1) h1.textContent = '⛵ Knarr' +
+    (b.phase === 'play' && cur
+      ? (b.can_act ? ' — ▶️ your move' : ` — ⏳ ${cur} to move`)
+      : '') + (b.final_round ? ' · final round!' : '');
   document.getElementById('knTurn').innerHTML =
-    '<b>⛵ Knarr</b>' + (b.final_round ? ' — <span class="kn-trig">final round!</span>' : '') +
-    (b.phase === 'play' && cur ? ` — ${b.can_act ? 'your move' : escapeHtml(cur) + ' to move'}` : '');
+    b.phase === 'game_end'
+      ? '<div class="kn-end"><b>🏆 ' +
+        escapeHtml((b.winners || []).join(', ')) + ' wins!</b>' +
+        (b.players || []).map(pl =>
+          `<div class="kn-end-line">${escapeHtml(pl.name)}: ` +
+          `${pl.score} VP</div>`).join('') + '</div>'
+      : '';
   document.getElementById('knMain').innerHTML = knMain(b);
   document.getElementById('knPlayers').innerHTML =
     (b.players || []).map((p, i) => knPlayer(b, p, i)).join('');
@@ -180,8 +191,7 @@ function knRender() {
   if (b.phase === 'lobby') {
     html = '<p>Join and start when ready (' + (b.players || []).length + '/' + (b.max_players || 4) + ' players, 2-4).</p>';
   } else if (b.phase === 'game_end') {
-    html = '<b>🏆 ' + escapeHtml((b.winners || []).join(', ')) + ' wins!</b><br>' +
-      (b.players || []).map(p => `${escapeHtml(p.name)}: ${p.score} VP`).join('<br>');
+    html = '';  // result banner is at the top (knTurn)
   } else if (!b.is_player) {
     html = '<p class="lobby-note">👁 Spectating — view only (join in Telegram to play)</p>';
   } else if (!b.can_act) {

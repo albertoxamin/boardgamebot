@@ -258,7 +258,7 @@ def test_npc_game_completes_and_tiles_conserved():
 
 def test_bot_wiring():
     import bot as BOT
-    assert BOT.WEB_VER == 168
+    assert BOT.WEB_VER == 169
     sent = []
     orig = (BOT.send, BOT.send_board, BOT.edit, BOT.api)
     BOT.send = lambda *a, **k: sent.append(a) or {"ok": True}
@@ -326,7 +326,7 @@ def test_no_match_ghost_slot_and_animations():
     for kf in ("sopopin", "soflipin", "sodrawin", "soghostpulse",
                "sotargetpulse"):
         assert "@keyframes " + kf in html
-    assert "solstis.js?v=3" in html
+    assert "solstis.js?v=4" in html
 
 
 def test_completed_square_spirit_encounter_is_visible():
@@ -354,3 +354,41 @@ def test_completed_square_spirit_encounter_is_visible():
     assert "tap to draw 2" in js
     # No draw button below the board any more.
     assert 'so-actbtn" data-so-act="spirit_draw"' not in js
+
+
+def test_game_end_at_top_and_less_redundancy():
+    # Alberto (2026-12-18): "when the game ends show it at the
+    # top. And make the ui have less redundancy".  The winner +
+    # final scores now render in the top banner (soTurn), the
+    # display/supplies disappear at game end, instructions live
+    # in one hint line under the banner (headings are short
+    # labels), and the four score pills collapse into one.
+    root = Path(__file__).resolve().parents[2]
+    js = (root / "assets" / "solstis" / "scripts"
+          / "solstis.js").read_text(encoding="utf-8")
+    html = (root / "assets" / "shared" / "flip7.html").read_text(
+        encoding="utf-8")
+    # Game end in the top banner, not in the actions below.
+    turn = js.split("getElementById('soTurn')")[1].split(
+        "getElementById('soMain')")[0]
+    assert "so-end" in turn and "wins!" in turn
+    actions = js.split("let html = '';")[1].split(
+        "getElementById('soActions')")[0]
+    assert "wins!" not in actions and "so-hint" not in actions
+    assert ".so-end,.aa-end,.kn-end{" in html
+    # No display/supplies once the game is over.
+    assert "if (b.phase !== 'play') return '';" in js
+    # One hint at the top; headings are short labels.
+    assert "function soHint(b)" in js
+    assert "soHint(b) + soBoard(b)" in js
+    assert "🏔️ Display</div>" in js
+    assert "capture by matching" not in js
+    assert "🖐 Your hand</div>" in js
+    # One combined score pill.
+    assert js.count("so-pill") == 1
+    # The page header already says Solstis; the board banner must
+    # not repeat it (Alberto: "There is still solstis twice").
+    assert "🏔️ Solstis</b>" not in js
+    # Turn indicator rides on the page title, no banner row.
+    assert "h1.textContent = '🏔️ Solstis'" in js
+    assert "— ▶️ your turn" in js

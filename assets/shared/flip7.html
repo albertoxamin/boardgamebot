@@ -903,6 +903,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 
 .knboard{background:linear-gradient(rgba(8,20,32,.86),rgba(8,20,32,.86)),url(/assets/knarr/images/knarr-bg.jpg) center/cover;border:1px solid #475569;border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px}
 .knturn{font-size:18px;font-weight:700}
+.knturn:empty,.aaturn:empty{display:none}
 .kn-trig{color:#fbbf24}
 .knmain,.knplayers,.knactions{width:100%}
 .kn-section{font-weight:800;margin:6px 0 4px;font-size:13px}
@@ -988,6 +989,10 @@ button:disabled{opacity:.45;cursor:not-allowed}
 
 .soboard{background:linear-gradient(rgba(10,40,60,.88),rgba(10,40,60,.88)),url(/assets/solstis/images/solstis-texture.webp) center/cover;border:1px solid #475569;border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px}
 .soturn{font-size:18px;font-weight:700}
+.soturn:empty{display:none}
+.so-end,.aa-end,.kn-end{background:#92400e;border:1px solid #fbbf24;border-radius:10px;padding:10px 12px;text-align:center}
+.so-end b,.aa-end b,.kn-end b{font-size:20px}
+.so-end-line,.kn-end-line{font-size:13px;font-weight:700;margin-top:3px}
 .somain,.soplayers,.soactions{width:100%}
 .so-section{font-weight:800;margin:6px 0 4px;font-size:13px}
 .so-display{display:flex;gap:8px;flex-wrap:wrap}
@@ -1025,7 +1030,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .so-line{margin-top:4px}
 .soactions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .so-actbtn{max-width:100%}
-.so-hint{font-size:12px;color:#cbd5e1;width:100%}
+.so-hint{font-size:12px;color:#cbd5e1;width:100%;margin:2px 0 6px}
 .so-tile,.so-spirit{transition:transform .18s ease,filter .18s ease,box-shadow .18s ease}
 .so-tile.so-selected{animation:soselpop .35s ease}
 .so-tile.so-target,.so-spirit.so-target{animation:sotargetpulse 1.1s ease-in-out infinite}
@@ -1482,7 +1487,7 @@ window.PXSCROLL={
 <script data-cfasync="false" src="/assets/cafebaras/scripts/cafebaras.js?v=2"></script>
 <script data-cfasync="false" src="/assets/harvest/scripts/harvest.js?v=20"></script>
 <script data-cfasync="false" src="/assets/rivervalleyglassworks/scripts/rivervalleyglassworks.js?v=8"></script>
-<script data-cfasync="false" src="/assets/knarr/scripts/knarr.js?v=2"></script>
-<script data-cfasync="false" src="/assets/agentavenue/scripts/agentavenue.js?v=1"></script>
-<script data-cfasync="false" src="/assets/solstis/scripts/solstis.js?v=3"></script>
+<script data-cfasync="false" src="/assets/knarr/scripts/knarr.js?v=3"></script>
+<script data-cfasync="false" src="/assets/agentavenue/scripts/agentavenue.js?v=2"></script>
+<script data-cfasync="false" src="/assets/solstis/scripts/solstis.js?v=4"></script>
 </body></html>

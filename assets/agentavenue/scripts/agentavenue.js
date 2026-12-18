@@ -131,15 +131,19 @@ function aaRender(force) {
   if (!force && sig === AA_.sig) return;
   AA_.sig = sig;
   const actor = (b.players[b.actor] || {}).name || '';
+  // Turn rides on the page title; board top is for game end only.
+  const h1 = document.querySelector('h1');
+  if (h1) h1.textContent = '🕵️ Agent Avenue' + (b.phase === 'play'
+    ? (b.can_act
+      ? (b.step === 'choose' ? ' — ▶️ recruit one'
+        : ' — ▶️ your turn')
+      : ` — ⏳ ${actor} to move`)
+    : '');
   document.getElementById('aaTurn').innerHTML =
-    '<b>🕵️ Agent Avenue</b>' +
-    (b.phase === 'play'
-      ? (b.can_act
-        ? (b.step === 'choose'
-          ? ' — tap the offered card you recruit'
-          : ' — your turn to play 2 cards')
-        : ` — ${escapeHtml(actor)} to move`)
-      : '');
+    b.phase === 'game_end'
+      ? '<div class="aa-end"><b>🏆 ' +
+        escapeHtml((b.winners || []).join(', ')) + ' wins!</b></div>'
+      : '';
   document.getElementById('aaMain').innerHTML = aaBoard(b);
   document.getElementById('aaPlayers').innerHTML =
     (b.players || []).map((p, i) => aaPlayer(b, p, i)).join('');
@@ -149,8 +153,7 @@ function aaRender(force) {
       '/2 players). Simple mode: catch your neighbour, 3 Codebreakers ' +
       'win, 3 Daredevils lose.</p>';
   } else if (b.phase === 'game_end') {
-    html = '<b>🏆 ' + escapeHtml((b.winners || []).join(', ')) +
-      ' wins!</b>';
+    html = '';  // result banner is at the top (aaTurn)
   } else if (!b.is_player) {
     html = '<p class="lobby-note">👁 Spectating — view only (join in Telegram to play)</p>';
   } else if (!b.can_act) {

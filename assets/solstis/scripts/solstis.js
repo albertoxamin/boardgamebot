@@ -146,24 +146,8 @@ function soPlayer(b, p, i) {
   if (mine && b.phase === 'play') {
     const myTurn = b.can_act &&
       (b.step === 'play' || b.step === 'deer');
-    const noMatch = b.can_act && b.step === 'play' &&
-      !(b.pending_options || []).some(o => o.id.startsWith('capture'));
-    const selNoMatch = SO_.selHand !== null &&
-      soOption(b, `play${SO_.selHand}`);
-    hand = '<div class="so-section">🖐 Your hand' +
-      (b.can_act && b.step === 'play'
-        ? (selNoMatch
-          ? ' — no match: tap the 🌈 ghost slot in the display above'
-          : SO_.selHand === null
-            ? (noMatch
-              ? ' — nothing matches the display: tap a tile to play ' +
-                'it there for a second chance'
-              : ' — tap a tile, then tap a highlighted display tile ' +
-                'to capture it')
-            : ' — now tap a highlighted display tile to capture it')
-        : b.can_act && b.step === 'deer'
-          ? ' — 🦌 tap a tile to add it to your panorama' : '') +
-      '</div><div class="so-hand">' +
+    hand = '<div class="so-section">🖐 Your hand</div>' +
+      '<div class="so-hand">' +
       (p.hand || []).map((tile, j) => soTile(tile,
         (SO_.selHand === j ? 'so-selected' : '') +
         (myTurn ? ' so-clickable' : ' so-dim') +
@@ -182,10 +166,10 @@ function soPlayer(b, p, i) {
         ? '▶️ ' : ''}${escapeHtml(p.name)}${p.npc ? ' 🤖' : ''}` +
     `${mine ? ' (you)' : ''}</b>` +
     (b.phase !== 'lobby'
-      ? `<span class="so-pill">⭐ ${s.total}</span>` +
-        `<span class="so-pill">🏔️ panorama ${s.biggest}</span>` +
-        `<span class="so-pill">🔥 fires ${s.fires}/${s.fires_present}</span>` +
-        `<span class="so-pill">✨ spirits ${s.spirits}</span>` : '') +
+      ? `<span class="so-pill" title="total = panorama + lit fires ` +
+        `+ spirits">⭐ ${s.total} · 🏔️ ${s.biggest} · ` +
+        `🔥 ${s.fires}/${s.fires_present} · ✨ ${s.spirits}</span>`
+      : '') +
     '</div>' +
     (b.phase !== 'lobby' ? soPanorama(b, p, i) : '') +
     (spiritList ? `<div class="so-spiritlist">${spiritList}</div>` : '') +
@@ -193,7 +177,7 @@ function soPlayer(b, p, i) {
 }
 
 function soBoard(b) {
-  if (b.phase === 'lobby') return '';
+  if (b.phase !== 'play') return '';
   // Display stacks: face-up tile, with a peek of the tile under it.
   let display = '';
   (b.display || []).forEach((stack, d) => {
@@ -231,10 +215,7 @@ function soBoard(b) {
       '<div class="so-ghost-label">🌈 play here<br>second chance</div>' +
       '</div>';
   }
-  let html = '<div class="so-section">🏔️ Display — capture by matching ' +
-    'row colour or column number' +
-    (ghost ? ' · this tile matches nothing: tap the 🌈 ghost slot ' +
-      'to play it here' : '') + '</div>' +
+  let html = '<div class="so-section">🏔️ Display</div>' +
     `<div class="so-display">${display || '<span class="so-line">empty</span>'}</div>`;
   // Supplies: deck, rainbows, spirits.
   html += '<div class="so-supplies">' +
@@ -267,17 +248,15 @@ function soBoard(b) {
   });
   html += '</div>';
   if (b.step === 'second' && b.second_tile) {
-    html += '<div class="so-section">🎲 Second-chance tile: ' +
-      soTileName(b.second_tile) +
-      ' — tap a highlighted display tile to capture it</div>' +
+    html += '<div class="so-section">🎲 Second-chance tile</div>' +
       '<div class="so-hand">' + soTile(b.second_tile,
         'so-selected' + (SO_.fresh && SO_.fresh.second ===
           b.second_tile.r + ',' + b.second_tile.c ? ' so-anim-flip' : ''),
         'data-so-second="1"') + '</div>';
   }
   if (b.step === 'spirit_pick' && (b.drawn_spirits || []).length) {
-    html += '<div class="so-section">✨ Tap the Spirit you meet ' +
-      '(the other stays face up)</div><div class="so-hand">' +
+    html += '<div class="so-section">✨ Spirits drawn</div>' +
+      '<div class="so-hand">' +
       b.drawn_spirits.map((type, i) => soSpirit(type,
         'so-target so-clickable' +
         (soFresh('drawn', type) ? ' so-anim-flip' : ''),
@@ -285,6 +264,62 @@ function soBoard(b) {
       '</div>';
   }
   return html;
+}
+
+// The one instruction line, shown once at the top under the turn
+// banner. Section headings stay short labels so nothing repeats.
+function soHint(b) {
+  if (b.phase !== 'play' || !b.is_player || !b.can_act) return '';
+  let t = '';
+  if (b.step === 'play') {
+    if (SO_.selHand !== null && soOption(b, `play${SO_.selHand}`)) {
+      t = '🌈 That tile captures nothing — nothing matches the display. ' +
+        'Tap the ghost slot at the end of the display ' +
+        'row to play it there and draw a second-chance tile: ' +
+        'capture with it if you can, otherwise take a Rainbow.';
+    } else if (SO_.selHand === null) {
+      const noMatch = !(b.pending_options || []).some(o =>
+        o.id.startsWith('capture'));
+      t = noMatch
+        ? 'Nothing in your hand matches the display: tap a tile ' +
+          'to play it there for a second chance.'
+        : 'Tap a hand tile, then a highlighted display tile to ' +
+          'capture it (same row colour or column number).';
+    } else {
+      t = 'Tap a highlighted display tile to capture it, or tap ' +
+        'another hand tile.';
+    }
+  } else if (b.step === 'second') {
+    t = 'Tap a highlighted display tile to capture it with the ' +
+      'second-chance tile.';
+  } else if (b.step === 'rainbow' || b.step === 'rainbow_move') {
+    t = '🌈 Tap a highlighted cell in your panorama to place ' +
+      'the Rainbow there. Rainbows connect sections and fire ' +
+      'paths but score nothing.';
+  } else if (b.step === 'spirit') {
+    t = SO_.selSpirit
+      ? '✨ Tap a highlighted ✨ in your panorama — the Spirit ' +
+        'sits in the middle of that square.'
+      : '✨ You completed a 2×2 square — you meet a Spirit (one ' +
+        'per turn). ' + ((b.spirit_faceup || []).length
+          ? 'Tap a face-up Spirit below, or the face-down pile ' +
+            'to draw 2 and meet 1.'
+          : 'Tap the face-down Spirit pile below to draw 2 and ' +
+            'meet 1; the other stays face up.');
+  } else if (b.step === 'spirit_pick') {
+    t = SO_.selSpirit
+      ? '✨ Tap a highlighted ✨ in your panorama — the Spirit ' +
+        'sits in the middle of that square.'
+      : '✨ Tap one of the drawn Spirits below to meet it; the ' +
+        'other stays face up.';
+  } else if (b.step === 'deer') {
+    t = '🦌 Tap a hand tile to add it to your panorama. You ' +
+      'draw 2 tiles at the end of your turn.';
+  } else if (b.step === 'beetle') {
+    t = '🪲 Tap a highlighted display tile to add it to your ' +
+      'panorama.';
+  }
+  return t ? `<p class="so-hint">${t}</p>` : '';
 }
 
 function soRender(force) {
@@ -309,12 +344,21 @@ function soRender(force) {
   } else SO_.fresh = null;
   SO_.prev = snap;
   const actor = (b.players[b.actor] || {}).name || '';
+  // Whose turn it is rides on the page title, saving a banner row;
+  // the board top is only for the game-end result.
+  const h1 = document.querySelector('h1');
+  if (h1) h1.textContent = '🏔️ Solstis' + (b.phase === 'play'
+    ? (b.can_act ? ' — ▶️ your turn' : ` — ⏳ ${actor} to move`) : '');
   document.getElementById('soTurn').innerHTML =
-    '<b>🏔️ Solstis</b>' +
-    (b.phase === 'play'
-      ? (b.can_act ? ' — your turn' : ` — ${escapeHtml(actor)} to move`)
-      : '');
-  document.getElementById('soMain').innerHTML = soBoard(b);
+    b.phase === 'game_end'
+      ? '<div class="so-end"><b>🏆 ' +
+        escapeHtml((b.winners || []).join(' & ')) + ' wins!</b>' +
+        (b.scores || []).map((sc, i) =>
+          `<div class="so-end-line">${escapeHtml(b.players[i].name)}: ` +
+          `${sc.total} ⭐ · 🏔️ ${sc.biggest} · 🔥 ${sc.fires} · ` +
+          `✨ ${sc.spirits}</div>`).join('') + '</div>'
+      : '';
+  document.getElementById('soMain').innerHTML = soHint(b) + soBoard(b);
   const order = (b.players || []).map((p, i) => i);
   if (b.is_player && order.length === 2) order.sort((x, y) =>
     (x === b.me ? -1 : 1) - (y === b.me ? -1 : 1));
@@ -326,65 +370,11 @@ function soRender(force) {
       '/2 players). Capture display tiles by matching row colour or ' +
       'column number, rebuild the mountain, meet Spirits on 2×2 ' +
       'squares and light the peak fires.</p>';
-  } else if (b.phase === 'game_end') {
-    html = '<b>🏆 ' + escapeHtml((b.winners || []).join(' & ')) +
-      ' wins!</b>' + (b.scores || []).map((s, i) =>
-        `<div class="so-line">${escapeHtml(b.players[i].name)}: ` +
-        `${s.total} ⭐ (panorama ${s.biggest} + fires ${s.fires} + ` +
-        `spirits ${s.spirits})</div>`).join('');
-  } else if (!b.is_player) {
+  } else if (b.phase === 'play' && !b.is_player) {
     html = '<p class="lobby-note">👁 Spectating — view only ' +
       '(join in Telegram to play)</p>';
-  } else if (!b.can_act) {
+  } else if (b.phase === 'play' && !b.can_act) {
     html = '<p>Waiting for the other explorer…</p>';
-  } else if (b.step === 'play') {
-    if (SO_.selHand !== null && soOption(b, `play${SO_.selHand}`)) {
-      html = '<p class="so-hint">🌈 That tile captures nothing in ' +
-        'the display. Tap the pulsing ghost slot at the end of the ' +
-        'display row above to play it there and draw a second-chance ' +
-        'tile: capture with it if you can, otherwise take a ' +
-        'Rainbow.</p>';
-    } else {
-      html = '<p class="so-hint">' +
-        (SO_.selHand === null
-          ? 'Tap a hand tile. It captures a display tile of the same ' +
-            'row colour or column number; both go into your panorama.'
-          : 'Tap a highlighted display tile to capture it, or tap ' +
-            'another hand tile.') + '</p>';
-    }
-  } else if (b.step === 'second') {
-    html = '<p class="so-hint">Tap a highlighted display tile to ' +
-      'capture it with the second-chance tile.</p>';
-  } else if (b.step === 'rainbow' || b.step === 'rainbow_move') {
-    html = '<p class="so-hint">🌈 Tap a highlighted cell in your ' +
-      'panorama to place the Rainbow there. Rainbows connect ' +
-      'sections and fire paths but score nothing.</p>';
-  } else if (b.step === 'spirit') {
-    if (SO_.selSpirit) {
-      html = '<p class="so-hint">✨ Tap a highlighted ✨ in your ' +
-        'panorama — the Spirit sits in the middle of that square.</p>';
-    } else {
-      html = '<p class="so-hint">✨ You completed a 2×2 square — ' +
-        'yes, you meet a Spirit (one per turn, even for several ' +
-        'squares). ' + ((b.spirit_faceup || []).length
-          ? 'Tap a face-up Spirit above to meet it, or tap the ' +
-            'face-down Spirit pile to draw 2 and meet 1 of them.'
-          : 'Tap the face-down Spirit pile above to draw 2 and ' +
-            'meet 1 of them; the other stays face up.') +
-        ' The Spirit sits in the middle of the ✨ square in your ' +
-        'panorama.</p>';
-    }
-  } else if (b.step === 'spirit_pick') {
-    html = '<p class="so-hint">' + (SO_.selSpirit
-      ? '✨ Tap a highlighted ✨ in your panorama — the Spirit sits ' +
-        'in the middle of that square.'
-      : '✨ Tap one of the drawn Spirits above to meet it.') + '</p>';
-  } else if (b.step === 'deer') {
-    html = '<p class="so-hint">🦌 Tap a hand tile to add it to your ' +
-      'panorama. You draw 2 tiles at the end of your turn.</p>';
-  } else if (b.step === 'beetle') {
-    html = '<p class="so-hint">🪲 Tap a highlighted display tile to ' +
-      'add it to your panorama.</p>';
   }
   document.getElementById('soActions').innerHTML = html;
   const log = document.getElementById('soLog');

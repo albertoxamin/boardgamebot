@@ -201,7 +201,7 @@ def test_npc_game_completes():
 
 def test_bot_wiring():
     import bot as BOT
-    assert BOT.WEB_VER == 168
+    assert BOT.WEB_VER == 169
     assert BOT.AGENTAVENUE_HOW_TO_PLAY_URL == \
         "https://www.youtube.com/watch?v=BrNGWU092Dc"
     sent = []
@@ -234,3 +234,20 @@ def _bot_wiring_body(BOT, sent):
         kb = BOT.agentavenue_keyboard(g)
         assert any("agentavenue" in str(row) or "aa:" in str(row)
                    for row in kb)
+
+
+def test_turn_in_title_game_end_at_top():
+    # Alberto (2026-12-18, via Solstis): turn indicator rides on
+    # the page title to save vertical space, game end shows at
+    # the top.  Agent Avenue had the same duplicated-title banner.
+    root = Path(__file__).resolve().parents[2]
+    js = (root / "assets/agentavenue/scripts"
+          / "agentavenue.js").read_text()
+    html = (root / "assets/shared/flip7.html").read_text()
+    assert "🕵️ Agent Avenue</b>" not in js
+    assert "h1.textContent = '🕵️ Agent Avenue'" in js
+    assert "— ▶️ your turn" in js and "— ▶️ recruit one" in js
+    turn = js.split("getElementById('aaTurn')")[1].split(
+        "getElementById('aaMain')")[0]
+    assert "aa-end" in turn and "wins!" in turn
+    assert "agentavenue.js?v=2" in html

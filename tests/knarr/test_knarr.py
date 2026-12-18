@@ -170,4 +170,20 @@ def test_fb0280_card_descriptions_and_hover_enlarge():
     assert ".kn-card:hover,.kn-card:active{transform:scale(2)" in html
     assert ".kn-dest:hover,.kn-dest:active{transform:scale(1.6)" in html
     assert ".kn-carddesc{" in html
-    assert "knarr.js?v=2" in html
+    assert "knarr.js?v=3" in html
+
+
+def test_turn_in_title_game_end_at_top():
+    # Alberto (2026-12-18, via Solstis): turn indicator rides on
+    # the page title to save vertical space, game end shows at
+    # the top.  Knarr had the same duplicated-title banner.
+    root = Path(__file__).resolve().parents[2]
+    js = (root / "assets/knarr/scripts/knarr.js").read_text()
+    html = (root / "assets/shared/flip7.html").read_text()
+    assert "⛵ Knarr</b>" not in js
+    assert "h1.textContent = '⛵ Knarr'" in js
+    assert "— ▶️ your move" in js and "final round!" in js
+    turn = js.split("getElementById('knTurn')")[1].split(
+        "getElementById('knMain')")[0]
+    assert "kn-end" in turn and "wins!" in turn
+    assert ".kn-end{" in html or ".kn-end" in html

@@ -64,12 +64,18 @@ function yzRender(){
  } else { roll.textContent='🎲 Roll dice'; roll.disabled=false; }
  start.classList.toggle('hidden',!(b.phase==='lobby'&&b.players.some(p=>p.user_id===YZ.user_id)));
  rem.classList.toggle('hidden',!(b.phase==='game_end'));
- // Turn line
+ // Turn rides on the page title; yzTurn is lobby hint / game end only.
  let turn=document.getElementById('yzTurn');
- if(b.phase==='playing') turn.textContent=myTurn?'👉 Your turn':'👉 '+(cur?cur.name:'?')+"'s turn";
- else if(b.phase==='lobby') turn.textContent='🪑 Lobby - anyone taps Start';
- else if(b.phase==='game_end') turn.textContent='🏆 Game over!';
- else turn.textContent='';
+ let h1=document.querySelector('h1');
+ if(h1)h1.textContent='🎲 Yahtzee'+(b.phase==='playing'
+  ?' — '+(myTurn?'👉 Your turn':'👉 '+(cur?cur.name:'?')+"'s turn"):'');
+ if(b.phase==='lobby')turn.textContent='🪑 Lobby - anyone taps Start';
+ else if(b.phase==='game_end'){
+  let win=(b.winners||[]).map(i=>b.players[i]?b.players[i].name:'?');
+  turn.innerHTML='<div class="yz-end"><b>🏆 '+escapeHtml(win.join(' & '))+
+   (win.length===1?' wins!':' win!')+'</b>'+
+   b.players.map(p=>'<div class="yz-end-line">'+escapeHtml(p.name)+': '+p.total+'</div>').join('')+'</div>';
+ } else turn.innerHTML='';
  // Tap a die to mark it for reroll (unmarked dice are kept)
  document.querySelectorAll('#yzDice .ydie').forEach(el=>el.addEventListener('click',()=>{
   if(!myTurn||!t||t.rolls===0||t.rolls>=3)return;

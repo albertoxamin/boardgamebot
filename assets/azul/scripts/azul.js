@@ -188,8 +188,11 @@ function azRender() {
   [join, start, howto, rematch].forEach(el => el.classList.add('hidden'));
   opts.innerHTML = '';
   actions.innerHTML = '';
+  // Turn rides on the page title; the banner row is game-end only.
+  const h1 = document.querySelector('h1');
   if (b.phase === 'lobby') {
-    turn.textContent = '🔷 Azul lobby — ' + b.players.length + '/4 players';
+    if (h1) { h1.textContent = '🔷 Azul'; h1.classList.remove('azmyturn'); }
+    turn.textContent = 'Lobby — ' + b.players.length + '/4 players';
     banner.classList.add('hidden');
     board.innerHTML = '<div class="table azlobby lobby-note">Join, then anyone taps Start.</div>' +
       b.players.map(p => '<div class="azplayer"><div class="azhead">' + escapeHtml(p.name) + '</div></div>').join('');
@@ -201,6 +204,7 @@ function azRender() {
   const head = '🔷 Round ' + b.round + ' · bag ' + b.bag + ' · lid ' + b.lid +
     ' · first: ' + escapeHtml(b.players[b.first_player] ? b.players[b.first_player].name : '?');
   if (b.phase === 'game_end') {
+    if (h1) { h1.textContent = '🔷 Azul'; h1.classList.remove('azmyturn'); }
     turn.textContent = head;
     const winNames = (b.winners || []).map(i => b.players[i] ? b.players[i].name : '?');
     banner.className = 'azturnbanner azwin';
@@ -211,20 +215,19 @@ function azRender() {
     return;
   }
   const cur = b.players[b.current];
-  // Whose turn it is gets its own big banner — it used to hide at the
-  // end of the small info line and was easy to miss.
+  // Whose turn it is rides on the page title (Albert's rule, like
+  // Solstis/Knarr) — the old big banner row is gone. Your own turn
+  // keeps the 👉 and turns the title green (azmyturn) so it stays
+  // hard to miss; the TURNO badge on the current board remains.
   turn.textContent = head;
-  banner.classList.remove('hidden');
-  if (cur && cur.user_id === AZ.user_id) {
-    banner.className = 'azturnbanner azmine';
-    banner.textContent = '👉 Your turn!';
-  } else if (cur) {
-    banner.className = 'azturnbanner azwait';
-    banner.textContent = '⏳ ' + cur.name + "'s turn" +
-      (cur.npc && b.can_act ? ' — you play for them' : '');
-  } else {
-    banner.className = 'azturnbanner azwait';
-    banner.textContent = '⏳ Waiting…';
+  banner.classList.add('hidden');
+  const mine = !!(cur && cur.user_id === AZ.user_id);
+  if (h1) {
+    h1.textContent = '🔷 Azul — ' + (mine ? '👉 Your turn!'
+      : cur ? '⏳ ' + cur.name + "'s turn" +
+              (cur.npc && b.can_act ? ' — you play for them' : '')
+      : '⏳ Waiting…');
+    h1.classList.toggle('azmyturn', mine);
   }
   const picking = b.can_act && !b.pending;
   const facs = b.factories.map(f => {

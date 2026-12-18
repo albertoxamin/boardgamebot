@@ -258,7 +258,7 @@ def test_npc_game_completes_and_tiles_conserved():
 
 def test_bot_wiring():
     import bot as BOT
-    assert BOT.WEB_VER == 169
+    assert BOT.WEB_VER == 170
     sent = []
     orig = (BOT.send, BOT.send_board, BOT.edit, BOT.api)
     BOT.send = lambda *a, **k: sent.append(a) or {"ok": True}
@@ -375,7 +375,7 @@ def test_game_end_at_top_and_less_redundancy():
     actions = js.split("let html = '';")[1].split(
         "getElementById('soActions')")[0]
     assert "wins!" not in actions and "so-hint" not in actions
-    assert ".so-end,.aa-end,.kn-end{" in html
+    assert ".so-end,.aa-end,.kn-end,.yz-end{" in html
     # No display/supplies once the game is over.
     assert "if (b.phase !== 'play') return '';" in js
     # One hint at the top; headings are short labels.

@@ -244,3 +244,16 @@ def test_lobby_has_how_to_play_button():
     html = open(os.path.join(ROOT, "assets", "shared", "flip7.html")).read()
     assert 'id="azHowTo"' in html
     assert "🎥 How to play" in html
+
+
+def test_turn_rides_on_title_no_banner_row():
+    # Albert's rule (2026-12-18, like Solstis/Knarr): turn indicator in
+    # the page title with its emoji, no separate banner row; the banner
+    # element is game-end only, title turns green on your turn.
+    js = open(os.path.join(ROOT, "assets", "azul", "scripts", "azul.js")).read()
+    assert "'🔷 Azul — ' + (mine ? '👉 Your turn!'" in js
+    assert "azmyturn" in js
+    assert "azmine" not in js and "azwait" not in js
+    html = open(os.path.join(ROOT, "assets", "shared", "flip7.html")).read()
+    assert "h1.azmyturn{color:#4ade80}" in html
+    assert "azul.js?v=7" in html

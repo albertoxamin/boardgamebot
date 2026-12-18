@@ -356,10 +356,8 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .azplayer.azcurrent{border:2px solid #f59e0b;box-shadow:0 0 14px #f59e0b99}
 .azturnbadge{background:#f59e0b;color:#111;border-radius:999px;padding:1px 8px;font-size:12px;font-weight:900}
 .azturnbanner{font-size:20px;font-weight:900;text-align:center;border-radius:10px;padding:10px;margin-bottom:8px}
-.azturnbanner.azmine{background:#16a34a;color:#fff;animation:azturnpulse 1.6s ease-in-out infinite}
-.azturnbanner.azwait{background:#1e293b;color:#fbbf24;border:1px solid #f59e0b}
 .azturnbanner.azwin{background:#f59e0b;color:#111}
-@keyframes azturnpulse{0%,100%{box-shadow:0 0 6px #22c55e66}50%{box-shadow:0 0 18px 4px #22c55eaa}}
+h1.azmyturn{color:#4ade80}
 .azboard{position:relative;width:100%;aspect-ratio:740/484;background:linear-gradient(#0f172a33,#0f172a33),url(/assets/azul/images/azul_assets/img/playerboard1.webp) center/100% 100% no-repeat;border-radius:8px}
 .azpos{position:absolute}
 .azpos .aztile{width:100%;height:100%}
@@ -990,9 +988,10 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .soboard{background:linear-gradient(rgba(10,40,60,.88),rgba(10,40,60,.88)),url(/assets/solstis/images/solstis-texture.webp) center/cover;border:1px solid #475569;border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px}
 .soturn{font-size:18px;font-weight:700}
 .soturn:empty{display:none}
-.so-end,.aa-end,.kn-end{background:#92400e;border:1px solid #fbbf24;border-radius:10px;padding:10px 12px;text-align:center}
-.so-end b,.aa-end b,.kn-end b{font-size:20px}
-.so-end-line,.kn-end-line{font-size:13px;font-weight:700;margin-top:3px}
+.so-end,.aa-end,.kn-end,.yz-end{background:#92400e;border:1px solid #fbbf24;border-radius:10px;padding:10px 12px;text-align:center}
+.so-end b,.aa-end b,.kn-end b,.yz-end b{font-size:20px}
+.so-end-line,.kn-end-line,.yz-end-line{font-size:13px;font-weight:700;margin-top:3px}
+#yzTurn:empty{display:none}
 .somain,.soplayers,.soactions{width:100%}
 .so-section{font-weight:800;margin:6px 0 4px;font-size:13px}
 .so-display{display:flex;gap:8px;flex-wrap:wrap}
@@ -1467,14 +1466,14 @@ window.PXSCROLL={
   <script data-cfasync="false" src="/assets/leaves/scripts/leaves.js?v=7"></script>
   <script data-cfasync="false" src="/assets/lsd/scripts/lsd.js?v=6"></script>
   <script data-cfasync="false" src="/assets/spots/scripts/spots.js?v=17"></script>
-  <script data-cfasync="false" src="/assets/yahtzee/scripts/yahtzee.js?v=5"></script>
+  <script data-cfasync="false" src="/assets/yahtzee/scripts/yahtzee.js?v=6"></script>
   <script data-cfasync="false" src="/assets/fliptoons/scripts/fliptoons.js?v=13"></script>
 <script data-cfasync="false" src="/assets/castlecombo/scripts/castlecombo-faces.js?v=2"></script>
 <script data-cfasync="false" src="/assets/castlecombo/scripts/castlecombo.js?v=8"></script>
 <script data-cfasync="false" src="/assets/tornado/scripts/tornado.js?v=6"></script>
 <script data-cfasync="false" src="/assets/artichokes/scripts/artichokes.js?v=14"></script>
 <script data-cfasync="false" src="/assets/fellowship/scripts/fellowship.js?v=9"></script>
-<script data-cfasync="false" src="/assets/azul/scripts/azul.js?v=6"></script>
+<script data-cfasync="false" src="/assets/azul/scripts/azul.js?v=7"></script>
 <script data-cfasync="false" src="/assets/toybattle/scripts/toybattle.js?v=4"></script>
 <script data-cfasync="false" src="/assets/tokaidoduo/scripts/tokaidoduo.js?v=7"></script>
 <script data-cfasync="false" src="/assets/altay/scripts/altay.js?v=9"></script>

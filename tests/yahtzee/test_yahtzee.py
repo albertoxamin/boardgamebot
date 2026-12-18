@@ -147,6 +147,18 @@ def test_lobby_has_how_to_play_button():
     assert "🎥 How to play" in html
 
 
+def test_turn_rides_on_title_no_turn_row():
+    # Albert's rule (2026-12-18, like Solstis/Knarr): turn indicator in
+    # the page title with its emoji; yzTurn is lobby hint / game-end
+    # banner only and hides when empty during play.
+    js = open(os.path.join(ROOT, "assets", "yahtzee", "scripts", "yahtzee.js")).read()
+    assert "'🎲 Yahtzee'+(b.phase==='playing'" in js
+    assert "yz-end" in js
+    html = open(os.path.join(ROOT, "assets", "shared", "flip7.html")).read()
+    assert "#yzTurn:empty{display:none}" in html
+    assert "yahtzee.js?v=6" in html
+
+
 if __name__ == "__main__":
     for name, fn in sorted(list(globals().items())):
         if name.startswith("test_"):

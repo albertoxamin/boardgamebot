@@ -35,6 +35,7 @@ import harvest as HV
 import rivervalleyglassworks as RV
 import knarr as KN
 import agentavenue as AA
+import solstis as SO
 import game_registry as GR
 import web_assets
 from game_modules.leaves import LEAVES_MODULE
@@ -50,7 +51,7 @@ STATE_FILE = os.environ.get("FLIP7_STATE") or os.path.join(
 #                     -> legacy Telegram HTML5 Game; currently unused (no
 #                     /play command sends a game message)
 WEB_URL = os.environ.get("FLIP7_WEB_URL", "")
-WEB_VER = 165
+WEB_VER = 166
 GAME_URL = os.environ.get("FLIP7_GAME_URL", "")
 GAME_SHORT_NAME = os.environ.get("FLIP7_GAME_SHORT_NAME", "")
 # Mini App assets: per-game scripts in assets/<game>/scripts/, per-game
@@ -492,6 +493,7 @@ NPC_PLAYERS = {
     "rivervalleyglassworks": lambda uid=NPC_ID, name="🤖 NPC": {**RV.new_player(uid, name), **_npc_player(uid, name)},
     "knarr": lambda uid=NPC_ID, name="🤖 NPC": {**KN.new_player(uid, name), **_npc_player(uid, name)},
     "agentavenue": lambda uid=NPC_ID, name="🤖 NPC": {**AA.new_player(uid, name), **_npc_player(uid, name)},
+    "solstis": lambda uid=NPC_ID, name="🤖 NPC": {**SO.new_player(uid, name), **_npc_player(uid, name)},
 }
 
 
@@ -6526,6 +6528,190 @@ def agentavenue_api_move(state, chat_id, user_id, body):
     agentavenue_render(g, ev); return ev, None
 
 
+# ============================================================ Solstis
+SOLSTIS_RULES = SO.RULES
+
+def solstis_get(state, chat_id):
+    return state.setdefault("solstis", {}).get(str(chat_id))
+
+def solstis_actor_idx(g, uid):
+    cur = SO.current_player(g)
+    if cur is None:
+        return None
+    idx = g["players"].index(cur)
+    return idx if cur["user_id"] == uid or _is_npc(cur) else None
+
+def solstis_board_text(g):
+    return SO.render_text(g)
+
+def solstis_keyboard(g):
+    chat_id = g["chat_id"]
+    ct = g.get("chat_type") or ("supergroup" if int(chat_id) < 0 else "private")
+    wk = web_keyboard(ct, chat_id, game="solstis") or []
+    if g["phase"] == "lobby":
+        kb = [[{"text": "🙋 Join Solstis",
+                "callback_data": f"so:join:{chat_id}"}]]
+        if can_add_npc("solstis", g):
+            kb.append([{"text": "🤖 Add NPC",
+                        "callback_data": f"so:npc:{chat_id}"}])
+        if can_remove_player(g):
+            kb.extend(remove_player_rows("so", g))
+        kb.append([{"text": "▶️ Start game",
+                    "callback_data": f"so:start:{chat_id}"}])
+        return kb + wk
+    if g["phase"] == "game_end":
+        return [[{"text": "🔄 Rematch!",
+                  "callback_data": f"so:rematch:{chat_id}"}]] + wk
+    # No action buttons in chat: capture options would reveal which
+    # private hand tile matches which display tile.  Play by tapping
+    # tiles in the Mini App (button below).
+    return wk
+
+def solstis_render(g, events=None):
+    ev = list(events or [])
+    SO.autoplay_npcs(g)
+    lines = [html.escape(e) for e in ev[-8:] if e]
+    lines += _turn_ping_lines(g, SO.current_player(g))
+    text = "\n".join(lines + [solstis_board_text(g)])
+    _send_game_board(g, "solstis", text, solstis_keyboard(g))
+
+def solstis_board_json(g, viewer_id=None):
+    cur0 = SO.current_player(g)
+    if cur0 is not None and _is_npc(cur0):
+        solstis_render(g, [])
+    me = next((i for i, p in enumerate(g["players"])
+               if p["user_id"] == viewer_id), None)
+    cur = SO.current_player(g)
+    actor = g["players"].index(cur) if cur is not None else None
+    npc_turn = cur is not None and _is_npc(cur)
+    view = me if me is not None else -1
+    if g["players"]:
+        board = SO.state_for_player(g, view)
+    else:
+        board = {"phase": g.get("phase"), "players": []}
+    can_act = (board.get("phase") == "play"
+               and (me == actor or npc_turn))
+    board.update({"chat_id": g.get("chat_id"), "actor": actor,
+                  "can_act": can_act, "is_player": me is not None,
+                  "me": me if me is not None else 0,
+                  "max_players": SO.MAX_PLAYERS, "rules": SO.RULES,
+                  "log": board.get("events", [])})
+    return board
+
+def handle_solstis(state, msg, cmd, text, uid, name):
+    chat_id = msg["chat"]["id"]
+    games = state.setdefault("solstis", {})
+    g = games.get(str(chat_id))
+    parts = text.split()
+    if cmd == "/solstis_rules":
+        send(chat_id, SO.RULES); return True
+    if cmd == "/solstis":
+        if not g:
+            g = SO.new_game(chat_id, uid, name)
+            g["chat_type"] = msg.get("chat", {}).get("type", "private")
+            games[str(chat_id)] = g
+            solstis_render(g, [f"🏔️ Solstis game created by {name}!"])
+        else:
+            g["chat_type"] = g.get("chat_type") or msg.get("chat", {}).get("type", "private")
+            solstis_render(g)
+        return True
+    if not g:
+        send(chat_id, "No Solstis game here yet - send /solstis to create one.")
+        return True
+    g["chat_type"] = g.get("chat_type") or msg.get("chat", {}).get("type", "private")
+    if cmd == "/solstis_join":
+        if g["phase"] != "lobby":
+            send(chat_id, "⛔ Game already started.")
+        elif any(p["user_id"] == uid for p in g["players"]):
+            send(chat_id, "You're already in!")
+        elif len(g["players"]) >= SO.MAX_PLAYERS:
+            send(chat_id, "⛔ Solstis is 2 players (full).")
+        else:
+            g["players"].append(SO.new_player(uid, name))
+            send(chat_id, f"🙋 <b>{name}</b> joined Solstis.")
+            solstis_render(g)
+        return True
+    if cmd == "/solstis_join_npc":
+        err = add_npc("solstis", g)
+        send(chat_id, err or "🤖 NPC joined - it plays by itself!")
+        if not err:
+            solstis_render(g)
+        return True
+    if cmd == "/solstis_start":
+        if g["phase"] != "lobby":
+            send(chat_id, "Already started.")
+        else:
+            err = SO.start_game(g)
+            send(chat_id, f"⛔ {err}" if err else "🏔️ Solstis started!")
+            if not err:
+                solstis_render(g)
+        return True
+    if cmd == "/solstis_rematch":
+        ev, err = rematch_game(state, "solstis", chat_id, uid)
+        send(chat_id, f"⛔ {err}" if err else "🔄 Rematch!")
+        return True
+    if cmd == "/solstis_cancel":
+        if uid != g.get("created_by"):
+            send(chat_id, "⛔ Only the creator can cancel.")
+        else:
+            games.pop(str(chat_id), None)
+            send(chat_id, "🗑 Solstis game cancelled.")
+        return True
+    if cmd == "/solstis_act":
+        actor = solstis_actor_idx(g, uid)
+        if actor is None:
+            send(chat_id, "⛔ Not your turn."); return True
+        if len(parts) < 2:
+            send(chat_id, "Usage: /solstis_act <action_id>"); return True
+        err = SO.apply_action(g, actor, parts[1])
+        if err:
+            send(chat_id, f"⛔ {err}"); return True
+        solstis_render(g); return True
+    return False
+
+def solstis_api_move(state, chat_id, user_id, body):
+    g = solstis_get(state, chat_id)
+    if not g:
+        return [], "no Solstis game in that chat"
+    action = body.get("action"); ev = []
+    if action == "join":
+        if g["phase"] != "lobby":
+            return [], "already started"
+        if any(p["user_id"] == user_id for p in g["players"]):
+            return ev, None
+        if len(g["players"]) >= SO.MAX_PLAYERS:
+            return [], "Solstis is 2 players (full)"
+        iu_name = (init_user(body.get("init_data", "")) or (None, "Player"))[1]
+        g["players"].append(SO.new_player(user_id, iu_name)); ev.append("joined")
+    elif action in ("npc", "join_npc"):
+        if g["phase"] != "lobby":
+            return [], "already started"
+        err = add_npc("solstis", g)
+        if err:
+            return [], err
+        ev.append("npc joined")
+    elif action == "start":
+        if g["phase"] != "lobby":
+            return [], "already started"
+        err = SO.start_game(g)
+        if err:
+            return [], err
+        ev.append("started")
+    elif action in ("act", "move"):
+        actor = solstis_actor_idx(g, user_id)
+        if actor is None:
+            return [], "not your turn"
+        choice = str(body.get("choice") or body.get("action_id") or "")
+        err = SO.apply_action(g, actor, choice)
+        if err:
+            return [], err
+    elif action == "rematch":
+        return rematch_game(state, "solstis", chat_id, user_id)
+    else:
+        return [], "unknown action"
+    solstis_render(g, ev); return ev, None
+
+
 FUGU_RULES = FG.RULES
 FG_LEN = 4
 # FB-0191: same tutorial Annalisa linked for the Mini App lobby button
@@ -8235,7 +8421,8 @@ RENDERERS = {"games": render, "regicide": rg_render, "odin": odin_render,
                    "harvest": harvest_render,
                    "rivervalleyglassworks": rvg_render,
                    "knarr": knarr_render,
-                   "agentavenue": agentavenue_render}
+                   "agentavenue": agentavenue_render,
+                   "solstis": solstis_render}
 
 RULES_BY_KEY = {"games": RULES, "regicide": REGICIDE_RULES, "odin": ODIN_RULES,
                 "leaves": LEAVES_MODULE.rules(), "lsd": LSD_RULES, "spots": SPOTS_RULES,
@@ -8251,7 +8438,8 @@ RULES_BY_KEY = {"games": RULES, "regicide": REGICIDE_RULES, "odin": ODIN_RULES,
                     "lodge": LG.RULES, "cafebaras": CB.RULES,
                     "rivervalleyglassworks": RVG_RULES,
                     "knarr": KNARR_RULES,
-                    "agentavenue": AGENTAVENUE_RULES}
+                    "agentavenue": AGENTAVENUE_RULES,
+                    "solstis": SOLSTIS_RULES}
 
 
 def guide_payload(key):
@@ -8292,6 +8480,7 @@ PLAYER_MAKERS = {
     "rivervalleyglassworks": lambda u, n: RV.new_player(u, n),
     "knarr": lambda u, n: KN.new_player(u, n),
     "agentavenue": lambda u, n: AA.new_player(u, n),
+    "solstis": lambda u, n: SO.new_player(u, n),
 }
 
 GAME_MAKERS = {"games": G.new_game, "regicide": R.new_game, "odin": O.new_game,
@@ -8309,7 +8498,8 @@ GAME_MAKERS = {"games": G.new_game, "regicide": R.new_game, "odin": O.new_game,
                    "harvest": HV.new_game,
                    "rivervalleyglassworks": RV.new_game,
                    "knarr": KN.new_game,
-                   "agentavenue": AA.new_game}
+                   "agentavenue": AA.new_game,
+                   "solstis": SO.new_game}
 
 
 def rematch_game(state, key, chat_id, uid):
@@ -8466,6 +8656,10 @@ def handle_command(state, msg):
         return
     if cmd.startswith("/agentavenue"):
         if handle_agentavenue(state, msg, cmd, text, uid, name):
+            return
+        return
+    if cmd.startswith("/solstis"):
+        if handle_solstis(state, msg, cmd, text, uid, name):
             return
         return
     if cmd.startswith("/lodge"):
@@ -9428,6 +9622,46 @@ def handle_callback(state, cb):
         answer_cb(cb["id"], err or "Done")
         if not err:
             agentavenue_render(g)
+        return
+    if data.startswith("so:"):
+        g = solstis_get(state, chat_id)
+        if not g:
+            return answer_cb(cb["id"], "No Solstis game here.")
+        parts = data.split(":", 3)
+        action = parts[1] if len(parts) > 1 else ""
+        if action == "join":
+            if g["phase"] != "lobby": return answer_cb(cb["id"], "Already started.")
+            if any(p["user_id"] == uid for p in g["players"]): return answer_cb(cb["id"], "Already in.")
+            if len(g["players"]) >= SO.MAX_PLAYERS: return answer_cb(cb["id"], "Full.")
+            g["players"].append(SO.new_player(uid, cb["from"].get("first_name") or "Player"))
+            answer_cb(cb["id"], "Joined!"); solstis_render(g); return
+        if action == "npc":
+            err = add_npc("solstis", g)
+            answer_cb(cb["id"], err or "🤖 NPC joined")
+            if not err: solstis_render(g)
+            return
+        if action == "rm":
+            if handle_remove_player(cb, g, "so", solstis_render):
+                return
+        if action == "start":
+            if g["phase"] != "lobby": return answer_cb(cb["id"], "Already started.")
+            err = SO.start_game(g)
+            if err: return answer_cb(cb["id"], err)
+            answer_cb(cb["id"], "Started!"); solstis_render(g); return
+        if action == "rematch":
+            ev, err = rematch_game(state, "solstis", chat_id, uid)
+            answer_cb(cb["id"], err or "Rematch!")
+            if not err: save_state(state)
+            return
+        actor = solstis_actor_idx(g, uid)
+        if actor is None: return answer_cb(cb["id"], "Not your turn.")
+        if action == "act":
+            err = SO.apply_action(g, actor, parts[3] if len(parts) > 3 else "")
+        else:
+            return answer_cb(cb["id"], "Unknown button.")
+        answer_cb(cb["id"], err or "Done")
+        if not err:
+            solstis_render(g)
         return
     if data.startswith("fg:"):
         g = fugu_get(state, chat_id)
@@ -11443,6 +11677,26 @@ def start_web_server(state):
                     board = agentavenue_board_json(g, uid) if g else None
                 return self._send(200 if board else 404, {"ok": bool(board), "game": board})
 
+            if u.path == "/api/solstis/mygames":
+                q = urllib.parse.parse_qs(u.query)
+                uid = verify_init_data(q.get("init_data", [""])[0])
+                if uid is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                with STATE_LOCK:
+                    games = [solstis_board_json(g, uid) for g in state.get("solstis", {}).values()
+                             if any(p["user_id"] == uid for p in g["players"])]
+                return self._send(200, {"ok": True, "games": games})
+            if u.path == "/api/solstis/game":
+                q = urllib.parse.parse_qs(u.query)
+                uid = verify_init_data(q.get("init_data", [""])[0])
+                if uid is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                chat_id = q.get("chat_id", [""])[0]
+                with STATE_LOCK:
+                    g = solstis_get(state, chat_id)
+                    board = solstis_board_json(g, uid) if g else None
+                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+
             if u.path == "/api/lodge/mygames":
                 q = urllib.parse.parse_qs(u.query)
                 uid = verify_init_data(q.get("init_data", [""])[0])
@@ -12457,6 +12711,53 @@ def start_web_server(state):
                     events, err = agentavenue_api_move(state, chat_id, uid, body)
                     g = agentavenue_get(state, chat_id)
                     board = agentavenue_board_json(g, uid) if g else None
+                    save_state(state)
+                return self._send(200 if not err else 400,
+                                  {"ok": not err, "error": err, "events": events, "game": board})
+
+            if path in ("/api/solstis/create", "/api/solstis/move"):
+                try:
+                    body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+                except Exception:
+                    return self._send(400, {"ok": False, "error": "bad json"})
+                iu = init_user(body.get("init_data", ""))
+                if iu is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                uid, name, start_param, chat_instance = iu
+                if path == "/api/solstis/create":
+                    chat_id = None
+                    for cand in (start_param, str(body.get("chat_id") or ""), chat_instance):
+                        cand = str(cand)
+                        if cand.startswith("solstis"):
+                            cand = cand[len("solstis"):]
+                        try:
+                            chat_id = int(cand)
+                            break
+                        except (TypeError, ValueError):
+                            continue
+                    if not chat_id:
+                        return self._send(400, {"ok": False, "error": "open the Mini App from a chat (startapp link)"})
+                    with STATE_LOCK:
+                        g = solstis_get(state, chat_id)
+                        if g and g["phase"] != "game_end":
+                            return self._send(200, {"ok": True, "game": solstis_board_json(g, uid), "created": False})
+                        g = SO.new_game(chat_id, uid, name)
+                        g["chat_type"] = "supergroup" if chat_id < 0 else "private"
+                        state.setdefault("solstis", {})[str(chat_id)] = g
+                        solstis_render(g, [f"🏔️ Solstis game created by {html.escape(name)} via Mini App!"])
+                        save_state(state)
+                        board = solstis_board_json(g, uid)
+                    return self._send(200, {"ok": True, "game": board, "created": True})
+                chat_id = body.get("chat_id")
+                if not chat_id and str(start_param).startswith("solstis"):
+                    try:
+                        chat_id = int(str(start_param)[len("solstis"):])
+                    except ValueError:
+                        pass
+                with STATE_LOCK:
+                    events, err = solstis_api_move(state, chat_id, uid, body)
+                    g = solstis_get(state, chat_id)
+                    board = solstis_board_json(g, uid) if g else None
                     save_state(state)
                 return self._send(200 if not err else 400,
                                   {"ok": not err, "error": err, "events": events, "game": board})

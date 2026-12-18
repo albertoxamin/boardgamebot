@@ -787,6 +787,37 @@ App: board button = `?startapp=agentavenue<chat>` (private chats use
 `?app=agentavenue`). Engine: `agentavenue.py`; tests in
 `tests/agentavenue/test_agentavenue.py`.
 
+## Solstis (2 players)
+
+A digital adaptation of *Solstis* (Bruno Cathala & Corentin Lebrat,
+Lumberjacks Studio, 2024) — capture Land tiles from the display by
+matching row colour or column number, rebuild the 48-tile mountain
+panorama (purple 4-7, pink 3-8, blue 2-9, green/orange/red 1-10),
+place Rainbows on a failed second chance, meet Spirits on 2x2
+squares (plain Spirits act at once, blue Spirits score at the end)
+and light the 9 peak fires by connecting them to the bottom row.
+Tile/spirit art was extracted from
+[the BGA table](https://boardgamearena.com/tableview?table=964968258)
+into `assets/solstis/`, the cover at
+`assets/shared/images/covers/solstis.jpg`, BGA sources at
+`sources/solstis/bga/`, and a self-written rules summary at
+`assets/solstis/rulebook.pdf`.
+
+Rules notes: the Evil Spirit and the Firefly expansion were both
+disabled on that BGA table and are not implemented yet (their
+spirit art is already in the sheet); solo mode is not implemented
+either — the NPC plays the second seat. Hands are private, so the
+Telegram board carries no capture buttons (they would reveal which
+hand tile matches which display tile); play by tapping tiles in
+the Mini App.
+
+Text commands: `/solstis`, `/solstis_join`, `/solstis_join_npc`,
+`/solstis_start`, `/solstis_act <action_id>`, `/solstis_rules`,
+`/solstis_cancel` (creator) and `/solstis_rematch`. Mini
+App: board button = `?startapp=solstis<chat>` (private chats use
+`?app=solstis`). Engine: `solstis.py`; tests in
+`tests/solstis/test_solstis.py`.
+
 ## Files
 
 - `game.py` – pure engine: deck, scoring, bust/Flip 7, actions, rounds.
@@ -803,6 +834,7 @@ App: board button = `?startapp=agentavenue<chat>` (private chats use
 - `rivervalleyglassworks.py` – pure engine: satchel/lake drafting, river place-and-gather, glassworks fill, overflow and scoring.
 - `knarr.py` – pure engine: Viking recruiting columns, destination exploration, bracelet trading, reputation and the 40 VP end.
 - `agentavenue.py` – pure engine: offer/recruit agent cards, meeple chase on the 14-space street, Codebreaker/Daredevil ends.
+- `solstis.py` – pure engine: tile capture, panorama, rainbows, spirits, fires and scoring.
 - `yahtzee.py` – pure engine: dice, scorecard, turns, scoring.
 - `fliptoons.py` – pure engine: deck, grid, abilities, market, final flip.
 - `tornado.py` – pure engine: boats, decks, courses, ranks, movement, Grand Prix.
@@ -844,6 +876,7 @@ App: board button = `?startapp=agentavenue<chat>` (private chats use
 - `tests/rivervalleyglassworks/test_rivervalleyglassworks.py` – River Valley Glassworks engine/autoplay/wiring tests: `python3 -m pytest tests/rivervalleyglassworks/test_rivervalleyglassworks.py`
 - `tests/knarr/test_knarr.py` – Knarr engine tests: `python3 -m pytest tests/knarr/test_knarr.py`
 - `tests/agentavenue/test_agentavenue.py` – Agent Avenue engine tests: `python3 -m pytest tests/agentavenue/test_agentavenue.py`
+- `tests/solstis/test_solstis.py` – Solstis engine tests: `python3 -m pytest tests/solstis/test_solstis.py`
 - `assets/shared/flip7.html` – Mini App shell for all games (synced; one page, per-game view scripts)
 - `assets/yahtzee/scripts/yahtzee.js` – Yahtzee Mini App view (synced)
 - `assets/regicide/scripts/regicide.js` – Regicide Mini App view (synced, viewer-filtered hands)

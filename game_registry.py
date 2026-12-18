@@ -363,6 +363,21 @@ GAME_SPECS = (
         module="agentavenue", web_module="agentavenue",
         static_assets=("agentavenue.js",),
     ),
+    GameSpec(
+        key="solstis", name="🏔️ Solstis", command="/solstis",
+        join_command="/solstis_join",
+        description="tile-capture mountain panorama, spirits & fires",
+        help_commands=("/solstis_join", "/solstis_join_npc",
+                       "/solstis_start", "/solstis_act",
+                       "/solstis_cancel", "/solstis_rules",
+                       "/solstis_rematch"),
+        web_label="🎮 Play Solstis (HTML)", callback_prefix="so",
+        min_players=2, max_players=2,
+        npc_full="⛔ Solstis is 2 players (full).",
+        rematch_phases=("game_end",), cover="solstis.jpg",
+        module="solstis", web_module="solstis",
+        static_assets=("solstis.js",),
+    ),
 )
 
 

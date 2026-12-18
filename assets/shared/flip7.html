@@ -985,6 +985,48 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .aa-actbtn.aa-mode-on{background:#b45309;color:#fff}
 .aa-hint{font-size:12px;color:#cbd5e1;width:100%}
 @media (max-width:600px){.aa-player{min-width:100%}.aa-card{width:64px}.aa-card.aa-mini{width:46px}}
+
+.soboard{background:linear-gradient(rgba(10,40,60,.88),rgba(10,40,60,.88)),url(/assets/solstis/images/solstis-texture.webp) center/cover;border:1px solid #475569;border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px}
+.soturn{font-size:18px;font-weight:700}
+.somain,.soplayers,.soactions{width:100%}
+.so-section{font-weight:800;margin:6px 0 4px;font-size:13px}
+.so-display{display:flex;gap:8px;flex-wrap:wrap}
+.so-stack{position:relative;width:58px;aspect-ratio:180/269;flex:none}
+.so-stack .so-tile{position:absolute;inset:0;width:100%}
+.so-stack .so-under{transform:translate(-5px,7px);filter:brightness(.75)}
+.so-tile{width:58px;aspect-ratio:180/269;background-image:url(/assets/solstis/images/solstis-cards.webp);background-size:1000% 600%;background-repeat:no-repeat;border-radius:6px;border:1px solid #334155;flex:none;position:relative}
+.so-tile.so-mini{width:38px}
+.so-tile.so-placed{position:absolute;inset:0;width:100%;height:100%;border:none;border-radius:0}
+.so-tile.so-target{box-shadow:0 0 0 3px #fbbf24}
+.so-tile.so-selected{box-shadow:0 0 0 3px #f97316;filter:brightness(1.12);transform:translateY(-5px)}
+.so-tile.so-dim{filter:brightness(.85)}
+.so-clickable{cursor:pointer}
+.so-clickable:hover{filter:brightness(1.14) drop-shadow(0 0 4px #fbbf24)}
+.so-supplies{display:flex;gap:14px;flex-wrap:wrap;align-items:flex-end;margin-top:8px}
+.so-supply{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;font-weight:700}
+.so-spirit{width:52px;aspect-ratio:116/200;background-image:url(/assets/solstis/images/solstis-spirits.webp);background-size:2000% 100%;background-repeat:no-repeat;border-radius:6px;border:1px solid #334155;flex:none}
+.so-spirit.so-target{box-shadow:0 0 0 3px #fbbf24}
+.so-spirit-mini{width:30px}
+.so-spirit-fill{width:100%;height:100%;border:none}
+.so-players,.soplayers{display:flex;flex-direction:column;gap:8px}
+.so-player{background:#0a2a3acc;border:1px solid #334155;border-radius:8px;padding:8px;font-size:12px}
+.so-player.so-current{border-color:#fbbf24;box-shadow:0 0 0 1px #fbbf24 inset}
+.so-phead{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px}
+.so-pill{background:#1e293b;border:1px solid #475569;border-radius:999px;padding:2px 8px}
+.so-panorama{position:relative;display:grid;grid-template-columns:repeat(10,1fr);width:min(560px,100%);margin:0 auto;border-radius:8px;overflow:hidden;background:#7dd3fc33}
+.so-cell{position:relative;aspect-ratio:180/269;background-image:url(/assets/solstis/images/solstis-cards-bg.webp);background-size:1000% 600%;background-repeat:no-repeat;opacity:.55}
+.so-cell.so-void{background:none;opacity:1}
+.so-cell.so-target{opacity:1;box-shadow:inset 0 0 0 3px #fbbf24;cursor:pointer}
+.so-spirit-on{position:absolute;width:8.5%;aspect-ratio:116/200;transform:translate(-50%,-50%);pointer-events:none;filter:drop-shadow(0 2px 3px #000a);z-index:2}
+.so-square-target{position:absolute;width:34px;height:34px;transform:translate(-50%,-50%);border:3px dashed #fbbf24;border-radius:50%;background:#0008;display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:3;font-size:16px}
+.so-spiritlist{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.so-spiritchip{display:inline-flex;align-items:center;gap:5px;background:#1e293b;border:1px solid #475569;border-radius:8px;padding:3px 8px 3px 3px}
+.so-hand{display:flex;gap:8px;flex-wrap:wrap}
+.so-line{margin-top:4px}
+.soactions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.so-actbtn{max-width:100%}
+.so-hint{font-size:12px;color:#cbd5e1;width:100%}
+@media (max-width:600px){.so-tile{width:50px}.so-stack{width:50px}.so-spirit{width:46px}}
 </style></head><body>
 <h1>🎴 Flip 7</h1>
 <button id="guideBtn" class="guide-btn hidden" type="button" aria-label="How to play">?</button>
@@ -1295,6 +1337,17 @@ button:disabled{opacity:.45;cursor:not-allowed}
   <button class="primary hidden" id="aaHowTo">🎥 How to play</button>
   <div class="log" id="aaLog"></div>
 </div>
+<div id="solstis" class="hidden soboard">
+  <div id="soTurn" class="soturn"></div>
+  <div id="soMain" class="somain"></div>
+  <div id="soPlayers" class="soplayers"></div>
+  <div id="soActions" class="soactions"></div>
+  <button class="primary hidden" id="soJoin">🙋 Join Solstis</button>
+  <button class="primary hidden" id="soNpc">🤖 Add NPC</button>
+  <button class="primary hidden" id="soStart">🎮 Start game</button>
+  <button class="primary hidden" id="soRematch">🔄 Rematch!</button>
+  <div class="log" id="soLog"></div>
+</div>
 <div id="lodge" class="hidden ldboard">
   <div id="ldTurn" class="ldturn"></div>
   <div id="ldDisplay" class="lddisplay"></div>
@@ -1379,7 +1432,7 @@ window.PXSCROLL={
  }
 };
 </script>
-  <script data-cfasync="false" src="/assets/shared/scripts/flip7.js?v=36"></script>
+  <script data-cfasync="false" src="/assets/shared/scripts/flip7.js?v=37"></script>
   <script data-cfasync="false" src="/assets/regicide/scripts/regicide.js?v=20"></script>
 
   <script data-cfasync="false" src="/assets/odin/scripts/odin.js?v=11"></script>
@@ -1408,4 +1461,5 @@ window.PXSCROLL={
 <script data-cfasync="false" src="/assets/rivervalleyglassworks/scripts/rivervalleyglassworks.js?v=8"></script>
 <script data-cfasync="false" src="/assets/knarr/scripts/knarr.js?v=2"></script>
 <script data-cfasync="false" src="/assets/agentavenue/scripts/agentavenue.js?v=1"></script>
+<script data-cfasync="false" src="/assets/solstis/scripts/solstis.js?v=1"></script>
 </body></html>

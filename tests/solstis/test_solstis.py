@@ -286,3 +286,17 @@ def test_bot_wiring():
         assert BOT.guide_payload("solstis")["ok"]
     finally:
         BOT.send, BOT.send_board, BOT.edit, BOT.api = orig
+
+
+def test_rulebook_saved_and_button_links_it():
+    # FB-0283: Annalisa's Solstis rulebook is saved in assets, and the
+    # generic 📖 rulebook button (assets/<dir>/rulebook.pdf, dir from
+    # the panelKeys map in flip7.js) points at it.
+    root = Path(__file__).resolve().parents[2]
+    rb = root / "assets" / "solstis" / "rulebook.pdf"
+    assert rb.read_bytes()[:5] == b"%PDF-"
+    assert rb.stat().st_size > 1000000
+    js = (root / "assets" / "shared" / "scripts" / "flip7.js").read_text(
+        encoding="utf-8")
+    assert "solstis:'solstis'" in js
+    assert "assets/'+dir+'/rulebook.pdf" in js

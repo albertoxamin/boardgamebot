@@ -1,5 +1,6 @@
 const SO_ = {chat_id: null, init: '', board: null, timer: null,
-  pending: false, retry: null, sig: '', selHand: null, selSpirit: null};
+  pending: false, retry: null, sig: '', selHand: null, selSpirit: null,
+  prev: null, fresh: null, animating: false};
 // Panorama rows top to bottom: [colour, first col, last col].
 const SO_ROWS = [['purple', 3, 6], ['pink', 2, 7], ['blue', 1, 8],
   ['green', 0, 9], ['orange', 0, 9], ['red', 0, 9]];
@@ -55,6 +56,30 @@ function soSpirit(type, cls, attrs) {
     `title="${s[1]} — ${s[2]}"></div>`;
 }
 
+// Snapshot of everything that can newly appear, so a re-render can
+// animate only what just changed (placed/revealed/drawn tiles and
+// Spirits) instead of replaying on every poll or selection tap.
+function soSnapshot(b) {
+  const placed = new Set(), spirits = new Set();
+  (b.players || []).forEach((p, i) => {
+    Object.keys(p.panorama || {}).forEach(k =>
+      placed.add(i + ':' + k + ':' + p.panorama[k]));
+    (p.spirits || []).forEach(s =>
+      spirits.add(i + ':' + s.type + ':' + s.r + ',' + s.c));
+  });
+  const me = b.is_player ? (b.players[b.me] || {}) : {};
+  return {placed: placed, spirits: spirits,
+    display: new Set((b.display || []).map(s =>
+      s.tile.r + ',' + s.tile.c)),
+    hand: new Set((me.hand || []).map(t => t.r + ',' + t.c)),
+    faceup: new Set(b.spirit_faceup || []),
+    second: b.second_tile ? b.second_tile.r + ',' + b.second_tile.c : null,
+    drawn: new Set(b.drawn_spirits || [])};
+}
+function soFresh(kind, key) {
+  return !!(SO_.fresh && SO_.fresh[kind] && SO_.fresh[kind].has(key));
+}
+
 function soPanorama(b, p, i) {
   const mine = b.is_player && i === b.me;
   const rainbowTargets = {};
@@ -78,14 +103,17 @@ function soPanorama(b, p, i) {
         `${(r / 5 * 100).toFixed(2)}%" ` +
         (target ? `data-so-act="${target}" ` : '') +
         `title="${SO_ROWS[r][0]} ${c + 1}">` +
-        (occ === 'land' ? soTile({r: r, c: c}, 'so-placed')
-          : occ === 'rainbow' ? soTile('rainbow', 'so-placed') : '') +
+        (occ ? soTile(occ === 'land' ? {r: r, c: c} : 'rainbow',
+          'so-placed' + (soFresh('placed', i + ':' + key + ':' + occ)
+            ? ' so-anim-in' : '')) : '') +
         '</div>';
     }
   }
   let spirits = '';
   (p.spirits || []).forEach(s => {
-    spirits += `<div class="so-spirit-on" style="left:${(s.c + 1) * 10}%;` +
+    spirits += `<div class="so-spirit-on${soFresh('spirits',
+        i + ':' + s.type + ':' + s.r + ',' + s.c) ? ' so-anim-in' : ''}" ` +
+      `style="left:${(s.c + 1) * 10}%;` +
       `top:${((s.r + 1) / 6 * 100).toFixed(2)}%">` +
       soSpirit(s.type, 'so-spirit-fill') + '</div>';
   });
@@ -101,7 +129,8 @@ function soPanorama(b, p, i) {
         'title="Place the Spirit here">✨</div>';
     });
   }
-  return `<div class="so-panorama">${cells}${spirits}${squares}</div>`;
+  return `<div class="so-panorama" data-so-pano="${i}">` +
+    `${cells}${spirits}${squares}</div>`;
 }
 
 function soPlayer(b, p, i) {
@@ -111,17 +140,28 @@ function soPlayer(b, p, i) {
   if (mine && b.phase === 'play') {
     const myTurn = b.can_act &&
       (b.step === 'play' || b.step === 'deer');
+    const noMatch = b.can_act && b.step === 'play' &&
+      !(b.pending_options || []).some(o => o.id.startsWith('capture'));
+    const selNoMatch = SO_.selHand !== null &&
+      soOption(b, `play${SO_.selHand}`);
     hand = '<div class="so-section">🖐 Your hand' +
       (b.can_act && b.step === 'play'
-        ? (SO_.selHand === null
-          ? ' — tap a tile, then tap a highlighted display tile to capture it'
-          : ' — now tap a highlighted display tile to capture it')
+        ? (selNoMatch
+          ? ' — no match: tap the 🌈 ghost slot in the display above'
+          : SO_.selHand === null
+            ? (noMatch
+              ? ' — nothing matches the display: tap a tile to play ' +
+                'it there for a second chance'
+              : ' — tap a tile, then tap a highlighted display tile ' +
+                'to capture it')
+            : ' — now tap a highlighted display tile to capture it')
         : b.can_act && b.step === 'deer'
           ? ' — 🦌 tap a tile to add it to your panorama' : '') +
       '</div><div class="so-hand">' +
       (p.hand || []).map((tile, j) => soTile(tile,
         (SO_.selHand === j ? 'so-selected' : '') +
-        (myTurn ? ' so-clickable' : ' so-dim'),
+        (myTurn ? ' so-clickable' : ' so-dim') +
+        (soFresh('hand', tile.r + ',' + tile.c) ? ' so-anim-draw' : ''),
         myTurn ? `data-so-hand="${j}"` : '')).join('') +
       '</div>';
   } else if (b.phase === 'play') {
@@ -165,18 +205,37 @@ function soBoard(b) {
     display += '<div class="so-stack">' +
       (stack.under ? soTile(null, 'so-under') : '') +
       soTile(stack.tile,
-        act ? 'so-target so-clickable' : '',
+        (act ? 'so-target so-clickable' : '') +
+        (soFresh('display', stack.tile.r + ',' + stack.tile.c)
+          ? ' so-anim-flip' : ''),
         act ? `data-so-act="${act}"` : '') +
       '</div>';
   });
+  // No-match play lives on the board: a pulsing ghost slot at the
+  // end of the display row, where the tile will land. Tap it to
+  // play the selected tile there and draw a second-chance tile.
+  const ghost = b.can_act && b.step === 'play' &&
+    SO_.selHand !== null && soOption(b, `play${SO_.selHand}`) &&
+    b.players[b.me] && b.players[b.me].hand[SO_.selHand];
+  if (ghost) {
+    display += '<div class="so-stack so-ghost so-clickable" ' +
+      `data-so-act="play${SO_.selHand}" ` +
+      'title="Play it here — second chance">' +
+      soTile(b.players[b.me].hand[SO_.selHand], 'so-ghost-tile') +
+      '<div class="so-ghost-label">🌈 play here<br>second chance</div>' +
+      '</div>';
+  }
   let html = '<div class="so-section">🏔️ Display — capture by matching ' +
-    'row colour or column number</div>' +
+    'row colour or column number' +
+    (ghost ? ' · this tile matches nothing: tap the 🌈 ghost slot ' +
+      'to play it here' : '') + '</div>' +
     `<div class="so-display">${display || '<span class="so-line">empty</span>'}</div>`;
   // Supplies: deck, rainbows, spirits.
   html += '<div class="so-supplies">' +
     `<div class="so-supply">${soTile(null, 'so-mini')}` +
     `<span>deck ${b.deck_count}</span></div>` +
-    `<div class="so-supply">${soTile('rainbow', 'so-mini')}` +
+    `<div class="so-supply">${soTile('rainbow', 'so-mini',
+      'data-so-rainbow-supply="1"')}` +
     `<span>rainbows ${b.rainbow_supply}</span></div>` +
     '<div class="so-supply"><div class="so-spirit so-spirit-mini" ' +
     'style="background-position:0 0" title="Face-down Spirits"></div>' +
@@ -186,7 +245,8 @@ function soBoard(b) {
       (b.pending_options || []).some(o =>
         o.id.startsWith(`spirit_faceup${i}_`));
     html += `<div class="so-supply">${soSpirit(type,
-      canTake ? 'so-target so-clickable' : '',
+      (canTake ? 'so-target so-clickable' : '') +
+      (soFresh('faceup', type) ? ' so-anim-in' : ''),
       canTake ? `data-so-spirit="faceup${i}"` : '')}` +
       `<span>${SO_SPIRIT[type][1]}</span></div>`;
   });
@@ -195,13 +255,18 @@ function soBoard(b) {
     html += '<div class="so-section">🎲 Second-chance tile: ' +
       soTileName(b.second_tile) +
       ' — tap a highlighted display tile to capture it</div>' +
-      `<div class="so-hand">${soTile(b.second_tile, 'so-selected')}</div>`;
+      '<div class="so-hand">' + soTile(b.second_tile,
+        'so-selected' + (SO_.fresh && SO_.fresh.second ===
+          b.second_tile.r + ',' + b.second_tile.c ? ' so-anim-flip' : ''),
+        'data-so-second="1"') + '</div>';
   }
   if (b.step === 'spirit_pick' && (b.drawn_spirits || []).length) {
     html += '<div class="so-section">✨ Tap the Spirit you meet ' +
       '(the other stays face up)</div><div class="so-hand">' +
       b.drawn_spirits.map((type, i) => soSpirit(type,
-        'so-target so-clickable', `data-so-spirit="pick${i}"`)).join('') +
+        'so-target so-clickable' +
+        (soFresh('drawn', type) ? ' so-anim-flip' : ''),
+        `data-so-spirit="pick${i}"`)).join('') +
       '</div>';
   }
   return html;
@@ -214,6 +279,20 @@ function soRender(force) {
     JSON.stringify(SO_.selSpirit);
   if (!force && sig === SO_.sig) return;
   SO_.sig = sig;
+  // Diff against the previous board: only newly appeared tiles and
+  // Spirits animate. First render and selection-only re-renders
+  // (same board) animate nothing.
+  const snap = soSnapshot(b);
+  if (SO_.prev) {
+    SO_.fresh = {second: snap.second !== SO_.prev.second
+      ? snap.second : null};
+    ['placed', 'spirits', 'display', 'hand', 'faceup', 'drawn']
+      .forEach(k => {
+        SO_.fresh[k] = new Set([...snap[k]].filter(
+          x => !SO_.prev[k].has(x)));
+      });
+  } else SO_.fresh = null;
+  SO_.prev = snap;
   const actor = (b.players[b.actor] || {}).name || '';
   document.getElementById('soTurn').innerHTML =
     '<b>🏔️ Solstis</b>' +
@@ -245,11 +324,11 @@ function soRender(force) {
     html = '<p>Waiting for the other explorer…</p>';
   } else if (b.step === 'play') {
     if (SO_.selHand !== null && soOption(b, `play${SO_.selHand}`)) {
-      html = `<button class="so-actbtn" data-so-act="play${SO_.selHand}">` +
-        '🌈 Play it to the display — second chance</button>' +
-        '<p class="so-hint">That tile captures nothing in the display. ' +
-        'Play it there and draw a second-chance tile: capture with it ' +
-        'if you can, otherwise take a Rainbow.</p>';
+      html = '<p class="so-hint">🌈 That tile captures nothing in ' +
+        'the display. Tap the pulsing ghost slot at the end of the ' +
+        'display row above to play it there and draw a second-chance ' +
+        'tile: capture with it if you can, otherwise take a ' +
+        'Rainbow.</p>';
     } else {
       html = '<p class="so-hint">' +
         (SO_.selHand === null
@@ -302,6 +381,94 @@ function soRender(force) {
   else hide('soNpc');
   if (lobby && b.is_player) show('soStart'); else hide('soStart');
   if (b.phase === 'game_end') show('soRematch'); else hide('soRematch');
+}
+
+// Fly a clone of `el` to `dest` (a DOMRect-like) so a capture is
+// seen travelling into the panorama instead of teleporting.
+function soFly(el, dest) {
+  if (!el || !dest) return;
+  const src = el.getBoundingClientRect();
+  if (!src.width) return;
+  const clone = el.cloneNode(true);
+  clone.removeAttribute('data-so-act');
+  clone.removeAttribute('data-so-hand');
+  clone.className = clone.className.replace(/so-(selected|target|clickable|anim-\w+)/g, '') + ' so-fly';
+  clone.style.cssText += ';position:fixed;left:' + src.left + 'px;top:' +
+    src.top + 'px;width:' + src.width + 'px;height:' + src.height +
+    'px;margin:0;z-index:9998;pointer-events:none;' +
+    'transform-origin:top left;transition:transform .55s ' +
+    'cubic-bezier(.3,.7,.3,1),opacity .55s;box-shadow:0 8px 20px #000a';
+  document.body.appendChild(clone);
+  requestAnimationFrame(() => {
+    clone.style.transform = 'translate(' + (dest.left - src.left) +
+      'px,' + (dest.top - src.top) + 'px) scale(' +
+      (dest.width / src.width) + ',' + (dest.height / src.height) + ')';
+  });
+  setTimeout(() => clone.remove(), 620);
+}
+function soCellRect(tile) {
+  const b = SO_.board;
+  const pano = document.querySelector(
+    `[data-so-pano="${b ? b.me : 0}"]`);
+  if (!pano || !tile) return null;
+  const r = pano.getBoundingClientRect();
+  const w = r.width / 10, h = r.height / 6;
+  return {left: r.left + tile.c * w, top: r.top + tile.r * h,
+    width: w, height: h};
+}
+// Animate the tiles involved in `choice`, then send the move.
+function soAnimatedMove(choice, clickedEl) {
+  const b = SO_.board;
+  if (SO_.animating || SO_.pending) return;
+  const flights = [];
+  const handEl = j => document.querySelector(`[data-so-hand="${j}"]`);
+  const dispEl = d => document.querySelectorAll(
+    '.so-display .so-stack')[d];
+  const dispTileEl = d => {
+    const s = dispEl(d);
+    return s ? s.querySelector('.so-tile:not(.so-under)') : null;
+  };
+  const myHand = (b && b.players[b.me] || {}).hand || [];
+  let m;
+  if ((m = choice.match(/^capture(\d+)_(\d+)$/))) {
+    flights.push([handEl(m[1]), soCellRect(myHand[m[1]])]);
+    flights.push([dispTileEl(m[2]),
+      soCellRect((b.display[m[2]] || {}).tile)]);
+  } else if ((m = choice.match(/^play(\d+)$/))) {
+    const ghost = document.querySelector('.so-ghost');
+    flights.push([handEl(m[1]),
+      ghost ? ghost.getBoundingClientRect() : null]);
+  } else if ((m = choice.match(/^second_capture(\d+)$/))) {
+    flights.push([document.querySelector('[data-so-second]'),
+      soCellRect(b.second_tile)]);
+    flights.push([dispTileEl(m[1]),
+      soCellRect((b.display[m[1]] || {}).tile)]);
+  } else if ((m = choice.match(/^deer(\d+)$/))) {
+    flights.push([handEl(m[1]), soCellRect(myHand[m[1]])]);
+  } else if ((m = choice.match(/^beetle(\d+)$/))) {
+    flights.push([dispTileEl(m[1]),
+      soCellRect((b.display[m[1]] || {}).tile)]);
+  } else if ((m = choice.match(/^rainbow(\d+)_(\d+)$/))) {
+    flights.push([document.querySelector('[data-so-rainbow-supply]'),
+      soCellRect({r: +m[1], c: +m[2]})]);
+  } else if ((m = choice.match(/^spirit_(?:faceup|pick)\d+_(\d+)_(\d+)$/))) {
+    const pano = document.querySelector(`[data-so-pano="${b.me}"]`);
+    if (pano && clickedEl) {
+      const r = pano.getBoundingClientRect();
+      flights.push([clickedEl, {
+        left: r.left + (+m[2] + 0.6) * r.width / 10,
+        top: r.top + (+m[1] + 0.55) * r.height / 6,
+        width: r.width * 0.085, height: r.width * 0.085 * 200 / 116}]);
+    }
+  }
+  const real = flights.filter(f => f[0] && f[1]);
+  if (!real.length) { soMove('act', {choice: choice}); return; }
+  SO_.animating = true;
+  real.forEach(f => soFly(f[0], f[1]));
+  setTimeout(() => {
+    SO_.animating = false;
+    soMove('act', {choice: choice});
+  }, 580);
 }
 
 async function soMove(action, extra) {
@@ -383,13 +550,13 @@ async function soLoad() {
   } else document.getElementById('soTurn').textContent =
     'Send /solstis in a chat to start.';
 }
-function soSpiritTap(kind, i) {
+function soSpiritTap(kind, i, el) {
   const b = SO_.board;
   if (!b || !b.can_act) return;
   const squares = b.new_squares || [];
   const prefix = kind === 'faceup' ? `spirit_faceup${i}` : `spirit_pick${i}`;
   if (squares.length === 1) {
-    soMove('act', {choice: `${prefix}_${squares[0][0]}_${squares[0][1]}`});
+    soAnimatedMove(`${prefix}_${squares[0][0]}_${squares[0][1]}`, el);
   } else {
     SO_.selSpirit = {prefix: prefix};
     soRender(true);
@@ -410,14 +577,16 @@ function soWire() {
     el.addEventListener('click', ev => {
       const square = ev.target.closest('[data-so-square]');
       if (square && SO_.selSpirit) {
-        soMove('act', {choice: SO_.selSpirit.prefix + '_' +
-          square.dataset.soSquare});
+        const kind = SO_.selSpirit.prefix.replace('spirit_', '');
+        soAnimatedMove(SO_.selSpirit.prefix + '_' +
+          square.dataset.soSquare,
+          document.querySelector(`[data-so-spirit="${kind}"]`));
         return;
       }
       const spirit = ev.target.closest('[data-so-spirit]');
       if (spirit) {
         const m = spirit.dataset.soSpirit.match(/^(faceup|pick)(\d+)$/);
-        if (m) soSpiritTap(m[1], parseInt(m[2], 10));
+        if (m) soSpiritTap(m[1], parseInt(m[2], 10), spirit);
         return;
       }
       const hand = ev.target.closest('[data-so-hand]');
@@ -425,7 +594,7 @@ function soWire() {
         const j = parseInt(hand.dataset.soHand, 10);
         const b = SO_.board;
         if (b && b.step === 'deer') {
-          soMove('act', {choice: 'deer' + j});
+          soAnimatedMove('deer' + j, hand);
         } else {
           SO_.selHand = SO_.selHand === j ? null : j;
           soRender(true);
@@ -433,7 +602,7 @@ function soWire() {
         return;
       }
       const target = ev.target.closest('[data-so-act]');
-      if (target) soMove('act', {choice: target.dataset.soAct});
+      if (target) soAnimatedMove(target.dataset.soAct, target);
     });
   });
 }

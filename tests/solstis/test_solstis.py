@@ -258,7 +258,7 @@ def test_npc_game_completes_and_tiles_conserved():
 
 def test_bot_wiring():
     import bot as BOT
-    assert BOT.WEB_VER == 166
+    assert BOT.WEB_VER == 167
     sent = []
     orig = (BOT.send, BOT.send_board, BOT.edit, BOT.api)
     BOT.send = lambda *a, **k: sent.append(a) or {"ok": True}
@@ -300,3 +300,30 @@ def test_rulebook_saved_and_button_links_it():
         encoding="utf-8")
     assert "solstis:'solstis'" in js
     assert "assets/'+dir+'/rulebook.pdf" in js
+
+
+def test_no_match_ghost_slot_and_animations():
+    # FB-0284 (Alberto): animations were missing, and when a hand
+    # tile could not match anything the only interaction was a
+    # button below the board.  The no-match play is now a pulsing
+    # ghost slot at the end of the display row (tap the tile, tap
+    # the ghost where it lands), captures fly into the panorama,
+    # and newly placed/revealed/drawn tiles animate in.
+    root = Path(__file__).resolve().parents[2]
+    js = (root / "assets" / "solstis" / "scripts"
+          / "solstis.js").read_text(encoding="utf-8")
+    html = (root / "assets" / "shared" / "flip7.html").read_text(
+        encoding="utf-8")
+    assert "so-ghost" in js and "play here" in js
+    assert 'data-so-act="play${SO_.selHand}"' in js
+    # No button for the no-match play any more.
+    assert "so-actbtn\" data-so-act=\"play" not in js
+    assert "nothing matches the display" in js
+    # Fly-to-panorama + entrance animations, diffed per render.
+    assert "soAnimatedMove" in js and "soFly" in js
+    assert "soSnapshot" in js and "so-anim-in" in js
+    assert "so-anim-flip" in js and "so-anim-draw" in js
+    for kf in ("sopopin", "soflipin", "sodrawin", "soghostpulse",
+               "sotargetpulse"):
+        assert "@keyframes " + kf in html
+    assert "solstis.js?v=2" in html

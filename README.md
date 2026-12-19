@@ -728,19 +728,16 @@ in `tests/rivervalleyglassworks/test_rivervalleyglassworks.py`.
 ## Knarr (2-4 players)
 
 BGG: https://boardgamegeek.com/boardgame/379629/knarr
-How to play: https://www.youtube.com/watch?v=vTdIdRR_vm0
 
-A digital adaptation of *Knarr* (Bombyx, 2023) — recruit Vikings into
+A digital adaptation of *Knarr* — recruit Vikings into
 colour columns (taking the asset at the top of every card in the column,
 then the board Viking from the matching colour space), explore Trading
 Lands / Lands of Influence by discarding crew Vikings, and trade silver
 bracelets for the assets in your ship/destination trade columns.
 Reputation scores VP at the start of your turn; first to 40 VP triggers
-the final round. Card/destination/boat art was extracted from
-[the BGA table](https://boardgamearena.com/tableview?table=963575075)
-into `assets/knarr/`, the cover at
-`assets/shared/images/covers/knarr.jpg`, BGA sources at
-`sources/knarr/bga/`, and the rulebook Annalisa attached is saved at
+the final round. Card/destination/boat art was extracted into
+`assets/knarr/`, the cover at `assets/shared/images/covers/knarr.jpg`, BGA sources
+at `sources/knarr/bga/`, and the rulebook is saved at
 `assets/knarr/rulebook.pdf`.
 
 Rules notes: normal ship side only (advanced side and the Artifact
@@ -753,41 +750,9 @@ Text commands: `/knarr`, `/knarr_join`, `/knarr_join_npc`, `/knarr_start`,
 (private chats use `?app=knarr`). Engine: `knarr.py`; tests in
 `tests/knarr/test_knarr.py`.
 
-## Agent Avenue (2 players)
-
-BGG: https://boardgamegeek.com/boardgame/422732/agent-avenue
-How to play: https://www.youtube.com/watch?v=BrNGWU092Dc
-
-A digital adaptation of *Agent Avenue* (Nerdlab, 2024) — two spies
-chase each other around a 14-space street. Each turn you play 2 agent
-cards (1 face up, 1 face down, different names) and draw back up to
-4; your opponent recruits 1 of the 2, you recruit the other, and
-both meeples move by the icon matching how many agents of that name
-you now have in play (Enforcer 1/2/3, Daredevil 2/3/✕, Double Agent
--1/6/-1, Sentinel 0/2/6, Saboteur -1/-1/-2, Codebreaker 0/0/✓,
-Mole -3, Sidekick 4). Catch the opponent's meeple or collect 3
-Codebreakers to win; 3 Daredevils loses. Discard-and-redraw up to 4
-times per game. Card/board/meeple art was extracted from
-[the BGA table](https://boardgamearena.com/tableview?table=963570248)
-into `assets/agentavenue/`, the cover at
-`assets/shared/images/covers/agentavenue.jpg`, BGA sources at
-`sources/agentavenue/bga/`, and the rulebook Annalisa attached is
-saved at `assets/agentavenue/rulebook.pdf`.
-
-Rules notes: simple mode only (the advanced black-market mode and
-the 3-4 player team variant are not implemented yet; their art is
-already extracted to `agentavenue-blackmarket.webp` /
-`agentavenue-board-advanced.webp`).
-
-Text commands: `/agentavenue`, `/agentavenue_join`,
-`/agentavenue_join_npc`, `/agentavenue_start`,
-`/agentavenue_act <action_id>`, `/agentavenue_rules`,
-`/agentavenue_cancel` (creator) and `/agentavenue_rematch`. Mini
-App: board button = `?startapp=agentavenue<chat>` (private chats use
-`?app=agentavenue`). Engine: `agentavenue.py`; tests in
-`tests/agentavenue/test_agentavenue.py`.
-
 ## Solstis (2 players)
+
+BGG: https://boardgamegeek.com/boardgame/411255/solstis
 
 A digital adaptation of *Solstis* (Bruno Cathala & Corentin Lebrat,
 Lumberjacks Studio, 2024) — capture Land tiles from the display by
@@ -796,9 +761,7 @@ panorama (purple 4-7, pink 3-8, blue 2-9, green/orange/red 1-10),
 place Rainbows on a failed second chance, meet Spirits on 2x2
 squares (plain Spirits act at once, blue Spirits score at the end)
 and light the 9 peak fires by connecting them to the bottom row.
-Tile/spirit art was extracted from
-[the BGA table](https://boardgamearena.com/tableview?table=964968258)
-into `assets/solstis/`, the cover at
+Tile/spirit art was extracted into `assets/solstis/`, the cover at
 `assets/shared/images/covers/solstis.jpg`, BGA sources at
 `sources/solstis/bga/`, and a self-written rules summary at
 `assets/solstis/rulebook.pdf`.
@@ -932,11 +895,11 @@ App: board button = `?startapp=solstis<chat>` (private chats use
 - `sources/rivervalleyglassworks/bga/` – BGA River Valley Glassworks CSS/JS modules and original extracted art
 - `assets/knarr/scripts/knarr.js` – Knarr Mini App view (destinations, board Vikings, crew columns, ship, hand)
 - `assets/knarr/images/knarr-*.jpg|png` and `assets/shared/images/covers/knarr.jpg` – BGA-extracted Knarr cards, destinations, boats, board, icons and cover
-- `assets/knarr/rulebook.pdf` – Knarr rulebook (attached by Annalisa, FB-0277)
+- `assets/knarr/rulebook.pdf` – Knarr rulebook
 - `sources/knarr/bga/` – BGA Knarr CSS and original extracted art
 - `assets/agentavenue/scripts/agentavenue.js` – Agent Avenue Mini App view (street board with meeples, offered pair, recruited agents, hand)
 - `assets/agentavenue/images/agentavenue-*.webp` and `assets/shared/images/covers/agentavenue.jpg` – BGA-extracted Agent Avenue agents, boards, black market, meeples and cover
-- `assets/agentavenue/rulebook.pdf` – Agent Avenue rulebook (attached by Annalisa, FB-0279)
+- `assets/agentavenue/rulebook.pdf` – Agent Avenue rulebook
 - `sources/agentavenue/bga/` – BGA Agent Avenue CSS/JS and original extracted art
 - `sources/cafebaras/tts-mod-3182017757/` – Café Baras TTS mod, decoded assets, OCR/build scripts and rulebook
 - `sources/popcorn/bga/` – BGA Popcorn box/banner/display screenshots

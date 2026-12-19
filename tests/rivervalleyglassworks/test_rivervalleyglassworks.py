@@ -357,7 +357,7 @@ class WiringTests(unittest.TestCase):
         # FB-0262: first-player marker next to the name.
         self.assertIn('rv-firstplayer', js)
         self.assertIn('first-player.png', js)
-        self.assertEqual(bot.WEB_VER, 170)
+        self.assertEqual(bot.WEB_VER, 171)
         # FB-0246: glass centred on the river tiles (not low), bigger,
         # hover-zoom, and river/lake/hand taps play the turn.
         self.assertIn(".rv-gems{position:absolute;left:7%;right:7%;"

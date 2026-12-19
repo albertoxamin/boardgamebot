@@ -51,7 +51,7 @@ STATE_FILE = os.environ.get("FLIP7_STATE") or os.path.join(
 #                     -> legacy Telegram HTML5 Game; currently unused (no
 #                     /play command sends a game message)
 WEB_URL = os.environ.get("FLIP7_WEB_URL", "")
-WEB_VER = 170
+WEB_VER = 171
 GAME_URL = os.environ.get("FLIP7_GAME_URL", "")
 GAME_SHORT_NAME = os.environ.get("FLIP7_GAME_SHORT_NAME", "")
 # Mini App assets: per-game scripts in assets/<game>/scripts/, per-game
@@ -6556,6 +6556,15 @@ def solstis_keyboard(g):
                         "callback_data": f"so:npc:{chat_id}"}])
         if can_remove_player(g):
             kb.extend(remove_player_rows("so", g))
+        # FB-0286: lobby toggles for the Firefly expansion and
+        # the Evil Spirit.
+        kb.append([{"text": "🌟 Fireflies: "
+                            + ("on" if g.get("firefly") else "off"),
+                    "callback_data": f"so:firefly:{chat_id}"},
+                   {"text": "👹 Evil Spirit: "
+                            + ("on" if g.get("evil_spirit")
+                               else "off"),
+                    "callback_data": f"so:evil:{chat_id}"}])
         kb.append([{"text": "▶️ Start game",
                     "callback_data": f"so:start:{chat_id}"}])
         return kb + wk
@@ -6637,6 +6646,20 @@ def handle_solstis(state, msg, cmd, text, uid, name):
         if not err:
             solstis_render(g)
         return True
+    if cmd in ("/solstis_firefly", "/solstis_evil"):
+        opt = "firefly" if cmd == "/solstis_firefly" \
+            else "evil_spirit"
+        label = "🌟 Fireflies" if opt == "firefly" \
+            else "👹 Evil Spirit"
+        arg = parts[1].lower() if len(parts) > 1 else ""
+        value = (arg in ("on", "yes", "true", "1") if arg
+                 else not g.get(opt))
+        err = SO.set_option(g, opt, value)
+        send(chat_id, f"⛔ {err}" if err else
+             f"{label} {'enabled' if g.get(opt) else 'disabled'}.")
+        if not err:
+            solstis_render(g)
+        return True
     if cmd == "/solstis_start":
         if g["phase"] != "lobby":
             send(chat_id, "Already started.")
@@ -6690,6 +6713,16 @@ def solstis_api_move(state, chat_id, user_id, body):
         if err:
             return [], err
         ev.append("npc joined")
+    elif action in ("firefly", "evil"):
+        opt = "firefly" if action == "firefly" else "evil_spirit"
+        value = body.get("enabled")
+        err = SO.set_option(g, opt, not g.get(opt)
+                            if value is None else bool(value))
+        if err:
+            return [], err
+        ev.append(("🌟 Fireflies " if opt == "firefly"
+                   else "👹 Evil Spirit ")
+                  + ("enabled" if g.get(opt) else "disabled"))
     elif action == "start":
         if g["phase"] != "lobby":
             return [], "already started"
@@ -8518,8 +8551,11 @@ def rematch_game(state, key, chat_id, uid):
     news = GAME_MAKERS
     chat_type = g.get("chat_type", "private")
     board_id = g.get("board_message_id")
+    so_opts = {k: g.get(k) for k in ("firefly", "evil_spirit")} \
+        if key == "solstis" else {}
     g.clear()
     g.update(news[key](chat_id, creator[0], creator[1]))
+    g.update(so_opts)
     g["chat_type"] = chat_type
     g["board_message_id"] = board_id
     g["players"] = []
@@ -9643,6 +9679,16 @@ def handle_callback(state, cb):
         if action == "rm":
             if handle_remove_player(cb, g, "so", solstis_render):
                 return
+        if action in ("firefly", "evil"):
+            opt = "firefly" if action == "firefly" \
+                else "evil_spirit"
+            err = SO.set_option(g, opt, not g.get(opt))
+            answer_cb(cb["id"], err or
+                      (("🌟 Fireflies " if opt == "firefly"
+                        else "👹 Evil Spirit ")
+                       + ("on" if g.get(opt) else "off")))
+            if not err: solstis_render(g)
+            return
         if action == "start":
             if g["phase"] != "lobby": return answer_cb(cb["id"], "Already started.")
             err = SO.start_game(g)

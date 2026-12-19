@@ -803,15 +803,27 @@ into `assets/solstis/`, the cover at
 `sources/solstis/bga/`, and a self-written rules summary at
 `assets/solstis/rulebook.pdf`.
 
-Rules notes: the Evil Spirit and the Firefly expansion were both
-disabled on that BGA table and are not implemented yet (their
-spirit art is already in the sheet); solo mode is not implemented
-either — the NPC plays the second seat. Hands are private, so the
+Rules notes: the Evil Spirit and the Firefly expansion are
+lobby toggles (🌟 Fireflies / 👹 Evil Spirit buttons in the
+Telegram lobby and the Mini App, or `/solstis_firefly <on|off>`
+and `/solstis_evil <on|off>`; FB-0286, from Annalisa's BGA
+table 965335527 with Firefly enabled). Fireflies add the Holy
+Cow, Phoenix, Viper and Fox spirits plus a Firefly token on
+every extra 2×2 square completed in a turn (connected to the
+bottom row = 1 ⭐, 4 Fireflies win at once). The Evil Spirit
+on its own follows the base rules (drawn = keep both, pass it
+on your next Spirit, at the end it covers one of your Spirits
+chosen by the opponent); with Fireflies it follows the
+expansion rules (placed on the opponent's panorama blocking
+that cell, sent back after its host meets a Spirit, no
+end-game penalty). Solo mode is not implemented — the NPC
+plays the second seat. Hands are private, so the
 Telegram board carries no capture buttons (they would reveal which
 hand tile matches which display tile); play by tapping tiles in
 the Mini App.
 
 Text commands: `/solstis`, `/solstis_join`, `/solstis_join_npc`,
+`/solstis_firefly <on|off>`, `/solstis_evil <on|off>`,
 `/solstis_start`, `/solstis_act <action_id>`, `/solstis_rules`,
 `/solstis_cancel` (creator) and `/solstis_rematch`. Mini
 App: board button = `?startapp=solstis<chat>` (private chats use

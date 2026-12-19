@@ -258,7 +258,7 @@ def test_npc_game_completes_and_tiles_conserved():
 
 def test_bot_wiring():
     import bot as BOT
-    assert BOT.WEB_VER == 170
+    assert BOT.WEB_VER == 171
     sent = []
     orig = (BOT.send, BOT.send_board, BOT.edit, BOT.api)
     BOT.send = lambda *a, **k: sent.append(a) or {"ok": True}
@@ -326,7 +326,7 @@ def test_no_match_ghost_slot_and_animations():
     for kf in ("sopopin", "soflipin", "sodrawin", "soghostpulse",
                "sotargetpulse"):
         assert "@keyframes " + kf in html
-    assert "solstis.js?v=4" in html
+    assert "solstis.js?v=5" in html
 
 
 def test_completed_square_spirit_encounter_is_visible():
@@ -392,3 +392,278 @@ def test_game_end_at_top_and_less_redundancy():
     # Turn indicator rides on the page title, no banner row.
     assert "h1.textContent = '🏔️ Solstis'" in js
     assert "— ▶️ your turn" in js
+
+
+# ---------------------------------------------------------- FB-0286
+# Annalisa: lobby buttons to switch the Firefly expansion and
+# the Evil Spirit on/off (tiles extracted from her BGA table
+# 965335527, Firefly enabled there; rules per BGA help +
+# expansion rulebook).
+
+def _option_game(firefly=False, evil=False, seed=7):
+    g = SO.new_game(1, 10, "A")
+    g["players"].append(SO.new_player(11, "B"))
+    assert SO.set_option(g, "firefly", firefly) is None
+    assert SO.set_option(g, "evil_spirit", evil) is None
+    assert SO.start_game(g, rng=random.Random(seed)) is None
+    g["current"] = 0
+    SO._reset_turn(g)
+    return g
+
+
+def _two_squares_game(firefly=True, evil=False):
+    """A capture completes two 2x2 squares at once."""
+    g = _option_game(firefly, evil)
+    p = g["players"][0]
+    # green/orange 1-3 placed except orange 2; orange 2 in hand
+    # captures orange 6 (same row), completing squares (3,0)
+    # and (3,1).
+    p["panorama"] = {"3,0": "land", "3,1": "land", "3,2": "land",
+                     "4,0": "land", "4,2": "land"}
+    p["hand"] = [tile(4, 1), tile(5, 9), tile(5, 8)]
+    g["display"] = [[tile(4, 5)]]
+    assert SO.apply_action(g, 0, "capture0_0") is None
+    assert g["step"] == "spirit"
+    assert sorted(SO._new_squares(g, p)) == [(3, 0), (3, 1)]
+    return g
+
+
+def test_lobby_toggles_and_spirit_pile():
+    for firefly, evil, count in ((False, False, 14),
+                                 (False, True, 15),
+                                 (True, False, 18),
+                                 (True, True, 19)):
+        g = _option_game(firefly, evil)
+        assert len(g["spirit_deck"]) == count
+        assert ("evil" in g["spirit_deck"]) is evil
+        for t in SO.FIREFLY_SPIRITS:
+            assert (t in g["spirit_deck"]) is firefly
+        # Options lock once the game starts.
+        assert SO.set_option(g, "firefly", not firefly) is not None
+    g = SO.new_game(1, 10, "A")
+    assert SO.set_option(g, "nope", True) is not None
+    assert "Firefly expansion: off" in SO.render_text(g)
+    SO.set_option(g, "firefly", True)
+    SO.set_option(g, "evil_spirit", True)
+    text = SO.render_text(g)
+    assert "Firefly expansion: on" in text
+    assert "Evil Spirit: on" in text
+
+
+def test_extra_square_hosts_firefly_and_scores():
+    g = _two_squares_game()
+    g["spirit_faceup"] = ["bee"]
+    assert SO.apply_action(g, 0, "spirit_faceup0_3_0") is None
+    p = g["players"][0]
+    assert p["fireflies"] == [[3, 1]]     # the extra square
+    assert g["firefly_supply"] == 6
+    assert g["current"] == 1
+    # Not connected to the bottom row: no point yet.
+    s = SO.score_player(p)
+    assert s["fireflies"] == 1 and s["firefly_points"] == 0
+    p["panorama"]["5,1"] = "land"
+    p["panorama"]["5,2"] = "land"         # orange 2 touches red 2
+    s = SO.score_player(p)
+    assert s["firefly_points"] == 1
+
+
+def test_four_fireflies_win_at_once():
+    g = _two_squares_game()
+    p = g["players"][0]
+    p["fireflies"] = [[0, 3], [1, 2], [2, 1]]
+    g["firefly_supply"] = 4
+    g["spirit_faceup"] = ["bee"]
+    assert SO.apply_action(g, 0, "spirit_faceup0_3_0") is None
+    assert g["phase"] == "game_end"
+    assert g["winners"] == ["A"] and g["winner"] == 0
+
+
+def test_cow_and_phoenix_scoring():
+    p = SO.new_player(1, "A")
+    p["panorama"] = {"3,0": "land", "3,1": "land", "3,2": "land",
+                     "5,8": "land", "5,9": "land",
+                     "0,3": "land"}
+    p["fireflies"] = [[3, 0], [3, 1]]
+    p["spirits"] = [{"type": "cow", "r": 3, "c": 0},
+                    {"type": "phoenix", "r": 3, "c": 1}]
+    s = SO.score_player(p)
+    # Sections of 3, 2 and 1 land: Cow +2 (second biggest),
+    # Phoenix +2 (fireflies), 2 base = 6 spirit stars.
+    assert s["spirit_bonus"] == {"cow": 2, "phoenix": 2}
+    assert s["spirits"] == 6
+
+
+def test_viper_takes_isolated_tile():
+    g = _two_squares_game()
+    g["players"][1]["panorama"] = {"5,9": "land",   # isolated
+                                   "3,5": "land", "3,6": "land"}
+    g["spirit_faceup"] = ["viper"]
+    assert SO.apply_action(g, 0, "spirit_faceup0_3_0") is None
+    assert g["step"] == "viper"
+    opts = {o["id"] for o in SO.pending_options(g)}
+    assert opts == {"viper5_9"}
+    assert SO.apply_action(g, 0, "viper5_9") is None
+    assert "5,9" not in g["players"][1]["panorama"]
+    assert g["players"][0]["panorama"]["5,9"] == "land"
+    assert g["players"][0]["fireflies"] == [[3, 1]]
+    assert g["current"] == 1
+
+
+def test_fox_forces_opponent_tile():
+    g = _two_squares_game()
+    g["players"][1]["hand"] = [tile(0, 3), tile(5, 5), tile(2, 2)]
+    g["spirit_faceup"] = ["fox"]
+    assert SO.apply_action(g, 0, "spirit_faceup0_3_0") is None
+    assert g["step"] == "fox"
+    # Only the chooser sees the revealed hand.
+    assert SO.state_for_player(g, 0)["opp_hand"]
+    assert SO.state_for_player(g, 1)["opp_hand"] == []
+    assert SO.apply_action(g, 0, "fox1") is None
+    assert g["players"][1]["forced"] == tile(5, 5)
+    assert g["current"] == 1
+    g["display"] = [[tile(3, 5)]]         # red 6 captures green 6
+    opts = {o["id"] for o in SO.pending_options(g)}
+    assert opts == {"capture1_0"}         # only the forced tile
+    assert SO.apply_action(g, 1, "capture1_0") is None
+    assert g["players"][1]["forced"] is None
+
+
+def test_base_evil_drawn_kept_passed_and_covers():
+    g = _two_squares_game(firefly=False, evil=True)
+    # Drawn pair contains the Evil Spirit: keep both.
+    g["spirit_deck"] = ["wolf", "bee", "evil"]
+    assert SO.apply_action(g, 0, "spirit_draw") is None
+    assert g["players"][0]["evil"] is True
+    assert g["drawn_spirits"] == ["bee"]  # no choice, no face-up
+    assert SO.apply_action(g, 0, "spirit_pick0_3_0") is None
+    assert g["spirit_faceup"] == []
+    assert g["players"][0]["evil"] is True   # not passed yet
+    # Next Spirit A meets passes it to B.
+    g["current"] = 0
+    SO._reset_turn(g)
+    g["placed_this_turn"] = [[3, 1]]
+    g["step"] = "spirit"
+    g["spirit_faceup"] = ["moth"]
+    assert SO.apply_action(g, 0, "spirit_faceup0_3_1") is None
+    assert g["players"][0]["evil"] is False
+    assert g["players"][1]["evil"] is True
+    # End: B holds it, A chooses which of B's Spirits it covers.
+    g["players"][1]["spirits"] = [{"type": "bee", "r": 3, "c": 0},
+                                  {"type": "fish", "r": 3, "c": 1}]
+    events = []
+    SO._end_game(g, events)
+    assert g["step"] == "evil_cover"
+    assert SO.actor_index(g) == 0
+    assert SO.apply_action(g, 1, "evil_cover0") is not None
+    assert SO.apply_action(g, 0, "evil_cover0") is None
+    assert g["phase"] == "game_end"
+    assert g["players"][1]["spirits"][0]["covered"] is True
+    # Covered Bee earns nothing and does not count the Fish;
+    # only the Fish's own star remains.
+    assert g["scores"][1]["spirits"] == 1
+
+
+def test_firefly_evil_blocks_opponent_cell_and_returns():
+    g = _two_squares_game(firefly=True, evil=True)
+    g["players"][1]["panorama"] = {"5,5": "land"}
+    g["spirit_deck"] = ["wolf", "bee", "evil"]
+    assert SO.apply_action(g, 0, "spirit_draw") is None
+    assert g["drawn_spirits"] == ["bee"]
+    assert SO.apply_action(g, 0, "spirit_pick0_3_0") is None
+    # Then place the Evil Spirit on B's panorama (Rainbow rules).
+    assert g["step"] == "evil_place"
+    opts = {o["id"] for o in SO.pending_options(g)}
+    assert "evil_place5_4" in opts and "evil_place0_3" not in opts
+    assert SO.apply_action(g, 0, "evil_place5_4") is None
+    assert g["players"][1]["evil_cell"] == [5, 4]
+    assert g["players"][0]["fireflies"] == [[3, 1]]
+    assert g["current"] == 1
+    # A Land tile gained for the blocked cell is discarded.
+    events = []
+    SO._place_land(g, 1, tile(5, 4), events)
+    assert "5,4" not in g["players"][1]["panorama"]
+    # B meets a Spirit: the Evil Spirit goes back onto A.
+    g["players"][1]["panorama"].update(
+        {"3,0": "land", "3,1": "land", "4,0": "land",
+         "4,1": "land"})
+    SO._reset_turn(g)
+    g["placed_this_turn"] = [[4, 1]]
+    g["step"] = "spirit"
+    g["spirit_faceup"] = ["moth"]
+    assert SO.apply_action(g, 1, "spirit_faceup0_3_0") is None
+    assert g["step"] == "evil_place"
+    assert SO.apply_action(g, 1, "evil_place3_3") is None
+    assert g["players"][1]["evil_cell"] is None
+    assert g["players"][0]["evil_cell"] == [3, 3]
+    assert g["current"] == 0
+
+
+def test_npc_games_all_option_combinations():
+    for firefly in (False, True):
+        for evil in (False, True):
+            for seed in range(4):
+                g = SO.new_game(1, 10, "NPC A")
+                g["players"][0]["npc"] = True
+                g["players"].append({**SO.new_player(11, "NPC B"),
+                                     "npc": True})
+                SO.set_option(g, "firefly", firefly)
+                SO.set_option(g, "evil_spirit", evil)
+                assert SO.start_game(
+                    g, rng=random.Random(seed)) is None
+                SO.autoplay_npcs(g, rng=random.Random(seed + 50))
+                assert g["phase"] == "game_end", \
+                    (firefly, evil, seed, g["events"][-3:])
+                assert g["winners"] and g["scores"] is not None
+
+
+def test_lobby_toggle_buttons_everywhere():
+    root = Path(__file__).resolve().parents[2]
+    js = (root / "assets" / "solstis" / "scripts"
+          / "solstis.js").read_text(encoding="utf-8")
+    html = (root / "assets" / "shared" / "flip7.html").read_text(
+        encoding="utf-8")
+    assert 'id="soFirefly"' in html and 'id="soEvil"' in html
+    assert "soMove('firefly')" in js and "soMove('evil')" in js
+    assert "🌟 Fireflies: " in js and "👹 Evil Spirit: " in js
+    for t in ("evil", "cow", "phoenix", "viper", "fox"):
+        assert t + ": [" in js
+    assert "so-firefly-on" in js and ".so-firefly-on" in html
+    assert "so-evil-on" in js and ".so-evil-on" in html
+    import bot as BOT
+    sent = []
+    orig = (BOT.send, BOT.send_board, BOT.edit, BOT.api)
+    BOT.send = lambda *a, **k: sent.append(a) or {"ok": True}
+    BOT.send_board = lambda *a, **k: {"ok": True,
+                                      "result": {"message_id": 1}}
+    BOT.edit = lambda *a, **k: {"ok": True}
+    BOT.api = lambda *a, **k: {"ok": True}
+    try:
+        state = {}
+        msg = {"chat": {"id": -1002, "type": "supergroup"}}
+        assert BOT.handle_solstis(state, msg, "/solstis",
+                                  "/solstis", 10, "A")
+        g = state["solstis"]["-1002"]
+        kb = str(BOT.solstis_keyboard(g))
+        assert "🌟 Fireflies: off" in kb
+        assert "👹 Evil Spirit: off" in kb
+        assert BOT.handle_solstis(state, msg, "/solstis_firefly",
+                                  "/solstis_firefly on", 10, "A")
+        assert BOT.handle_solstis(state, msg, "/solstis_evil",
+                                  "/solstis_evil on", 10, "A")
+        assert g["firefly"] and g["evil_spirit"]
+        kb = str(BOT.solstis_keyboard(g))
+        assert "🌟 Fireflies: on" in kb
+        assert "👹 Evil Spirit: on" in kb
+        # Mini App API toggles too.
+        ev, err = BOT.solstis_api_move(state, -1002, 10,
+                                       {"action": "firefly"})
+        assert err is None and not g["firefly"]
+        ev, err = BOT.solstis_api_move(state, -1002, 10,
+                                       {"action": "evil",
+                                        "enabled": False})
+        assert err is None and not g["evil_spirit"]
+        board = BOT.solstis_board_json(g, 10)
+        assert board["firefly"] is False
+        assert board["evil_spirit"] is False
+    finally:
+        BOT.send, BOT.send_board, BOT.edit, BOT.api = orig

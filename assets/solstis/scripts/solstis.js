@@ -19,7 +19,12 @@ const SO_SPIRIT = {
   squirrel: [11, 'Squirrel', 'add your hand tiles at game end'],
   bird: [12, 'Bird', '+1 per other blue Spirit'],
   frog: [13, 'Frog', '+1 per Rainbow'],
-  moth: [14, 'Moth', '+1 per lit Fire']};
+  moth: [14, 'Moth', '+1 per lit Fire'],
+  evil: [15, 'Evil Spirit', 'pass it on when you meet another Spirit'],
+  cow: [16, 'Holy Cow', '+1 per Land tile in your second-biggest section'],
+  phoenix: [17, 'Phoenix', '+1 per Firefly'],
+  viper: [18, 'Viper', "take an isolated Land tile from your opponent"],
+  fox: [19, 'Fox', 'choose the tile your opponent must play next turn']};
 
 function soLog(s) {
   const e = document.getElementById('soLog');
@@ -90,6 +95,20 @@ function soPanorama(b, p, i) {
       if (m) rainbowTargets[m[1] + ',' + m[2]] = o.id;
     });
   }
+  // Viper / Evil placement targets live on the opponent's board.
+  const oppBoard = b.can_act && !mine && b.is_player;
+  let extraTargets = {};
+  if (oppBoard && b.step === 'viper') {
+    (b.pending_options || []).forEach(o => {
+      const m = o.id.match(/^viper(\d+)_(\d+)$/);
+      if (m) extraTargets[m[1] + ',' + m[2]] = o.id;
+    });
+  } else if (oppBoard && b.step === 'evil_place') {
+    (b.pending_options || []).forEach(o => {
+      const m = o.id.match(/^evil_place(\d+)_(\d+)$/);
+      if (m) extraTargets[m[1] + ',' + m[2]] = o.id;
+    });
+  }
   let cells = '';
   for (let r = 0; r < 6; r++) {
     for (let c = 0; c < 10; c++) {
@@ -97,7 +116,7 @@ function soPanorama(b, p, i) {
       if (!valid) { cells += '<div class="so-cell so-void"></div>'; continue; }
       const key = r + ',' + c;
       const occ = (p.panorama || {})[key];
-      const target = rainbowTargets[key];
+      const target = rainbowTargets[key] || extraTargets[key];
       cells += `<div class="so-cell${target ? ' so-target' : ''}" ` +
         `style="background-position:${(c / 9 * 100).toFixed(2)}% ` +
         `${(r / 5 * 100).toFixed(2)}%" ` +
@@ -110,6 +129,20 @@ function soPanorama(b, p, i) {
     }
   }
   let spirits = '';
+  (p.fireflies || []).forEach(f => {
+    spirits += `<div class="so-firefly-on" ` +
+      `style="left:${(f[1] + 1) * 10}%;` +
+      `top:${((f[0] + 1) / 6 * 100).toFixed(2)}%" ` +
+      'title="Firefly — 1 ⭐ if connected to the bottom row; ' +
+      '4 Fireflies win at once">🌟</div>';
+  });
+  if (p.evil_cell) {
+    spirits += `<div class="so-evil-on" ` +
+      `style="left:${(p.evil_cell[1] + 0.5) * 10}%;` +
+      `top:${((p.evil_cell[0] + 0.5) / 6 * 100).toFixed(2)}%" ` +
+      'title="Evil Spirit — this cell is blocked; a Land tile ' +
+      'gained for it is discarded">👹</div>';
+  }
   (p.spirits || []).forEach(s => {
     spirits += `<div class="so-spirit-on${soFresh('spirits',
         i + ':' + s.type + ':' + s.r + ',' + s.c) ? ' so-anim-in' : ''}" ` +
@@ -146,20 +179,44 @@ function soPlayer(b, p, i) {
   if (mine && b.phase === 'play') {
     const myTurn = b.can_act &&
       (b.step === 'play' || b.step === 'deer');
+    const forced = p.forced && b.step === 'play';
     hand = '<div class="so-section">🖐 Your hand</div>' +
+      (forced ? '<div class="so-line">🦊 You must play the ' +
+        'highlighted tile this turn.</div>' : '') +
       '<div class="so-hand">' +
-      (p.hand || []).map((tile, j) => soTile(tile,
-        (SO_.selHand === j ? 'so-selected' : '') +
-        (myTurn ? ' so-clickable' : ' so-dim') +
-        (soFresh('hand', tile.r + ',' + tile.c) ? ' so-anim-draw' : ''),
-        myTurn ? `data-so-hand="${j}"` : '')).join('') +
+      (p.hand || []).map((tile, j) => {
+        const isForced = forced && tile.r === p.forced.r &&
+          tile.c === p.forced.c;
+        const usable = myTurn && (!forced || isForced ||
+          b.step === 'deer');
+        return soTile(tile,
+          (SO_.selHand === j ? 'so-selected' : '') +
+          (isForced ? ' so-target' : '') +
+          (usable ? ' so-clickable' : ' so-dim') +
+          (soFresh('hand', tile.r + ',' + tile.c)
+            ? ' so-anim-draw' : ''),
+          usable ? `data-so-hand="${j}"` : '');
+      }).join('') +
       '</div>';
   } else if (b.phase === 'play') {
     hand = `<div class="so-line">🖐 Hand: ${p.hand_count} tiles</div>`;
   }
-  const spiritList = (p.spirits || []).map(x =>
-    `<span class="so-spiritchip">${soSpirit(x.type, 'so-spirit-mini')}` +
-    `${SO_SPIRIT[x.type][1]}: ${SO_SPIRIT[x.type][2]}</span>`).join('');
+  const coverPick = b.can_act && b.step === 'evil_cover' &&
+    b.evil_holder === i;
+  const spiritList = (p.spirits || []).map((x, j) =>
+    `<span class="so-spiritchip${x.covered ? ' so-covered' : ''}` +
+    `${coverPick ? ' so-target so-clickable' : ''}"` +
+    (coverPick ? ` data-so-act="evil_cover${j}"` : '') +
+    `>${soSpirit(x.type, 'so-spirit-mini')}` +
+    `${SO_SPIRIT[x.type][1]}: ${SO_SPIRIT[x.type][2]}` +
+    `${x.covered ? ' 👹 covered — earns nothing' : ''}</span>`
+    ).join('') +
+    (p.evil ? `<span class="so-spiritchip">${soSpirit('evil',
+      'so-spirit-mini')}Evil Spirit — meet another Spirit to ` +
+      'pass it on</span>' : '') +
+    ((p.fireflies || []).length
+      ? `<span class="so-spiritchip">🌟 Fireflies ` +
+        `${p.fireflies.length}/4</span>` : '');
   return `<div class="so-player${b.phase === 'play' && i === b.actor
       ? ' so-current' : ''}">` +
     `<div class="so-phead"><b>${b.phase === 'play' && i === b.actor
@@ -168,7 +225,8 @@ function soPlayer(b, p, i) {
     (b.phase !== 'lobby'
       ? `<span class="so-pill" title="total = panorama + lit fires ` +
         `+ spirits">⭐ ${s.total} · 🏔️ ${s.biggest} · ` +
-        `🔥 ${s.fires}/${s.fires_present} · ✨ ${s.spirits}</span>`
+        `🔥 ${s.fires}/${s.fires_present} · ✨ ${s.spirits}` +
+        `${s.fireflies ? ` · 🌟 ${s.firefly_points}/${s.fireflies}` : ''}</span>`
       : '') +
     '</div>' +
     (b.phase !== 'lobby' ? soPanorama(b, p, i) : '') +
@@ -236,6 +294,12 @@ function soBoard(b) {
         'so-spirit-mini" style="background-position:0 0" ' +
         'title="Face-down Spirits"></div>' +
         `<span>spirits ${b.spirit_deck_count}</span></div>`);
+  if (b.firefly) {
+    html += '<div class="so-supply"><div class="so-firefly-supply" ' +
+      'title="Firefly tokens — extra 2×2 squares host one; ' +
+      '4 win at once">🌟</div>' +
+      `<span>fireflies ${b.firefly_supply}</span></div>`;
+  }
   (b.spirit_faceup || []).forEach((type, i) => {
     const canTake = b.can_act && b.step === 'spirit' &&
       (b.pending_options || []).some(o =>
@@ -253,6 +317,13 @@ function soBoard(b) {
         'so-selected' + (SO_.fresh && SO_.fresh.second ===
           b.second_tile.r + ',' + b.second_tile.c ? ' so-anim-flip' : ''),
         'data-so-second="1"') + '</div>';
+  }
+  if (b.step === 'fox' && (b.opp_hand || []).length) {
+    html += '<div class="so-section">🦊 Opponent hand — tap the ' +
+      'tile they must play next turn</div><div class="so-hand">' +
+      b.opp_hand.map((tile, i) => soTile(tile,
+        'so-target so-clickable', `data-so-act="fox${i}"`)).join('') +
+      '</div>';
   }
   if (b.step === 'spirit_pick' && (b.drawn_spirits || []).length) {
     html += '<div class="so-section">✨ Spirits drawn</div>' +
@@ -318,6 +389,19 @@ function soHint(b) {
   } else if (b.step === 'beetle') {
     t = '🪲 Tap a highlighted display tile to add it to your ' +
       'panorama.';
+  } else if (b.step === 'viper') {
+    t = '🐍 Tap an isolated Land tile in your opponent\'s ' +
+      'panorama to take it into yours.';
+  } else if (b.step === 'fox') {
+    t = '🦊 Your opponent reveals their hand — tap the tile ' +
+      'they must play on their next turn.';
+  } else if (b.step === 'evil_place') {
+    t = '👹 Tap a highlighted cell in your opponent\'s ' +
+      'panorama — the Evil Spirit blocks it until they meet ' +
+      'a new Spirit and send it back.';
+  } else if (b.step === 'evil_cover') {
+    t = '👹 The Evil Spirit covers one of their Spirits — ' +
+      'tap the Spirit it should cover (it will earn nothing).';
   }
   return t ? `<p class="so-hint">${t}</p>` : '';
 }
@@ -356,7 +440,9 @@ function soRender(force) {
         (b.scores || []).map((sc, i) =>
           `<div class="so-end-line">${escapeHtml(b.players[i].name)}: ` +
           `${sc.total} ⭐ · 🏔️ ${sc.biggest} · 🔥 ${sc.fires} · ` +
-          `✨ ${sc.spirits}</div>`).join('') + '</div>'
+          `✨ ${sc.spirits}` +
+          `${sc.fireflies ? ` · 🌟 ${sc.firefly_points}` : ''}` +
+          '</div>').join('') + '</div>'
       : '';
   document.getElementById('soMain').innerHTML = soHint(b) + soBoard(b);
   const order = (b.players || []).map((p, i) => i);
@@ -369,7 +455,10 @@ function soRender(force) {
     html = '<p>Join and start when ready (' + (b.players || []).length +
       '/2 players). Capture display tiles by matching row colour or ' +
       'column number, rebuild the mountain, meet Spirits on 2×2 ' +
-      'squares and light the peak fires.</p>';
+      'squares and light the peak fires.</p>' +
+      '<p>🌟 Firefly expansion: <b>' + (b.firefly ? 'on' : 'off') +
+      '</b> · 👹 Evil Spirit: <b>' + (b.evil_spirit ? 'on' : 'off') +
+      '</b> — toggle below before starting.</p>';
   } else if (b.phase === 'play' && !b.is_player) {
     html = '<p class="lobby-note">👁 Spectating — view only ' +
       '(join in Telegram to play)</p>';
@@ -386,6 +475,18 @@ function soRender(force) {
   if (lobby && b.is_player && (b.players || []).length < 2) show('soNpc');
   else hide('soNpc');
   if (lobby && b.is_player) show('soStart'); else hide('soStart');
+  const ff = document.getElementById('soFirefly');
+  const ev = document.getElementById('soEvil');
+  if (ff) {
+    ff.textContent = '🌟 Fireflies: ' + (b.firefly ? 'on' : 'off');
+    if (lobby && b.is_player) show('soFirefly');
+    else hide('soFirefly');
+  }
+  if (ev) {
+    ev.textContent = '👹 Evil Spirit: ' +
+      (b.evil_spirit ? 'on' : 'off');
+    if (lobby && b.is_player) show('soEvil'); else hide('soEvil');
+  }
   if (b.phase === 'game_end') show('soRematch'); else hide('soRematch');
 }
 
@@ -576,6 +677,8 @@ function soWire() {
   on('soJoin', () => soMove('join'));
   on('soNpc', () => soMove('join_npc'));
   on('soStart', () => soMove('start'));
+  on('soFirefly', () => soMove('firefly'));
+  on('soEvil', () => soMove('evil'));
   on('soRematch', () => soMove('rematch'));
   ['soMain', 'soPlayers', 'soActions'].forEach(id => {
     const el = document.getElementById(id);

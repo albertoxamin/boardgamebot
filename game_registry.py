@@ -368,6 +368,7 @@ GAME_SPECS = (
         join_command="/solstis_join",
         description="tile-capture mountain panorama, spirits & fires",
         help_commands=("/solstis_join", "/solstis_join_npc",
+                       "/solstis_firefly", "/solstis_evil",
                        "/solstis_start", "/solstis_act",
                        "/solstis_cancel", "/solstis_rules",
                        "/solstis_rematch"),

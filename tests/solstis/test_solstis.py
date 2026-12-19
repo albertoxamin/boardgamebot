@@ -258,7 +258,7 @@ def test_npc_game_completes_and_tiles_conserved():
 
 def test_bot_wiring():
     import bot as BOT
-    assert BOT.WEB_VER == 172
+    assert BOT.WEB_VER == 173
     sent = []
     orig = (BOT.send, BOT.send_board, BOT.edit, BOT.api)
     BOT.send = lambda *a, **k: sent.append(a) or {"ok": True}
@@ -326,7 +326,7 @@ def test_no_match_ghost_slot_and_animations():
     for kf in ("sopopin", "soflipin", "sodrawin", "soghostpulse",
                "sotargetpulse"):
         assert "@keyframes " + kf in html
-    assert "solstis.js?v=6" in html
+    assert "solstis.js?v=7" in html
 
 
 def test_completed_square_spirit_encounter_is_visible():
@@ -624,7 +624,12 @@ def test_lobby_toggle_buttons_everywhere():
         encoding="utf-8")
     assert 'id="soFirefly"' in html and 'id="soEvil"' in html
     assert "soMove('firefly')" in js and "soMove('evil')" in js
-    assert "🌟 Fireflies: " in js and "👹 Evil Spirit: " in js
+    assert "🌟 Fireflies: " in js
+    # FB-0294: the Evil Spirit icon is its sheet art (cell 15),
+    # not the 👹 emoji, on the blocked cell and the lobby button.
+    assert "soSpirit('evil', 'so-spirit-fill')" in js
+    assert "so-evil-icon" in js and ".so-evil-icon" in html
+    assert "👹</div>" not in js
     for t in ("evil", "cow", "phoenix", "viper", "fox"):
         assert t + ": [" in js
     assert "so-firefly-on" in js and ".so-firefly-on" in html
@@ -692,4 +697,31 @@ def test_how_to_play_buttons():
     assert "🎥 How to play - Base game + Firefly expansion" in html
     assert BOT.SO_HOW_TO_PLAY_URL in js
     assert BOT.SO_HOW_TO_PLAY_FIREFLY_URL in js
-    assert "solstis.js?v=6" in html
+    assert "solstis.js?v=7" in html
+
+
+def test_firefly_rulebook_saved_and_button_links_it():
+    # FB-0295: Annalisa's Firefly expansion rulebook is saved in
+    # assets, with a 📖 button linking to it in the Solstis lobby,
+    # in Telegram chat and in the Mini App.
+    import bot as BOT
+    root = Path(__file__).resolve().parents[2]
+    rb = root / "assets" / "solstis" / "firefly-rulebook.pdf"
+    assert rb.exists() and rb.stat().st_size > 100_000
+    assert rb.read_bytes()[:4] == b"%PDF"
+    assert BOT.SO_FIREFLY_RULEBOOK_URL == (
+        "https://github.com/albertoxamin/boardgamebot/blob/main/"
+        "assets/solstis/firefly-rulebook.pdf")
+    g = SO.new_game(-1001, 10, "A")
+    g["chat_type"] = "supergroup"
+    kb = str(BOT.solstis_keyboard(g))
+    assert "📖 Firefly expansion rulebook" in kb
+    assert BOT.SO_FIREFLY_RULEBOOK_URL in kb
+    html = (root / "assets" / "shared" / "flip7.html").read_text(
+        encoding="utf-8")
+    js = (root / "assets" / "solstis" / "scripts"
+          / "solstis.js").read_text(encoding="utf-8")
+    assert 'id="soFireflyRulebook"' in html
+    assert "📖 Firefly expansion rulebook" in html
+    assert BOT.SO_FIREFLY_RULEBOOK_URL in js
+    assert "soFireflyRulebook" in js

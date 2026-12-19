@@ -1025,7 +1025,9 @@ h1.azmyturn{color:#4ade80}
 .so-square-target{position:absolute;width:34px;height:34px;transform:translate(-50%,-50%);border:3px dashed #fbbf24;border-radius:50%;background:#0008;display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:3;font-size:16px}
 .so-spiritlist{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .so-firefly-on{position:absolute;transform:translate(-50%,-50%);z-index:2;font-size:20px;filter:drop-shadow(0 0 6px #fde047);pointer-events:none}
-.so-evil-on{position:absolute;transform:translate(-50%,-50%);z-index:2;font-size:22px;filter:drop-shadow(0 2px 3px #000a);pointer-events:none}
+.so-evil-on{position:absolute;width:8.5%;aspect-ratio:116/200;transform:translate(-50%,-50%);z-index:2;filter:drop-shadow(0 2px 3px #000a);pointer-events:none}
+.so-evil-on .so-spirit{box-shadow:0 0 0 2px #dc2626}
+.so-evil-icon{display:inline-block;width:16px;aspect-ratio:116/200;vertical-align:-4px;border-radius:3px;background-image:url(/assets/solstis/images/solstis-spirits.webp);background-size:2000% 100%;background-position:78.95% 0;background-repeat:no-repeat}
 .so-firefly-supply{font-size:26px;line-height:1.2;filter:drop-shadow(0 0 6px #fde047)}
 .so-covered{opacity:.55;text-decoration:line-through}
 .so-spiritchip.so-target{box-shadow:0 0 0 3px #fbbf24}
@@ -1377,11 +1379,12 @@ h1.azmyturn{color:#4ade80}
   <button class="primary hidden" id="soJoin">🙋 Join Solstis</button>
   <button class="primary hidden" id="soNpc">🤖 Add NPC</button>
   <button class="primary hidden" id="soFirefly">🌟 Fireflies: off</button>
-  <button class="primary hidden" id="soEvil">👹 Evil Spirit: off</button>
+  <button class="primary hidden" id="soEvil"><span class="so-evil-icon"></span> Evil Spirit: off</button>
   <button class="primary hidden" id="soStart">🎮 Start game</button>
   <button class="primary hidden" id="soRematch">🔄 Rematch!</button>
   <button class="primary hidden" id="soHowTo">🎥 How to play</button>
   <button class="primary hidden" id="soHowToFirefly">🎥 How to play - Base game + Firefly expansion</button>
+  <button class="primary hidden" id="soFireflyRulebook">📖 Firefly expansion rulebook</button>
   <div class="log" id="soLog"></div>
 </div>
 <div id="lodge" class="hidden ldboard">
@@ -1497,5 +1500,5 @@ window.PXSCROLL={
 <script data-cfasync="false" src="/assets/rivervalleyglassworks/scripts/rivervalleyglassworks.js?v=8"></script>
 <script data-cfasync="false" src="/assets/knarr/scripts/knarr.js?v=3"></script>
 <script data-cfasync="false" src="/assets/agentavenue/scripts/agentavenue.js?v=2"></script>
-<script data-cfasync="false" src="/assets/solstis/scripts/solstis.js?v=6"></script>
+<script data-cfasync="false" src="/assets/solstis/scripts/solstis.js?v=7"></script>
 </body></html>

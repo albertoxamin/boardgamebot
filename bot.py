@@ -51,7 +51,7 @@ STATE_FILE = os.environ.get("FLIP7_STATE") or os.path.join(
 #                     -> legacy Telegram HTML5 Game; currently unused (no
 #                     /play command sends a game message)
 WEB_URL = os.environ.get("FLIP7_WEB_URL", "")
-WEB_VER = 172
+WEB_VER = 173
 GAME_URL = os.environ.get("FLIP7_GAME_URL", "")
 GAME_SHORT_NAME = os.environ.get("FLIP7_GAME_SHORT_NAME", "")
 # Mini App assets: per-game scripts in assets/<game>/scripts/, per-game
@@ -6545,6 +6545,9 @@ def solstis_actor_idx(g, uid):
 SO_HOW_TO_PLAY_URL = "https://www.youtube.com/watch?v=25ajzBg0urA"
 SO_HOW_TO_PLAY_FIREFLY_URL = \
     "https://youtu.be/Y4eAy_7EBvQ?si=irPxSQQEjg6cnu2Q&t=30"
+# FB-0295: Firefly expansion rulebook Annalisa sent, saved in assets.
+SO_FIREFLY_RULEBOOK_URL = \
+    "https://github.com/albertoxamin/boardgamebot/blob/main/assets/solstis/firefly-rulebook.pdf"
 
 
 def solstis_board_text(g):
@@ -6578,6 +6581,8 @@ def solstis_keyboard(g):
         kb.append([{"text": "🎥 How to play - Base game + "
                             "Firefly expansion",
                     "url": SO_HOW_TO_PLAY_FIREFLY_URL}])
+        kb.append([{"text": "📖 Firefly expansion rulebook",
+                    "url": SO_FIREFLY_RULEBOOK_URL}])
         return kb + wk
     if g["phase"] == "game_end":
         return [[{"text": "🔄 Rematch!",

@@ -2,6 +2,9 @@
 const SO_HOW_TO_PLAY_URL = 'https://www.youtube.com/watch?v=25ajzBg0urA';
 const SO_HOW_TO_PLAY_FIREFLY_URL =
   'https://youtu.be/Y4eAy_7EBvQ?si=irPxSQQEjg6cnu2Q&t=30';
+// FB-0295: Firefly expansion rulebook Annalisa sent, saved in assets.
+const SO_FIREFLY_RULEBOOK_URL =
+  'https://github.com/albertoxamin/boardgamebot/blob/main/assets/solstis/firefly-rulebook.pdf';
 const SO_ = {chat_id: null, init: '', board: null, timer: null,
   pending: false, retry: null, sig: '', selHand: null, selSpirit: null,
   prev: null, fresh: null, animating: false};
@@ -145,7 +148,8 @@ function soPanorama(b, p, i) {
       `style="left:${(p.evil_cell[1] + 0.5) * 10}%;` +
       `top:${((p.evil_cell[0] + 0.5) / 6 * 100).toFixed(2)}%" ` +
       'title="Evil Spirit — this cell is blocked; a Land tile ' +
-      'gained for it is discarded">👹</div>';
+      'gained for it is discarded">' +
+      soSpirit('evil', 'so-spirit-fill') + '</div>';
   }
   (p.spirits || []).forEach(s => {
     spirits += `<div class="so-spirit-on${soFresh('spirits',
@@ -213,7 +217,8 @@ function soPlayer(b, p, i) {
     (coverPick ? ` data-so-act="evil_cover${j}"` : '') +
     `>${soSpirit(x.type, 'so-spirit-mini')}` +
     `${SO_SPIRIT[x.type][1]}: ${SO_SPIRIT[x.type][2]}` +
-    `${x.covered ? ' 👹 covered — earns nothing' : ''}</span>`
+    `${x.covered ? soSpirit('evil', 'so-spirit-mini') +
+      ' covered — earns nothing' : ''}</span>`
     ).join('') +
     (p.evil ? `<span class="so-spiritchip">${soSpirit('evil',
       'so-spirit-mini')}Evil Spirit — meet another Spirit to ` +
@@ -461,7 +466,8 @@ function soRender(force) {
       'column number, rebuild the mountain, meet Spirits on 2×2 ' +
       'squares and light the peak fires.</p>' +
       '<p>🌟 Firefly expansion: <b>' + (b.firefly ? 'on' : 'off') +
-      '</b> · 👹 Evil Spirit: <b>' + (b.evil_spirit ? 'on' : 'off') +
+      '</b> · <span class="so-evil-icon"></span> Evil Spirit: <b>' +
+      (b.evil_spirit ? 'on' : 'off') +
       '</b> — toggle below before starting.</p>';
   } else if (b.phase === 'play' && !b.is_player) {
     html = '<p class="lobby-note">👁 Spectating — view only ' +
@@ -487,13 +493,16 @@ function soRender(force) {
     else hide('soFirefly');
   }
   if (ev) {
-    ev.textContent = '👹 Evil Spirit: ' +
+    ev.innerHTML = '<span class="so-evil-icon"></span> Evil Spirit: ' +
       (b.evil_spirit ? 'on' : 'off');
     if (lobby && b.is_player) show('soEvil'); else hide('soEvil');
   }
   if (b.phase === 'game_end') show('soRematch'); else hide('soRematch');
-  if (lobby) { show('soHowTo'); show('soHowToFirefly'); }
-  else { hide('soHowTo'); hide('soHowToFirefly'); }
+  if (lobby) {
+    show('soHowTo'); show('soHowToFirefly'); show('soFireflyRulebook');
+  } else {
+    hide('soHowTo'); hide('soHowToFirefly'); hide('soFireflyRulebook');
+  }
 }
 
 // Fly a clone of `el` to `dest` (a DOMRect-like) so a capture is
@@ -696,6 +705,7 @@ function soWire() {
   };
   on('soHowTo', soOpen(SO_HOW_TO_PLAY_URL));
   on('soHowToFirefly', soOpen(SO_HOW_TO_PLAY_FIREFLY_URL));
+  on('soFireflyRulebook', soOpen(SO_FIREFLY_RULEBOOK_URL));
   ['soMain', 'soPlayers', 'soActions'].forEach(id => {
     const el = document.getElementById(id);
     if (!el) return;

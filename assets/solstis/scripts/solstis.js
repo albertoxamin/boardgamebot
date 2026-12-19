@@ -124,7 +124,11 @@ function soPanorama(b, p, i) {
       const key = r + ',' + c;
       const occ = (p.panorama || {})[key];
       const target = rainbowTargets[key] || extraTargets[key];
-      cells += `<div class="so-cell${target ? ' so-target' : ''}" ` +
+      // FB-0300: a filled cell must be fully opaque -- the empty
+      // cell's faded background (opacity .55 in flip7.html) was
+      // also fading the placed tile inside it.
+      cells += `<div class="so-cell${occ ? ' so-filled' : ''}` +
+        `${target ? ' so-target' : ''}" ` +
         `style="background-position:${(c / 9 * 100).toFixed(2)}% ` +
         `${(r / 5 * 100).toFixed(2)}%" ` +
         (target ? `data-so-act="${target}" ` : '') +

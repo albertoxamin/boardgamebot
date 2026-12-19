@@ -326,7 +326,7 @@ def test_no_match_ghost_slot_and_animations():
     for kf in ("sopopin", "soflipin", "sodrawin", "soghostpulse",
                "sotargetpulse"):
         assert "@keyframes " + kf in html
-    assert "solstis.js?v=8" in html
+    assert "solstis.js?v=9" in html
 
 
 def test_completed_square_spirit_encounter_is_visible():
@@ -624,7 +624,8 @@ def test_lobby_toggle_buttons_everywhere():
         encoding="utf-8")
     assert 'id="soFirefly"' in html and 'id="soEvil"' in html
     assert "soMove('firefly')" in js and "soMove('evil')" in js
-    assert "🌟 Fireflies: " in js
+    # FB-0298: token art on the toggle, not the 🌟 emoji.
+    assert "so-firefly-icon" in js and "Fireflies: " in js
     # FB-0294: the Evil Spirit icon is its sheet art (cell 15),
     # not the 👹 emoji, on the blocked cell and the lobby button.
     assert "soSpirit('evil', 'so-spirit-fill')" in js
@@ -697,7 +698,7 @@ def test_how_to_play_buttons():
     assert "🎥 How to play - Base game + Firefly expansion" in html
     assert BOT.SO_HOW_TO_PLAY_URL in js
     assert BOT.SO_HOW_TO_PLAY_FIREFLY_URL in js
-    assert "solstis.js?v=8" in html
+    assert "solstis.js?v=9" in html
 
 
 def test_firefly_rulebook_saved_and_button_links_it():
@@ -738,7 +739,7 @@ def test_drawn_spirit_descriptions_and_rulebook_during_play():
           / "solstis.js").read_text(encoding="utf-8")
     assert "so-spirit-choice" in js and "so-spirit-desc" in js
     assert ".so-spirit-desc" in html
-    assert "solstis.js?v=8" in html
+    assert "solstis.js?v=9" in html
     # Rulebook shown unconditionally in the Mini App render.
     assert "show('soFireflyRulebook');" in js
     assert "hide('soFireflyRulebook')" not in js
@@ -750,3 +751,20 @@ def test_drawn_spirit_descriptions_and_rulebook_during_play():
         kb = str(BOT.solstis_keyboard(g))
         assert "📖 Firefly expansion rulebook" in kb, phase
         assert BOT.SO_FIREFLY_RULEBOOK_URL in kb, phase
+
+
+def test_firefly_token_art_from_sprite_sheet():
+    # FB-0298: the Firefly token is the round blue token from
+    # sources/solstis/bga/img/css_sprites.png, not a 🌟 emoji.
+    root = Path(__file__).resolve().parents[2]
+    art = root / "assets" / "solstis" / "images" / "solstis-firefly.webp"
+    assert art.exists() and art.stat().st_size > 1000
+    html = (root / "assets" / "shared" / "flip7.html").read_text(
+        encoding="utf-8")
+    js = (root / "assets" / "solstis" / "scripts"
+          / "solstis.js").read_text(encoding="utf-8")
+    assert "solstis-firefly.webp" in html
+    assert ".so-firefly-on{" in html and ".so-firefly-icon{" in html
+    assert "so-firefly-icon" in js
+    assert "🌟" not in js
+    assert "solstis.js?v=9" in html

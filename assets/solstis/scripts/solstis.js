@@ -141,7 +141,7 @@ function soPanorama(b, p, i) {
       `style="left:${(f[1] + 1) * 10}%;` +
       `top:${((f[0] + 1) / 6 * 100).toFixed(2)}%" ` +
       'title="Firefly — 1 ⭐ if connected to the bottom row; ' +
-      '4 Fireflies win at once">🌟</div>';
+      '4 Fireflies win at once"></div>';
   });
   if (p.evil_cell) {
     spirits += `<div class="so-evil-on" ` +
@@ -224,7 +224,7 @@ function soPlayer(b, p, i) {
       'so-spirit-mini')}Evil Spirit — meet another Spirit to ` +
       'pass it on</span>' : '') +
     ((p.fireflies || []).length
-      ? `<span class="so-spiritchip">🌟 Fireflies ` +
+      ? `<span class="so-spiritchip"><span class="so-firefly-icon"></span> Fireflies ` +
         `${p.fireflies.length}/4</span>` : '');
   return `<div class="so-player${b.phase === 'play' && i === b.actor
       ? ' so-current' : ''}">` +
@@ -235,7 +235,7 @@ function soPlayer(b, p, i) {
       ? `<span class="so-pill" title="total = panorama + lit fires ` +
         `+ spirits">⭐ ${s.total} · 🏔️ ${s.biggest} · ` +
         `🔥 ${s.fires}/${s.fires_present} · ✨ ${s.spirits}` +
-        `${s.fireflies ? ` · 🌟 ${s.firefly_points}/${s.fireflies}` : ''}</span>`
+        `${s.fireflies ? ` · <span class="so-firefly-icon"></span> ${s.firefly_points}/${s.fireflies}` : ''}</span>`
       : '') +
     '</div>' +
     (b.phase !== 'lobby' ? soPanorama(b, p, i) : '') +
@@ -306,7 +306,7 @@ function soBoard(b) {
   if (b.firefly) {
     html += '<div class="so-supply"><div class="so-firefly-supply" ' +
       'title="Firefly tokens — extra 2×2 squares host one; ' +
-      '4 win at once">🌟</div>' +
+      '4 win at once"></div>' +
       `<span>fireflies ${b.firefly_supply}</span></div>`;
   }
   (b.spirit_faceup || []).forEach((type, i) => {
@@ -460,7 +460,7 @@ function soRender(force) {
           `<div class="so-end-line">${escapeHtml(b.players[i].name)}: ` +
           `${sc.total} ⭐ · 🏔️ ${sc.biggest} · 🔥 ${sc.fires} · ` +
           `✨ ${sc.spirits}` +
-          `${sc.fireflies ? ` · 🌟 ${sc.firefly_points}` : ''}` +
+          `${sc.fireflies ? ` · <span class="so-firefly-icon"></span> ${sc.firefly_points}` : ''}` +
           '</div>').join('') + '</div>'
       : '';
   document.getElementById('soMain').innerHTML = soHint(b) + soBoard(b);
@@ -475,7 +475,7 @@ function soRender(force) {
       '/2 players). Capture display tiles by matching row colour or ' +
       'column number, rebuild the mountain, meet Spirits on 2×2 ' +
       'squares and light the peak fires.</p>' +
-      '<p>🌟 Firefly expansion: <b>' + (b.firefly ? 'on' : 'off') +
+      '<p><span class="so-firefly-icon"></span> Firefly expansion: <b>' + (b.firefly ? 'on' : 'off') +
       '</b> · <span class="so-evil-icon"></span> Evil Spirit: <b>' +
       (b.evil_spirit ? 'on' : 'off') +
       '</b> — toggle below before starting.</p>';
@@ -498,7 +498,8 @@ function soRender(force) {
   const ff = document.getElementById('soFirefly');
   const ev = document.getElementById('soEvil');
   if (ff) {
-    ff.textContent = '🌟 Fireflies: ' + (b.firefly ? 'on' : 'off');
+    ff.innerHTML = '<span class="so-firefly-icon"></span> Fireflies: ' +
+      (b.firefly ? 'on' : 'off');
     if (lobby && b.is_player) show('soFirefly');
     else hide('soFirefly');
   }

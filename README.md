@@ -769,8 +769,7 @@ Tile/spirit art was extracted into `assets/solstis/`, the cover at
 Rules notes: the Evil Spirit and the Firefly expansion are
 lobby toggles (🌟 Fireflies / 👹 Evil Spirit buttons in the
 Telegram lobby and the Mini App, or `/solstis_firefly <on|off>`
-and `/solstis_evil <on|off>`; FB-0286, from Annalisa's BGA
-table 965335527 with Firefly enabled). Fireflies add the Holy
+and `/solstis_evil <on|off>`). Fireflies add the Holy
 Cow, Phoenix, Viper and Fox spirits plus a Firefly token on
 every extra 2×2 square completed in a turn (connected to the
 bottom row = 1 ⭐, 4 Fireflies win at once). The Evil Spirit

@@ -258,7 +258,7 @@ def test_npc_game_completes_and_tiles_conserved():
 
 def test_bot_wiring():
     import bot as BOT
-    assert BOT.WEB_VER == 174
+    assert BOT.WEB_VER == 175
     sent = []
     orig = (BOT.send, BOT.send_board, BOT.edit, BOT.api)
     BOT.send = lambda *a, **k: sent.append(a) or {"ok": True}
@@ -785,3 +785,23 @@ def test_placed_tiles_fully_opaque():
     assert ".so-cell.so-filled{opacity:1}" in html
     assert "opacity:.55" in html  # empty-cell preview stays faded
     assert "solstis.js?v=10" in html
+
+
+def test_spirits_not_skewed_on_phone():
+    # FB-0301 (Alberto): "the spirits are skewed" on his phone.
+    # The <=600px rule .so-spirit{width:46px} has the same
+    # specificity as .so-spirit-fill{width:100%} and comes later,
+    # so a Spirit placed on the panorama got a fixed 46px width
+    # with height:100% of its 8.5%-wide slot -- ratio 0.96 instead
+    # of the sheet cell's 116/200 = 0.58, squashing it flat.  It
+    # also overrode .so-spirit-mini, inflating chip/pile Spirits
+    # from 30px to 46px.  Compound selectors outrank the media
+    # rule, like .so-tile.so-mini / .so-tile.so-placed already do.
+    root = Path(__file__).resolve().parents[2]
+    html = (root / "assets" / "shared" / "flip7.html").read_text(
+        encoding="utf-8")
+    assert ".so-spirit.so-spirit-fill{width:100%;height:100%" in html
+    assert ".so-spirit.so-spirit-mini{width:30px}" in html
+    assert "\n.so-spirit-fill{" not in html
+    assert "\n.so-spirit-mini{" not in html
+    assert "@media (max-width:600px){.so-tile{width:50px}" in html

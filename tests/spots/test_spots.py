@@ -302,6 +302,121 @@ def test_trick_tiles_enlarge_on_hover_and_show_description():
     assert BOT.WEB_VER == 175
 
 
+
+# ---------------- NPC autoplay (FB-0302) ----------------
+
+def _npc_game(n=2, seed=1, tiles=None):
+    g = mk(n, seed=seed)
+    for p in g["players"]:
+        p["npc"] = True
+    if tiles:
+        g["tiles"] = [{"slug": s, "faceup": True, "treat_on": 0} for s in tiles]
+    return g
+
+
+def _actor_is_npc(g):
+    idx = S._npc_actor(g)
+    return idx is not None and bool(g["players"][idx].get("npc"))
+
+
+def test_npc_turn_auto_resolves_to_human():
+    g = mk(2, seed=3)
+    g["players"][1]["npc"] = True
+    g["current_index"] = 1
+    g["trick"] = None
+    g["pending"] = None
+    ev = []
+    S.autoplay_npcs(g, ev, rng=random.Random(3))
+    assert ev, "NPC moves should be visible in events"
+    assert g["phase"] == "game_end" or not _actor_is_npc(g)
+
+
+def test_npc_pending_placement_auto_resolves():
+    g = mk(2, seed=5)
+    g["players"][1]["npc"] = True
+    g["current_index"] = 1
+    g["trick"] = None
+    g["pending"] = None
+    ev = []
+    assert S.choose_trick(g, 1, "walk", ev) is None
+    S.autoplay_npcs(g, ev, rng=random.Random(5))
+    assert g["phase"] == "game_end" or not _actor_is_npc(g)
+
+
+def test_npc_vs_npc_full_games_finish():
+    for seed in range(8):
+        for n in (2, 4):
+            g = _npc_game(n, seed=seed * 10 + n)
+            ev = []
+            S.autoplay_npcs(g, ev, rng=random.Random(seed))
+            assert g["phase"] == "game_end", (seed, n, g["pending"], g["trick"])
+            winner = next(p for p in g["players"] if p["user_id"] == g["winner"])
+            assert len(winner["scored"]) >= S.WIN_SCORED
+
+
+def test_npc_vs_npc_all_trick_tiles_finish():
+    # Every trick tile in play: exercises the exotic pending choices
+    # (choose_number, scavenge, trot, dig, bolt_count, dogpile_take...).
+    for seed in range(6):
+        g = _npc_game(3, seed=900 + seed, tiles=S.ALL_TILES)
+        ev = []
+        S.autoplay_npcs(g, ev, rng=random.Random(seed))
+        assert g["phase"] == "game_end", (seed, g["pending"], g["trick"])
+
+
+def _human_random_move(g, idx, rng, ev):
+    pend = g.get("pending")
+    if pend:
+        kind = pend["kind"]
+        if kind == "place":
+            dice = g["trick"]["dice"]
+            pos = rng.randrange(len(dice))
+            die = dice[pos]
+            spots = [(d["iid"], si) for d in g["players"][idx]["dogs"]
+                     for si, s in enumerate(d["spots"])
+                     if s == die and si not in d.get("placed", {})]
+            err = "not placed"
+            if spots and rng.random() < 0.85:
+                iid, si = rng.choice(spots)
+                err = S.do_place(g, idx, pos, ("dog", iid, si), ev)
+            if err is not None:
+                if pend.get("search"):
+                    err = S.apply_choice(g, idx, "done", ev)
+                else:
+                    err = S.do_place(g, idx, pos, ("yard",), ev)
+            assert err is None, err
+        elif kind == "optional_roll":
+            assert S.apply_choice(g, idx, rng.choice(["roll", "done"]), ev) is None
+        elif kind == "repeat":
+            assert S.apply_choice(g, idx, rng.choice(["repeat", "done"]), ev) is None
+        elif kind in ("scavenge", "dig"):
+            assert S.apply_choice(g, idx, "done", ev) is None
+        else:
+            assert S.apply_choice(g, idx, rng.choice(pend["options"]), ev) is None
+        return
+    completed = [d for d in g["players"][idx]["dogs"] if S.dog_complete(d)]
+    faceup = [t["slug"] for t in g["tiles"] if t["faceup"]]
+    if completed and (rng.random() < 0.5 or not faceup):
+        assert S.score_action(g, idx, ev) is None
+    else:
+        assert S.choose_trick(g, idx, rng.choice(faceup), ev) is None
+
+
+def test_human_random_plus_npc_full_games_finish():
+    for seed in range(6):
+        rng = random.Random(400 + seed)
+        g = mk(3, seed=seed)
+        g["players"][1]["npc"] = True
+        g["players"][2]["npc"] = True
+        ev = []
+        for _ in range(5000):
+            S.autoplay_npcs(g, ev, rng=rng)
+            if g["phase"] == "game_end":
+                break
+            assert not _actor_is_npc(g), "autoplay left an NPC to act"
+            _human_random_move(g, S._npc_actor(g), rng, ev)
+        assert g["phase"] == "game_end", seed
+
 if __name__ == "__main__":
     for name, fn in sorted(list(globals().items())):
         if name.startswith("test_"):

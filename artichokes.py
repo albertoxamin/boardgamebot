@@ -548,3 +548,167 @@ def end_turn(g, idx, events):
     replenish_row(g, events)
     events.append(f"🌱 Round {g['round']} - {g['players'][g['current_index']]['name']} harvests a vegetable.")
     return None
+
+
+# ---------------- NPC autoplay ----------------
+
+def _npc_total_artichokes(p):
+    return sum(1 for pile in (p["hand"], p["deck"], p["discard"])
+               for c in pile if c["v"] == ARTICHOKE)
+
+
+def _npc_card_value(g, idx, v):
+    """How much the NPC wants a vegetable of type `v` right now."""
+    p = g["players"][idx]
+    art = artichokes(p)
+    value = {
+        # Composters first: they permanently remove Artichokes.
+        "carrot": 10.0 if art >= 2 else 6.0,
+        "eggplant": 9.0 if art >= 1 else 5.0,
+        "onion": 8.5 if art >= 1 else 5.0,
+        "broccoli": 8.0 if art >= 3 else 4.5,
+        "corn": 7.5 if art >= 1 else 4.0,
+        "potato": 7.0,
+        "beet": 6.5 if art >= 2 else 4.0,
+        "leek": 6.0,
+        "peas": 5.5,
+        "pepper": 5.0 if any(c["v"] != ARTICHOKE for c in p["discard"]) else 3.0,
+    }.get(v, 1.0)
+    if any(c["v"] == v for c in p["hand"]):
+        value -= 1.0  # a second copy is worth less than variety
+    return value
+
+
+
+# Play order: composters and cyclers first, Carrot last (it ends the play
+# phase), Beet only when the hand is Artichoke-heavy (the swap is a gamble).
+_NPC_PLAY_ORDER = ("eggplant", "onion", "broccoli", "corn", "potato",
+                   "leek", "peas", "pepper", "beet", "carrot")
+
+
+def _npc_play_candidates(g, idx):
+    p = g["players"][idx]
+    playable_ids = set(playable(g, idx))
+    out = []
+    for v in _NPC_PLAY_ORDER:
+        for c in p["hand"]:
+            if c["v"] != v or c["id"] not in playable_ids:
+                continue
+            if v == "beet" and artichokes(p) < 2:
+                continue  # likely to swap a vegetable for an Artichoke
+            if v == "pepper" and all(d["v"] == ARTICHOKE for d in p["discard"]):
+                continue  # would put an Artichoke on top of the deck
+            if v == "eggplant" and artichokes(p) == 0 and len(p["hand"]) <= 3:
+                continue  # composts nothing and forces passing good cards
+            out.append(c["id"])
+    return out
+
+
+def _npc_choice_candidates(g, idx, rng):
+    """Ranked legal values for the current pending choice (best first)."""
+    pend = g["pending"]
+    kind = pend["kind"]
+    p = g["players"][idx]
+    options = [o["v"] for o in pend["options"]]
+    if kind == "eggplant":
+        # Pass Artichokes left first, then the least useful vegetables.
+        hand = sorted(p["hand"],
+                      key=lambda c: (c["v"] != ARTICHOKE,
+                                     _npc_card_value(g, idx, c["v"])))
+        need = min(2, len(hand))
+        return [[c["id"] for c in hand[:need]]]
+    if kind == "beet":
+        # Swap with whoever is most likely holding Artichokes.
+        return sorted(options,
+                      key=lambda i: artichokes(g["players"][i]) + rng.random() * 0.05,
+                      reverse=True)
+    if kind == "corn":
+        return sorted(options,
+                      key=lambda i: _npc_card_value(g, idx, g["garden_row"][i]["v"])
+                      + rng.random() * 0.05, reverse=True)
+    if kind == "leek":
+        if "revealed" in pend:
+            want = "hand" if pend["revealed"]["v"] != ARTICHOKE else "discard"
+            return [want] + [o for o in options if o != want]
+        return sorted(options,
+                      key=lambda i: len(g["players"][i]["deck"])
+                      + len(g["players"][i]["discard"]) + rng.random(),
+                      reverse=True)
+    if kind == "onion":
+        # Dilute the deck of whoever is closest to winning.
+        return sorted(options,
+                      key=lambda i: _npc_total_artichokes(g["players"][i])
+                      + rng.random() * 0.05)
+    if kind == "pepper":
+        by_id = {c["id"]: c for c in p["discard"]}
+        return sorted(options,
+                      key=lambda cid: _npc_card_value(g, idx, by_id[cid]["v"])
+                      if by_id[cid]["v"] != ARTICHOKE else -10,
+                      reverse=True)
+    if kind == "peas":
+        if "target" not in pend:
+            return sorted(options,
+                          key=lambda i: _npc_total_artichokes(g["players"][i])
+                          + rng.random() * 0.05)
+        by_id = {c["id"]: c for c in pend["revealed"]}
+        return sorted(options,
+                      key=lambda cid: _npc_card_value(g, idx, by_id[cid]["v"]),
+                      reverse=True)
+    return options
+
+
+def _npc_actor(g):
+    """Index of the player who must act now, or None outside harvest/play."""
+    if g["phase"] not in ("harvest", "play"):
+        return None
+    pend = g.get("pending")
+    if pend:
+        return pend.get("by", g["current_index"])
+    return g["current_index"]
+
+
+def _npc_one_action(g, idx, events, rng):
+    """Make one NPC decision. Returns True if a move was made."""
+    if g.get("pending"):
+        for choice in _npc_choice_candidates(g, idx, rng):
+            if apply_choice(g, idx, choice, events) is None:
+                return True
+        return False
+    if g["phase"] == "harvest":
+        if not g["garden_row"]:
+            return skip_harvest(g, idx, events) is None
+        positions = sorted(range(len(g["garden_row"])),
+                           key=lambda i: _npc_card_value(
+                               g, idx, g["garden_row"][i]["v"]) + rng.random() * 0.05,
+                           reverse=True)
+        for pos in positions:
+            if harvest(g, idx, pos, events) is None:
+                return True
+        return False
+    if g["phase"] == "play":
+        for card_id in _npc_play_candidates(g, idx):
+            if do_play(g, idx, card_id, events) is None:
+                return True
+        return end_turn(g, idx, events) is None
+    return False
+
+
+def autoplay_npcs(g, events=None, rng=None):
+    """Play every consecutive NPC decision until a human must act or the
+    game ends. Covers harvest, playing vegetables, ending the turn, and
+    every pending choice — including Eggplant, where the actor rotates
+    through all players (an NPC passes its Artichokes left by itself)."""
+    rng = rng or random
+    ev = events if events is not None else []
+    guard = 0
+    while True:
+        idx = _npc_actor(g)
+        if idx is None or not (0 <= idx < len(g["players"])) \
+                or not g["players"][idx].get("npc"):
+            break
+        guard += 1
+        if guard > 5000:
+            break
+        if not _npc_one_action(g, idx, ev, rng):
+            break
+    return g

@@ -223,3 +223,166 @@ def _finish_game(g, events):
     else:
         events.append("🤝 Tie: " + ", ".join(g["players"][i]["name"]
                                              for i in g["winners"]) + f" with {best}!")
+
+# ---------- NPC autoplay (FB-0302) ----------
+# Reservation value of each box: roughly what the box is worth kept for a
+# later turn. A score is judged against it (scaled down as boxes fill),
+# so the NPC banks good scores, sacrifices a cheap box (Ones) on garbage
+# dice instead of zeroing Yahtzee, and does not waste Chance on 18.
+_NPC_RESERVE = {
+    "ones": 3, "twos": 6, "threes": 9, "fours": 12, "fives": 15,
+    "sixes": 18, "three_kind": 18, "four_kind": 12, "full_house": 18,
+    "small_straight": 20, "large_straight": 18, "yahtzee": 20,
+    "chance": 23,
+}
+
+
+def _is_npc(p):
+    return bool(p.get("npc") or p.get("user_id") == -1)
+
+
+def _npc_box_value(p, category, dice):
+    """Adjusted value of scoring `dice` in `category` for player p."""
+    raw = score_for(category, dice)
+    open_count = sum(1 for v in p["scores"].values() if v is None)
+    scale = max(0, open_count - 1) / (len(CATEGORIES) - 1)
+    value = raw - _NPC_RESERVE[category] * scale
+    if category != "yahtzee" and is_yahtzee(dice) and p["scores"].get("yahtzee"):
+        value += YAHTZEE_BONUS  # extra-Yahtzee bonus, whichever box takes it
+    if category in UPPER_FACE and not has_upper_bonus(p):
+        subtotal = upper_subtotal(p)
+        need = UPPER_BONUS_MIN - subtotal
+        # Is the bonus still reachable with the upper boxes left open?
+        reachable = subtotal + raw + sum(
+            5 * UPPER_FACE[k] for k in UPPER
+            if k != category and p["scores"].get(k) is None)
+        if reachable >= UPPER_BONUS_MIN:
+            if raw >= need:
+                last_upper = all(p["scores"].get(k) is not None
+                                 for k in UPPER if k != category)
+                value += UPPER_BONUS if last_upper else 12
+            else:
+                value += 0.25 * min(raw, need)  # progress towards the bonus
+    return value
+
+
+def _npc_best_box(p, dice, cache=None):
+    """(adjusted value, category) of the best open box for these dice."""
+    key = tuple(sorted(dice)) if cache is not None else None
+    if key is not None and key in cache:
+        return cache[key]
+    best = None
+    for cat, _label in CATEGORIES:
+        if p["scores"].get(cat) is None:
+            value = _npc_box_value(p, cat, dice)
+            if best is None or value > best[0]:
+                best = (value, cat)
+    if key is not None:
+        cache[key] = best
+    return best
+
+
+def _npc_keep_candidates(dice):
+    """Sensible keep-masks to consider for a reroll (deduped)."""
+    masks = []
+
+    def add(keep_faces):
+        # keep_faces: multiset of faces to hold; map onto positions.
+        wanted = list(keep_faces)
+        mask = []
+        for d in dice:
+            if d in wanted:
+                wanted.remove(d)
+                mask.append(True)
+            else:
+                mask.append(False)
+        mask = tuple(mask)
+        if mask not in masks:
+            masks.append(mask)
+
+    add(dice)        # keep everything (score-now equivalent)
+    add([])          # reroll everything
+    c = counts(dice)
+    for face in range(1, 7):
+        if c[face - 1]:
+            add([face] * c[face - 1])  # chase a set / upper box of this face
+    pairs = [f for f in range(1, 7) if c[f - 1] >= 2]
+    if len(pairs) >= 2:
+        add([f for f in pairs[:2] for _ in range(2)])  # two pair -> full house
+    for length in (4, 5):
+        for start in range(1, 7 - length + 1):
+            run = [f for f in range(start, start + length) if c[f - 1]]
+            if len(run) >= 3:
+                add(run)  # straight draw
+    for threshold in (5, 4):
+        add([d for d in dice if d >= threshold])  # high dice for Chance/upper
+    return masks
+
+
+def _npc_choose_reroll(p, dice, rng):
+    """Best keep-mask by Monte-Carlo expected adjusted box value, or None
+    when scoring now beats every reroll. Note the estimate values the
+    rerolled dice at their best box immediately, so with a roll still in
+    hand afterwards it is a slight underestimate - a conservative bias
+    towards banking a good score."""
+    best_now = _npc_best_box(p, dice)
+    if best_now is None or best_now[0] >= 25:
+        return None  # Yahtzee / large straight territory: bank it
+    cache = {}
+    best_mask, best_ev = None, best_now[0] + 1.0  # reroll must clearly win
+    for mask in _npc_keep_candidates(dice):
+        if all(mask):
+            continue
+        kept = [d for d, k in zip(dice, mask) if k]
+        reroll = DICE_COUNT - len(kept)
+        total = 0.0
+        samples = 28
+        for _ in range(samples):
+            trial = kept + [rng.randint(1, 6) for _ in range(reroll)]
+            total += _npc_best_box(p, trial, cache)[0]
+        ev = total / samples + rng.random() * 0.01  # tie-break jitter
+        if ev > best_ev:
+            best_mask, best_ev = mask, ev
+    return list(best_mask) if best_mask is not None else None
+
+
+def autoplay_npcs(g, events=None, rng=None):
+    """FB-0302: play NPC turns by itself until a human must act (or the
+    game ends) - same pattern as solstis/knarr/fugu autoplay_npcs.
+    The only actor is players[current_index] in phase "playing"; one
+    iteration is one roll/reroll or one scoring decision."""
+    rng = rng or random
+    ev = events if events is not None else []
+    guard = 0
+    while g.get("phase") == "playing" and g.get("players"):
+        idx = g["current_index"]
+        if not (0 <= idx < len(g["players"])) or not _is_npc(g["players"][idx]):
+            break
+        guard += 1
+        if guard > 1000:
+            break
+        p = g["players"][idx]
+        t = g.get("turn")
+        if not t:  # defensive: a playing game always has a turn
+            begin_turn(g)
+            t = g["turn"]
+        if t["rolls"] == 0:
+            err = roll_dice(g, idx, events=ev)
+        elif t["rolls"] < MAX_ROLLS:
+            keep = _npc_choose_reroll(p, list(t["dice"]), rng)
+            if keep is None:
+                err = score_category(g, idx, _npc_best_box(p, t["dice"])[1], ev)
+            else:
+                err = roll_dice(g, idx, keep=keep, events=ev)
+        else:
+            err = score_category(g, idx, _npc_best_box(p, t["dice"])[1], ev)
+        if err:
+            # Fallback: bank the first open box rather than stall. If even
+            # that fails (or no box is open) stop - never loop forever.
+            if t["rolls"] >= 1:
+                open_cats = [k for k, _l in CATEGORIES if p["scores"].get(k) is None]
+                if open_cats and score_category(g, idx, open_cats[0], ev) is None:
+                    continue
+            ev.append(f"⛔ NPC error: {err}")
+            break
+    return None

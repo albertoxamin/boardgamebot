@@ -81,7 +81,7 @@ _STATE = {"state": None}
 
 HELP = GR.help_text(tail=(
     "/rules - how to play (reply to a board for that game's rules)   /cancel - reply to a board to cancel that game",
-    "🤖 /join_npc (or /&lt;game&gt;_join_npc) - add a mock player anyone can control, in the lobby",
+    "🤖 /join_npc (or /&lt;game&gt;_join_npc) - add an NPC that plays by itself, in the lobby",
     "Play: on your turn tap <b>Hit</b> to flip a card or <b>Stay</b> to bank.",
     "Duplicate number = bust (0 pts). 7 unique numbers = Flip 7 (+15), round ends.",
     "First to 200 wins. Cards are face-up/public, just like the physical game.",
@@ -315,7 +315,7 @@ def games_text_message(state, chat_id):
         lines.append(f"• {lobby['name']} — {lobby['players']} in · {lobby['join']}")
     if not lobbies:
         lines.append("none — start one above")
-    lines.append("🤖 Add a mock player: tap Add NPC in a lobby, or use /join_npc (Flip 7) / /&lt;game&gt;_join_npc.")
+    lines.append("🤖 Add an NPC that plays by itself: tap Add NPC in a lobby, or use /join_npc (Flip 7) / /&lt;game&gt;_join_npc.")
     return "\n".join(lines)
 
 
@@ -349,7 +349,7 @@ def games_rich_message(state, chat_id):
         blocks.append({"type": "paragraph",
                        "text": ["No open lobbies here - start one with a command above."]})
     blocks.append({"type": "paragraph",
-                   "text": ["🤖 Add a mock player: tap Add NPC in a lobby, "
+                   "text": ["🤖 Add an NPC that plays by itself: tap Add NPC in a lobby, "
                             "or use /join_npc (Flip 7) / /<game>_join_npc."]})
     return {"blocks": blocks}
 
@@ -381,6 +381,16 @@ def load_state():
             pass
     for key in GR.GAME_KEYS:
         s.setdefault(key, {})
+    # FB-0302: legacy NPC seats (negative user_id, no "npc" flag) get
+    # the flag so every engine's autoplay recognises them.
+    for games in s.values():
+        if isinstance(games, dict):
+            for g in games.values():
+                if isinstance(g, dict):
+                    for p in g.get("players") or []:
+                        if isinstance(p, dict) and isinstance(p.get("user_id"), int) \
+                                and p["user_id"] < 0:
+                            p["npc"] = True
     return s
 
 
@@ -502,7 +512,7 @@ def can_add_npc(key, g):
 
 
 def add_npc(key, g):
-    """Seat a controllable mock player in a lobby (command or button).
+    """Seat an NPC that plays by itself in a lobby (command or button).
     Returns an error string, or None on success."""
     if not can_add_npc(key, g):
         return NPC_FULL[key] if g["phase"] == "lobby" else "⛔ Game already started."
@@ -723,6 +733,102 @@ def do_action_choice(g, target_idx, events):
         g["pending_action"]["resume"] = resume
 
 
+def _flip7_npc_target(g, chooser_idx, action):
+    """Who an NPC gives an action card to (FB-0302)."""
+    targets = G.eligible_targets(g, action)
+    if not targets:
+        return None
+    if action == "Second Chance":
+        # Keep it if possible; otherwise protect the biggest pile.
+        if chooser_idx in targets:
+            return chooser_idx
+        return max(targets, key=lambda i: len(g["players"][i]["numbers"]))
+    others = [i for i in targets if i != chooser_idx] or targets
+    if action == "Freeze":
+        # Freeze the opponent banking the most right now.
+        return max(others, key=lambda i: G.score_player(g["players"][i]))
+    # Flip Three: the opponent with the most unique numbers busts likeliest.
+    return max(others, key=lambda i: (len(g["players"][i]["numbers"]),
+                                      G.score_player(g["players"][i])))
+
+
+def _flip7_npc_hits(g, idx):
+    """Hit/Stay heuristic for an NPC (FB-0302)."""
+    p = g["players"][idx]
+    if not (p["numbers"] or p["modifiers"] or p["second_chance"]):
+        return True  # must Hit with no cards
+    score = G.score_player(p)
+    # Lock in a winning total instead of risking the bust.
+    if p["total"] + score >= G.WIN_SCORE and all(
+            p["total"] + score > q["total"] for q in g["players"] if q is not p):
+        return False
+    if p["second_chance"]:
+        return score < 35  # one duplicate is free
+    # Bust odds from visible cards: copies of held numbers still unseen.
+    visible = {}
+    for q in g["players"]:
+        for v in q["numbers"]:
+            visible[v] = visible.get(v, 0) + 1
+    for c in g.get("aside", []):
+        if c["kind"] == "number":
+            visible[c["value"]] = visible.get(c["value"], 0) + 1
+    dup_left = sum(max(0, (v if v else 1) - visible.get(v, 0))
+                   for v in set(p["numbers"]))
+    deck_left = max(1, len(g["deck"]))
+    bust_p = dup_left / deck_left
+    if len(p["numbers"]) >= 6:
+        return score < 40  # chase the Flip 7 bonus
+    if score >= 30:
+        return False
+    if score >= 20 and bust_p > 0.22:
+        return False
+    if score >= 25 and bust_p > 0.12:
+        return False
+    return True
+
+
+def flip7_autoplay_npcs(g, events):
+    """FB-0302: the NPC plays by itself — resolve NPC action choices and
+    Hit/Stay turns until a human must act (or the game ends)."""
+    for _ in range(10000):
+        if g["pending_action"]:
+            chooser = next((i for i, p in enumerate(g["players"])
+                            if p["user_id"] == g["pending_action"]["chooser_id"]),
+                           None)
+            if chooser is None or not _is_npc(g["players"][chooser]):
+                return
+            target = _flip7_npc_target(g, chooser,
+                                       g["pending_action"]["action"])
+            if target is None:
+                advance(g, events)  # discards it (nobody eligible)
+                continue
+            do_action_choice(g, target, events)
+            continue
+        if g["phase"] == "dealing":
+            advance(g, events)
+            continue
+        if g["phase"] != "playing":
+            return
+        idx = g["current_index"]
+        if not _is_npc(g["players"][idx]):
+            return
+        if _flip7_npc_hits(g, idx):
+            do_hit(g, idx, events)
+        else:
+            do_stay(g, idx, events)
+        advance(g, events)
+
+
+def _flip7_npc_must_act(g):
+    if g.get("pending_action"):
+        chooser = next((p for p in g["players"]
+                        if p["user_id"] == g["pending_action"]["chooser_id"]),
+                       None)
+        return bool(chooser and _is_npc(chooser))
+    return (g.get("phase") == "playing" and g.get("players")
+            and _is_npc(g["players"][g["current_index"]]))
+
+
 # ---------- Rendering ----------
 def mention(g, user_id):
     """Telegram ping link for a player (tg://user?id= opens their chat)."""
@@ -741,12 +847,12 @@ def turn_ping(g):
         uid = g["pending_action"]["chooser_id"]
         cp = next((p for p in g["players"] if p["user_id"] == uid), None)
         if cp and cp.get("npc"):
-            return f"❓ 🤖 NPC chooses who gets <b>{g['pending_action']['action']}</b> - anyone can tap!"
+            return f"❓ 🤖 NPC chooses who gets <b>{g['pending_action']['action']}</b> - it plays by itself!"
         return f"❓ {mention(g, uid)} - choose who gets <b>{g['pending_action']['action']}</b>"
     if g["phase"] == "playing":
         p = g["players"][g["current_index"]]
         if p.get("npc"):
-            return "👉 🤖 NPC's turn - anyone can play for it: Hit or Stay?"
+            return "👉 🤖 NPC's turn - it plays by itself!"
         return f"👉 {mention(g, p['user_id'])} - your turn: Hit or Stay?"
     return None
 
@@ -815,6 +921,9 @@ def render(g, events=None):
         events = []
     if g["phase"] == "dealing":  # auto-next: deal the new round right away
         advance(g, events)
+    # FB-0302: the NPC plays by itself — resolve its choices/turns
+    # before posting the board (harvest/knarr pattern).
+    flip7_autoplay_npcs(g, events)
     text = prompt_text(g)
     kb = keyboard(g)
     if events:
@@ -920,20 +1029,20 @@ def rg_keyboard(g):
 
 def rg_render(g, events=None):
     chat_id = g["chat_id"]
-    if events is None:
-        events = []
+    events = events if events is not None else []
+    R.autoplay_npcs(g, events)  # FB-0302: the NPC plays by itself
     lines = [html.escape(e) for e in events]
     # ping player to act
     ping = None
     if g["phase"] in ("playing", "discard") and g["players"]:
         p = g["players"][g["current_index"]]
-        ping = ("👉 🤖 NPC's turn - anyone can play for it!"
+        ping = ("🤖 NPC is playing by itself…"
                 if p.get("npc") else f"👉 {mention_rg(g, p['user_id'])} - your turn")
         if g["phase"] == "discard" and not p.get("npc"):
             ping += f" (discard ≥{g.get('discard_needed', 0)}, done {g.get('discard_total', 0)})"
     if g["phase"] == "jester_next" and g.get("jester_player") is not None:
         _jp = g['players'][g['jester_player']]
-        ping = ("🎯 🤖 NPC picks who goes next - anyone can tap!"
+        ping = ("🎯 🤖 NPC picks who goes next by itself…"
                 if _jp.get("npc") else f"🎯 {mention_rg(g, _jp['user_id'])} - pick who goes next")
     if ping:
         lines.append(ping)
@@ -1005,7 +1114,7 @@ def handle_regicide(state, msg, cmd, text, uid, name):
         if err:
             send(chat_id, err)
         else:
-            send(chat_id, "🤖 NPC joined - anyone can play for it!")
+            send(chat_id, "🤖 NPC joined - it plays by itself!")
             rg_render(g)
         return True
     if cmd == "/regicide_join":
@@ -1158,14 +1267,14 @@ def odin_keyboard(g):
 
 def odin_render(g, events=None):
     chat_id = g["chat_id"]
-    if events is None:
-        events = []
+    events = events if events is not None else []
+    O.autoplay_npcs(g, events)  # FB-0302: the NPC plays by itself
     lines = [html.escape(e) for e in events]
     ping = None
     if g["players"] and g["phase"] in ("playing", "pickup"):
         who = g["pickup_player"] if g["phase"] == "pickup" else g["current_index"]
         p = g["players"][who]
-        ping = ("👉 🤖 NPC to move - anyone can play for it!" if p.get("npc")
+        ping = ("🤖 NPC is playing by itself…" if p.get("npc")
                 else f"👉 {odin_mention(g, p['user_id'])} - " + (
             "take 1 card from the previous set" if g["phase"] == "pickup" else "your turn"))
     if ping:
@@ -1236,7 +1345,7 @@ def handle_odin(state, msg, cmd, text, uid, name):
         if err:
             send(chat_id, err)
         else:
-            send(chat_id, "🤖 NPC joined - anyone can play for it!")
+            send(chat_id, "🤖 NPC joined - it plays by itself!")
             odin_render(g)
         return True
     if cmd == "/odin_join":
@@ -1383,12 +1492,12 @@ def leaves_keyboard(g):
 
 
 def leaves_render(g, events=None):
-    if events is None:
-        events = []
+    events = events if events is not None else []
+    LEAVES_MODULE.autoplay_npcs(g, events)  # FB-0302
     lines = [html.escape(e) for e in events]
     if g.get("players") and g.get("phase") == "playing":
         cur = g["players"][g["current_index"]]
-        ping = "👉 🤖 NPC to move" if cur.get("npc") else f"👉 {player_mention(g, cur['user_id'])} - your turn"
+        ping = "🤖 NPC is playing by itself…" if cur.get("npc") else f"👉 {player_mention(g, cur['user_id'])} - your turn"
         lines.append(ping)
     text = "\n".join(lines + [leaves_board_text(g)]) if lines else leaves_board_text(g)
     kb = leaves_keyboard(g)
@@ -1615,7 +1724,7 @@ def fotr_apply(g, uid, action, params=None):
     if action == "npc":
         err = add_npc("fellowship", g)
         if not err:
-            ev.append("🤖 NPC joined - anyone can play for it.")
+            ev.append("🤖 NPC joined - it plays by itself!")
         return ev, err
     if action == "start":
         err = FTR.start_game(g, ev, params.get("chapter"))
@@ -1798,12 +1907,17 @@ def fotr_keyboard(g):
 
 
 def fotr_render(g, events=None):
-    lines = list(events or [])
+    ev = events if events is not None else []
+    # FB-0302: the engine's automatic resolution (NPC character picks,
+    # exchanges, Ring choices and trick plays) was never called from
+    # the bot, so an NPC seat stalled until a human played for it.
+    FTR.advance(g, ev)
+    lines = list(ev)
     if g.get("players") and g.get("phase") not in ("lobby", "game_end"):
         idx = FTR.current_player(g)
         if idx is not None:
             who = g["players"][idx]
-            lines.append("👉 🤖 NPC to move" if who.get("npc") else f"👉 {player_mention(g, who['user_id'])} - your turn")
+            lines.append("🤖 NPC is playing by itself…" if who.get("npc") else f"👉 {player_mention(g, who['user_id'])} - your turn")
     text = "\n".join(lines + [fotr_board_text(g)])
     r = send_board(g, "fellowship", text, fotr_keyboard(g))
     if r.get("ok"):
@@ -1929,6 +2043,11 @@ def handle_fellowship(state, msg, cmd, text, uid, name):
 
 
 def fotr_board_json(g, viewer_id=None):
+    # FB-0302: a game left on an NPC decision unsticks on Mini App poll.
+    _ev = []
+    FTR.advance(g, _ev)
+    if _ev:
+        fotr_render(g, _ev)
     board = FTR.public_board(g, viewer_id)
     board["chat_type"] = g.get("chat_type", "private")
     return board
@@ -2079,20 +2198,20 @@ def lsd_keyboard(g):
 
 def lsd_render(g, events=None):
     chat_id = g["chat_id"]
-    if events is None:
-        events = []
+    events = events if events is not None else []
+    D.autoplay_npcs(g, events)  # FB-0302: the NPC plays by itself
     lines = [html.escape(e) for e in events]
     ping = None
     if g["players"] and g["phase"] == "playing":
         if g["pending"]:
             who = g["pending"]["player"]
             _pp = g["players"][who]
-            ping = ("👉 🤖 NPC to choose - anyone can tap below!"
+            ping = ("🤖 NPC is choosing by itself…"
                     if _pp.get("npc") else f"👉 {lsd_mention(g, _pp['user_id'])} - make the choice shown below")
         else:
             who = g["current_index"]
             _cp = g["players"][who]
-            ping = ("👉 🤖 NPC's turn - anyone can play for it!"
+            ping = ("🤖 NPC is playing by itself…"
                     if _cp.get("npc") else f"👉 {lsd_mention(g, _cp['user_id'])} - your turn (roll, buy, summon, end)")
     if ping:
         lines.append(ping)
@@ -2143,7 +2262,7 @@ def handle_lsd(state, msg, cmd, text, uid, name):
         if err:
             send(chat_id, err)
         else:
-            send(chat_id, "🤖 NPC joined - anyone can play for it!")
+            send(chat_id, "🤖 NPC joined - it plays by itself!")
             lsd_render(g)
         return True
     if cmd == "/lsd_join":
@@ -2367,14 +2486,14 @@ def spots_keyboard(g):
 
 def spots_render(g, events=None):
     chat_id = g["chat_id"]
-    if events is None:
-        events = []
+    events = events if events is not None else []
+    SP.autoplay_npcs(g, events)  # FB-0302: the NPC plays by itself
     lines = [html.escape(e) for e in events]
     ping = None
     if g["players"] and g["phase"] == "playing":
         who = g["pending"]["player"] if g["pending"] else g["current_index"]
         _pp = g["players"][who]
-        ping = ("👉 🤖 NPC to move - anyone can play for it!"
+        ping = ("🤖 NPC is playing by itself…"
                 if _pp.get("npc") else f"👉 {spots_mention(g, _pp['user_id'])} - your turn")
     if ping:
         lines.append(ping)
@@ -2417,7 +2536,7 @@ def handle_spots(state, msg, cmd, text, uid, name):
         if err:
             send(chat_id, err)
         else:
-            send(chat_id, "🤖 NPC joined - anyone can play for it!")
+            send(chat_id, "🤖 NPC joined - it plays by itself!")
             spots_render(g)
         return True
     if cmd == "/spots_join":
@@ -2609,12 +2728,12 @@ def yahtzee_keyboard(g):
 
 def yahtzee_render(g, events=None):
     chat_id = g["chat_id"]
-    if events is None:
-        events = []
+    events = events if events is not None else []
+    Y.autoplay_npcs(g, events)  # FB-0302: the NPC plays by itself
     lines = [html.escape(e) for e in events]
     if g["phase"] == "playing" and g["players"]:
         p = g["players"][g["current_index"]]
-        ping = ("👉 🤖 NPC's turn - anyone can play for it!" if p.get("npc")
+        ping = ("🤖 NPC is playing by itself…" if p.get("npc")
                 else f"👉 {yahtzee_mention(g, p['user_id'])} - your turn")
         lines.append(ping)
     text = "\n".join(lines + [yahtzee_board_text(g)]) if lines else yahtzee_board_text(g)
@@ -2668,7 +2787,7 @@ def handle_yahtzee(state, msg, cmd, text, uid, name):
         if err:
             send(chat_id, err)
         else:
-            send(chat_id, "🤖 NPC joined - anyone can play for it!")
+            send(chat_id, "🤖 NPC joined - it plays by itself!")
             yahtzee_render(g)
         return True
     if cmd == "/yahtzee_join":
@@ -2859,12 +2978,12 @@ def tornado_keyboard(g):
 
 def tornado_render(g, events=None):
     chat_id = g["chat_id"]
-    if events is None:
-        events = []
+    events = events if events is not None else []
+    TS.autoplay_npcs(g, events)  # FB-0302: the NPC plays by itself
     lines = [html.escape(e) for e in events]
     if g["phase"] == "playing" and g["turn_order"]:
         p = g["players"][g["turn_order"][g["current_index"]]]
-        ping = ("👉 🤖 NPC's turn - anyone can play for it!" if p.get("npc")
+        ping = ("🤖 NPC is playing by itself…" if p.get("npc")
                 else f"👉 {tornado_mention(g, p['user_id'])} - your turn (3 spaces max)")
         lines.append(ping)
     text = "\n".join(lines + [tornado_board_text(g)]) if lines else tornado_board_text(g)
@@ -3164,9 +3283,9 @@ def fliptoons_keyboard(g):
 
 def fliptoons_render(g, events=None):
     chat_id = g["chat_id"]
-    if events is None:
-        events = []
-    lines = [html.escape(e) for e in events]
+    events = events if events is not None else []
+    FT.autoplay_npcs(g, events)  # FB-0302: the NPC plays by itself
+    lines = [html.escape(e) for e in events[-14:]]
     if g["phase"] == "playing":
         idx = fliptoons_actor(g)
         if idx is not None:
@@ -3175,7 +3294,7 @@ def fliptoons_render(g, events=None):
                 lines.append(f"👉 {fliptoons_mention(g, p['user_id'])} - "
                              f"{html.escape(g['pending']['prompt'])}")
             else:
-                ping = ("👉 🤖 NPC's turn - anyone can play for it!" if p.get("npc")
+                ping = ("🤖 NPC is playing by itself…" if p.get("npc")
                         else f"👉 {fliptoons_mention(g, p['user_id'])} - market turn")
                 lines.append(ping)
     text = "\n".join(lines + [fliptoons_board_text(g)]) if lines else fliptoons_board_text(g)
@@ -3226,7 +3345,7 @@ def handle_fliptoons(state, msg, cmd, text, uid, name):
         if err:
             send(chat_id, err)
         else:
-            send(chat_id, "🤖 NPC joined - anyone can play for it!")
+            send(chat_id, "🤖 NPC joined - it plays by itself!")
             fliptoons_render(g)
         return True
     if cmd == "/fliptoons_join":
@@ -3325,6 +3444,9 @@ def _ft_card_json(c):
 
 
 def fliptoons_board_json(g, viewer_id=None):
+    _actor = fliptoons_actor(g)
+    if _actor is not None and _is_npc(g["players"][_actor]):
+        fliptoons_render(g, [])  # FB-0302: unstick an NPC turn on poll
     me = next((p for p in g["players"] if p["user_id"] == viewer_id), None)
     actor = fliptoons_actor(g)
     can_act = bool(actor is not None and (
@@ -3648,8 +3770,8 @@ def castlecombo_mention(g, user_id):
 
 def castlecombo_render(g, events=None):
     chat_id = g["chat_id"]
-    if events is None:
-        events = []
+    events = events if events is not None else []
+    CC.autoplay_npcs(g, events)  # FB-0302: the NPC plays by itself
     lines = [html.escape(e) for e in events]
     if g["phase"] == "playing":
         idx = castlecombo_actor(g)
@@ -3659,7 +3781,7 @@ def castlecombo_render(g, events=None):
                 lines.append(f"👉 {castlecombo_mention(g, p['user_id'])} - "
                              f"{html.escape(g['pending']['prompt'])}")
             else:
-                ping = ("👉 🤖 NPC's turn - anyone can play for it!" if p.get("npc")
+                ping = ("🤖 NPC is playing by itself…" if p.get("npc")
                         else f"👉 {castlecombo_mention(g, p['user_id'])} - your turn")
                 lines.append(ping)
     text = "\n".join(lines + [castlecombo_board_text(g)]) if lines else castlecombo_board_text(g)
@@ -3702,7 +3824,7 @@ def handle_castlecombo(state, msg, cmd, text, uid, name):
         if err:
             send(chat_id, err)
         else:
-            send(chat_id, "🤖 NPC joined - anyone can play for it!")
+            send(chat_id, "🤖 NPC joined - it plays by itself!")
             castlecombo_render(g)
         return True
     if cmd == "/castlecombo_join":
@@ -3802,6 +3924,9 @@ def _cc_card_json(g, inst, hidden=False):
 
 def castlecombo_board_json(g, viewer_id=None):
     CC.normalize(g)
+    _actor = CC.actor_index(g)
+    if _actor is not None and g["players"][_actor].get("npc"):
+        castlecombo_render(g, [])  # FB-0302: unstick an NPC turn on poll
     me = next((p for p in g["players"] if p["user_id"] == viewer_id), None)
     actor = castlecombo_actor(g)
     can_act = bool(actor is not None and (
@@ -4068,12 +4193,14 @@ def artichokes_keyboard(g):
 
 def artichokes_render(g, events=None):
     chat_id = g["chat_id"]
-    lines = [html.escape(e) for e in (events or [])]
+    ev = events if events is not None else []
+    AT.autoplay_npcs(g, ev)  # FB-0302: the NPC plays by itself
+    lines = [html.escape(e) for e in ev]
     idx = artichokes_actor(g)
     if idx is not None:
         p = g["players"][idx]
         pend = g.get("pending")
-        ping = ("👉 🤖 NPC's turn - anyone can play for it!" if p.get("npc")
+        ping = ("🤖 NPC is playing by itself…" if p.get("npc")
                 else f"👉 {artichokes_mention(g, p['user_id'])} - "
                      + (html.escape(pend["prompt"]) if pend else "your turn"))
         lines.append(ping)
@@ -4113,7 +4240,7 @@ def handle_artichokes(state, msg, cmd, text, uid, name):
     g["chat_type"] = g.get("chat_type") or msg.get("chat", {}).get("type", "private")
     if cmd == "/artichokes_join_npc":
         err = add_npc("artichokes", g)
-        send(chat_id, err or "🤖 NPC joined - anyone can play for it!")
+        send(chat_id, err or "🤖 NPC joined - it plays by itself!")
         if not err:
             artichokes_render(g)
         return True
@@ -4206,6 +4333,9 @@ def handle_artichokes(state, msg, cmd, text, uid, name):
 
 
 def artichokes_board_json(g, viewer_id=None):
+    _actor = artichokes_actor(g)
+    if _actor is not None and g["players"][_actor].get("npc"):
+        artichokes_render(g, [])  # FB-0302: unstick an NPC turn on poll
     me = next((p for p in g["players"] if p["user_id"] == viewer_id), None)
     actor = artichokes_actor(g)
     can_act = bool(actor is not None and me is not None and
@@ -4393,12 +4523,14 @@ def azul_keyboard(g):
 
 def azul_render(g, events=None):
     chat_id = g["chat_id"]
-    lines = [html.escape(e) for e in (events or [])]
+    ev = events if events is not None else []
+    AZ.autoplay_npcs(g, ev)  # FB-0302: the NPC plays by itself
+    lines = [html.escape(e) for e in ev]
     if g["phase"] == "draft":
         p = g["players"][g["current"]]
         pend = g.get("pending")
         if _is_npc(p):
-            ping = "👉 🤖 NPC's turn - anyone can play for it!"
+            ping = "🤖 NPC is playing by itself…"
         else:
             ping = f"👉 {azul_mention(g, p['user_id'])} - " + (
                 "choose a line for your tiles." if pend else "pick a colour.")
@@ -4438,7 +4570,7 @@ def handle_azul(state, msg, cmd, text, uid, name):
     g["chat_type"] = g.get("chat_type") or msg.get("chat", {}).get("type", "private")
     if cmd == "/azul_join_npc":
         err = add_npc("azul", g)
-        send(chat_id, err or "🤖 NPC joined - anyone can play for it!")
+        send(chat_id, err or "🤖 NPC joined - it plays by itself!")
         if not err:
             azul_render(g)
         return True
@@ -4514,6 +4646,8 @@ def handle_azul(state, msg, cmd, text, uid, name):
 
 
 def azul_board_json(g, viewer_id=None):
+    if g["phase"] == "draft" and _is_npc(g["players"][g["current"]]):
+        azul_render(g, [])  # FB-0302: unstick an NPC turn on poll
     me = next((p for p in g["players"] if p["user_id"] == viewer_id), None)
     actor = g["current"] if g["phase"] == "draft" else None
     can_act = bool(actor is not None and me is not None and
@@ -4720,12 +4854,14 @@ def toybattle_keyboard(g):
 
 
 def toybattle_render(g, events=None):
-    lines = [html.escape(e) for e in (events or [])]
+    ev = events if events is not None else []
+    TB.autoplay_npcs(g, ev)  # FB-0302: the NPC plays by itself
+    lines = [html.escape(e) for e in ev]
     if g["phase"] == "play":
         ref = g["pending"]["by"] if g.get("pending") else g["current"]
         p = g["players"][ref]
         if _is_npc(p):
-            lines.append("👉 🤖 NPC's turn - anyone can play for it!")
+            lines.append("🤖 NPC is playing by itself…")
         else:
             lines.append(f"👉 {toybattle_mention(g, p['user_id'])} - your move.")
     text = "\n".join(lines + [toybattle_board_text(g)])
@@ -4832,6 +4968,10 @@ TB_LEN = 2
 
 
 def toybattle_board_json(g, viewer_id=None):
+    _actor = (g["pending"]["by"] if g.get("pending")
+              else g["current"] if g["phase"] == "play" else None)
+    if _actor is not None and g["players"][_actor].get("npc"):
+        toybattle_render(g, [])  # FB-0302: unstick an NPC turn on poll
     me_idx = next((i for i, p in enumerate(g["players"]) if p["user_id"] == viewer_id), None)
     actor = g["current"] if g["phase"] == "play" else None
     can_act = bool(actor is not None and me_idx is not None and
@@ -4993,7 +5133,7 @@ def rumblenation_keyboard(g):
         else:
             kb.append([{"text": "🎲 Roll the dice", "callback_data": "rn:roll"}])
             for cid in g["tactics"]:
-                if cid not in g["used"].values():
+                if cid not in g["used"].values() and cid not in g.get("used_cards", []):
                     kb.append([{"text": "🃏 " + RN.TACTICS[cid][0],
                                 "callback_data": f"rn:t:{cid}"}])
     elif g["phase"] == "select":
@@ -5013,11 +5153,13 @@ def rumblenation_keyboard(g):
 
 
 def rumblenation_render(g, events=None):
-    lines = [html.escape(e) for e in (events or [])]
+    ev = events if events is not None else []
+    RN.autoplay_npcs(g, ev)  # FB-0302: the NPC plays by itself
+    lines = [html.escape(e) for e in ev]
     if g["phase"] in ("action", "select"):
         p = g["players"][g["current"]]
         if _is_npc(p):
-            lines.append("👉 🤖 NPC's turn - anyone can play for it!")
+            lines.append("🤖 NPC is playing by itself…")
         else:
             lines.append(f"👉 {rumblenation_mention(g, p['user_id'])} - your move.")
     text = "\n".join(lines + [rumblenation_board_text(g)])
@@ -5055,7 +5197,7 @@ def handle_rumblenation(state, msg, cmd, text, uid, name):
     g["chat_type"] = g.get("chat_type") or msg.get("chat", {}).get("type", "private")
     if cmd == "/rumblenation_join_npc":
         err = add_npc("rumblenation", g)
-        send(chat_id, err or "🤖 NPC joined - anyone can play for it!")
+        send(chat_id, err or "🤖 NPC joined - it plays by itself!")
         if not err:
             rumblenation_render(g)
         return True
@@ -5120,6 +5262,8 @@ def handle_rumblenation(state, msg, cmd, text, uid, name):
 
 
 def rumblenation_board_json(g, viewer_id=None):
+    if g["phase"] in ("action", "select") and _is_npc(g["players"][g["current"]]):
+        rumblenation_render(g, [])  # FB-0302: unstick an NPC turn on poll
     board = RN.board_json(g, viewer_id)
     me = next((i for i, p in enumerate(g["players"]) if p["user_id"] == viewer_id), None)
     actor = board["actor"]
@@ -5268,12 +5412,14 @@ def fadenfroh_keyboard(g):
 
 
 def fadenfroh_render(g, events=None):
-    lines = [html.escape(e) for e in (events or [])]
+    ev = events if events is not None else []
+    FD.autoplay_npcs(g, ev)  # FB-0302: the NPC plays by itself
+    lines = [html.escape(e) for e in ev]
     idx = FD.current_index(g)
     if idx is not None:
         p = g["players"][idx]
         if _is_npc(p):
-            lines.append("👉 🤖 NPC's turn - anyone can play for it!")
+            lines.append("🤖 NPC is playing by itself…")
         else:
             mention = (f'<a href="tg://user?id={p["user_id"]}">'
                        f'{html.escape(p["name"])}</a>')
@@ -5309,7 +5455,7 @@ def handle_fadenfroh(state, msg, cmd, text, uid, name):
     g["chat_type"] = g.get("chat_type") or msg.get("chat", {}).get("type", "private")
     if cmd == "/fadenfroh_join_npc":
         err = add_npc("fadenfroh", g)
-        send(chat_id, err or "🤖 NPC joined - anyone can play for it!")
+        send(chat_id, err or "🤖 NPC joined - it plays by itself!")
         if not err:
             fadenfroh_render(g)
         return True
@@ -5405,6 +5551,9 @@ def handle_fadenfroh(state, msg, cmd, text, uid, name):
 
 
 def fadenfroh_board_json(g, viewer_id=None):
+    _actor = FD.current_index(g)
+    if _actor is not None and _is_npc(g["players"][_actor]):
+        fadenfroh_render(g, [])  # FB-0302: unstick an NPC turn on poll
     board = FD.board_json(g, viewer_id)
     idx = next((i for i, p in enumerate(g["players"]) if p["user_id"] == viewer_id), None)
     actor = board["actor"]
@@ -5532,12 +5681,14 @@ def popcorn_keyboard(g):
 
 
 def popcorn_render(g, events=None):
-    lines = [html.escape(e) for e in (events or [])]
+    ev = events if events is not None else []
+    PC.autoplay_npcs(g, ev)  # FB-0302: the NPC plays by itself
+    lines = [html.escape(e) for e in ev]
     actor = PC.current_index(g)
     if actor is not None:
         p = g["players"][actor]
         if _is_npc(p):
-            lines.append("👉 🤖 NPC's turn - anyone can play for it!")
+            lines.append("🤖 NPC is playing by itself…")
         else:
             mention = (f'<a href="tg://user?id={p["user_id"]}">'
                        f'{html.escape(p["name"])}</a>')
@@ -5573,7 +5724,7 @@ def handle_popcorn(state, msg, cmd, text, uid, name):
     g["chat_type"] = g.get("chat_type") or msg.get("chat", {}).get("type", "private")
     if cmd == "/popcorn_join_npc":
         err = add_npc("popcorn", g)
-        send(chat_id, err or "🤖 NPC joined - anyone can play for it!")
+        send(chat_id, err or "🤖 NPC joined - it plays by itself!")
         if not err:
             popcorn_render(g)
         return True
@@ -5630,6 +5781,9 @@ def handle_popcorn(state, msg, cmd, text, uid, name):
 
 
 def popcorn_board_json(g, viewer_id=None):
+    _actor = PC.current_index(g)
+    if _actor is not None and g["players"][_actor].get("npc"):
+        popcorn_render(g, [])  # FB-0302: unstick an NPC turn on poll
     board = PC.board_json(g, viewer_id)
     actor = board["actor"]
     board["is_player"] = any(p["user_id"] == viewer_id for p in g["players"])
@@ -5787,7 +5941,7 @@ def harvest_keyboard(g):
 def harvest_render(g, events=None):
     # FB-0230: the NPC plays by itself — resolve its steps before
     # posting the board (cafebaras/lodge pattern).
-    ev = list(events or [])
+    ev = events if events is not None else []
     HV.autoplay_npcs(g, ev)
     lines = [html.escape(e) for e in ev[-8:] if e]
     lines += _turn_ping_lines(g, HV.current_player(g))
@@ -6002,7 +6156,7 @@ def rvg_keyboard(g):
 def rvg_render(g, events=None):
     # FB-0230: the NPC plays by itself — resolve its turns before
     # posting the board (cafebaras/lodge pattern).
-    ev = list(events or [])
+    ev = events if events is not None else []
     RV.autoplay_npcs(g, ev)
     lines = [html.escape(e) for e in ev[-8:] if e]
     lines += _turn_ping_lines(g, RV.current_player(g))
@@ -6195,7 +6349,7 @@ def knarr_keyboard(g):
     return kb + wk
 
 def knarr_render(g, events=None):
-    ev = list(events or [])
+    ev = events if events is not None else []
     KN.autoplay_npcs(g)
     lines = [html.escape(e) for e in ev[-8:] if e]
     lines += _turn_ping_lines(g, KN.current_player(g))
@@ -6384,7 +6538,7 @@ def agentavenue_keyboard(g):
     return kb + wk
 
 def agentavenue_render(g, events=None):
-    ev = list(events or [])
+    ev = events if events is not None else []
     AA.autoplay_npcs(g)
     lines = [html.escape(e) for e in ev[-8:] if e]
     lines += _turn_ping_lines(g, AA.current_player(g))
@@ -6598,7 +6752,7 @@ def solstis_keyboard(g):
     return rulebook + wk
 
 def solstis_render(g, events=None):
-    ev = list(events or [])
+    ev = events if events is not None else []
     SO.autoplay_npcs(g)
     lines = [html.escape(e) for e in ev[-8:] if e]
     lines += _turn_ping_lines(g, SO.current_player(g))
@@ -6812,7 +6966,9 @@ def fugu_keyboard(g):
 
 
 def fugu_render(g, events=None):
-    lines = [html.escape(e) for e in (events or [])]
+    ev = events if events is not None else []
+    FG.autoplay_npcs(g, ev)  # FB-0302: the NPC plays by itself
+    lines = [html.escape(e) for e in ev]
     if g["phase"] == "play":
         p = g["players"][g["current"]]
         if _is_npc(p):
@@ -6926,6 +7082,8 @@ def handle_fugu(state, msg, cmd, text, uid, name):
 
 
 def fugu_board_json(g, viewer_id=None):
+    if g["phase"] == "play" and g["players"][g["current"]].get("npc"):
+        fugu_render(g, [])  # FB-0302: unstick an NPC turn on poll
     board = FG.board_json(g, viewer_id)
     # FB-0182: the Mini App needs to know the actor is the NPC so it can
     # say so instead of "your move" (the FB-0095 bug, repeated for Fugu).
@@ -7069,7 +7227,7 @@ def lodge_keyboard(g):
 
 
 def lodge_render(g, events=None):
-    ev = list(events or [])
+    ev = events if events is not None else []
     if g["phase"] == "playing":
         actor = LG.current_index(g)
         if actor is not None and _is_npc(g["players"][actor]):
@@ -7079,7 +7237,7 @@ def lodge_render(g, events=None):
     if actor is not None:
         p = g["players"][actor]
         if _is_npc(p):
-            lines.append("👉 🤖 NPC's turn - anyone can play for it!")
+            lines.append("🤖 NPC is playing by itself…")
         else:
             mention = (f'<a href="tg://user?id={p["user_id"]}">'
                        f'{html.escape(p["name"])}</a>')
@@ -7115,7 +7273,7 @@ def handle_lodge(state, msg, cmd, text, uid, name):
     g["chat_type"] = g.get("chat_type") or msg.get("chat", {}).get("type", "private")
     if cmd == "/lodge_join_npc":
         err = add_npc("lodge", g)
-        send(chat_id, err or "🤖 NPC joined - anyone can play for it!")
+        send(chat_id, err or "🤖 NPC joined - it plays by itself!")
         if not err:
             lodge_render(g)
         return True
@@ -7172,6 +7330,10 @@ def handle_lodge(state, msg, cmd, text, uid, name):
 
 
 def lodge_board_json(g, viewer_id=None):
+    if g["phase"] == "playing":
+        _actor = LG.current_index(g)
+        if _actor is not None and g["players"][_actor].get("npc"):
+            lodge_render(g, [])  # FB-0302: unstick an NPC turn on poll
     board = LG.board_json(g, viewer_id)
     # FB-0195: the Mini App needs the chat id to select the game —
     # without it ldSelect(undefined) exits early and the board stays
@@ -7307,7 +7469,7 @@ def cafebaras_keyboard(g):
 
 
 def cafebaras_render(g, events=None):
-    ev = list(events or [])
+    ev = events if events is not None else []
     if g["phase"] == "play":
         CB.autoplay_npcs(g, ev)
     if ev:
@@ -7317,7 +7479,7 @@ def cafebaras_render(g, events=None):
     if g["phase"] == "play":
         p = CB.current_player(g)
         if _is_npc(p):
-            lines.append("👉 🤖 NPC's turn - anyone can play for it!")
+            lines.append("🤖 NPC is playing by itself…")
         else:
             mention = (f'<a href="tg://user?id={p["user_id"]}">'
                        f'{html.escape(p["name"])}</a>')
@@ -7367,7 +7529,7 @@ def handle_cafebaras(state, msg, cmd, text, uid, name):
     g["chat_type"] = g.get("chat_type") or msg.get("chat", {}).get("type", "private")
     if cmd == "/cafebaras_join_npc":
         err = add_npc("cafebaras", g)
-        send(chat_id, err or "🤖 NPC joined - anyone can play for it!")
+        send(chat_id, err or "🤖 NPC joined - it plays by itself!")
         if not err:
             cafebaras_render(g)
         return True
@@ -7443,6 +7605,8 @@ def handle_cafebaras(state, msg, cmd, text, uid, name):
 
 
 def cafebaras_board_json(g, viewer_id=None):
+    if g["phase"] == "play" and g["players"][g["current"]].get("npc"):
+        cafebaras_render(g, [])  # FB-0302: unstick an NPC turn on poll
     board = CB.board_json(g, viewer_id)
     board["key"] = "cafebaras"
     board["chat_id"] = g["chat_id"]
@@ -7585,13 +7749,15 @@ def tokaidoduo_keyboard(g):
 
 
 def tokaidoduo_render(g, events=None):
-    lines = [html.escape(e) for e in (events or [])]
+    ev = events if events is not None else []
+    TD.autoplay_npcs(g, ev)  # FB-0302: the NPC plays by itself
+    lines = [html.escape(e) for e in ev]
     if g["phase"] == "play":
         ref = TD.current_picker(g)
         if ref is not None:
             p = g["players"][ref]
             if _is_npc(p):
-                lines.append("👉 🤖 NPC's turn - anyone can play for it!")
+                lines.append("🤖 NPC is playing by itself…")
             else:
                 lines.append(f"👉 {tokaidoduo_mention(g, p['user_id'])} - your move.")
     text = "\n".join(lines + [tokaidoduo_board_text(g)])
@@ -7629,7 +7795,7 @@ def handle_tokaidoduo(state, msg, cmd, text, uid, name):
     g["chat_type"] = g.get("chat_type") or msg.get("chat", {}).get("type", "private")
     if cmd == "/tokaidoduo_join_npc":
         err = add_npc("tokaidoduo", g)
-        send(chat_id, err or "🤖 NPC joined - anyone can play for it!")
+        send(chat_id, err or "🤖 NPC joined - it plays by itself!")
         if not err:
             tokaidoduo_render(g)
         return True
@@ -7697,6 +7863,9 @@ TD_LEN = 2
 
 
 def tokaidoduo_board_json(g, viewer_id=None):
+    _actor = TD.current_picker(g) if g["phase"] == "play" else None
+    if _actor is not None and _is_npc(g["players"][_actor]):
+        tokaidoduo_render(g, [])  # FB-0302: unstick an NPC turn on poll
     me_idx = next((i for i, p in enumerate(g["players"]) if p["user_id"] == viewer_id), None)
     actor = TD.current_picker(g) if g["phase"] == "play" else None
     can_act = bool(actor is not None and me_idx is not None and
@@ -7831,7 +8000,7 @@ def altay_board_text(g):
         for index, player in enumerate(g["players"]):
             faction = AL.FACTIONS.get(player.get("faction"), {}).get("name", "auto")
             lines.append(f"• {html.escape(player['name'])} — {faction}")
-        lines.append("Need 2–4 players. /altay_join to join, /altay_join_npc for a mock player, /altay_start to begin.")
+        lines.append("Need 2–4 players. /altay_join to join, /altay_join_npc for an NPC that plays by itself, /altay_start to begin.")
         return "\n".join(lines)
     if g["phase"] == "over":
         scores = ", ".join(f"{html.escape(p['name'])} {value}"
@@ -7941,11 +8110,13 @@ def altay_keyboard(g):
 
 
 def altay_render(g, events=None):
-    lines = [html.escape(event) for event in (events or [])]
+    ev = events if events is not None else []
+    AL.autoplay_npcs(g, ev)  # FB-0302: the NPC plays by itself
+    lines = [html.escape(event) for event in ev[-14:]]
     if g["phase"] == "playing":
         p = g["players"][g["current"]]
         if _is_npc(p):
-            lines.append("👉 🤖 NPC's turn - anyone can play for it!")
+            lines.append("🤖 NPC is playing by itself…")
         else:
             lines.append(f"👉 {altay_mention(g, p['user_id'])} - your move.")
     r = send_board(g, "altay", "\n".join(lines + [altay_board_text(g)]), altay_keyboard(g))
@@ -7978,7 +8149,7 @@ def handle_altay(state, msg, cmd, text, uid, name):
     g["chat_type"] = g.get("chat_type") or msg.get("chat", {}).get("type", "private")
     if cmd == "/altay_join_npc":
         err = add_npc("altay", g)
-        send(chat_id, err or "🤖 NPC joined - anyone can play for it!")
+        send(chat_id, err or "🤖 NPC joined - it plays by itself!")
         if not err:
             altay_render(g)
         return True
@@ -8099,6 +8270,8 @@ def handle_altay(state, msg, cmd, text, uid, name):
 
 
 def altay_board_json(g, viewer_id=None):
+    if g["phase"] == "playing" and _is_npc(g["players"][g["current"]]):
+        altay_render(g, [])  # FB-0302: unstick an NPC turn on poll
     board = AL.board_json(g, viewer_id)
     me = next((i for i, p in enumerate(g["players"]) if p["user_id"] == viewer_id), None)
     actor = g["current"] if g["phase"] == "playing" else None
@@ -8155,7 +8328,7 @@ def altay_api_move(state, chat_id, user_id, body):
             return [], "game already started"
         err = add_npc("altay", g)
         if not err:
-            ev.append("🤖 NPC joined - anyone can play for it.")
+            ev.append("🤖 NPC joined - it plays by itself!")
         return ev, err
     elif action == "start":
         if g["phase"] != "lobby":
@@ -8223,7 +8396,7 @@ def blackflag_board_text(g):
         ref = BF.actor(g)
         player = g["players"][ref]
         if _is_npc(player):
-            lines.append("👉 🤖 NPC's turn - anyone can play for it!")
+            lines.append("🤖 NPC is playing by itself…")
         else:
             lines.append(f"👉 {blackflag_mention(g, player['user_id'])} - your move.")
     return "\n".join(lines)
@@ -8292,7 +8465,9 @@ def blackflag_keyboard(g):
 
 
 def blackflag_render(g, events=None):
-    lines = [html.escape(event) for event in (events or [])]
+    ev = events if events is not None else []
+    BF.autoplay_npcs(g, ev)  # FB-0302: the NPC plays by itself
+    lines = [html.escape(event) for event in ev[-14:]]
     r = send_board(g, "blackflag", "\n".join(lines + [blackflag_board_text(g)]),
                    blackflag_keyboard(g))
     if r.get("ok"):
@@ -8324,7 +8499,7 @@ def handle_blackflag(state, msg, cmd, text, uid, name):
     g["chat_type"] = g.get("chat_type") or msg.get("chat", {}).get("type", "private")
     if cmd == "/blackflag_join_npc":
         err = add_npc("blackflag", g)
-        send(chat_id, err or "🤖 NPC joined - anyone can play for it!")
+        send(chat_id, err or "🤖 NPC joined - it plays by itself!")
         if not err:
             blackflag_render(g)
         return True
@@ -8395,6 +8570,8 @@ def handle_blackflag(state, msg, cmd, text, uid, name):
 
 
 def blackflag_board_json(g, viewer_id=None):
+    if g["phase"] == "playing" and _is_npc(g["players"][BF.actor(g)]):
+        blackflag_render(g, [])  # FB-0302: unstick an NPC turn on poll
     board = BF.board_json(g, viewer_id)
     board.update({
         "chat_id": g["chat_id"], "rules": BLACKFLAG_RULES,
@@ -8427,7 +8604,7 @@ def blackflag_api_move(state, chat_id, user_id, body):
         err = add_npc("blackflag", g)
         if err:
             return [], err
-        ev.append("🤖 NPC joined - anyone can play for it.")
+        ev.append("🤖 NPC joined - it plays by itself!")
     elif action == "start":
         if g["phase"] != "lobby":
             return [], "already started"
@@ -8815,7 +8992,7 @@ def handle_command(state, msg):
         if err:
             send(chat_id, err)
         else:
-            send(chat_id, "🤖 NPC joined - anyone can play for it!")
+            send(chat_id, "🤖 NPC joined - it plays by itself!")
             render(g)
         return
     if cmd == "/cancel":
@@ -8848,7 +9025,7 @@ def handle_callback(state, cb):
         if err:
             return answer_cb(cb["id"], err)
         answer_cb(cb["id"], "🤖 NPC joined")
-        RENDERERS[key](g, ["🤖 NPC joined - anyone can play for it!"])
+        RENDERERS[key](g, ["🤖 NPC joined - it plays by itself!"])
         return
     if data.startswith("az:"):
         az = azul_get(state, chat_id)
@@ -9138,7 +9315,7 @@ def handle_callback(state, cb):
                 cid = int(parts[2])
             except (IndexError, ValueError):
                 return answer_cb(cb["id"], "Bad card.")
-            if cid not in g["tactics"] or cid in g["used"].values():
+            if cid not in g["tactics"] or cid in g["used"].values() or cid in g.get("used_cards", []):
                 return answer_cb(cb["id"], "Bad card.")
             if not RN.tactic_options(g, actor, cid):
                 return answer_cb(cb["id"], "No legal use for that card.")
@@ -10474,6 +10651,9 @@ def handle_callback(state, cb):
 # exact in-memory `state` with the polling loop (STATE_LOCK), so HTML
 # moves and Telegram moves can never diverge. Deck order is never exposed.
 def board_json(g, viewer_id=None):
+    # FB-0302: a game left on an NPC turn unsticks on Mini App poll.
+    if _flip7_npc_must_act(g):
+        render(g, [])
     return {
         "chat_id": g["chat_id"], "phase": g["phase"], "round": g["round"],
         "created_by": g["created_by"],
@@ -10595,6 +10775,10 @@ def api_move(state, chat_id, user_id, action, target_index=None, name=""):
 
 def rg_board_json(g, viewer_id=None):
     """Regicide board; only the viewer's own hand is included (private hands)."""
+    _actor = (g.get("jester_player", g["current_index"])
+              if g["phase"] == "jester_next" else g["current_index"])
+    if g["phase"] in ("playing", "discard", "jester_next") and _is_npc(g["players"][_actor]):
+        rg_render(g, [])  # FB-0302: unstick an NPC turn on poll
     me = next((p for p in g["players"] if p["user_id"] == viewer_id), None)
     is_player = me is not None
     next_rank = g["castle"][-1]["rank"] if g["castle"] else None
@@ -10603,6 +10787,7 @@ def rg_board_json(g, viewer_id=None):
     return {
         "chat_id": g["chat_id"], "phase": g["phase"], "kills": g["kills"],
         "current_index": g["current_index"], "created_by": g["created_by"],
+        "jester_player": g.get("jester_player"),
         "is_player": is_player,
         "tavern_count": len(g["tavern"]), "castle_count": len(g["castle"]),
         "discard_count": len(g["discard"]),
@@ -10690,6 +10875,9 @@ def rg_api_move(state, chat_id, user_id, body):
 
 def odin_board_json(g, viewer_id=None):
     """Odin board; only the viewer's own hand is included (private hands)."""
+    _actor = g["pickup_player"] if g["phase"] == "pickup" else g["current_index"]
+    if g["phase"] in ("playing", "pickup") and _is_npc(g["players"][_actor]):
+        odin_render(g, [])  # FB-0302: unstick an NPC turn on poll
     me = next((p for p in g["players"] if p["user_id"] == viewer_id), None)
     return {
         "chat_id": g["chat_id"], "phase": g["phase"], "hand_no": g.get("hand_no", 0),
@@ -10771,6 +10959,8 @@ def odin_api_move(state, chat_id, user_id, body):
 
 
 def leaves_board_json(g, viewer_id=None):
+    if g.get("phase") == "playing" and g["players"][g["current_index"]].get("npc"):
+        leaves_render(g, [])  # FB-0302: unstick an NPC turn on poll
     return LEAVES_MODULE.board_json(g, viewer_id)
 
 
@@ -10815,6 +11005,9 @@ def leaves_api_move(state, chat_id, user_id, body):
 
 def lsd_board_json(g, viewer_id=None):
     """LSD board; Demon hands are private (only counts are public)."""
+    _actor = D.actor_index(g)
+    if _actor is not None and g["players"][_actor].get("npc"):
+        lsd_render(g, [])  # FB-0302: unstick an NPC turn on poll
     me = next((p for p in g["players"] if p["user_id"] == viewer_id), None)
     pend = g.get("pending")
     pend_out = None
@@ -10901,6 +11094,9 @@ def lsd_api_move(state, chat_id, user_id, body):
 
 def spots_board_json(g, viewer_id=None):
     """Spots board. Dogs/yards are public; is_player gates actions."""
+    _actor = g["pending"]["player"] if g.get("pending") else g["current_index"]
+    if g["phase"] == "playing" and g["players"][_actor].get("npc"):
+        spots_render(g, [])  # FB-0302: unstick an NPC turn on poll
     me = next((p for p in g["players"] if p["user_id"] == viewer_id), None)
     pend = g.get("pending")
     pend_out = None
@@ -10998,6 +11194,8 @@ def spots_api_move(state, chat_id, user_id, body):
 
 def yahtzee_board_json(g, viewer_id=None):
     """Yahtzee board; all scorecards are public."""
+    if g["phase"] == "playing" and _is_npc(g["players"][g["current_index"]]):
+        yahtzee_render(g, [])  # FB-0302: unstick an NPC turn on poll
     me = next((p for p in g["players"] if p["user_id"] == viewer_id), None)
     t = g.get("turn")
     turn_out = None
@@ -11091,6 +11289,13 @@ def yahtzee_api_move(state, chat_id, user_id, body):
 
 def tornado_board_json(g, viewer_id=None):
     """Tornado Splash board; only the viewer's own hand is included."""
+    _picker = (g["picking_order"][g["picking_index"]]
+               if g["phase"] == "picking" and g["picking_order"] else None)
+    _cur = g["turn_order"][g["current_index"]] if g["turn_order"] else None
+    _actor = _picker if _picker is not None else _cur
+    if _actor is not None and g["phase"] in ("picking", "playing") \
+            and g["players"][_actor].get("npc"):
+        tornado_render(g, [])  # FB-0302: unstick an NPC turn on poll
     me = next((p for p in g["players"] if p["user_id"] == viewer_id), None)
     my_idx = g["players"].index(me) if me else None
     c = TS.course(g)

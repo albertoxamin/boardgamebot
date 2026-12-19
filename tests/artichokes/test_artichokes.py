@@ -582,6 +582,96 @@ def test_no_shared_js_globals_between_games():
                 "game's Mini App breaks (FB-0184)")
 
 
+
+# ---------------- NPC autoplay (FB-0302) ----------------
+
+def _npc_actor_is_npc(g):
+    idx = A._npc_actor(g)
+    return idx is not None and bool(g["players"][idx].get("npc"))
+
+
+def test_npc_turn_auto_resolves_to_human():
+    g, ev = mk(2, seed=3)
+    g["players"][1]["npc"] = True
+    g["current_index"] = 1
+    g["phase"] = "harvest"
+    g["pending"] = None
+    before = len(ev)
+    A.autoplay_npcs(g, ev, rng=random.Random(3))
+    assert len(ev) > before, "NPC moves should be visible in events"
+    assert g["phase"] == "game_end" or not _npc_actor_is_npc(g)
+
+
+def test_npc_eggplant_passes_artichokes_left():
+    g, ev = mk(2, seed=5)
+    g["players"][1]["npc"] = True
+    set_hand(g, 1, ["artichoke", "artichoke", "peas"])
+    set_hand(g, 0, ["corn", "leek"])
+    g["phase"] = "play"
+    g["current_index"] = 1
+    g["pending"] = {"kind": "eggplant", "order": [1, 0], "pos": 0, "actor": 1,
+                    "answers": {}, "by": 1,
+                    "options": [{"v": c["id"], "label": A.card_label(c)}
+                                for c in g["players"][1]["hand"]],
+                    "prompt": "Pass two cards."}
+    A.autoplay_npcs(g, ev, rng=random.Random(5))
+    # NPC passed its two Artichokes and now waits on the human.
+    assert sorted(g["pending"]["answers"][1]) == [1100, 1101]
+    assert g["pending"]["by"] == 0
+    assert not _npc_actor_is_npc(g)
+
+
+def test_npc_vs_npc_full_games_finish():
+    for seed in range(8):
+        for n in (2, 4):
+            g, ev = mk(n, seed=seed * 10 + n)
+            for p in g["players"]:
+                p["npc"] = True
+            A.autoplay_npcs(g, ev, rng=random.Random(seed))
+            assert g["phase"] == "game_end", (seed, n, g["pending"])
+            assert g["winner_id"] is not None
+
+
+def _human_random_move(g, idx, rng, ev):
+    pend = g.get("pending")
+    if pend:
+        if pend["kind"] == "eggplant":
+            hand = g["players"][idx]["hand"]
+            need = min(2, len(hand))
+            ids = [c["id"] for c in rng.sample(hand, need)]
+            assert A.apply_choice(g, idx, ids, ev) is None
+        else:
+            choice = rng.choice([o["v"] for o in pend["options"]])
+            assert A.apply_choice(g, idx, choice, ev) is None
+        return
+    if g["phase"] == "harvest":
+        if g["garden_row"]:
+            pos = rng.randrange(len(g["garden_row"]))
+            assert A.harvest(g, idx, pos, ev) is None
+        else:
+            assert A.skip_harvest(g, idx, ev) is None
+        return
+    playable = A.playable(g, idx)
+    if playable and rng.random() < 0.85:
+        assert A.do_play(g, idx, rng.choice(playable), ev) is None
+    else:
+        assert A.end_turn(g, idx, ev) is None
+
+
+def test_human_random_plus_npc_full_games_finish():
+    for seed in range(6):
+        rng = random.Random(300 + seed)
+        g, ev = mk(3, seed=seed)
+        g["players"][1]["npc"] = True
+        g["players"][2]["npc"] = True
+        for _ in range(5000):
+            A.autoplay_npcs(g, ev, rng=rng)
+            if g["phase"] == "game_end":
+                break
+            assert not _npc_actor_is_npc(g), "autoplay left an NPC to act"
+            _human_random_move(g, A._npc_actor(g), rng, ev)
+        assert g["phase"] == "game_end", seed
+
 if __name__ == "__main__":
     tests = [(name, fn) for name, fn in sorted(globals().items()) if name.startswith("test_") and callable(fn)]
     for name, fn in tests:

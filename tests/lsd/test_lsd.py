@@ -115,6 +115,74 @@ def test_steal_souls_choice():
     assert g["players"][0]["souls"] == 6 and g["players"][1]["souls"] == s1 - 1
 
 
+# ---------------------------------------------------------- NPC autoplay
+
+def test_npc_turn_auto_resolves_to_human():
+    # FB-0302: an NPC seat plays itself; control returns to the human.
+    g = mk(2, seed=7)
+    g["players"][1]["npc"] = True
+    g["current_index"] = 1
+    ev = []
+    L.autoplay_npcs(g, ev, rng=random.Random(7))
+    assert g["phase"] == "game_end" or L.actor_index(g) == 0, ev
+    assert ev  # NPC moves are visible in the events
+
+
+def test_npc_pending_choice_on_human_turn():
+    # A pending choice owned by the NPC (its card activated on the
+    # human's roll) resolves without the human tapping for it.
+    g = mk(2, seed=3)
+    g["players"][1]["npc"] = True
+    di = card(g, "rotten-dillinger")
+    g["block_deck"].remove(di)
+    g["players"][1]["in_play"].append(di)
+    g["dice"] = [5, 5]  # total 10 = Dillinger, steals a Soul
+    L._finalize_roll(g, 0, [])
+    assert g["pending"] and g["pending"]["player"] == 1
+    L.autoplay_npcs(g, [], rng=random.Random(3))
+    assert g["pending"] is None
+    assert L.actor_index(g) == 0  # still the human's turn
+
+
+def test_npc_full_games_finish():
+    for seed in range(6):
+        random.seed(seed)
+        g = L.new_game(1, 1, "A")
+        g["players"][0]["npc"] = True
+        for i in range(2, 5):
+            g["players"].append({"user_id": -i, "name": f"NPC{i}", "npc": True,
+                                 "souls": 5, "candle": None, "in_play": [],
+                                 "demons": [], "demon_hand": []})
+        assert L.start_game(g, []) is None
+        ev = []
+        L.autoplay_npcs(g, ev, rng=random.Random(seed))
+        assert g["phase"] == "game_end", (seed, ev[-3:])
+        assert g["winner"] is not None
+
+
+def test_human_and_npc_full_game():
+    for seed in range(4):
+        g = mk(3, seed=seed)
+        g["players"][1]["npc"] = True
+        g["players"][2]["npc"] = True
+        rng = random.Random(100 + seed)
+        steps = 0
+        while g["phase"] == "playing" and steps < 500:
+            steps += 1
+            L.autoplay_npcs(g, [], rng=rng)
+            if g["phase"] != "playing":
+                break
+            idx = L.actor_index(g)
+            assert idx == 0, "autoplay left an NPC to act"
+            if g["pending"]:
+                assert L.apply_choice(g, idx, L._npc_choice(g, idx, rng), []) is None
+            elif not g["turn"]["rolled"]:
+                assert L.roll_dice(g, idx, []) is None
+            else:
+                L.end_turn(g, [])
+        assert g["phase"] == "game_end", seed
+
+
 if __name__ == "__main__":
     for name, fn in sorted(list(globals().items())):
         if name.startswith("test_"):

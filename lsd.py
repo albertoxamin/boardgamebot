@@ -1080,3 +1080,235 @@ def apply_choice(g, idx, choice, events):
     drain(g, events)
     check_win(g, events)
     return None
+
+
+# ---------------- NPC autoplay (FB-0302) ----------------
+
+def actor_index(g):
+    """Index of the player who must act now, or None."""
+    if g.get("phase") != "playing" or not g.get("players"):
+        return None
+    if g.get("pending"):
+        return g["pending"]["player"]
+    return g.get("current_index")
+
+
+# Rough Souls-per-activation of each effect, for NPC valuation.
+_NPC_YIELD = {
+    "soul1": 1, "soul2": 2, "soul5": 5, "dog": 1, "rabbit": 2,
+    "rabid_dog": 2, "rainbow_parrot": 2, "chuck": 2, "lola": 1.5,
+    "romeo": 1.5, "pippi": 1.5, "lisa": 1.5, "calvin": 2, "dillinger": 1,
+    "donnie": 2, "glen": 1.5, "irwin": 1.5, "beelzebuddy": 2,
+    "destiny": 1, "jane": 2, "marylin": 2, "cat": 1, "tommy": 1,
+    "alice": 1, "stray_cat": 2, "delores": 2, "skunk": 0, "candle": 1,
+    "porkus": 5, "anti_christ": 5, "baala": 2, "clockwork": 3,
+    "krampus": 4, "wee_r_legion": 4, "nine_stopheles": 4, "the_devil": 6,
+    "gross_book": 6, "serpent": 100,
+}
+# Persistent Demons (num None) are worth a flat premium.
+_NPC_PERSISTENT = {"asmodeus": 5, "baphometal": 6, "dice_zuzzu": 4,
+                   "dollagorgon": 4, "oni_twi": 6, "rerollucifer": 4,
+                   "rosemarys_egg": 4, "succubus_twin": 5, "wraithlok": 6}
+
+
+def _npc_card_value(g, idx, card):
+    """Heuristic worth of a card to player idx (higher = keep/buy/steal)."""
+    if card is None:
+        return 0.0
+    eff = card["eff"]
+    if card["kind"] == "demon":
+        if card["num"] is None:
+            return 6.0 + _NPC_PERSISTENT.get(eff, 4)
+        p = (6 - abs(7 - card["num"])) / 36.0  # own rolls only
+        return 6.0 + 30.0 * p * _NPC_YIELD.get(eff, 2)
+    # Block card: base worth as summon fodder + expected Soul income
+    # (activates on anyone's roll) + a little type/alignment synergy.
+    num = card["num"] or 7
+    p = (6 - abs(7 - num)) / 36.0
+    v = 2.0 + 25.0 * p * _NPC_YIELD.get(eff, 1)
+    if eff in ("alligator", "goldfish", "hawk", "owl", "damian",
+               "goat", "sam", "annie"):
+        v += 2.0  # one-shot optional effects are strong
+    if card["ctype"] in ("boy", "girl"):
+        v += 0.3 * type_count(g, idx, card["ctype"])
+        if card["align"]:
+            v += 0.3 * align_count(g, idx, card["align"])
+    return v
+
+
+def _npc_best(g, idx, cards, rng):
+    """Highest-value card, random tie-break."""
+    return max(cards, key=lambda c: (_npc_card_value(g, idx, c), rng.random()))
+
+
+def _npc_worst(g, idx, cards, rng):
+    return min(cards, key=lambda c: (_npc_card_value(g, idx, c), rng.random()))
+
+
+def _npc_roll_value(g, idx, total):
+    """Net worth of the current dice total to the roller."""
+    v = 0.0
+    for j, p in enumerate(g["players"]):
+        cards = ([p["candle"]] if p["candle"] else []) + p["in_play"] + p["demons"]
+        for c in cards:
+            hit = (total in c["nums"]) if c["kind"] == "candle" else (
+                c["num"] == total and (c["kind"] != "demon" or j == idx))
+            if hit:
+                gain = _NPC_YIELD.get(c["eff"], 1)
+                v += gain if j == idx else -0.5 * gain
+    return v
+
+
+def _npc_choice(g, idx, rng):
+    """Pick a choice for the current pending decision of NPC idx."""
+    pend = g["pending"]
+    kind = pend["kind"]
+    p = g["players"][idx]
+    opts = pend.get("options") or []
+    if kind == "reroll":
+        return "reroll" if _npc_roll_value(g, idx, sum(g["dice"])) < 1.0 else "keep"
+    if kind == "optional":
+        after = pend.get("after")
+        if after == "damian" and not p["demon_hand"]:
+            return "skip"
+        if after == "alligator" and not any(
+                _stealable(g, j, "kid") for j in _victims(g, idx)):
+            return "skip"
+        return "do"  # every other optional effect is worth its discard
+    if kind == "steal_souls":
+        foes = [j for j in opts if j != "supply"]
+        if foes:
+            # Rob the richest / closest-to-winning opponent.
+            best = max(foes, key=lambda j: (len(g["players"][j]["demons"]) >= WIN_DEMONS,
+                                            g["players"][j]["souls"], rng.random()))
+            if g["players"][best]["souls"] >= 2 or "supply" not in opts:
+                return best
+        return "supply"
+    if kind == "glen_player":
+        return min(opts, key=lambda j: (g["players"][j]["souls"]
+                                        + 5 * len(g["players"][j]["demons"]),
+                                        rng.random()))
+    if kind == "steal_player":
+        return max(opts, key=lambda j: (
+            sum(_npc_card_value(g, idx, c) for c in _stealable(g, j, "any")),
+            rng.random()))
+    if kind in ("steal_card", "alligator"):
+        def opt_value(o):
+            _, c = find_card(g, o["iid"])
+            return _npc_card_value(g, idx, c)
+        best = max(opts, key=lambda o: (opt_value(o), rng.random()))
+        return {"player": best["player"], "iid": best["iid"]}
+    if kind in ("gain_block", "activate_choice"):
+        cards = []
+        for iid in opts:
+            _, c = find_card(g, iid)
+            if c is None:
+                c = next((c for c in g["market"] if c["iid"] == iid), None)
+            if c is not None:
+                cards.append(c)
+        return _npc_best(g, idx, cards, rng)["iid"]
+    if kind == "replace_block":
+        # Refresh the Block's duds (rare numbers / weak effects) in one go.
+        return [c["iid"] for c in g["market"]
+                if _npc_card_value(g, idx, c) < 3.0]
+    if kind in ("goat_boy", "goat_girl", "sam_animal"):
+        cards = [c for c in p["in_play"] if c["iid"] in opts]
+        return _npc_worst(g, idx, cards, rng)["iid"]
+    if kind == "annie_branch":
+        return "steal" if any(_stealable(g, j, "kid")
+                               for j in _victims(g, idx)) else "gain"
+    if kind == "rosemary":
+        return _npc_best(g, idx, pend["top"], rng)["iid"]
+    if kind == "gross_book":
+        cards = [c for c in g["demon_deck"] if c["iid"] in opts]
+        return _npc_best(g, idx, cards, rng)["iid"]
+    # Unknown kind: first listed option, if any.
+    return opts[0] if opts else "done"
+
+
+def _npc_wants_summon(g, idx):
+    p = g["players"][idx]
+    if g["turn"]["summoned"] or not p["demon_hand"]:
+        return False
+    if len(p["demons"]) >= WIN_DEMONS:
+        return False
+    cost = summon_cost(g, idx)
+    n = len(p["in_play"])
+    if n < cost:
+        return False
+    if len(p["demons"]) == WIN_DEMONS - 1 and p["souls"] >= WIN_SOULS:
+        return True  # summons and wins on the spot
+    if n >= cost + 2:
+        return True
+    if n >= cost + 1 and p["souls"] >= 7:
+        return True
+    return n == cost and p["souls"] >= 13
+
+
+def _npc_wants_buy(g, idx):
+    p = g["players"][idx]
+    if g["turn"]["bought"] or not g["market"] or p["souls"] < BUY_COST:
+        return False
+    if len(p["demons"]) >= WIN_DEMONS:
+        return False  # hoard Souls for the win instead
+    # Keep a Soul cushion once the tableau can already pay for a summon.
+    return p["souls"] >= 6 or len(p["in_play"]) < summon_cost(g, idx)
+
+
+def _npc_move(g, idx, events, rng):
+    """One NPC decision. Returns an error string or None."""
+    p = g["players"][idx]
+    if g.get("pending"):
+        choice = _npc_choice(g, idx, rng)
+        err = apply_choice(g, idx, choice, events)
+        if err and not g.get("pending") and g.get("act_queue"):
+            drain(g, events)  # choice cleared pending but errored; resume queue
+        if err and g.get("pending"):
+            # Fall back to the safest generic exits so we never wedge.
+            for fallback in ("skip", "keep", "done"):
+                if not apply_choice(g, idx, fallback, events):
+                    return None
+        return err
+    if _npc_wants_summon(g, idx):
+        demon = _npc_best(g, idx, p["demon_hand"], rng)
+        sac = sorted(p["in_play"],
+                     key=lambda c: (_npc_card_value(g, idx, c), rng.random()))
+        err = summon(g, idx, [c["iid"] for c in sac[:summon_cost(g, idx)]],
+                     demon["iid"], events)
+        if not err:
+            return None
+    if _npc_wants_buy(g, idx):
+        card = _npc_best(g, idx, g["market"], rng)
+        err = buy_card(g, idx, card["iid"], events)
+        if not err:
+            return None
+    if not g["turn"]["rolled"]:
+        return roll_dice(g, idx, events)
+    events.append(f"🏁 {p['name']} ends their turn.")
+    end_turn(g, events)
+    return None
+
+
+def autoplay_npcs(g, events=None, rng=None):
+    """FB-0302: keep playing NPC decisions until a human must act (or the
+    game ends) — same pattern as solstis/knarr autoplay_npcs. Covers the
+    main turn (summon / buy / roll / end) and every pending choice kind
+    (reroll, optional, steals, gains, goat/sam/annie, rosemary, gross
+    book, replace_block...), whoever the pending owner is."""
+    rng = rng or random
+    if events is None:
+        events = []
+    guard = 0
+    while g.get("phase") == "playing":
+        idx = actor_index(g)
+        if idx is None or not g["players"][idx].get("npc"):
+            break
+        guard += 1
+        if guard > 1000:
+            events.append("⛔ NPC autoplay stopped (too many steps).")
+            break
+        err = _npc_move(g, idx, events, rng)
+        if err:
+            events.append(f"⛔ NPC error: {err}")
+            break
+    return g

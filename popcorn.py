@@ -1277,3 +1277,196 @@ def board_json(g, viewer_id=None):
         "is_player": viewer is not None,
     }
     return board
+
+
+# FB-0302: NPC autoplay — same pattern as solstis/knarr/fugu/harvest.
+# Popcorn's decision points are all in this engine: the "buy" phase
+# (buy a movie, buy a theater, activate Advertising, Done) and the
+# "show" phase (seat the drawn Guests, pending kind "place"). Award
+# keeps and Movie/Seat action picks already resolve automatically in
+# _give_award/_resolve_show, so there is no other actor to cover.
+
+def _npc_action_value(p, action):
+    kind, n = action.get("k"), action.get("n", 0) or 0
+    if kind == "popcorn":
+        return 2.2 * max(1, n)
+    if kind == "money":
+        return 0.7 * max(1, n)
+    if kind == "audience":
+        return 2.2 if p["audience"] < 7 else 0.0
+    return {"award": 2.5, "extra": 1.5, "any": 1.4, "guest": 1.2,
+            "ad": 1.0, "recover": 0.8, "white": 0.8,
+            "reserve": 0.6}.get(kind, 0.5)
+
+
+def _npc_theater_choice(g, idx, rng):
+    """Best (score, params) theater buy for the NPC, or None."""
+    p = g["players"][idx]
+    if p.get("bought_theater") or (g["round"] == 1 and p["turns"] == 0):
+        return None
+    usable = sum(t["size"] for t in p["theaters"]
+                 if t.get("size") and isinstance(t.get("movie"), dict))
+    deficit = p["audience"] - usable
+    real = sum(1 for t in p["theaters"] if t.get("size"))
+    final = g.get("final_round") == g["round"]
+    guests = _player_guests(p)
+    best = None
+    for size in (1, 2, 3):
+        for tile in g["market"]["tiles"][size]:
+            if tile["cost"] > p["money"]:
+                continue
+            if final and not (deficit > 0 and tile["cost"] <= 5):
+                continue
+            # Keep a little back for a movie unless seats are short.
+            if deficit <= 0 and p["money"] - tile["cost"] < 2:
+                continue
+            if deficit <= 0 and real >= 3:
+                continue
+            for slot in range(min(3, len(p["theaters"]) + 1)):
+                old = p["theaters"][slot] if slot < len(p["theaters"]) else None
+                old_size = old["size"] if old else 0
+                gain = tile["size"] - old_size
+                if gain <= 0:
+                    continue
+                score = gain * 3.0 - tile["cost"] * 0.55
+                score += sum(_npc_action_value(p, s["a"])
+                             for s in tile["seats"]) * 0.8
+                score += sum(0.5 for s in tile["seats"]
+                             if s["c"] in COLORS and s["c"] in guests)
+                if slot == 2 and len(p["theaters"]) <= 2:
+                    score += 2.0  # first right-hand theater: +1 audience
+                if old and isinstance(old.get("movie"), dict):
+                    score += 0.5  # movie carries over, seats usable now
+                score += rng.random() * 0.01
+                if best is None or score > best[0]:
+                    best = (score, {"tile": tile["id"], "slot": slot})
+    if best is None or best[0] <= 0:
+        return None
+    # Only expand when seats are short, a slot is still empty, or the
+    # NPC is flush — otherwise save the money for movies.
+    if deficit <= 0 and real >= 3:
+        return None
+    if deficit <= 0 and real >= 2 and p["money"] < 8:
+        return None
+    return best
+
+
+def _npc_movie_choice(g, idx, rng):
+    """Best (score, params) movie buy for the NPC, or None."""
+    p = g["players"][idx]
+    if p.get("bought_movie"):
+        return None
+    guests = _player_guests(p)
+    best = None
+    for row in ("features", "premiers"):
+        for mid in g["market"][row]:
+            card = _card(g, mid)
+            cost = card["cost"] + (2 if row == "premiers" else 0)
+            if cost > p["money"]:
+                continue
+            for slot, t in enumerate(p["theaters"]):
+                if not t.get("size"):
+                    continue
+                score = sum(_npc_action_value(p, a)
+                            for a in card["actions"]) * 0.55
+                score += min(guests.count(card["color"]),
+                             t["size"]) * 1.6
+                score += sum(0.4 for s in t["seats"]
+                             if s["c"] == card["color"])
+                if t["size"] == card["seats"]:
+                    score += 1.5 + _npc_action_value(p, card["bonus"])
+                if row == "premiers":
+                    score += 1.2  # Premier adds a Guest of its colour
+                score -= cost * 0.5
+                movie = t.get("movie")
+                if not isinstance(movie, dict):
+                    score += 6.0  # dark theater: seats unusable without one
+                elif movie.get("starting"):
+                    score += 1.0
+                elif t.get("slider", 0) == 0:
+                    score -= 4.0  # just bought this one; let it run
+                elif t.get("slider", 0) == 1:
+                    score -= 1.5
+                else:
+                    score += t["slider"]  # actions mostly covered by now
+                score += rng.random() * 0.01
+                if best is None or score > best[0]:
+                    best = (score, {"movie": mid, "slot": slot})
+    threshold = 3.5 if g.get("final_round") == g["round"] else 2.0
+    if best is None or best[0] < threshold:
+        return None
+    return best
+
+
+def _npc_buy_move(g, idx, rng):
+    p = g["players"][idx]
+    # Advertising is free (a Guest to the bag): always activate it.
+    if p["ads_board"] and not (g["round"] == 1 and p["turns"] == 0):
+        return "ad", {"index": 0}
+    theater = _npc_theater_choice(g, idx, rng)
+    movie = _npc_movie_choice(g, idx, rng)
+    usable = sum(t["size"] for t in p["theaters"]
+                 if t.get("size") and isinstance(t.get("movie"), dict))
+    if theater and (usable < p["audience"] or not movie
+                    or theater[0] >= movie[0]):
+        return "theater", theater[1]
+    if movie:
+        return "movie", movie[1]
+    if theater:
+        return "theater", theater[1]
+    return "done", {}
+
+
+def _npc_place_move(g, idx, rng):
+    """Seat one drawn Guest where it earns most: colour match with the
+    movie first (Movie action), then a matching/gray seat (Seat
+    action), best actions first since each Movie action fires once."""
+    p = g["players"][idx]
+    options = pending_options(g, idx)
+    if not options:
+        return "auto", {}  # no free seat: drains Guests to the exit
+    best = None
+    for opt in options:
+        t = p["theaters"][opt["slot"]]
+        seat = t["seats"][_free_seat(t)]
+        score = rng.random() * 0.01
+        if t["movie"]["color"] == opt["color"]:
+            avail = _available_movie_actions(t)
+            score += 10.0 + max((_npc_action_value(p, a)
+                                 for _, a in avail), default=0.0)
+        if seat["c"] in ("gray", opt["color"]):
+            score += _npc_action_value(p, seat["a"])
+        else:
+            score -= 2.0  # coloured seat wasted on a mismatched Guest
+        if best is None or score > best[0]:
+            best = (score, opt)
+    opt = best[1]
+    return "place", {"color": opt["color"], "slot": opt["slot"]}
+
+
+def autoplay_npcs(g, events=None, rng=None):
+    """Play every consecutive NPC decision (buying turn and/or Guest
+    seating) until a human must act or the game ends. Events go to the
+    passed list and, via act(), into g["log"] like any human move."""
+    rng = rng or random
+    ev = events if events is not None else []
+    guard = 0
+    while g["phase"] in ("buy", "show"):
+        idx = current_index(g)
+        if idx is None or not g["players"][idx].get("npc"):
+            break
+        guard += 1
+        if guard > 1000:
+            break
+        if g["phase"] == "buy":
+            action, params = _npc_buy_move(g, idx, rng)
+        else:
+            action, params = _npc_place_move(g, idx, rng)
+        if act(g, idx, action, params, ev) is None:
+            continue
+        # Chosen move was rejected: fall back to the always-legal move
+        # for the phase (Done / auto-seat), else stop rather than loop.
+        fallback = "done" if g["phase"] == "buy" else "auto"
+        if action == fallback or act(g, idx, fallback, {}, ev) is not None:
+            break
+    return g

@@ -299,3 +299,283 @@ def jester_next(g, idx, events):
     g["phase"] = "playing"
     events.append(f"🎯 {g['players'][idx]['name']} goes next.")
     return None
+
+
+# ---------- NPC autoplay (FB-0302) ----------
+def _is_npc(p):
+    return bool(p.get("npc") or p.get("user_id") == -1)
+
+
+def _npc_card_cost(g, c):
+    """What keeping this card is worth (discard/play preservation cost)."""
+    if c["rank"] == "Jester":
+        return 100.0  # never throw the Jester away as discard fodder
+    cost = float(card_value(c))
+    if c["rank"] in ROYAL:
+        cost += 3.0  # recruited royal: big play and big discard cover
+    if c["rank"] == "A":
+        cost += 1.0  # pairs with anything, triggers two suit powers
+    if c["suit"] == "♣":
+        cost += 2.0  # double damage
+    elif c["suit"] == "♠":
+        cost += 1.5 if effective_attack(g) > 0 else 0.5
+    elif c["suit"] == "♦":
+        cost += 1.0 if g["tavern"] else 0.0
+    elif c["suit"] == "♥":
+        cost += 1.0 if g["discard"] else 0.0
+    return cost
+
+
+def _npc_choose_discard(g, hand, needed):
+    """Cheapest sufficient discard subset (list of hand card objects), or
+    None if the whole hand cannot cover `needed`. Jesters (value 0) are
+    never part of a sufficient subset."""
+    from itertools import combinations
+    usable = [c for c in hand if c["rank"] != "Jester"]
+    best, best_cost = None, None
+    for size in range(1, len(usable) + 1):
+        for combo in combinations(usable, size):
+            total = sum(card_value(c) for c in combo)
+            if total < needed:
+                continue
+            # Cheapest cards first, slight preference for fewer cards and
+            # for not overshooting the attack by much.
+            cost = (sum(_npc_card_cost(g, c) for c in combo)
+                    + 0.5 * size + 0.3 * (total - needed))
+            if best_cost is None or cost < best_cost:
+                best, best_cost = list(combo), cost
+    return best
+
+
+def _npc_legal_plays(hand):
+    """Every legal play from a hand: singles (incl. Jester), same-number
+    combos summing to <=10, and Ace + one other card."""
+    from itertools import combinations
+    plays = [[c] for c in hand]
+    by_rank = {}
+    for c in hand:
+        if c["rank"] not in ("A", "Jester") and c["rank"] not in ROYAL:
+            by_rank.setdefault(c["rank"], []).append(c)
+    for same in by_rank.values():
+        for size in range(2, len(same) + 1):
+            for combo in combinations(same, size):
+                if sum(card_value(c) for c in combo) <= 10:
+                    plays.append(list(combo))
+    aces = [c for c in hand if c["rank"] == "A"]
+    others = [c for c in hand if c["rank"] not in ("A", "Jester")]
+    for ace in aces:
+        for other in others:
+            plays.append([ace, other])
+    return plays
+
+
+def _npc_expected_self_draws(g, idx, cards, total_val):
+    """How many of a Diamonds draw would land in the NPC's own hand
+    (draw starts at the active player, skipping full hands; hand sizes
+    are public). Drawn cards can help cover the enemy attack."""
+    sizes = [len(p["hand"]) for p in g["players"]]
+    sizes[idx] -= len(cards)
+    limit = hand_limit(g)
+    drawn, i, left = 0, idx, min(total_val, len(g["tavern"]))
+    while left > 0 and any(s < limit for s in sizes):
+        if sizes[i] < limit:
+            sizes[i] += 1
+            left -= 1
+            if i == idx:
+                drawn += 1
+        i = (i + 1) % len(sizes)
+    return drawn
+
+
+def _npc_play_score(g, idx, cards):
+    """Heuristic value of a non-Jester play (higher is better). A play
+    that cannot cover the resulting enemy attack scores very low: it
+    loses the game on the spot unless nothing else is possible."""
+    hand = g["players"][idx]["hand"]
+    remaining = [c for c in hand if c not in cards]
+    enemy = g["enemy"]
+    atk, hp = enemy_stats(g)
+    hp_left = hp - g["enemy_damage"]
+    total_val = sum(card_value(c) for c in cards)
+    suits = {c["suit"] for c in cards}
+    immune_suit = enemy["suit"] if not g["immune_off"] else None
+    clubs_live = "♣" in suits and immune_suit != "♣"
+    dmg = total_val * 2 if clubs_live else total_val
+    score = float(min(dmg, hp_left))            # useful damage
+    score -= 0.45 * sum(_npc_card_cost(g, c) for c in cards)
+    score += 1.0 * (len(cards) - 1)             # combos amortise the attack
+    if dmg >= hp_left:
+        score += 25.0                           # kill: no attack, play again
+        if dmg == hp_left:
+            score += 15.0                       # exact: royal joins the Tavern
+        else:
+            score -= 0.4 * (dmg - hp_left)      # overkill waste
+        if not remaining and g["castle"]:
+            score -= 4.0  # killer must face the next enemy empty-handed
+        return score
+    # Suit powers (immunity blocks the enemy's own suit).
+    if "♥" in suits and immune_suit != "♥":
+        score += 1.2 * min(total_val, len(g["discard"]))
+    self_draws = 0
+    if "♦" in suits and immune_suit != "♦":
+        slots = sum(max(0, hand_limit(g) - (len(p["hand"])
+                    - (len(cards) if i == idx else 0)))
+                    for i, p in enumerate(g["players"]))
+        score += 2.0 * min(total_val, len(g["tavern"]), slots)
+        self_draws = _npc_expected_self_draws(g, idx, cards, total_val)
+    shield_gain = 0
+    if "♠" in suits and immune_suit != "♠":
+        shield_gain = max(0, min(total_val, atk - g["spade_shield"]))
+        score += 0.9 * shield_gain
+    # Enemy attack: the NPC must discard from what is left (plus any
+    # cards it is about to draw). Price that discard in, or forbid the
+    # play outright if it cannot be covered.
+    eff = max(0, atk - g["spade_shield"] - shield_gain)
+    if eff > 0:
+        cover = _npc_choose_discard(g, remaining, eff)
+        if cover is None:
+            if self_draws and sum(card_value(c) for c in remaining) \
+                    + 5 * self_draws >= eff:
+                score -= 6.0  # probably covered by the draw, but risky
+            else:
+                score -= 1000.0  # suicidal: cannot cover the attack
+        else:
+            score -= 0.8 * sum(_npc_card_cost(g, c) for c in cover)
+    return score
+
+
+def _npc_jester_score(g, idx, hand):
+    """Value of playing the Jester now. Saved unless it escapes a lost
+    position or unlocks a strong play the enemy is immune to."""
+    others = [c for c in hand if c["rank"] != "Jester"]
+    if not others:
+        return -20.0  # only card: yield first if the team can play
+    best_other = max(_npc_play_score(g, idx, cards)
+                     for cards in _npc_legal_plays(others))
+    if best_other < -500:
+        return 50.0  # every real play dies to the attack: escape
+    if not g["immune_off"]:
+        blocked = [card_value(c) for c in others if c["suit"] == g["enemy"]["suit"]]
+        if blocked and max(blocked) >= 7:
+            return 10.0 + 0.5 * max(blocked)
+    return -20.0
+
+
+def _npc_choose_play(g, idx, rng):
+    """("play", cards) or ("yield", None) for the NPC's main decision."""
+    hand = g["players"][idx]["hand"]
+    can_yield = g.get("yields", 0) < len(g["players"])
+    if not hand:
+        return ("yield", None) if can_yield else (None, None)
+    # Strategic yield only while it cannot strand an empty-handed player:
+    # the engine allows a full cycle of yields, after which a player with
+    # no cards has no legal move at all. So never yield strategically
+    # when a teammate is empty-handed, nor as the last yielder.
+    can_yield = (g.get("yields", 0) < len(g["players"]) - 1
+                 and all(p["hand"] for p in g["players"]))
+    hp_left = enemy_stats(g)[1] - g["enemy_damage"]
+    # Yield baseline: worth more when the enemy is nearly dead and a
+    # teammate might land the exact kill the NPC would overkill, or
+    # when the NPC's hand is nearly empty and needs a Diamonds refill.
+    yield_score = 0.0
+    if hp_left <= 10 and any(len(p["hand"]) for i, p in enumerate(g["players"])
+                             if i != idx):
+        yield_score += 4.0
+    if len(hand) <= 2:
+        yield_score += 2.0
+    best_cards, best_score = None, None
+    for cards in _npc_legal_plays(hand):
+        if cards[0]["rank"] == "Jester":
+            score = _npc_jester_score(g, idx, hand)
+        else:
+            score = _npc_play_score(g, idx, cards)
+        score += rng.random() * 0.01
+        if best_score is None or score > best_score:
+            best_cards, best_score = cards, score
+    if can_yield and (best_score < yield_score or best_score < -500):
+        return ("yield", None)
+    return ("play", best_cards)
+
+
+def _npc_move(g, idx, ev, rng):
+    """One NPC decision. Returns an error string or None."""
+    hand = g["players"][idx]["hand"]
+    if g["phase"] == "jester_next":
+        # Hand sizes are public; pick the best-stocked teammate (or self).
+        target = max(range(len(g["players"])),
+                     key=lambda i: (len(g["players"][i]["hand"]),
+                                    rng.random() * 0.01))
+        return jester_next(g, target, ev)
+    if g["phase"] == "discard":
+        needed = g.get("discard_needed", 0) - g.get("discard_total", 0)
+        if needed <= 0:
+            return "discard already covered"
+        cards = _npc_choose_discard(g, hand, needed)
+        if cards is None:
+            cards = list(hand)  # cannot cover: discard all, team loses
+        for c in cards:
+            hand.remove(c)
+        err = discard_cards(g, idx, cards, ev)
+        if err:
+            hand.extend(cards)
+        return err
+    # phase == "playing"
+    if not g.get("enemy"):
+        return "no enemy"
+    action, cards = _npc_choose_play(g, idx, rng)
+    if action is None and not hand \
+            and not any(p["hand"] for p in g["players"]):
+        # No cards anywhere and no yield left: the team cannot play.
+        g["phase"] = "lost"
+        ev.append("💀 No cards left to play - the team loses.")
+        return None
+    if action == "yield":
+        return yield_turn(g, idx, ev)
+    if action != "play" or not cards:
+        return "no legal move (empty hand, cannot yield)"
+    for c in cards:
+        hand.remove(c)
+    err = play_cards(g, idx, cards, ev)
+    if err:
+        hand.extend(cards)
+    return err
+
+
+def autoplay_npcs(g, events=None, rng=None):
+    """FB-0302: play NPC turns by itself until a human must act (or the
+    game ends) - same pattern as solstis/knarr/fugu autoplay_npcs.
+    Actor: players[jester_player] in phase "jester_next" (pick who goes
+    next), else players[current_index] in phases "playing" (play/yield)
+    and "discard" (cover the enemy attack). After a kill the same player
+    plays again, so an NPC killer keeps going; a Jester target who is
+    human ends the autoplay."""
+    rng = rng or random
+    ev = events if events is not None else []
+    guard = 0
+    while g.get("phase") in ("playing", "discard", "jester_next") and g.get("players"):
+        if g["phase"] == "jester_next":
+            idx = g.get("jester_player", g.get("current_index"))
+        else:
+            idx = g.get("current_index")
+        if idx is None or not (0 <= idx < len(g["players"])) \
+                or not _is_npc(g["players"][idx]):
+            break
+        guard += 1
+        if guard > 2000:
+            break
+        err = _npc_move(g, idx, ev, rng)
+        if err:
+            # Fallbacks: yield a main turn, concede an uncoverable
+            # discard, or hand a Jester choice to the current player.
+            # If none applies, stop rather than loop or corrupt state.
+            if g["phase"] == "playing" and yield_turn(g, idx, ev) is None:
+                continue
+            if g["phase"] == "discard" and not g["players"][idx]["hand"] \
+                    and discard_cards(g, idx, [], ev) is None:
+                continue
+            if g["phase"] == "jester_next" \
+                    and jester_next(g, g["current_index"], ev) is None:
+                continue
+            ev.append(f"⛔ NPC error: {err}")
+            break
+    return None

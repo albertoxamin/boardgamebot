@@ -146,6 +146,138 @@ def test_jester_and_yield():
     assert err and "yield" in err.lower()
 
 
+# ---------- NPC autoplay (FB-0302) ----------
+def _rg_actor_is_npc(g):
+    if g["phase"] == "jester_next":
+        return bool(g["players"][g["jester_player"]].get("npc"))
+    return (g["phase"] in ("playing", "discard")
+            and bool(g["players"][g["current_index"]].get("npc")))
+
+
+def _rg_npc_game(n=2, seed=1):
+    random.seed(seed)
+    g = R.new_game(1, -1, "🤖 NPC")
+    g["players"][0]["npc"] = True
+    for i in range(2, n + 1):
+        g["players"].append({"user_id": i, "name": chr(64 + i), "hand": []})
+    assert R.start_game(g, []) is None
+    return g
+
+
+def test_npc_autoplay_plays_turn_and_returns_to_human():
+    g = _rg_npc_game(2, seed=3)
+    ev = []
+    R.autoplay_npcs(g, ev, rng=random.Random(1))
+    assert not _rg_actor_is_npc(g), "autoplay left the NPC to act"
+    assert ev  # the NPC move is visible in the events
+
+
+def test_npc_autoplay_discard_cheapest_sufficient():
+    g = _rg_npc_game(2)
+    g["phase"] = "discard"
+    g["current_index"] = 0
+    g["discard_needed"] = 10
+    g["discard_total"] = 0
+    g["players"][0]["hand"] = [{"rank": "6", "suit": "♦"},
+                               {"rank": "4", "suit": "♥"},
+                               {"rank": "10", "suit": "♣"},
+                               {"rank": "Jester", "suit": "Joker"}]
+    R.autoplay_npcs(g, [], rng=random.Random(1))
+    # 6+4 covers exactly; the 10♣ and the Jester are kept.
+    assert g["phase"] == "playing" and g["current_index"] == 1
+    assert {c["rank"] for c in g["players"][0]["hand"]} == {"10", "Jester"}
+
+
+def test_npc_autoplay_jester_next_and_escape():
+    # Jester choice: hand the turn to the best-stocked player (the human).
+    g = _rg_npc_game(3)
+    g["phase"] = "jester_next"
+    g["jester_player"] = 0
+    g["current_index"] = 0
+    g["players"][0]["hand"] = [{"rank": "2", "suit": "♠"}]
+    g["players"][1]["hand"] = [{"rank": "9", "suit": "♠"}] * 4
+    g["players"][2]["hand"] = [{"rank": "3", "suit": "♠"}]
+    R.autoplay_npcs(g, [], rng=random.Random(1))
+    assert g["phase"] == "playing" and g["current_index"] == 1
+    # Escape: the only real play cannot cover the attack, so the NPC
+    # spends the Jester instead of dying (and does not waste it elsewhere).
+    g = _rg_npc_game(2)
+    g["enemy"] = {"suit": "♥", "rank": "J"}  # atk 10
+    g["enemy_damage"] = 0
+    g["players"][0]["hand"] = [{"rank": "Jester", "suit": "Joker"},
+                               {"rank": "2", "suit": "♣"}]
+    R.autoplay_npcs(g, [], rng=random.Random(1))
+    # Jester played, and the NPC also made the jester_next choice itself:
+    # the full-handed human goes next.
+    assert g["immune_off"] and g["phase"] == "playing"
+    assert g["current_index"] == 1
+    assert not _rg_actor_is_npc(g)
+
+
+def test_npc_autoplay_prefers_exact_kill():
+    g = _rg_npc_game(2, seed=5)
+    g["enemy"] = {"suit": "♠", "rank": "J"}  # hp 20
+    g["enemy_damage"] = 15
+    g["players"][0]["hand"] = [{"rank": "5", "suit": "♥"},
+                               {"rank": "10", "suit": "♣"},
+                               {"rank": "8", "suit": "♦"}]
+    R.autoplay_npcs(g, [], rng=random.Random(1))
+    assert g["kills"] >= 1
+    # Exact kill: the J♠ went on the Tavern as an ally (the NPC may then
+    # exact-kill the next enemy too, burying it under another royal).
+    assert {"suit": "♠", "rank": "J"} in g["tavern"]
+    assert not _rg_actor_is_npc(g)
+
+
+def test_npc_autoplay_full_games_finish():
+    # NPC vs NPC: one autoplay call runs the whole game to won/lost.
+    for n, seed in ((2, 1), (2, 2), (3, 3), (4, 4)):
+        random.seed(seed)
+        g = R.new_game(1, -1, "🤖 NPC")
+        g["players"][0]["npc"] = True
+        for i in range(2, n + 1):
+            g["players"].append({"user_id": -i, "name": f"🤖 NPC {i}",
+                                 "hand": [], "npc": True})
+        ev = []
+        assert R.start_game(g, ev) is None
+        R.autoplay_npcs(g, ev, rng=random.Random(seed))
+        assert g["phase"] in ("won", "lost"), f"n={n} seed={seed} stuck"
+    # Human (random singles) + NPC: never stuck on the NPC.
+    for seed in range(3):
+        rng = random.Random(70 + seed)
+        g = _rg_npc_game(2, seed=70 + seed)
+        # Seat order: NPC first, human second.
+        ev = []
+        guard = 0
+        while g["phase"] not in ("won", "lost"):
+            guard += 1
+            assert guard < 500
+            R.autoplay_npcs(g, ev, rng=rng)
+            assert not _rg_actor_is_npc(g), "autoplay left the NPC to act"
+            if g["phase"] in ("won", "lost"):
+                break
+            if g["phase"] == "jester_next":
+                assert R.jester_next(g, 1, ev) is None
+                continue
+            hand = g["players"][1]["hand"]
+            if g["phase"] == "discard":
+                needed = g["discard_needed"] - g["discard_total"]
+                cards = R._npc_choose_discard(g, hand, needed) or list(hand)
+                for c in cards:
+                    hand.remove(c)
+                assert R.discard_cards(g, 1, cards, ev) is None
+                continue
+            if not hand or (rng.random() < 0.15 and g["yields"] < 1
+                            and all(p["hand"] for p in g["players"])):
+                assert R.yield_turn(g, 1, ev) is None
+                continue
+            card = rng.choice(hand)
+            hand.remove(card)
+            assert R.play_cards(g, 1, [card], ev) is None
+        assert g["phase"] in ("won", "lost")
+
+
+
 if __name__ == "__main__":
     for name, fn in sorted(list(globals().items())):
         if name.startswith("test_"):

@@ -218,3 +218,162 @@ def pass_turn(g, idx, events):
     else:
         g["current_index"] = (idx + 1) % len(g["players"])
     return None
+
+
+# ---------- NPC autoplay (FB-0302) ----------
+def _is_npc(p):
+    return bool(p.get("npc") or p.get("user_id") == -1)
+
+
+def _npc_hand_structure(hand):
+    """How well a hand groups into same-colour / same-number sets."""
+    suits, ranks = {}, {}
+    for c in hand:
+        suits[c["suit"]] = suits.get(c["suit"], 0) + 1
+        ranks[c["rank"]] = ranks.get(c["rank"], 0) + 1
+    return (sum(n * n for n in suits.values())
+            + sum(n * n for n in ranks.values()))
+
+
+def _npc_pickup_value(hand, card):
+    """Value of taking `card` into `hand` (the hand after playing)."""
+    same_suit = sum(1 for c in hand if c["suit"] == card["suit"])
+    same_rank = sum(1 for c in hand if c["rank"] == card["rank"])
+    value = 1.2 * same_suit + 1.5 * same_rank - 0.15 * card["rank"]
+    if hand and is_mono(hand + [card]):
+        value += 4  # a mono hand can be dumped whole on a lead
+    return value
+
+
+def _npc_choose_pickup(g, idx, rng):
+    hand = g["players"][idx]["hand"]
+    return max(g["table"],
+               key=lambda c: _npc_pickup_value(hand, c) + rng.random() * 0.01)
+
+
+def _npc_legal_plays(g, idx):
+    """All legal response sets (lists of the actual hand card objects)."""
+    from itertools import combinations
+    hand = g["players"][idx]["hand"]
+    plays = []
+    for size in (len(g["table"]), len(g["table"]) + 1):
+        if size < 1 or size > len(hand):
+            continue
+        for combo in combinations(hand, size):
+            if size >= 2 and not is_mono(combo):
+                continue
+            if set_value(combo) > g["table_value"]:
+                plays.append(list(combo))
+    return plays
+
+
+def _npc_play_score(g, idx, cards):
+    """Heuristic value of a response play (higher is better)."""
+    hand = g["players"][idx]["hand"]
+    remaining = [c for c in hand if c not in cards]
+    if not remaining:
+        return 1000  # going out ends the hand at once
+    value = set_value(cards)
+    score = 9.0 * (len(cards) - 1)          # net shed beyond the pickup
+    score -= 0.55 * sum(c["rank"] for c in cards)  # keep high cards back
+    score += 0.35 * _npc_hand_structure(remaining)
+    # A table set that is hard to beat likely wins the round, and the
+    # winner leads (sheds) again: reward a high leading digit / big set.
+    leading = value / (10 ** (len(cards) - 1))
+    score += max(0.0, leading - 6) * 1.6 + 1.2 * (len(cards) - 1)
+    if len(remaining) == 1:
+        score += 6  # one card from going out
+    # The pickup comes from the previous set: credit the best fit.
+    if g["table"]:
+        score += 0.5 * max(_npc_pickup_value(remaining, c) for c in g["table"])
+    return score
+
+
+def _npc_choose_lead(g, idx, rng):
+    """Cards to lead with: the whole hand if mono, else one card."""
+    hand = g["players"][idx]["hand"]
+    if len(hand) > 1 and is_mono(hand):
+        return list(hand)  # dump it and go out
+    def lead_score(card):
+        remaining = [c for c in hand if c is not card]
+        score = 0.35 * _npc_hand_structure(remaining)
+        if len(hand) <= 3:
+            score += 0.8 * card["rank"]  # try to win the round, lead again
+        else:
+            score -= 0.7 * card["rank"]  # shed low, keep beaters and sets
+            if any(c["suit"] == card["suit"] for c in remaining):
+                score -= 1.0
+            if any(c["rank"] == card["rank"] for c in remaining):
+                score -= 1.0
+        return score + rng.random() * 0.01
+    return [max(hand, key=lead_score)]
+
+
+def _npc_move(g, idx, ev, rng):
+    """One NPC decision. Returns an error string or None."""
+    hand = g["players"][idx]["hand"]
+    if g["phase"] == "pickup":
+        if not g["table"]:
+            return "nothing to pick up"
+        return choose_pickup(g, idx, _npc_choose_pickup(g, idx, rng), ev)
+    if not hand:
+        return "empty hand"
+    if not g["table"]:
+        cards = _npc_choose_lead(g, idx, rng)
+    else:
+        plays = _npc_legal_plays(g, idx)
+        if not plays:
+            return pass_turn(g, idx, ev)
+        cards = max(plays, key=lambda cs: _npc_play_score(g, idx, cs)
+                    + rng.random() * 0.01)
+        # Rare strategic pass: only a very expensive play is available,
+        # the hand is still big, passing does not hand the round to the
+        # leader, and the leader is not about to go out. In 2P a pass
+        # always ends the round, so never pass there with a play in hand.
+        avg_rank = sum(c["rank"] for c in cards) / len(cards)
+        leader = g.get("last_player")
+        if (len(g["players"]) >= 3 and len(hand) >= 7 and len(cards) < len(hand)
+                and avg_rank >= 8.5 and g.get("passes", 0) < len(g["players"]) - 2
+                and leader is not None and len(g["players"][leader]["hand"]) > 2):
+            return pass_turn(g, idx, ev)
+    # play_cards expects the cards already removed from the hand (the
+    # bot layer does this for humans); restore them if it errors.
+    for c in cards:
+        hand.remove(c)
+    err = play_cards(g, idx, cards, ev)
+    if err:
+        hand.extend(cards)
+    return err
+
+
+def autoplay_npcs(g, events=None, rng=None):
+    """FB-0302: play NPC turns by itself until a human must act (or the
+    game ends) - same pattern as solstis/knarr/fugu autoplay_npcs.
+    Actor: players[pickup_player] in phase "pickup" (take 1 card from
+    the previous set), else players[current_index] in phase "playing"
+    (lead / respond / pass). A new hand is dealt inside end_hand, so an
+    all-NPC game runs to game_end in one call."""
+    rng = rng or random
+    ev = events if events is not None else []
+    guard = 0
+    while g.get("phase") in ("playing", "pickup") and g.get("players"):
+        idx = g.get("pickup_player") if g["phase"] == "pickup" else g.get("current_index")
+        if idx is None or not (0 <= idx < len(g["players"])) \
+                or not _is_npc(g["players"][idx]):
+            break
+        guard += 1
+        if guard > 5000:
+            break
+        err = _npc_move(g, idx, ev, rng)
+        if err:
+            # Fallbacks, cheapest first: pass a response, take the first
+            # pickup card. If neither applies, stop rather than loop.
+            if g["phase"] == "playing" and g["table"] \
+                    and pass_turn(g, idx, ev) is None:
+                continue
+            if g["phase"] == "pickup" and g["table"] \
+                    and choose_pickup(g, idx, g["table"][0], ev) is None:
+                continue
+            ev.append(f"⛔ NPC error: {err}")
+            break
+    return None

@@ -338,22 +338,22 @@ class EngineTests(unittest.TestCase):
         self.assertIn("pendTargets", js)
         self.assertIn("isTarget", js)
 
-    def test_board_json_can_act_true_on_npc_turn(self):
-        # FB-0096 (c): bot.py reports can_act True while the NPC acts
-        # (anyone may play for it), so the Mini App must gate the rack on
-        # the actor, not on can_act — otherwise the viewer can "select"
-        # their own toys on the NPC's turn and the app would try to place
-        # the NPC's troop at that rack index.
+    def test_board_json_autoplays_npc_turn(self):
+        # FB-0302: polling the board on the NPC's turn plays it by
+        # itself and hands control back to the human (the NPC rack
+        # stays visible, as before).
         import bot as BOT
+        from unittest.mock import patch
 
         g = TB.new_game(-7, 100, "Annalisa")
         assert BOT.add_npc("toybattle", g) is None
         ev = []
         assert TB.start_game(g, ev, random.Random(4)) is None
         g["current"] = 1
-        b = BOT.toybattle_board_json(g, 100)
+        with patch.object(BOT, "send_board", return_value={"ok": False}):
+            b = BOT.toybattle_board_json(g, 100)
         self.assertTrue(b["can_act"])
-        self.assertEqual(b["actor"], 1)
+        self.assertEqual(b["actor"], 0)
         self.assertTrue(b["players"][1]["npc"])
         self.assertEqual(b["players"][1]["rack"], g["players"][1]["rack"])
 

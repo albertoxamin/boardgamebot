@@ -1179,6 +1179,150 @@ def test_lobby_has_how_to_play_button():
     assert "🎥 How to play" in html
 
 
+
+# --- FB-0302: NPC autoplay ---
+
+def _npc_game(seed=1, npc_seats=(1,)):
+    g = TD.new_game(1, 1, "Human")
+    g["players"].append(TD.new_player(2, "Human2"))
+    for seat in npc_seats:
+        g["players"][seat]["user_id"] = -1 - seat
+        g["players"][seat]["name"] = f"🤖 NPC{seat}"
+        g["players"][seat]["npc"] = True
+    ev = []
+    assert TD.start_game(g, ev, rng=random.Random(seed)) is None
+    return g
+
+
+def test_npc_autoplay_plays_its_turn_and_returns_to_human():
+    # FB-0302: the NPC used to wait for a human to play for it.
+    g = _npc_game(seed=3, npc_seats=(1,))
+    rng = random.Random(3)
+    # Human (first picker) takes a die and resolves any pending.
+    ev = []
+    assert TD.pick_die(g, 0, TD.available_dice(g)[0], ev, rng=rng) is None
+    while g.get("pending"):
+        assert TD.choose(g, 0, TD.pending_options(g, 0)[0]["value"],
+                         ev, rng=rng) is None
+    assert TD.current_picker(g) == 1  # NPC to pick
+    ev = []
+    TD.autoplay_npcs(g, ev, rng=rng)
+    assert g["phase"] == "game_end" or TD.current_picker(g) == 0,         (g["phase"], TD.current_picker(g), g.get("pending"))
+    assert any("NPC1" in e for e in ev), ev
+    assert any("NPC1" in e for e in g["log"]), g["log"]
+
+
+def test_npc_autoplay_from_game_start_when_npc_picks_first():
+    g = _npc_game(seed=4, npc_seats=(0,))
+    ev = []
+    TD.autoplay_npcs(g, ev, rng=random.Random(4))
+    assert TD.current_picker(g) == 1
+    assert ev
+
+
+def test_npc_autoplay_noop_on_human_turn_and_lobby():
+    g = _npc_game(seed=5, npc_seats=(1,))
+    ev = []
+    TD.autoplay_npcs(g, ev, rng=random.Random(5))
+    assert ev == [] and TD.current_picker(g) == 0
+    lobby = TD.new_game(1, -1, "🤖 NPC")
+    lobby["players"][0]["npc"] = True
+    TD.autoplay_npcs(lobby, [], rng=random.Random(5))
+    assert lobby["phase"] == "lobby"
+
+
+def test_npc_autoplay_resolves_every_pending_kind():
+    # Each pending kind, owned by the NPC, must resolve and hand
+    # control back to the human (pick order: NPC, human, NPC).
+    for kind in ("pilgrim_wave", "merchant_dest", "artist_dest",
+                 "wave_take", "sell", "keep_wares", "artist_action",
+                 "hotspring"):
+        g = _npc_game(seed=6, npc_seats=(1,))
+        npc = g["players"][1]
+        g["first_picker"] = 1
+        g["pick_index"] = 0
+        g["dice"] = {"pilgrim": 2, "merchant": 2, "artist": 2}
+        g["dice_taken"] = ["pilgrim"]
+        g["pick_char"] = "pilgrim"
+        g["pick_value"] = 2
+        if kind == "pilgrim_wave":
+            g["pending"] = {"kind": kind, "by": 1, "options": [1, 2]}
+        elif kind == "merchant_dest":
+            g["pick_char"] = "merchant"
+            g["dice_taken"] = ["merchant"]
+            dests = TD.merchant_destinations(g, 1, 2)
+            assert len(dests) > 1
+            g["pending"] = {"kind": kind, "by": 1,
+                            "options": sorted(dests)}
+        elif kind == "artist_dest":
+            g["pick_char"] = "artist"
+            g["dice_taken"] = ["artist"]
+            dests = TD.artist_destinations(g, 1, 2)
+            assert len(dests) > 1
+            g["pending"] = {"kind": kind, "by": 1,
+                            "options": sorted(dests)}
+        elif kind == "wave_take":
+            g["pending"] = {"kind": kind, "by": 1,
+                            "board": [w["char"] for w in g["waves_board"]],
+                            "steal": []}
+        elif kind == "sell":
+            town = npc["merchant_pos"]
+            ware = g["boutiques"][town]["ware"]
+            npc["wares"] = [ware, ware]
+            g["pending"] = {"kind": kind, "by": 1, "town": town}
+        elif kind == "keep_wares":
+            npc["wares"] = ["kimono", "pottery", "doll", "fan",
+                            "kimono", "fan", "doll"]
+            g["pending"] = {"kind": kind, "by": 1}
+        elif kind == "artist_action":
+            g["pick_char"] = "artist"
+            g["pending"] = {"kind": kind, "by": 1}
+        elif kind == "hotspring":
+            g["hot_spring"] = 1
+            g["pending"] = {"kind": kind, "by": 1}
+        ev = []
+        TD.autoplay_npcs(g, ev, rng=random.Random(6))
+        assert not g.get("pending"), (kind, g["pending"], ev)
+        assert g["phase"] == "game_end" or TD.current_picker(g) == 0,             (kind, g["phase"], TD.current_picker(g), ev)
+        if kind == "sell":
+            assert npc["wares"] == []  # sold everything
+        if kind == "keep_wares":
+            assert len(npc["wares"]) == TD.ware_cap(npc)
+
+
+def test_npc_vs_npc_full_game_finishes():
+    for seed in range(4):
+        g = _npc_game(seed=seed, npc_seats=(0, 1))
+        ev = []
+        TD.autoplay_npcs(g, ev, rng=random.Random(seed))
+        assert g["phase"] == "game_end", (seed, g["phase"], g["round"])
+        assert g["scores"] and len(g["scores"]) == 2
+        assert not g.get("pending")
+
+
+def test_human_random_plus_npc_full_game_never_stuck_on_npc():
+    for seed in range(4):
+        rng = random.Random(100 + seed)
+        g = _npc_game(seed=seed, npc_seats=(1,))
+        ev = []
+        for _ in range(2000):
+            if g["phase"] != "play":
+                break
+            TD.autoplay_npcs(g, ev, rng=rng)
+            if g["phase"] != "play":
+                break
+            assert TD.current_picker(g) == 0,                 (seed, TD.current_picker(g), g.get("pending"))
+            if g.get("pending"):
+                err = TD.choose(
+                    g, 0, rng.choice(TD.pending_options(g, 0))["value"],
+                    ev, rng=rng)
+            else:
+                err = TD.pick_die(g, 0, rng.choice(TD.available_dice(g)),
+                                  ev, rng=rng)
+            assert err is None, (seed, err)
+        assert g["phase"] == "game_end", (seed, g["phase"], g["round"])
+
+
 if __name__ == "__main__":
     for name, fn in sorted(list(globals().items())):
         if name.startswith("test_"):

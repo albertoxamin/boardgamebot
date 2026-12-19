@@ -344,5 +344,86 @@ class BgaAssetsTests(unittest.TestCase):
                 self.assertEqual(im.size, size, name)
 
 
+class AutoplayTests(unittest.TestCase):
+    # FB-0302: NPC seats play themselves (buying + Guest seating)
+    # until a human must act or the game ends.
+    def npc_game(self, seed=4, npcs=(1,)):
+        g = PC.new_game(7, 1, "Alice")
+        g["players"].append(PC.new_player(2, "Bob"))
+        for i in npcs:
+            g["players"][i]["npc"] = True
+        events = []
+        self.assertIsNone(PC.start_game(g, events, rng=random.Random(seed)))
+        return g, events
+
+    def test_npc_buying_turn_auto_resolves_to_human(self):
+        g, ev = self.npc_game()
+        self.assertIsNone(PC.act(g, 0, "done", {}, ev))  # Alice passes
+        self.assertEqual(PC.current_index(g), 1)  # Bob (NPC) to buy
+        PC.autoplay_npcs(g, ev, rng=random.Random(1))
+        # Bob bought/done and seating reached Alice: a human acts next.
+        self.assertEqual(g["players"][1]["turns"], 1)
+        self.assertEqual(g["phase"], "show")
+        self.assertEqual(PC.current_index(g), 0)
+        self.assertTrue(any("Bob" in e for e in ev))
+        self.assertTrue(any("Bob" in e for e in g["log"]))
+
+    def test_npc_first_player_and_noop_on_human_turn(self):
+        g, ev = self.npc_game(npcs=(0,))
+        PC.autoplay_npcs(g, ev, rng=random.Random(2))
+        self.assertEqual(g["phase"], "buy")
+        self.assertEqual(PC.current_index(g), 1)  # human Bob to buy
+        before = (g["phase"], g["round"], list(g["log"]))
+        PC.autoplay_npcs(g, [], rng=random.Random(2))  # human's turn: no-op
+        self.assertEqual((g["phase"], g["round"], list(g["log"])), before)
+
+    def test_full_game_human_plus_npc_never_stuck_on_npc(self):
+        for seed in range(5):
+            g, ev = self.npc_game(seed=seed)
+            rng = random.Random(seed + 50)
+            for _ in range(2000):
+                if g["phase"] == "game_end":
+                    break
+                idx = PC.current_index(g)
+                self.assertIsNotNone(idx, (g["phase"], g["round"]))
+                if g["players"][idx].get("npc"):
+                    PC.autoplay_npcs(g, ev, rng=rng)
+                    idx = PC.current_index(g)
+                    if g["phase"] != "game_end":
+                        self.assertFalse(g["players"][idx].get("npc"),
+                                         "autoplay left an NPC to act")
+                    continue
+                # Human plays at random among affordable options,
+                # always able to fall back on Done / auto-seat.
+                opts = PC.action_options(
+                    g, g["players"][idx]["user_id"])
+                rng.shuffle(opts)
+                for pick in opts:
+                    if PC.act(g, idx, pick["action"], pick["params"],
+                              ev) is None:
+                        break
+                else:
+                    self.fail(f"human stuck: {g['phase']} round {g['round']}")
+            self.assertEqual(g["phase"], "game_end", f"seed {seed}")
+            self.assertIn(g["winner"], (0, 1))
+
+    def test_npc_vs_npc_full_games_finish(self):
+        for seed in range(4):
+            g = PC.new_game(7, -1, "NPC A")
+            g["players"][0]["npc"] = True
+            for i in range(3):
+                p = PC.new_player(-2 - i, f"NPC {chr(66 + i)}")
+                p["npc"] = True
+                g["players"].append(p)
+            ev = []
+            self.assertIsNone(
+                PC.start_game(g, ev, rng=random.Random(seed)))
+            PC.autoplay_npcs(g, ev, rng=random.Random(seed + 9))
+            self.assertEqual(g["phase"], "game_end", f"seed {seed}")
+            self.assertIn(g["winner"], range(4))
+            self.assertTrue(all(p["popcorn"] > 0 for p in g["players"]))
+            self.assertTrue(all(p["turns"] >= 6 for p in g["players"]))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -215,6 +215,67 @@ def test_factory_cards_are_small():
     assert "aspect-ratio" not in aztable
 
 
+
+# ---------------- NPC autoplay (FB-0302) ----------------
+
+def _npc_actor_is_npc(g):
+    return g["phase"] == "draft" and bool(g["players"][g["current"]].get("npc"))
+
+
+def test_npc_turn_auto_resolves_to_human():
+    g, ev = mk(2, seed=3)
+    g["players"][1]["npc"] = True
+    g["current"] = 1
+    g["pending"] = None
+    before = len(ev)
+    A.autoplay_npcs(g, ev, rng=random.Random(3))
+    assert len(ev) > before, "NPC moves should be visible in events"
+    assert g["phase"] == "game_end" or not _npc_actor_is_npc(g)
+
+
+def test_npc_pending_placement_auto_resolves():
+    g, ev = mk(2, seed=5)
+    g["players"][1]["npc"] = True
+    g["current"] = 1
+    opt = A.take_options(g)[0]
+    assert A.take_tiles(g, 1, opt["source"], opt["index"], opt["color"], ev) is None
+    assert g["pending"] and g["pending"]["by"] == 1
+    A.autoplay_npcs(g, ev, rng=random.Random(5))
+    assert g["pending"] is None
+    assert g["phase"] == "game_end" or not _npc_actor_is_npc(g)
+
+
+def test_npc_vs_npc_full_games_finish():
+    for seed in range(8):
+        for n in (2, 3, 4):
+            g, ev = mk(n, seed=seed * 10 + n)
+            for p in g["players"]:
+                p["npc"] = True
+            A.autoplay_npcs(g, ev, rng=random.Random(seed))
+            assert g["phase"] == "game_end", (seed, n)
+            assert g["winners"]
+            assert any(A.complete_rows(p) for p in g["players"])
+
+
+def test_human_random_plus_npc_full_games_finish():
+    for seed in range(6):
+        rng = random.Random(700 + seed)
+        g, ev = mk(3, seed=seed)
+        g["players"][1]["npc"] = True
+        g["players"][2]["npc"] = True
+        for _ in range(2000):
+            A.autoplay_npcs(g, ev, rng=rng)
+            if g["phase"] == "game_end":
+                break
+            assert not _npc_actor_is_npc(g), "autoplay left an NPC to act"
+            idx = g["current"]
+            opt = rng.choice(A.take_options(g))
+            assert A.take_tiles(g, idx, opt["source"], opt["index"],
+                                opt["color"], ev) is None
+            rows = A.rows_for(g, idx, opt["color"]) + [-1]
+            assert A.place_tiles(g, idx, rng.choice(rows), ev) is None
+        assert g["phase"] == "game_end", seed
+
 if __name__ == "__main__":
     tests = [(name, fn) for name, fn in sorted(globals().items())
              if name.startswith("test_") and callable(fn)]

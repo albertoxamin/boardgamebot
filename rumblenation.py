@@ -16,6 +16,7 @@ player games).  In 3-4 player games the runner-up takes a small castle
 token worth half the value, rounded down.  Highest castle total wins;
 the sword chip breaks ties.
 """
+import copy
 import html
 import math
 import random
@@ -90,6 +91,7 @@ def new_game(chat_id, creator_id, creator_name, rng=None):
         "phase": "lobby", "current": 0, "turn": 1,
         "castle_at": {}, "troops": {}, "reinforce": {},
         "dice": [], "rerolls": 0, "tactics": [], "used": {},
+        "used_cards": [], "tactic_used_by": {},
         "finished": [], "war": [], "winner": None, "log": [],
         "board_message_id": None, "chat_type": "private",
         "_rng": None if rng is None else rng,
@@ -116,6 +118,8 @@ def start_game(g, events=None, rng=None):
     rnd.shuffle(deck)
     g["tactics"] = deck[:n + 1]
     g["used"] = {}
+    g["used_cards"] = []
+    g["tactic_used_by"] = {}
     g["troops"] = {str(i): {str(p): 0 for p in range(n)} for i in range(len(REGIONS))}
     g["reinforce"] = {str(i): {str(p): 0 for p in range(n)} for i in range(len(REGIONS))}
     g["phase"] = "action"
@@ -214,23 +218,35 @@ def deploy(g, idx, single, castle, events=None):
               f"({REGIONS[region]['name']}).")
     g["dice"] = []
     g["rerolls"] = 0
-    if g["players"][idx]["stock"] == 0:
-        sword = sword_chips(len(g["players"]))[len(g["finished"])]
-        g["players"][idx]["sword"] = sword
-        g["finished"].append(idx)
-        ev.append(f"⚔️ {g['players'][idx]['name']} is out of soldiers and takes the "
-                  f"{sword}-sword chip!")
+    _maybe_finish(g, idx, ev)
     _advance(g, ev, idx)
     return None
 
 
+def _maybe_finish(g, idx, events):
+    """Register idx as finished (sword chip) once their stock is
+    empty. Deploying the last soldiers does this, and so does a
+    tactic that places the last one (Support / Rebel) - without it
+    that player would come back on turn with no soldiers to deploy
+    and the game would stick (found while adding NPC autoplay)."""
+    if g["players"][idx]["stock"] == 0 and idx not in g["finished"]:
+        sword = sword_chips(len(g["players"]))[len(g["finished"])]
+        g["players"][idx]["sword"] = sword
+        g["finished"].append(idx)
+        events.append(f"⚔️ {g['players'][idx]['name']} is out of soldiers and takes the "
+                      f"{sword}-sword chip!")
+        return True
+    return False
+
+
 def tactic_options(g, idx, card_id=None):
     """Return target option strings for one tactic card (or all available)."""
+    used_cards = set(g.get("used_cards") or []) | set(g["used"].values())
     card_ids = [card_id] if card_id is not None else [
-        c for c in g["tactics"] if c not in g["used"].values()]
+        c for c in g["tactics"] if c not in used_cards]
     opts = []
     for cid in card_ids:
-        if cid not in TACTICS or cid in g["used"].values():
+        if cid not in TACTICS or cid in used_cards:
             continue
         mine = lambda r: g["troops"][str(r)][str(idx)]
         foes = [p for p in range(len(g["players"])) if p != idx]
@@ -372,7 +388,14 @@ def play_tactic(g, idx, value, events=None):
         g["players"][idx]["stock"] += 3
         ev.append(f"🃏 {g['players'][idx]['name']} used Retreat: 3 back to stock.")
     g["used"][idx] = cid
+    # g["used"] is keyed by player, so a second tactic by the same
+    # player would overwrite the first and make that card playable
+    # again; used_cards keeps the "each card once" rule (and stops
+    # NPCs cycling Retreat/Rebel forever).
+    g.setdefault("used_cards", []).append(cid)
+    g.setdefault("tactic_used_by", {})[str(cid)] = idx
     g["players"][idx]["tactic"] = cid
+    _maybe_finish(g, idx, ev)
     _advance(g, ev, idx)
     return None
 
@@ -457,6 +480,191 @@ def resolve_war(g, events=None):
     ev.append(f"🏆 Final score {'-'.join(str(s) for s in scores)}. {who} wins!")
 
 
+# --- NPC autoplay (FB-0302) ---
+# The NPC seat used to be played by a human ("anyone can play for
+# it"). autoplay_npcs() plays every NPC decision itself, following
+# the solstis/knarr pattern: simulate each legal move on a deepcopy,
+# score the resulting board, take the best (small random jitter
+# breaks ties). Decision points: action phase (roll vs a tactic
+# card - a tactic is only spent when it beats a typical deployment,
+# since it costs the turn) and select phase (reroll a poor roll vs
+# each dice split). War resolution is automatic in _advance(), so
+# there is no battle-phase choice; deployment is sequential, never
+# simultaneous or secret.
+
+def _is_npc(p):
+    return bool(p.get("npc") or p.get("user_id") == -1)
+
+
+def _npc_expected(castle, mine, best_foe, second_foe, n):
+    """Projected points from one castle if the war resolved now."""
+    if mine == 0:
+        return 0.0
+    if mine > best_foe:
+        return float(castle)
+    if mine == best_foe:
+        return castle * 0.55  # tie: sword order not known yet
+    if n > 2:  # runner-up small token
+        if mine > second_foe:
+            return (castle // 2) * 0.8
+        if mine == second_foe:
+            return (castle // 2) * 0.4
+    return 0.0
+
+
+def _npc_evaluate(g, idx):
+    """Board score from idx's point of view: projected castle points
+    (mine minus the strongest foe's), progress towards flipping a
+    castle, margin safety, reinforcement adjacency (winning a low
+    castle sends white cubes to adjacent higher ones I occupy), and
+    the sword race (soldiers deployed / stock left)."""
+    n = len(g["players"])
+    castle_at_region = {}
+    for value in CASTLE_VALUES:
+        r = region_of(g, value)
+        if r is not None:
+            castle_at_region[r] = value
+    total = 0.0
+    for castle, region in ((v, r) for r, v in castle_at_region.items()):
+        troops = [g["troops"][str(region)][str(p)] for p in range(n)]
+        mine = troops[idx]
+        foes = sorted((troops[p] for p in range(n) if p != idx),
+                      reverse=True)
+        best_foe = foes[0] if foes else 0
+        second_foe = foes[1] if len(foes) > 1 else 0
+        total += _npc_expected(castle, mine, best_foe, second_foe, n)
+        total -= 0.65 * _npc_expected(castle, best_foe, mine,
+                                       second_foe, n)
+        if 0 < mine <= best_foe:
+            total += castle * 0.10 * mine / (best_foe + 1)
+        if mine > best_foe:
+            total += min(mine - best_foe, 2) * 0.15
+            for d in adjacent(region):
+                if castle_at_region.get(d, 0) > castle \
+                        and g["troops"][str(d)][str(idx)] > 0:
+                    total += 0.35
+    me = g["players"][idx]
+    total += (SOLDIERS - me["stock"]) * 0.06
+    total += me["sword"] * 0.6
+    foe_stock = [g["players"][p]["stock"] for p in range(n) if p != idx]
+    if foe_stock:
+        total += (sum(foe_stock) / len(foe_stock) - me["stock"]) * 0.04
+    if g["phase"] == "game_end":
+        if g["winner"] == idx:
+            total += 100.0
+        elif g["winner"] is not None:
+            total -= 100.0
+    return total
+
+
+def _npc_jitter(rng):
+    uniform = getattr(rng, "uniform", None)
+    return uniform(0, 0.15) if uniform else 0.0
+
+
+def _npc_deploy_rank(g, idx, rng):
+    """(value, (die, castle)) for each dice split, best first."""
+    base = _npc_evaluate(g, idx)
+    scored = []
+    for die, castle in deploy_options(g, idx):
+        sim = copy.deepcopy(g)
+        if deploy(sim, idx, die, castle, []):
+            continue
+        scored.append((_npc_evaluate(sim, idx) - base
+                       + _npc_jitter(rng), (die, castle)))
+    scored.sort(key=lambda item: item[0], reverse=True)
+    return scored
+
+
+def _npc_tactic_rank(g, idx, rng):
+    """(value, option value) for each tactic play, best first."""
+    base = _npc_evaluate(g, idx)
+    scored = []
+    for opt in tactic_options(g, idx):
+        sim = copy.deepcopy(g)
+        if play_tactic(sim, idx, opt["value"], []):
+            continue
+        scored.append((_npc_evaluate(sim, idx) - base
+                       + _npc_jitter(rng), opt["value"]))
+    scored.sort(key=lambda item: item[0], reverse=True)
+    return scored
+
+
+def autoplay_npcs(g, events=None, rng=None):
+    """FB-0302: keep making NPC moves until a human must act (or the
+    game ends) - the solstis/knarr pattern. Covers roll / reroll /
+    deploy / tactic, whichever NPC is current. Moves are appended
+    to `events` (a fresh list if none is given) and to g["log"] so
+    they show in the Mini App log."""
+    rng = rng or random
+    ev = events if events is not None else []
+    start = len(ev)
+    guard = 0
+    while g["phase"] in ("action", "select") and guard < 1000:
+        guard += 1
+        idx = g["current"]
+        if not _is_npc(g["players"][idx]):
+            break
+        if idx in g["finished"] or g["players"][idx]["stock"] <= 0:
+            # Legacy stuck state (stock emptied by a tactic before
+            # _maybe_finish existed): register the finish and pass.
+            _maybe_finish(g, idx, ev)
+            g["dice"] = []
+            g["rerolls"] = 0
+            _advance(g, ev, idx)
+            continue
+        if g["phase"] == "action":
+            # Spend a tactic only when it clearly beats deploying:
+            # it costs the whole turn. Raise the bar when close to
+            # finishing (sword race), lower it when a foe is about
+            # to finish and close the tactic display.
+            tactics = _npc_tactic_rank(g, idx, rng)
+            threshold = 4.0
+            if g["players"][idx]["stock"] <= 4:
+                threshold += 1.5
+            foe_stock = [p["stock"] for i, p in enumerate(g["players"])
+                         if i != idx]
+            if foe_stock and min(foe_stock) <= 3:
+                threshold -= 1.0
+            played = False
+            if tactics and tactics[0][0] > threshold:
+                for _, value in tactics:
+                    if play_tactic(g, idx, value, ev) is None:
+                        played = True
+                        break
+            if not played and roll(g, idx, ev, rng=rng):
+                ev.append("⛔ NPC could not roll.")
+                break
+        else:  # select: reroll a poor roll, else deploy the best split
+            ranked = _npc_deploy_rank(g, idx, rng)
+            if not ranked:
+                ev.append("⛔ NPC has no deployment.")
+                break
+            best_value, (die, castle) = ranked[0]
+            count = min(math.ceil(die / 2), g["players"][idx]["stock"])
+            finishes = count >= g["players"][idx]["stock"]
+            poor = best_value < 2.2 or \
+                max(c for _, c in deploy_options(g, idx)) <= 5
+            if g["rerolls"] and poor and not finishes \
+                    and g["players"][idx]["stock"] > 3:
+                if reroll(g, idx, ev, rng=rng):
+                    ev.append("⛔ NPC could not reroll.")
+                    break
+                continue
+            deployed = False
+            for _, (die, castle) in ranked:
+                if deploy(g, idx, die, castle, ev) is None:
+                    deployed = True
+                    break
+            if not deployed:
+                ev.append("⛔ NPC could not deploy.")
+                break
+    if len(ev) > start:
+        g["log"] = (g.get("log") or []) + ev[start:]
+        g["log"] = g["log"][-60:]
+    return g
+
+
 def board_lines(g):
     lines = []
     if g["phase"] == "lobby":
@@ -479,7 +687,8 @@ def board_lines(g):
         f"{v}={REGIONS[g['castle_at'][str(v)]]['title']}" for v in CASTLE_VALUES
         if str(v) in g["castle_at"]))
     if g["phase"] in ("action", "select"):
-        cards = ", ".join(f"{cid} {TACTICS[cid][0]}" + (" ✓" if cid in g["used"].values() else "")
+        used_cards = set(g.get("used_cards") or []) | set(g["used"].values())
+        cards = ", ".join(f"{cid} {TACTICS[cid][0]}" + (" ✓" if cid in used_cards else "")
                           for cid in g["tactics"])
         lines.append("🃏 Display: " + cards)
         if g["phase"] == "select":
@@ -521,7 +730,9 @@ def board_json(g, viewer_id=None):
                     for p in g["players"]],
         "regions": regions, "dice": list(g["dice"]), "rerolls": g["rerolls"],
         "tactics": [{"id": c, "name": TACTICS[c][0], "text": TACTICS[c][1],
-                     "used_by": next((p for p, v in g["used"].items() if v == c), None)}
+                     "used_by": (g.get("tactic_used_by") or {}).get(
+                         str(c), next((int(p) for p, v in g["used"].items()
+                                       if v == c), None))}
                     for c in g["tactics"]],
         "actor": actor, "can_act": can_act, "is_player": me is not None,
         "winner": g["winner"], "war": g["war"], "log": g["log"][-12:],

@@ -976,6 +976,296 @@ def legal_actions(g, viewer_id=None, allow_npc=True):
     return result
 
 
+def _npc_card_value(card):
+    """Rough keep-value of a hand card, for discard/defence choices."""
+    if card in (929, 942):
+        return 6  # Shot for 2
+    if card == 919:
+        return 6  # Counterbarrage
+    if card == 918:
+        return 5  # Parley
+    if card in (939, 933):
+        return 4  # Boarding / Order
+    if card in EQUIPMENT and card not in SAILOR_CARDS:
+        return 4
+    if card in SAILOR_CARDS:
+        return 2  # defence fodder
+    if card == 941:
+        return 1  # Leak hurts its owner in this engine
+    return 3
+
+
+def _npc_known_relation(g, index, other):
+    """'teammate' / 'enemy' / 'unknown' from revealed roles only (the
+    Admiral is revealed at setup, sunk players reveal theirs); the NPC
+    does not peek at hidden roles."""
+    own_team = ROLES[g["players"][index]["role"]][1]
+    if own_team.startswith("solo"):
+        return "enemy"
+    player = g["players"][other]
+    if not player["role_revealed"]:
+        return "unknown"
+    team = ROLES[player["role"]][1]
+    return "teammate" if team == own_team else "enemy"
+
+
+def _npc_target_score(g, index, other, damage=0):
+    player = g["players"][other]
+    relation = _npc_known_relation(g, index, other)
+    if relation == "teammate":
+        return -100.0
+    value = 10.0 if relation == "enemy" else 0.0
+    if damage and damage >= player["barrels"]:
+        value += 10.0  # sinking: a Doubloon and the Chest moves
+    value += max(0, 5 - player["barrels"]) * 1.5
+    if player["role_revealed"] and player["role"] in (905, 904):
+        value += 4.0  # Admiral/Commodore move the Chest 2 steps
+    if player["doubloons"] >= 3:
+        value += 3.0  # a solo player may be about to win on wealth
+    return value
+
+
+def _npc_best_target(g, index, options, damage=0, rng=None, extra=None):
+    scored = []
+    for other in options:
+        value = _npc_target_score(g, index, other, damage)
+        if extra:
+            value += extra(other)
+        if value > -50:
+            scored.append((value + (rng.random() * 0.01 if rng else 0), other))
+    if not scored:
+        return None
+    return max(scored)[1]
+
+
+def _npc_try(g, index, attempts, events):
+    """Try (action, params) pairs through apply_action in order; commit
+    the first successful one's events. Return True if one succeeded."""
+    for action, params in attempts:
+        trial = []
+        if apply_action(g, index, action, params, trial) is None:
+            events.extend(trial)
+            g.setdefault("log", []).extend(trial)
+            g["log"] = g["log"][-60:]
+            return True
+    return False
+
+
+def _npc_defense_attempts(g, index, rng):
+    """Resolve a pending effect against this NPC: defend when it is
+    worth a card (sinking, heavy damage, boarding a good hand), else
+    pass and keep the defence for a worse hit."""
+    pending = g["pending"]
+    player = g["players"][index]
+    legal = legal_actions(g)
+    defend_indices = legal["defend"]
+    kind = pending.get("kind")
+    attacker = pending.get("attacker")
+    damage = pending.get("damage", 0)
+    if kind == "shot" and attacker is not None:
+        damage += sum(1 for card in g["players"][attacker]["equipment"] if card == 920)
+    want_defend = False
+    if kind == "shot":
+        want_defend = damage >= player["barrels"] or damage >= 2
+    elif kind == "boarding":
+        want_defend = bool(player["hand"]) and (
+            len(player["hand"]) <= 3
+            or max(_npc_card_value(card) for card in player["hand"]) >= 5)
+    elif kind == "damage":
+        want_defend = damage >= player["barrels"] or damage >= 2
+    elif kind == "discard":
+        want_defend = True  # defend by shedding the worst card, not a random one
+    attempts = []
+    if want_defend and defend_indices:
+        def defense_rank(hand_index):
+            card = player["hand"][hand_index]
+            if card == 919:
+                # Counterbarrage also shoots back: best when that could
+                # sink the attacker, otherwise save it behind a Parley.
+                if attacker is not None and g["players"][attacker]["barrels"] <= 1:
+                    return -1
+                return 3
+            if card == 918:
+                return 2
+            return _npc_card_value(card)  # Sailors and captain fodder first
+        for hand_index in sorted(defend_indices, key=defense_rank):
+            attempts.append(("defend", {"index": hand_index}))
+    elif defend_indices and kind == "shot" and damage == 1 and player["barrels"] > 1:
+        # Cheap Sailor fodder is worth spending on even a 1-Barrel hit;
+        # Parley/Counterbarrage are saved for sinking shots.
+        fodder = [i for i in defend_indices if player["hand"][i] in SAILOR_CARDS]
+        attempts.extend(("defend", {"index": i}) for i in fodder)
+    attempts.append(("pass", {}))
+    # Passing is always legal for the pending target; if a defence card
+    # was rejected for any reason the pass still resolves the effect.
+    attempts.extend(("defend", {"index": i}) for i in defend_indices)
+    return attempts
+
+
+def _npc_ship_attempts(g, index, rng):
+    ability_bonus = {"extra_shot": 3.0, "draw3": 2.0, "counter": 2.0,
+                     "hard_to_hit": 2.0, "ignore_ships": 2.0, "treasure": 2.0,
+                     "ignore_sails": 1.5, "equipment_shot": 1.5, "leak_proof": 1.0,
+                     "dead_man": 1.0, "hidden_cards": 1.0, "reveal": 1.0}
+    scored = []
+    for row, ship in enumerate(g["ship_row"]):
+        info = ship_info(ship)
+        value = (info["barrels"] * 2.0 + info["range"] + info["ammo"]
+                 + info["treasure"] * 0.5 + ability_bonus.get(info["ability"], 0.0))
+        scored.append((value + rng.random() * 0.01, row))
+    scored.sort(reverse=True)
+    attempts = []
+    # A blind deck draw beats a poor row; otherwise take the best shown.
+    if (not scored or scored[0][0] < 13.0) and (g["ship_deck"] or g["ship_discard"]):
+        attempts.append(("ship", {"choice": "deck"}))
+    attempts.extend(("ship", {"choice": row}) for _value, row in scored)
+    attempts.append(("ship", {"choice": "deck"}))
+    return attempts
+
+
+def _npc_play_attempts(g, index, rng):
+    """Ordered sensible plays for the NPC's own turn (no pending)."""
+    player = g["players"][index]
+    hand = player["hand"]
+    attempts = []
+    others = _target_options(g, index)
+    in_range = _target_options(g, index, attack=True)
+    attacks_left = (SHIPS[player["ship"]][2] + g.get("attack_bonus", 0)
+                    + (1 if player["captain"] == 911 else 0) - g["attacks_used"])
+
+    def play(hand_index, target=None, choice=None):
+        params = {"index": hand_index}
+        if target is not None:
+            params["target"] = target
+        if choice is not None:
+            params["choice"] = choice
+        attempts.append(("play", params))
+
+    # Equipment first (Sailors stay in hand: they defend from there, and
+    # as Equipment in play they do nothing in this engine).
+    for hand_index, card in enumerate(hand):
+        if card in EQUIPMENT and card not in SAILOR_CARDS:
+            play(hand_index)
+    # Damaging / disruptive action cards.
+    non_teammates = [o for o in others
+                     if _npc_known_relation(g, index, o) != "teammate"]
+    for hand_index, card in enumerate(hand):
+        if card == 931 and len(non_teammates) >= 2:  # Storm hits everyone else
+            play(hand_index, _npc_best_target(g, index, others, 1, rng))
+        elif card == 938 and non_teammates:  # Kraken hits everyone else
+            play(hand_index, _npc_best_target(g, index, others, 1, rng))
+        elif card == 934:  # Mutiny: discard/damage per Equipment
+            target = _npc_best_target(
+                g, index, [o for o in others if g["players"][o]["equipment"]],
+                1, rng, extra=lambda o: len(g["players"][o]["equipment"]) * 2)
+            if target is not None:
+                play(hand_index, target)
+        elif card == 932:  # Duel: only when it actually hurts them
+            target = _npc_best_target(
+                g, index,
+                [o for o in others if not g["players"][o]["hand"]
+                 or (len(g["players"][o]["hand"]) <= 1 and len(hand) > 5)],
+                1, rng)
+            if target is not None:
+                play(hand_index, target)
+        elif card == 935 and others:  # Flying Deutchmann
+            target = _npc_best_target(g, index, others, 2, rng)
+            if target is not None:
+                play(hand_index, target)
+        elif card in (936, 937):
+            # Transfer/Wave hand the Barrel/Equipment to the first other
+            # ship in seat order; only play when that receiver is us or a
+            # known teammate and the victim is not.
+            for other in sorted(others, key=lambda o: -_npc_target_score(g, index, o, 1)):
+                receivers = [i for i in range(len(g["players"]))
+                             if i != other and g["players"][i]["ship"]]
+                if not receivers:
+                    continue
+                receiver = receivers[0]
+                if receiver != index and _npc_known_relation(g, index, receiver) != "teammate":
+                    continue
+                if _npc_known_relation(g, index, other) == "teammate":
+                    continue
+                if card == 936 and g["players"][other]["barrels"] >= 2:
+                    play(hand_index, other)
+                    break
+                if card == 937 and g["players"][other]["equipment"]:
+                    play(hand_index, other)
+                    break
+    # Attacks: sinkable targets first, never known teammates.
+    if attacks_left > 0 and in_range:
+        attack_plays = []
+        for hand_index, card in enumerate(hand):
+            if card not in ATTACK_CARDS:
+                continue
+            damage = ATTACK_CARDS[card] + sum(
+                1 for eq in player["equipment"] if eq == 920) if card in SHOT_CARDS else 0
+            target = _npc_best_target(
+                g, index, in_range, damage, rng,
+                extra=(lambda o: len(g["players"][o]["hand"]) * 0.5) if card == 939 else None)
+            if target is None:
+                continue
+            value = _npc_target_score(g, index, target, damage) + damage
+            if card == 933 and _distance(g, target, index) <= _range(g, target):
+                value -= 4  # Order lets the target shoot back at us
+            attack_plays.append((value, hand_index, target))
+        for _value, hand_index, target in sorted(attack_plays, reverse=True):
+            play(hand_index, target)
+    # Extra Shot ability: discard two fodder cards to attack again.
+    if (attacks_left <= 0 and legal_actions(g)["ability"]
+            and any(card in ATTACK_CARDS for card in hand) and in_range
+            and _npc_best_target(g, index, in_range, 2, rng) is not None):
+        fodder = sorted(range(len(hand)), key=lambda i: _npc_card_value(hand[i]))
+        attempts.append(("ability", {"indices": fodder[:2]}))
+    # Card-shedding / drawing plays.
+    for hand_index, card in enumerate(hand):
+        if card == 930 and len(hand) <= 4:  # Tortuga: everyone draws
+            play(hand_index, _npc_best_target(g, index, others, 0, rng))
+        elif card == 941 and (not player["equipment"] or player["captain"] == 913):
+            play(hand_index)  # Leak with nothing to lose just sheds the card
+    if len(hand) > 5:
+        # Shed the worst card deliberately instead of the random
+        # end-of-turn discard (Leak may first remove junk Equipment).
+        for hand_index, card in enumerate(hand):
+            if card == 941 and player["equipment"]:
+                junk = min(range(len(player["equipment"])),
+                           key=lambda i: _npc_card_value(player["equipment"][i]))
+                if _npc_card_value(player["equipment"][junk]) <= 2:
+                    play(hand_index, choice=junk)
+        worst = min(range(len(hand)), key=lambda i: _npc_card_value(hand[i]))
+        attempts.append(("discard", {"index": worst}))
+    attempts.append(("end", {}))
+    return attempts
+
+
+def autoplay_npcs(g, events=None, rng=None):
+    """Play NPC decisions until a human must act or the game ends
+    (FB-0302). The actor is the pending target while an effect is
+    unresolved (defend/pass, including Counterbarrage chains), else the
+    current player (take a Ship, play cards, use ability, end turn) —
+    so an NPC resolves its own pending decision even mid-resolution on
+    a human's turn, and control returns as soon as a human is actor."""
+    rng = rng or random
+    events = events if events is not None else []
+    guard = 0
+    while g.get("phase") == "playing" and g.get("players"):
+        index = actor(g)
+        if not 0 <= index < len(g["players"]) or not _is_npc_player(g["players"][index]):
+            break
+        guard += 1
+        if guard > 10000:  # never loop forever; a poll can call again
+            break
+        if g.get("pending"):
+            attempts = _npc_defense_attempts(g, index, rng)
+        elif not g["players"][index]["ship"]:
+            attempts = _npc_ship_attempts(g, index, rng)
+        else:
+            attempts = _npc_play_attempts(g, index, rng)
+        if not _npc_try(g, index, attempts, events):
+            break
+    return g
+
+
 def board_lines(g):
     if g["phase"] == "lobby":
         lines = ["🏴‍☠️ <b>Black Flag!</b> lobby:"]

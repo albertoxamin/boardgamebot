@@ -27,6 +27,7 @@ Culture table and Boutique set verified from a live BGA table
   not stations, and the three blue circles on the right edge are
   Wave-tile slots, not stations.
 """
+import copy
 import random
 
 # --- verified from BGA, release 261120-2009 (see module docstring) ---
@@ -938,6 +939,209 @@ def choose(g, pid, value, events, rng=None):
         g["repeating"] = False
         return err
     return "Unknown pending choice."
+
+
+# --- NPC autoplay (FB-0302) ---
+# The NPC seat used to be played by a human ("anyone can play for
+# it"). autoplay_npcs() plays every NPC decision itself, following
+# the solstis/knarr pattern: simulate each legal move on a deepcopy,
+# score the resulting position, take the best (small random jitter
+# breaks ties). Every decision point is covered: the die draft pick
+# (with the opponent's best reply priced in, so a die the opponent
+# wants is worth denying) and every pending kind pending_options()
+# can produce - pilgrim_wave, merchant_dest, artist_dest, wave_take,
+# sell, keep_wares, artist_action and hotspring.
+
+def _is_npc(p):
+    return bool(p.get("npc") or p.get("user_id") == -1)
+
+
+def _npc_player_value(g, pid):
+    """Estimated final score of one player, incl. fractional progress
+    (coins towards a slab, Wares towards a sale, revealed Paintings,
+    Wave tiles, board position) so moves with no immediate points
+    still compare sensibly."""
+    p = g["players"][pid]
+    value = float(scores(g)[pid]["total"])
+    value += p["coins"] * 0.45
+    best_price = {}
+    for b in g["boutiques"].values():
+        best_price[b["ware"]] = max(best_price.get(b["ware"], 0), b["price"])
+    ware_values = sorted((best_price.get(w, 2) for w in p["wares"]),
+                         reverse=True)
+    value += sum(v * 0.26 * (0.85 ** i) for i, v in enumerate(ware_values))
+    for t in p["paintings"]:
+        if t["revealed"] and not t["gifted"]:
+            value += 0.7
+        elif not t["revealed"]:
+            value += 0.2
+    value += sum(1 for v in p["waves"].values() if v) * 2.2
+    value += p["temple"] * 0.25 + p["garden"] * 0.35
+    # Artist position: meeples to paint with, a gift ready to give.
+    value += zone_meeple_count(g, pid, p["artist_zone"]) * 0.35
+    top = next((t for t in p["paintings"]
+                if t["revealed"] and not t["gifted"]), None)
+    if top and top["icon"] == ZONES[p["artist_zone"]]["icon"]:
+        value += 0.6
+    # Merchant position: standing where held Wares sell, or on a
+    # Mountain town ready to draw.
+    if p["merchant_pos"] in MOUNTAIN_DRAW:
+        value += 0.3
+    else:
+        b = g["boutiques"].get(p["merchant_pos"], {})
+        value += sum(1 for w in p["wares"] if w == b.get("ware")) * 0.5
+    # Pilgrim position: good stations just ahead on the ring.
+    for step in (1, 2, 3):
+        kind = STATIONS[(p["pilgrim_pos"] + step) % len(STATIONS)]
+        if kind in ("temple", "garden"):
+            value += 0.4 / step
+        elif kind == "seashore" and any(v is None for v in p["waves"].values()):
+            value += 0.3 / step
+        elif kind in ("hotspring", "coastal"):
+            value += 0.2 / step
+    return value
+
+
+def _npc_evaluate(g, pid):
+    value = _npc_player_value(g, pid) - _npc_player_value(g, 1 - pid)
+    if g.get("hot_spring") == pid:
+        value += 2.0
+    elif g.get("hot_spring") is not None:
+        value -= 2.0
+    if g["phase"] == "game_end":
+        if g["winner"] == pid:
+            value += 100.0
+        elif g["winner"] is not None:
+            value -= 100.0
+    return value
+
+
+def _npc_jitter(rng):
+    uniform = getattr(rng, "uniform", None)
+    return uniform(0, 0.15) if uniform else 0.0
+
+
+def _npc_resolve_pending_sim(g, pid, depth=0):
+    """In a simulation, resolve pid's pending choices greedily."""
+    for _ in range(24):
+        pend = g.get("pending")
+        if not pend or pend["by"] != pid or g["phase"] != "play":
+            return
+        ranked = _npc_pending_rank(g, pid, None, depth + 1)
+        for value in ranked:
+            if choose(g, pid, value, [], rng=random.Random(20261219)) is None:
+                break
+        else:
+            return
+
+
+def _npc_pending_rank(g, pid, rng, depth=0):
+    """Pending option values for pid, best first."""
+    opts = pending_options(g, pid)
+    values = [o["value"] for o in opts]
+    if len(values) <= 1:
+        return values
+    kind = g["pending"]["kind"]
+    if kind == "sell":
+        # Selling is pure profit - sell everything, then finish.
+        return [v for v in values if v != "done"] + \
+               [v for v in values if v == "done"]
+    if kind == "keep_wares":
+        # Return the least valuable Ware, duplicates first.
+        p = g["players"][pid]
+        best_price = {}
+        for b in g["boutiques"].values():
+            best_price[b["ware"]] = max(best_price.get(b["ware"], 0),
+                                        b["price"])
+        def discard_key(v):
+            w = p["wares"][int(v[8:])]
+            return (best_price.get(w, 2), -p["wares"].count(w))
+        return sorted(values, key=discard_key)
+    if depth > 6:
+        return values
+    scored = []
+    for value in values:
+        sim = copy.deepcopy(g)
+        err = choose(sim, pid, value, [], rng=random.Random(20261219))
+        if err:
+            scored.append((-1e9, value))
+            continue
+        _npc_resolve_pending_sim(sim, pid, depth)
+        scored.append((_npc_evaluate(sim, pid) + _npc_jitter(rng), value))
+    scored.sort(key=lambda item: item[0], reverse=True)
+    return [value for _, value in scored]
+
+
+def _npc_pick_rank(g, pid, rng):
+    """Available dice for pid, best first. Each pick is simulated
+    (including its pending choices); when the opponent still gets a
+    die from this draft, their best reply is priced in, so taking a
+    die mainly to deny it to them can win."""
+    scored = []
+    for char in available_dice(g):
+        sim = copy.deepcopy(g)
+        if pick_die(sim, pid, char, [], rng=random.Random(20261219)):
+            scored.append((-1e9, char))
+            continue
+        _npc_resolve_pending_sim(sim, pid)
+        value = _npc_evaluate(sim, pid)
+        if sim["phase"] == "play" and not sim.get("pending") \
+                and current_picker(sim) == 1 - pid \
+                and available_dice(sim):
+            replies = []
+            for reply in available_dice(sim):
+                sim2 = copy.deepcopy(sim)
+                if pick_die(sim2, 1 - pid, reply, [],
+                            rng=random.Random(20261219)):
+                    continue
+                _npc_resolve_pending_sim(sim2, 1 - pid)
+                replies.append(_npc_evaluate(sim2, pid))
+            if replies:
+                value = 0.55 * value + 0.45 * min(replies)
+        scored.append((value + _npc_jitter(rng), char))
+    scored.sort(key=lambda item: item[0], reverse=True)
+    return [char for _, char in scored]
+
+
+def autoplay_npcs(g, events=None, rng=None):
+    """FB-0302: keep making NPC moves until a human must act (or the
+    game ends) - the solstis/knarr pattern. Covers the draft pick
+    and every pending choice, whichever NPC is the actor. Moves are
+    appended to `events` (a fresh list if none is given) and to
+    g["log"] so they show in the Mini App log."""
+    rng = rng or random
+    ev = events if events is not None else []
+    start = len(ev)
+    guard = 0
+    while g["phase"] == "play" and guard < 2000:
+        guard += 1
+        pid = current_picker(g)
+        if pid is None or not _is_npc(g["players"][pid]):
+            break
+        if g.get("pending"):
+            ranked = _npc_pending_rank(g, pid, rng)
+            done = False
+            for value in ranked:
+                if choose(g, pid, value, ev, rng=rng) is None:
+                    done = True
+                    break
+                if not g.get("pending"):
+                    break  # failed after consuming the pending: stop
+            if not done:
+                ev.append("⛔ NPC stuck on a pending choice.")
+                break
+        else:
+            ranked = _npc_pick_rank(g, pid, rng)
+            for char in ranked:
+                if pick_die(g, pid, char, ev, rng=rng) is None:
+                    break
+            else:
+                ev.append("⛔ NPC could not pick a die.")
+                break
+    if len(ev) > start:
+        g["log"] = (g.get("log") or []) + ev[start:]
+        g["log"] = g["log"][-60:]
+    return g
 
 
 def board_lines(g):

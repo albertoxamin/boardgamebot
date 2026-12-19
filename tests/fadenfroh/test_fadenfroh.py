@@ -1,4 +1,5 @@
 import os
+import random
 import unittest
 
 import sys
@@ -605,6 +606,114 @@ class FlowTests(unittest.TestCase):
         self.assertIn("if (g.is_player) start.classList.remove('hidden')", js)
         self.assertIn("if (g.phase === 'game_end') { rematch.classList.remove('hidden'); return; }", js)
         self.assertIn("g.goals[k] !== undefined", js)
+
+
+
+class NpcAutoplayTests(unittest.TestCase):
+    """FB-0302: an NPC seat plays by itself — shopping, keep/place/
+    discard and the B/C bonus — instead of waiting for a human."""
+
+    def npc_game(self, n=2, seed=0):
+        g = FD.new_game(7, -1, "🤖 NPC")
+        g["players"][0]["npc"] = True
+        for i in range(1, n):
+            p = FD.new_player(-1 - i, f"🤖 NPC {i + 1}")
+            p["npc"] = True
+            g["players"].append(p)
+        ev = []
+        self.assertIsNone(FD.start_game(g, ev, rng=random.Random(seed)))
+        return g, ev
+
+    def test_npc_turn_returns_to_human(self):
+        g = FD.new_game(7, 1, "Alice")
+        npc = FD.new_player(-1, "🤖 NPC")
+        npc["npc"] = True
+        g["players"].append(npc)
+        g["players"].append(FD.new_player(2, "Bob"))
+        ev = []
+        self.assertIsNone(FD.start_game(g, ev, rng=random.Random(3),
+                                        scoring="beginner"))
+        self.assertEqual(FD.current_index(g), 0)
+        # Autoplay is a no-op while a human must act.
+        FD.autoplay_npcs(g, ev, rng=random.Random(3))
+        self.assertEqual(FD.current_index(g), 0)
+        # Alice passes; the NPC shops by itself and control comes back.
+        self.assertIsNone(FD.pass_offer(g, 0, 0, ev))
+        self.assertEqual(FD.current_index(g), 1)
+        FD.autoplay_npcs(g, ev, rng=random.Random(3))
+        idx = FD.current_index(g)
+        self.assertIsNotNone(idx)
+        self.assertFalse(g["players"][idx].get("npc"), (idx, g["phase"]))
+        self.assertTrue(any("NPC" in e for e in ev), ev)
+
+    def test_npc_vs_npc_full_games(self):
+        for n in (2, 3, 4):
+            for seed in (0, 1):
+                g, ev = self.npc_game(n, seed)
+                FD.autoplay_npcs(g, ev, rng=random.Random(seed))
+                self.assertEqual(g["phase"], "game_end",
+                                 (n, seed, g.get("pending")))
+                self.assertIn(g["winner"], range(n))
+                self.assertTrue(all(p["bonus"] in ("B", "C")
+                                    for p in g["players"]))
+                self.assertTrue(all(p["score"] > 0 for p in g["players"]))
+
+    def test_solo_npc_full_game(self):
+        g, ev = self.npc_game(1, 0)
+        self.assertTrue(g["solo"])
+        FD.autoplay_npcs(g, ev, rng=random.Random(0))
+        self.assertEqual(g["phase"], "game_end")
+        self.assertIsNotNone(g["solo_band"])
+
+    def test_autoplay_without_events_keeps_log(self):
+        g, _ = self.npc_game(2, 0)
+        FD.autoplay_npcs(g, rng=random.Random(0))
+        self.assertEqual(g["phase"], "game_end")
+        self.assertTrue(g["log"])
+        self.assertLessEqual(len(g["log"]), 50)
+
+    def test_human_random_plus_npc_full_games(self):
+        for seed in (0, 1, 2):
+            rng = random.Random(seed)
+            g = FD.new_game(7, 1, "Alice")
+            npc = FD.new_player(-1, "🤖 NPC")
+            npc["npc"] = True
+            g["players"].append(npc)
+            g["players"].append(FD.new_player(2, "Bob"))
+            ev = []
+            self.assertIsNone(FD.start_game(g, ev, rng=random.Random(seed)))
+            for _ in range(5000):
+                if g["phase"] == "game_end":
+                    break
+                FD.autoplay_npcs(g, ev, rng=rng)
+                if g["phase"] == "game_end":
+                    break
+                idx = FD.current_index(g)
+                self.assertIsNotNone(idx, (seed, g["phase"], g.get("pending")))
+                self.assertFalse(g["players"][idx].get("npc"),
+                                 (seed, idx, g["phase"], g.get("pending")))
+                pend = g.get("pending")
+                if g["phase"] == "shopping":
+                    m = g["market"]
+                    moves = [("pass", i) for i in range(len(m["offers"]))]
+                    if len(g["active"]) > 1:
+                        if m["threads"]:
+                            moves.append(("mat", "thread"))
+                        if m["needles"]:
+                            moves.append(("mat", "needle"))
+                        if m.get("thimble"):
+                            moves.append(("mat", "thimble"))
+                    kind, arg = rng.choice(moves)
+                    err = (FD.take_material(g, idx, arg, ev) if kind == "mat"
+                           else FD.pass_offer(g, idx, arg, ev))
+                elif pend["kind"] == "place" and rng.random() < 0.1:
+                    err = FD.discard_supply(g, idx, [pend["cards"][0]], ev)
+                else:
+                    options = FD.pending_options(g, idx)
+                    self.assertTrue(options, (seed, g["phase"], pend))
+                    err = FD.apply_choice(g, idx, rng.choice(options)["value"], ev)
+                self.assertIsNone(err, (seed, err))
+            self.assertEqual(g["phase"], "game_end", seed)
 
 
 if __name__ == "__main__":

@@ -437,7 +437,7 @@ def _step_repeat(g, events):
     t = g["trick"]
     if t.get("repeat_done"):
         return True
-    if t["tile"] == "bolt" and _paws(g, t["idx"]) < t.get("bolt_left", 0):
+    if t["tile"] == "bolt" and _paws(g, t["idx"]) < (t.get("bolt_left") or 0):
         t["step"] = 0  # must keep rolling while dice remain in the pool
         return True
     g["pending"] = {"kind": "repeat", "player": g["current_index"]}
@@ -682,8 +682,8 @@ def _step_repeat(g, events):
     t = g["trick"]
     if t.get("repeat_done"):
         return True
-    if t["tile"] == "bolt" and _paws(g, t["idx"]) < t.get("bolt_left", 0):
-        t["step"] = 1  # must keep rolling while the pool has dice left
+    if t["tile"] == "bolt" and _paws(g, t["idx"]) < (t.get("bolt_left") or 0):
+        t["step"] = 0  # advance() increments: land on the cycle step (1)
         return True
     g["pending"] = {"kind": "repeat", "player": g["current_index"]}
     return False
@@ -1076,3 +1076,339 @@ TRICK_STEPS = {
 }
 
 
+
+# ---------------- NPC autoplay ----------------
+
+def _npc_open_spots(p):
+    return [(d, si, s) for d in p["dogs"] for si, s in enumerate(d["spots"])
+            if si not in d.get("placed", {})]
+
+
+def _npc_actor(g):
+    if g["phase"] != "playing":
+        return None
+    pend = g.get("pending")
+    if pend:
+        return pend["player"]
+    return g["current_index"]
+
+
+def _npc_trick_value(g, idx, slug, rng):
+    p = g["players"][idx]
+    yard = yard_total(p)
+    open_spots = _npc_open_spots(p)
+    open_values = [s for _d, _si, s in open_spots]
+    tile = next(t for t in g["tiles"] if t["slug"] == slug)
+    value = tile.get("treat_on", 0) * 1.6 + rng.random() * 0.05
+    # Expected placements from rolling n dice: each die matches some open
+    # spot with probability ~ distinct open values / 6.
+    match_p = len(set(open_values)) / 6.0
+
+    def roll_value(n, bury_risk=1.0):
+        return n * match_p * 2.2 - max(0, yard + n * 2 - BUST_LIMIT) * 0.55 * bury_risk
+
+    if slug == "beg":
+        rate = 0.9 if p["treats"] < 2 else 0.35 if p["treats"] < 4 else 0.03
+        value += (1 + _paws(g, idx)) * rate
+    elif slug == "howl":
+        value += 2.4 if len(p["dogs"]) + len(p["scored"]) < MAX_DOGS else 0.2
+        value += roll_value(1) * 0.6
+    elif slug == "roll-over":
+        # Re-rolling buried dice: great with a full/high yard, weak empty.
+        value += len(p["yard"]) * 0.75 + max(0, yard - 3) * 0.5 + roll_value(1) * 0.5
+    elif slug == "walk":
+        value += roll_value(2) + roll_value(1) * 0.5
+    elif slug == "run":
+        value += roll_value(3) + roll_value(1) * 0.7
+    elif slug == "fetch":
+        # Roll 8, keep one number: value tracks the biggest pile of equal
+        # open spots (capped, excess kept dice must be buried).
+        best = max((open_values.count(v) for v in set(open_values)), default=0)
+        value += min(best, 3) * 1.7 + 0.8 - max(0, yard - 4) * 0.7
+    elif slug in ("stay", "gobble", "chew", "play-dead"):
+        value += 1.2 if p["treats"] < 2 else 0.4 if p["treats"] < 4 else 0.05
+    elif slug in ("hunt", "search", "guard", "scavenge", "retrieve", "track"):
+        value += roll_value(3, bury_risk=0.4)  # leftovers discarded, low bust risk
+    elif slug == "dogpile":
+        has_dice = bool(p["yard"]) or any(d.get("placed") for d in p["dogs"])
+        value += roll_value(3) if has_dice else -2.0
+    elif slug == "sprint":
+        value += roll_value(max(1, len(_incomplete_dogs(g, idx))))
+    elif slug in ("chase", "bolt"):
+        value += roll_value(3)
+    elif slug == "trot":
+        has_placed = any(d.get("placed") for d in p["dogs"])
+        value += (1.0 if has_placed else -1.0) + roll_value(2) * 0.7
+    elif slug == "dig":
+        value += (0.8 if _paws(g, idx) and any(q["yard"] for q in g["players"])
+                  else -1.0) + roll_value(2) * 0.7
+    else:
+        value += roll_value(2)
+    if yard >= 6 and slug not in ("beg", "howl", "roll-over", "stay",
+                                  "gobble", "chew", "hunt", "search"):
+        value -= 1.5  # one bad bury busts: don't roll recklessly
+    return value
+
+
+def _npc_main_turn(g, idx, events, rng):
+    """Score or choose a trick. Returns True if a move was made."""
+    p = g["players"][idx]
+    completed = [d for d in p["dogs"] if dog_complete(d)]
+    yard = yard_total(p)
+    faceup = [t["slug"] for t in g["tiles"] if t["faceup"]]
+    want_score = bool(completed) and (
+        len(p["scored"]) + len(completed) >= WIN_SCORED
+        or len(completed) == len(p["dogs"])
+        or len(completed) >= 2 and yard >= 3
+        or yard >= 5
+        or not faceup)
+    if want_score and score_action(g, idx, events) is None:
+        return True
+    # Never waste a turn on a treat-only trick with a full treat pouch
+    # while a trick that can progress the dogs is faceup.
+    if p["treats"] >= 4:
+        progressing = [s for s in faceup
+                       if s not in ("beg", "stay", "gobble", "chew")]
+        if progressing:
+            faceup = progressing
+    for slug in sorted(faceup, key=lambda s: _npc_trick_value(g, idx, s, rng),
+                       reverse=True):
+        if choose_trick(g, idx, slug, events) is None:
+            return True
+    if completed and score_action(g, idx, events) is None:
+        return True
+    return False
+
+
+def _npc_place(g, idx, events, rng):
+    """One placement decision for a pending 'place'. Returns True if moved."""
+    pend = g["pending"]
+    t = g["trick"]
+    p = g["players"][idx]
+    dice = list(t["dice"])
+    if not dice:
+        # Nothing to place (should not happen): finish the step if allowed.
+        return apply_choice(g, idx, "done", events) is None
+    only_num = pend.get("only_num")
+    search = bool(pend.get("search"))
+    hunt = pend.get("hunt_limit") is not None
+
+    def legal_die(die):
+        if only_num is not None and die != only_num:
+            return False
+        if search and pend.get("placed_sum", 0) + die > 8:
+            return False
+        return True
+
+    # Ranked dog placements: completing a dog first, then dogs closest to done.
+    placements = []
+    for pos, die in enumerate(dice):
+        if not legal_die(die):
+            continue
+        for d, si, s in _npc_open_spots(p):
+            if s != die:
+                continue
+            remaining = len(d["spots"]) - len(d.get("placed", {})) - 1
+            value = 12.0 if remaining == 0 else 4.0 - remaining * 0.6
+            placements.append((value + rng.random() * 0.05, pos, d["iid"], si))
+    placements.sort(reverse=True)
+
+    # Play Dead: burying pays treats equal to the die — take the money
+    # unless a placement completes a dog or burying would bust.
+    if t["tile"] == "play-dead" and dice:
+        die = dice[0]
+        completes = placements and placements[0][0] >= 12.0
+        if die >= 4 and not completes and yard_total(p) + die <= BUST_LIMIT:
+            if do_place(g, idx, 0, ("yard",), events) is None:
+                return True
+
+    for _value, pos, iid, si in placements:
+        if do_place(g, idx, pos, ("dog", iid, si), events) is None:
+            return True
+
+    if search:
+        # Leftover dice are discarded, never buried.
+        return apply_choice(g, idx, "done", events) is None
+
+    # No placement fits. Reroll with a treat rather than bury into danger.
+    buryable = [(die, pos) for pos, die in enumerate(dice) if legal_die(die)]
+    if not buryable:
+        buryable = [(die, pos) for pos, die in enumerate(dice)]
+    smallest, smallest_pos = min(buryable)
+    if t["placed_roll"] == 0 and p["treats"] > 0 and not hunt:
+        danger = yard_total(p) + smallest > BUST_LIMIT or yard_total(p) >= 5
+        if danger:
+            if t["tile"] == "track":
+                indices = [pos for pos, die in enumerate(dice)
+                           if not _has_legal_spot(g, idx, die)]
+            else:
+                indices = list(range(len(dice)))
+            if indices and do_reroll(g, idx, indices, events) is None:
+                return True
+    # Bury the smallest die (in Hunt the rest are discarded after 2 placed,
+    # but a die with no spot still has to go somewhere).
+    for die, pos in sorted(buryable):
+        if do_place(g, idx, pos, ("yard",), events) is None:
+            return True
+    return False
+
+
+def _npc_choice(g, idx, events, rng):
+    """One pending-choice decision (any kind except 'place')."""
+    pend = g["pending"]
+    kind = pend["kind"]
+    t = g["trick"]
+    p = g["players"][idx]
+    yard = yard_total(p)
+    open_spots = _npc_open_spots(p)
+
+    if kind == "optional_roll":
+        roll = bool(open_spots) and (yard <= 4 or (yard == 5 and len(open_spots) >= 4)
+                                     or (yard == 6 and p["treats"] > 0))
+        return apply_choice(g, idx, "roll" if roll else "done", events) is None
+    if kind == "repeat":
+        repeat = bool(open_spots) and yard <= 4 or (yard == 5 and len(open_spots) >= 5)
+        if t["tile"] == "dogpile" and not p["yard"] and \
+                not any(d.get("placed") for d in p["dogs"]):
+            repeat = False
+        if t["tile"] == "bolt" and not t.get("bolt_left"):
+            repeat = False
+        for choice in (["repeat", "done"] if repeat else ["done", "repeat"]):
+            if apply_choice(g, idx, choice, events) is None:
+                return True
+        return False
+    if kind == "choose_number":
+        options = list(pend["options"])
+        if t["tile"] == "fetch":
+            rolled = t.get("fetch_rolled") or []
+
+            def fetch_value(n):
+                spots = [d for d, _si, s in open_spots if s == n]
+                kept = rolled.count(n)
+                placed = min(kept, len(spots))
+                excess = (kept - placed) * n  # buried total from leftovers
+                completes = sum(1 for d in spots
+                                if len(d["spots"]) - len(d.get("placed", {})) == 1)
+                value = placed * 3.0 + completes * 4.0 - excess * 0.8
+                if yard + excess > BUST_LIMIT:
+                    value -= 10.0
+                return value
+            options.sort(key=lambda n: fetch_value(n) + rng.random() * 0.05,
+                         reverse=True)
+        elif t["tile"] == "guard":
+            # Keep dice up to the cap: higher cap = more dice but bigger buries.
+            cap = 5 if yard <= 2 else 4 if yard <= 4 else 3 if yard == 5 else 2
+            options.sort(key=lambda n: abs(n - cap))
+        else:  # retrieve: a die of this number, ideally onto an open spot
+            def retrieve_value(n):
+                spots = [d for d, _si, s in open_spots if s == n]
+                if not spots:
+                    return -n  # will be buried: smallest is cheapest
+                completes = any(len(d["spots"]) - len(d.get("placed", {})) == 1
+                                for d in spots)
+                return 5.0 + (4.0 if completes else 0.0)
+            options.sort(key=lambda n: retrieve_value(n), reverse=True)
+        for n in options:
+            if apply_choice(g, idx, n, events) is None:
+                return True
+        return False
+    if kind == "scavenge":
+        # Discard unplaceable dice below the yard total (they would bury);
+        # keep anything that fits a dog.
+        dice = list(t["dice"])
+        bad = [(dice[i], i) for i in pend["options"]
+               if i < len(dice) and dice[i] < yard
+               and not _has_legal_spot(g, idx, dice[i])]
+        for _die, i in sorted(bad, reverse=True):
+            if apply_choice(g, idx, i, events) is None:
+                return True
+        return apply_choice(g, idx, "done", events) is None
+    if kind == "trot":
+        by_iid = {d["iid"]: d for d in p["dogs"]}
+
+        def trot_value(o):
+            src, dst = by_iid.get(o["from_dog"]), by_iid.get(o["to_dog"])
+            if src is None or dst is None:
+                return -99
+            value = 0.0
+            if len(dst.get("placed", {})) + 1 == len(dst["spots"]):
+                value += 6.0  # completes the destination dog
+            if dog_complete(src) and src is not dst:
+                value -= 6.0  # un-completes the source dog
+            value -= (len(dst["spots"]) - len(dst.get("placed", {}))) * 0.3
+            return value
+        for o in sorted(pend["options"],
+                        key=lambda o: trot_value(o) + rng.random() * 0.05,
+                        reverse=True):
+            if apply_choice(g, idx, o, events) is None:
+                return True
+        return False
+    if kind == "dig":
+        options = list(pend["options"])
+        # Bust an opponent sitting on exactly 7, else shrink our own yard.
+        busting = [o for o in options if o["player"] != idx and o["delta"] == 1
+                   and yard_total(g["players"][o["player"]]) == BUST_LIMIT]
+        own = [o for o in options if o["player"] == idx and o["delta"] == -1]
+        own.sort(key=lambda o: p["yard"][o["yard"]], reverse=True)
+        ranked = busting + (own if yard >= 4 else [])
+        for o in ranked:
+            if apply_choice(g, idx, o, events) is None:
+                return True
+        return apply_choice(g, idx, "done", events) is None
+    if kind == "bolt_count":
+        # Smallest pool: Bolt forces rolls while the pool outlasts our paws.
+        for n in sorted(pend["options"]):
+            if apply_choice(g, idx, n, events) is None:
+                return True
+        return False
+    if kind == "dogpile_take":
+        options = list(pend["options"])
+        yard_opts = [o for o in options if o["src"] == "yard"]
+        if yard_opts:
+            # Take the biggest buried die out of the yard to re-roll it.
+            yard_opts.sort(key=lambda o: p["yard"][o["yard"]], reverse=True)
+            ranked = yard_opts
+        else:
+            by_iid = {d["iid"]: d for d in p["dogs"]}
+            ranked = sorted(
+                options,
+                key=lambda o: (dog_complete(by_iid[o["dog"]]),
+                               len(by_iid[o["dog"]].get("placed", {}))))
+        for o in ranked:
+            if apply_choice(g, idx, o, events) is None:
+                return True
+        return False
+    return False
+
+
+def autoplay_npcs(g, events=None, rng=None):
+    """Play every consecutive NPC decision until a human must act or the
+    game ends: scoring/trick choice on the main turn, then every pending
+    decision the trick raises (placement, reroll-or-bury, optional/repeat
+    rolls, number choices, Scavenge/Trot/Dig/Bolt/Dogpile choices)."""
+    rng = rng or random
+    ev = events if events is not None else []
+    guard = 0
+    while True:
+        if g["phase"] == "playing":
+            # Resume a trick whose pending choice was lost. Healing can end
+            # the turn, so the actor is only read afterwards.
+            _heal(g, ev)
+        idx = _npc_actor(g)
+        if idx is None or not (0 <= idx < len(g["players"])) \
+                or not g["players"][idx].get("npc"):
+            break
+        guard += 1
+        if guard > 10000:
+            break
+        pend = g.get("pending")
+        if pend:
+            moved = (_npc_place(g, idx, ev, rng) if pend["kind"] == "place"
+                     else _npc_choice(g, idx, ev, rng))
+        elif g.get("trick"):
+            break  # mid-trick with no pending after healing: cannot act
+        else:
+            moved = _npc_main_turn(g, idx, ev, rng)
+        if not moved:
+            break
+    return g

@@ -589,5 +589,159 @@ class ViewTests(unittest.TestCase):
         self.assertEqual(found[11], [2, 489])
 
 
+
+class NpcAutoplayTests(unittest.TestCase):
+    """FB-0302: the NPC plays by itself instead of waiting for a
+    human to play for it."""
+
+    def npc_game(self, n=2, npc_seats=(1,), seed=1):
+        import random
+        g = RN.new_game(7, 1, "Alice")
+        for i in range(1, n):
+            g["players"].append(RN.new_player(i + 1, f"Human{i}"))
+        for seat in npc_seats:
+            g["players"][seat]["user_id"] = -1 - seat
+            g["players"][seat]["name"] = f"🤖 NPC{seat}"
+            g["players"][seat]["npc"] = True
+        ev = []
+        rng = random.Random(seed)
+        self.assertIsNone(RN.start_game(g, ev, rng=rng))
+        return g, rng
+
+    def test_npc_turn_auto_resolves_and_returns_to_human(self):
+        import random
+        g, rng = self.npc_game(seed=3)
+        ev = []
+        self.assertIsNone(RN.roll(g, 0, ev, rng=rng))
+        die, castle = RN.deploy_options(g, 0)[0]
+        self.assertIsNone(RN.deploy(g, 0, die, castle, ev))
+        self.assertEqual(g["current"], 1)  # NPC to act
+        ev = []
+        RN.autoplay_npcs(g, ev, rng=rng)
+        self.assertTrue(g["phase"] == "game_end" or g["current"] == 0,
+                        (g["phase"], g["current"]))
+        self.assertTrue(any("NPC1" in e for e in ev), ev)
+        self.assertTrue(any("NPC1" in e for e in g["log"]), g["log"])
+        # the NPC actually did something: deployed or played a tactic
+        self.assertTrue(g["players"][1]["stock"] < RN.SOLDIERS
+                        or g["used_cards"])
+
+    def test_npc_first_player_and_select_phase(self):
+        g, rng = self.npc_game(npc_seats=(0,), seed=4)
+        ev = []
+        RN.autoplay_npcs(g, ev, rng=rng)
+        self.assertEqual(g["current"], 1)
+        self.assertEqual(g["phase"], "action")
+        # NPC left mid-turn in select phase (rolled, not deployed):
+        g, rng = self.npc_game(seed=5)
+        g["current"] = 1
+        self.assertIsNone(RN.roll(g, 1, [], rng=rng))
+        self.assertEqual(g["phase"], "select")
+        RN.autoplay_npcs(g, [], rng=rng)
+        self.assertEqual(g["current"], 0)
+        self.assertEqual(g["phase"], "action")
+
+    def test_npc_noop_on_human_turn_and_lobby(self):
+        g, rng = self.npc_game(seed=6)
+        ev = []
+        RN.autoplay_npcs(g, ev, rng=rng)
+        self.assertEqual(ev, [])
+        self.assertEqual(g["current"], 0)
+        lobby = RN.new_game(7, -1, "🤖 NPC")
+        lobby["players"][0]["npc"] = True
+        RN.autoplay_npcs(lobby, [], rng=rng)
+        self.assertEqual(lobby["phase"], "lobby")
+
+    def test_npc_spends_tactic_when_it_flips_a_big_castle(self):
+        g, rng = self.npc_game(seed=7)
+        setup_castles(g)  # castle v at region v-2; 12 at region 10
+        g["tactics"] = [8]  # Rebel
+        g["troops"]["10"]["1"] = 1   # NPC
+        g["troops"]["10"]["0"] = 1   # human, tied at castle 12
+        g["current"] = 1
+        ev = []
+        RN.autoplay_npcs(g, ev, rng=rng)
+        self.assertIn(8, g["used_cards"])
+        self.assertEqual(g["troops"]["10"]["1"], 2)
+        self.assertEqual(g["troops"]["10"]["0"], 0)
+        self.assertEqual(g["current"], 0)
+
+    def test_tactic_placing_last_soldier_finishes_player(self):
+        # Support/Rebel with stock 1 used to leave the player on turn
+        # later with no soldiers to deploy - a stuck game.
+        g, _ = game()
+        g["tactics"] = [7]  # Support
+        g["troops"]["0"]["0"] = 1
+        g["players"][0]["stock"] = 1
+        opt = RN.tactic_options(g, 0, 7)[0]
+        self.assertIsNone(RN.play_tactic(g, 0, opt["value"], []))
+        self.assertEqual(g["finished"], [0])
+        self.assertEqual(g["players"][0]["sword"], 2)
+        self.assertEqual(g["current"], 1)
+
+    def test_tactic_card_cannot_be_reused_after_second_tactic(self):
+        # g["used"] is keyed by player; a second tactic used to make
+        # the first card playable again (NPCs cycled Retreat/Rebel).
+        g, _ = game()
+        g["tactics"] = [8, 1]
+        g["troops"]["3"]["0"] = 2
+        g["troops"]["3"]["1"] = 1
+        rebel = RN.tactic_options(g, 0, 8)[0]
+        self.assertIsNone(RN.play_tactic(g, 0, rebel["value"], []))
+        g["current"] = 0
+        g["phase"] = "action"
+        self.assertEqual(RN.tactic_options(g, 0, 8), [])
+        scout = RN.tactic_options(g, 0, 1)[0]
+        self.assertIsNone(RN.play_tactic(g, 0, scout["value"], []))
+        g["current"] = 0
+        g["phase"] = "action"
+        self.assertEqual(RN.tactic_options(g, 0, 8), [])
+        self.assertEqual(RN.tactic_options(g, 0, 1), [])
+        board = RN.board_json(g, 1)
+        self.assertEqual({c["id"]: c["used_by"] for c in board["tactics"]},
+                         {8: 0, 1: 0})
+
+    def test_npc_vs_npc_full_games_finish(self):
+        for n in (2, 3, 4):
+            for seed in range(3):
+                g, rng = self.npc_game(n=n, npc_seats=tuple(range(n)),
+                                       seed=seed * 10 + n)
+                ev = []
+                RN.autoplay_npcs(g, ev, rng=rng)
+                self.assertEqual(g["phase"], "game_end", (n, seed))
+                self.assertEqual(sorted(g["finished"]), list(range(n)))
+                self.assertTrue(all(p["stock"] == 0
+                                    for p in g["players"]))
+
+    def test_human_random_plus_npcs_never_stuck_on_npc(self):
+        import random
+        for seed in range(4):
+            rng = random.Random(100 + seed)
+            g, _ = self.npc_game(n=3, npc_seats=(1, 2), seed=seed)
+            ev = []
+            for _ in range(1000):
+                if g["phase"] not in ("action", "select"):
+                    break
+                RN.autoplay_npcs(g, ev, rng=rng)
+                if g["phase"] not in ("action", "select"):
+                    break
+                self.assertEqual(g["current"], 0,
+                                 (seed, g["current"], g["phase"]))
+                if g["phase"] == "action":
+                    opts = RN.tactic_options(g, 0)
+                    if opts and rng.random() < 0.15:
+                        err = RN.play_tactic(
+                            g, 0, rng.choice(opts)["value"], ev)
+                    else:
+                        err = RN.roll(g, 0, ev, rng=rng)
+                elif g["rerolls"] and rng.random() < 0.3:
+                    err = RN.reroll(g, 0, ev, rng=rng)
+                else:
+                    die, castle = rng.choice(RN.deploy_options(g, 0))
+                    err = RN.deploy(g, 0, die, castle, ev)
+                self.assertIsNone(err, (seed, err))
+            self.assertEqual(g["phase"], "game_end", (seed, g["phase"]))
+
+
 if __name__ == "__main__":
     unittest.main()

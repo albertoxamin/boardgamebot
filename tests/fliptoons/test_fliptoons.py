@@ -344,6 +344,7 @@ def test_2p_discard_and_depletion():
     g["market"] = [T(g, g["players"][0], r) for r in (8, 7, 3, 6, 1)]
     g["toon_deck"] = [T(g, g["players"][0], r) for r in (13, 13)]
     g["stage"] = "market"; g["market_idx"] = 1
+    g["market_order"] = [0, 1]; g["market_pos"] = 1  # player 1 markets last
     g["players"][1]["actions"] = 0
     F._finish_market_player(g, ev)
     # leftmost + rightmost discarded, refilled from the 2-card deck
@@ -353,11 +354,14 @@ def test_2p_discard_and_depletion():
     assert ranks == sorted(ranks)
     assert len(g["toon_deck"]) == 0
     # now market drains on further 2p discards -> depletion trigger
+    # (each call simulates the last market player of a later round)
     g["market_idx"] = 1; g["players"][1]["actions"] = 0
+    g["market_order"] = [0, 1]; g["market_pos"] = 1
     F._finish_market_player(g, ev)
     assert [c["r"] if c else None for c in g["market"]] == [None, None, 6, 7, 13]
     for _ in range(2):
         g["market_idx"] = 1; g["players"][1]["actions"] = 0
+        g["market_order"] = [0, 1]; g["market_pos"] = 1
         F._finish_market_player(g, ev)
     assert g["end_triggered"]
     assert not any(g["market"])
@@ -564,6 +568,158 @@ def test_reference_cards_are_two_buttons():
     for bid in ('id="ftRefIcons"', 'id="ftRefHowTo"'):
         line = [l for l in html.splitlines() if bid in l][0]
         assert "hidden" not in line
+
+
+
+# ---------------------------------------------------------- NPC autoplay
+# FB-0302: an NPC seat plays by itself (market + pendings), instead of
+# waiting for a human to play for it.
+
+def _ft_npc(uid=-1, name="🤖 NPC"):
+    return {"user_id": uid, "name": name, "deck": [], "grid": [[] for _ in range(6)],
+            "extra": [], "discarded": [], "fame": 0, "fame_bonus": 0,
+            "bonus_actions": 0, "actions": 0, "last_placed": None,
+            "ostrich_queue": [], "eagle_pending": False, "after_flip": [],
+            "in_flip": False, "npc": True}
+
+
+def test_npc_autoplay_market_turn_returns_to_human():
+    g = mk(3)
+    g["players"][1] = _ft_npc()
+    g["players"][1]["grid"] = [[] for _ in range(6)]
+    g["stage"] = "market"
+    g["first"] = 2
+    g["market_idx"] = 1
+    g["pending"] = None
+    g["pending_q"] = []
+    npc = g["players"][1]
+    npc["fame"] = 20
+    npc["actions"] = 2
+    elephant = T(g, npc, 12)
+    g["market"] = [elephant, T(g, npc, 18), None, None, None]  # pig never hired
+    ev = []
+    F.autoplay_npcs(g, ev, rng=random.Random(1))
+    # Hired (then flipped into the grid next round, still owned).
+    assert elephant in npc["deck"] + F._all_grid_cards(npc), ev
+    assert all(c["r"] != 18 for c in npc["deck"] + F._all_grid_cards(npc))
+    idx = F.actor_index(g)
+    assert idx is not None and not g["players"][idx].get("npc"), (idx, g["stage"])
+    assert any("NPC" in e for e in ev), ev
+
+
+def test_npc_autoplay_noop_on_human_turn():
+    g = mk(2)
+    g["players"][1] = _ft_npc()
+    g["stage"] = "market"
+    g["market_idx"] = 0
+    g["pending"] = None
+    g["players"][0]["actions"] = 2
+    market_before = list(g["market"])
+    ev = []
+    F.autoplay_npcs(g, ev, rng=random.Random(1))
+    assert ev == [] and g["market"] == market_before
+    assert F.actor_index(g) == 0
+
+
+def test_npc_autoplay_pig_and_horse_pendings():
+    # Pig: dumped on the fame leader, never kept.
+    g = mk(3)
+    g["players"][1] = _ft_npc()
+    g["pending"] = F._pig_pending(g, 1, T(g, g["players"][1], 18))
+    g["pending_q"] = []
+    for p in g["players"]:
+        p["grid"] = [[] for _ in range(6)]
+        p["extra"] = []
+    put(g, g["players"][2], 0, [T(g, g["players"][2], 12)])  # leader: elephant
+    ev = []
+    F.autoplay_npcs(g, ev, rng=random.Random(1))
+    assert g["players"][2]["deck"][-1]["r"] == 18, ev
+    assert all(c["r"] != 18 for c in g["players"][1]["deck"])
+    # Horse: discards the pig from the market, then finishes (refill).
+    g = mk(2)
+    g["players"][1] = _ft_npc()
+    g["stage"] = "market"
+    g["market_idx"] = 1
+    g["players"][1]["actions"] = 1
+    g["players"][1]["fame"] = 0
+    g["market"] = [T(g, g["players"][1], 18), T(g, g["players"][1], 12),
+                   None, None, None]
+    g["pending"] = F._horse_pending(g, 1)
+    g["pending_q"] = []
+    ev = []
+    F.autoplay_npcs(g, ev, rng=random.Random(1))
+    assert any(c["r"] == 18 for c in g["toon_discard"]), ev
+    idx = F.actor_index(g)
+    assert g["phase"] == "game_end" or (idx is not None
+                                        and not g["players"][idx].get("npc"))
+
+
+def test_npc_autoplay_full_games():
+    # NPC-vs-NPC finishes in one autoplay call (incl. the legacy
+    # sentinel-id NPC with no npc flag), and human-random + NPC games
+    # never stall on the NPC actor.
+    for npl in (2, 3, 4):
+        for seed in (0, 1):
+            random.seed(seed * 10 + npl)
+            g = F.new_game(1, -1, "🤖 NPC")  # legacy sentinel, no flag
+            for i in range(1, npl):
+                g["players"].append(_ft_npc(-1 - i, f"🤖 NPC {i + 1}"))
+            ev = []
+            assert F.start_game(g, ev) is None
+            F.autoplay_npcs(g, ev, rng=random.Random(seed))
+            assert g["phase"] == "game_end", (npl, seed, g["round"], g["stage"])
+    for seed in (0, 1, 2):
+        random.seed(seed)
+        rng = random.Random(seed)
+        g = F.new_game(1, 1, "Human")
+        g["players"].append(_ft_npc())
+        g["players"].append({"user_id": 2, "name": "Human2", "deck": [],
+                              "grid": [[] for _ in range(6)], "extra": [],
+                              "discarded": [], "fame": 0, "fame_bonus": 0,
+                              "bonus_actions": 0, "actions": 0, "last_placed": None,
+                              "ostrich_queue": [], "eagle_pending": False,
+                              "after_flip": [], "in_flip": False})
+        ev = []
+        assert F.start_game(g, ev) is None
+        for _ in range(5000):
+            if g["phase"] != "playing":
+                break
+            F.autoplay_npcs(g, ev, rng=rng)
+            if g["phase"] != "playing":
+                break
+            idx = F.actor_index(g)
+            assert idx is not None and not g["players"][idx].get("npc"),                 (seed, idx, g["stage"], g.get("pending"))
+            if g.get("pending"):
+                assert F.apply_choice(g, idx, rng.choice(
+                    g["pending"]["options"])["v"], ev) is None
+            else:
+                p = g["players"][idx]
+                acts = [("skip", None)] + [
+                    ("hire", str(s)) for s, c in enumerate(g["market"])
+                    if c and F.PRICES[s] <= p["fame"] + p["fame_bonus"]]
+                assert F.do_market(g, idx, *rng.choice(acts), ev) is None
+        assert g["phase"] == "game_end", (seed, g["round"], g["stage"])
+
+
+def test_market_rotation_every_player():
+    # FB-0302: every player gets a market turn each round, clockwise
+    # from the first player (before, only the first player ever acted).
+    g = mk(3, seed=11)
+    ev = []
+    g["first"] = 2
+    g["stage"] = "flip"
+    F._end_flip_phase(g, ev)
+    assert g["stage"] == "market" and g["market_idx"] == 2
+    seen = []
+    for _ in range(3):
+        idx = g["market_idx"]
+        seen.append(idx)
+        assert g["players"][idx]["actions"] >= 2, (idx, g["players"][idx]["actions"])
+        assert F.do_market(g, idx, "skip", None, ev) is None
+    assert seen == [2, 0, 1], seen
+    # advance() then runs cleanup + the next flip, landing in the next
+    # round's market with the first player rotated.
+    assert g["market_order"] == [0, 1, 2] and g["market_idx"] == 0
 
 
 if __name__ == "__main__":

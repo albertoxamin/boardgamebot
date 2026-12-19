@@ -924,5 +924,88 @@ class AltayEngineTests(unittest.TestCase):
         self.assertIn("🎥 How to play ALTAY SEAFARERS EXPANSION", html)
 
 
+class AltayNpcAutoplayTests(unittest.TestCase):
+    """FB-0302: NPC seats play by themselves via autoplay_npcs."""
+
+    def make_game(self, players=2, npc_seats=(1,), seafarers=False, seed=1):
+        game = altay.new_game(7, 42, "Ada")
+        if seafarers:
+            self.assertIsNone(altay.set_seafarers(game, True))
+        for index in range(1, players):
+            self.assertIsNone(altay.join_game(game, 42 + index, f"P{index + 1}"))
+        for index in npc_seats:
+            game["players"][index]["npc"] = True
+            game["players"][index]["user_id"] = -1 - index
+            game["players"][index]["name"] = f"🤖 NPC {index}"
+        events = []
+        self.assertIsNone(altay.start_game(game, events, random.Random(seed)))
+        return game, events
+
+    def test_npc_turn_auto_resolves_and_returns_to_human(self):
+        game, _ = self.make_game()
+        events = []
+        self.assertIsNone(altay.end_turn(game, 0, events, random.Random(2)))
+        self.assertEqual(game["current"], 1)
+        altay.autoplay_npcs(game, events, random.Random(3))
+        self.assertTrue(game["phase"] == "over" or game["current"] == 0,
+                        f"control stuck on NPC: phase={game['phase']} current={game['current']}")
+        self.assertTrue(any("🤖 NPC 1" in event for event in events), events)
+        self.assertTrue(game["logs"], "NPC moves should reach the board log")
+
+    def test_autoplay_noop_on_human_turn_and_in_lobby(self):
+        game, _ = self.make_game()
+        events = []
+        altay.autoplay_npcs(game, events, random.Random(3))
+        self.assertEqual(game["current"], 0)
+        self.assertEqual(events, [])
+        lobby = altay.new_game(7, -1, "🤖 NPC")
+        lobby["players"][0]["npc"] = True
+        altay.autoplay_npcs(lobby, [], random.Random(3))
+        self.assertEqual(lobby["phase"], "lobby")
+
+    def test_clogged_hand_of_kept_cards_still_cycles(self):
+        # Regression: a hand full of kept build/Champion cards used to
+        # stall forever, because end_turn draws only up to HAND_SIZE.
+        game, _ = self.make_game()
+        game["current"] = 1
+        npc = game["players"][1]
+        npc["hand"] = ["champion", "champion", "champion", "city", "city"]
+        events = []
+        altay.autoplay_npcs(game, events, random.Random(3))
+        self.assertEqual(game["current"], 0)
+        self.assertLess(len(npc["hand"]), 5)
+
+    def test_human_plus_npc_game_finishes(self):
+        game, _ = self.make_game(seed=4)
+        rng = random.Random(9)
+        for _ in range(500):
+            if game["phase"] == "over":
+                break
+            self.assertEqual(game["current"], 0, "autoplay left control on the NPC")
+            events = []
+            self.assertIsNone(altay.end_turn(game, 0, events, rng))
+            altay.autoplay_npcs(game, events, rng)
+        self.assertEqual(game["phase"], "over")
+        self.assertIn(game["winner"], (0, 1))
+        self.assertEqual(len(game["scores"]), 2)
+        json.dumps(game)
+
+    def test_all_npc_games_finish(self):
+        cases = [(2, False, 0), (2, False, 1), (2, True, 1),
+                 (3, False, 2), (4, False, 0), (4, True, 2)]
+        for players, seafarers, seed in cases:
+            with self.subTest(players=players, seafarers=seafarers, seed=seed):
+                game, events = self.make_game(
+                    players=players, npc_seats=tuple(range(players)),
+                    seafarers=seafarers, seed=seed)
+                altay.autoplay_npcs(game, events, random.Random(seed + 100))
+                self.assertEqual(game["phase"], "over",
+                                 f"turn={game['turn']} reserves="
+                                 f"{[p['reserve'] for p in game['players']]}")
+                self.assertIn(game["winner"], range(players))
+                self.assertEqual(len(game["scores"]), players)
+                json.dumps(game)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

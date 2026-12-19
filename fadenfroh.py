@@ -6,6 +6,7 @@ checked against the official 1 More Time Games rulebook
 (sources/fadenfroh/rulebook.pdf) and the Board Game Arena client, release
 261119-1515.  Card art is the BGA sprite sheet in sources/fadenfroh/bga/.
 """
+import copy
 import html
 import random
 
@@ -963,3 +964,255 @@ def board_json(g, viewer_id=None):
                       for k in SCORING_CARDS}
     out["symbols"] = {"icons": SYMBOL_ICONS, "colors": COLOR_ICONS}
     return out
+
+
+# ------------------------------------------------------------ NPC autoplay
+# FB-0302: an NPC seat plays by itself instead of waiting for a human to
+# play for it — same pattern as solstis/knarr/fugu autoplay_npcs.
+# pending_options/apply_choice cover only the embroidery/bonus choices
+# (keep/place/bonus); shopping (take_material/pass_offer, incl. the
+# solo adjacent-cards pass) and discard_supply are separate decision
+# points, so autoplay drives all of them. The actor is current_index.
+
+def _is_npc(p):
+    # Mirrors bot.py _is_npc: the npc flag, or the legacy sentinel id.
+    return bool(p.get("npc") or p.get("user_id") == -1)
+
+
+def _npc_goal_weights(g):
+    """How many more times each goal letter will score (the round-5
+    B/C bonus counts half for each, since the NPC will pick the better)."""
+    weights = {letter: 0.0 for letter in "ABCD"}
+    for rnd in range(max(g["round"], 2), ROUNDS + 1):
+        for letter in ROUND_PAIRS[rnd - 2]:
+            weights[letter] += 1.0
+    weights["B"] += 0.5
+    weights["C"] += 0.5
+    return weights
+
+
+def _npc_board_value(g, p):
+    """Estimated remaining value of a player's stitched rows: every goal
+    weighted by its remaining scorings, visible feathers (2 VP at each
+    scored round, discounted for cover risk) and hoop potential."""
+    weights = _npc_goal_weights(g)
+    value = sum(weights[letter] * _score_card(g["goals"][letter], p)
+                for letter in "ABCD" if letter in g["goals"])
+    grid = _grid(p)
+    scored_rounds = max(0, ROUNDS - max(g["round"], 2) + 1)
+    feathers = sum(1 for h in grid.values() if "feather" in h["s"])
+    value += 1.2 * scored_rounds * feathers
+    for half in grid.values():
+        if "hoop" in half["s"]:
+            for s in half["s"]:
+                if s in REGULAR:
+                    value += 1.0 * sum(1 for h in grid.values() if s in h["s"])
+    return value
+
+
+def _npc_place_delta(g, idx, cid, row, side, cover, needle, base=None):
+    """Board-value change from stitching cid at one placement, simulated
+    on a copy of just the player's rows (no pending/phase side effects)."""
+    p = g["players"][idx]
+    sim = dict(p, rows=copy.deepcopy(p["rows"]))
+    slots = sim["rows"][row]
+    _, targets, gap = _placement_targets(slots, side, cover, needle)
+    if needle:
+        slots[str(gap)] = {"needle": True, "c": None, "s": []}
+    card = CARDS[cid]
+    for h, col in enumerate(targets):
+        slots[str(col)] = dict(card["h"][h], id=cid, h=h)
+    if base is None:
+        base = _npc_board_value(g, p)
+    delta = _npc_board_value(g, sim) - base
+    if needle:
+        delta -= 1.5  # a needle is final-round material and flexibility
+    elif cover == 1:
+        delta += 0.2  # extending the row keeps future options open
+    return delta
+
+
+def _npc_best_placement(g, idx, cid):
+    """(delta, row, side, cover, needle) of the best legal placement of
+    a card on the NPC's rows, or None if it cannot be placed at all.
+    Works in any phase (shopping offer valuation included), unlike
+    placement_options which requires the embroidery phase."""
+    best = None
+    base = _npc_board_value(g, g["players"][idx])
+    for row in range(3):
+        if not g["players"][idx]["rows"][row]:
+            continue
+        options = [(side, cover, False) for side in ("left", "right")
+                   for cover in (1, 2)]
+        if g["players"][idx]["needles"] > 0:
+            options += [(side, 0, True) for side in ("left", "right")]
+        for side, cover, needle in options:
+            if _placement_valid(g, idx, cid, row, side, cover, needle)[0]:
+                continue
+            delta = _npc_place_delta(g, idx, cid, row, side, cover, needle, base)
+            if best is None or delta > best[0]:
+                best = (delta, row, side, cover, needle)
+    return best
+
+
+def _npc_card_value(g, idx, cid, exact=True):
+    """Value of gaining a card: its best placement delta, floored by a
+    small intrinsic value for its symbols (it may fit better after the
+    cards stitched before it). Shopping offer valuation uses the
+    intrinsic value only — simulating every offer card's placements on
+    every shopping turn is needlessly slow for a rough comparison."""
+    intrinsic = 0.4
+    for half in CARDS[cid]["h"]:
+        for s in half["s"]:
+            intrinsic += {"feather": 3.0, "hoop": 2.0}.get(s, 0.7)
+    if not exact:
+        return intrinsic
+    best = _npc_best_placement(g, idx, cid)
+    return max(best[0] if best else 0.0, intrinsic)
+
+
+def _npc_material_values(g, idx):
+    p = g["players"][idx]
+    m = g["market"]
+    values = {}
+    if m["threads"]:
+        # 3 threads trade for draw-3-keep-1; completing a set is best.
+        values["thread"] = 2.0 if p["threads"] % 3 == 2 else 1.1
+    if m["needles"]:
+        values["needle"] = 1.8 if p["needles"] == 0 else 1.2 if p["needles"] == 1 else 0.7
+    if m.get("thimble"):
+        # First player next round, and 2 VP of final material in round 5.
+        values["thimble"] = 1.7
+    return values
+
+
+def _npc_shopping_move(g, idx, ev, rng):
+    """One shopping decision: take a material or pass for an offer.
+    Returns an error string or None."""
+    p = g["players"][idx]
+    m = g["market"]
+    offers = m["offers"]
+    if g.get("solo"):
+        flat = [c for offer in offers for c in offer]
+        materials = _npc_material_values(g, idx)
+        # Each material taken triggers a reveal that may eat a market
+        # card, so stop shopping while a good adjacent pair remains.
+        if materials and len(flat) > 2:
+            kind = max(materials, key=lambda k: materials[k] + rng.uniform(0, 0.1))
+            err = take_material(g, idx, kind, ev)
+            if err is None:
+                return None
+        if not flat:
+            return pass_offer(g, idx, -1, ev, cards=[])
+        values = [_npc_card_value(g, idx, cid, exact=False) for cid in flat]
+        if len(flat) == 1:
+            picks = [0]
+        else:
+            start = max(range(len(flat) - 1),
+                        key=lambda i: values[i] + values[i + 1] + rng.uniform(0, 0.1))
+            picks = [start, start + 1]
+        return pass_offer(g, idx, -1, ev, cards=picks)
+    offer_values = [sum(_npc_card_value(g, idx, cid, exact=False) for cid in offer) * 0.8
+                    for offer in offers]
+    best_offer = max(range(len(offers)),
+                     key=lambda i: offer_values[i] + rng.uniform(0, 0.1)) \
+        if offers else None
+    materials = _npc_material_values(g, idx)
+    # The last active player must take the last offer (leftovers were
+    # already handed over by _shopping_auto).
+    if len(g["active"]) == 1 or not materials:
+        if best_offer is not None:
+            return pass_offer(g, idx, best_offer, ev)
+        # No offers and no material: shopping should have auto-advanced;
+        # report it rather than inventing a move.
+        return "nothing to take in the market"
+    # Take material while it lasts — it is free, and passing early only
+    # pays for a clearly better offer or when already well stocked.
+    rich = (p["threads"] >= 3 and p["needles"] >= 1) or p["threads"] >= 6
+    if best_offer is not None and (offer_values[best_offer] >= 7.0
+                                   or (rich and offer_values[best_offer] >= 4.0
+                                       and len(offers[best_offer]) >= 2)):
+        err = pass_offer(g, idx, best_offer, ev)
+        if err is None:
+            return None
+    kind = max(materials, key=lambda k: materials[k] + rng.uniform(0, 0.1))
+    err = take_material(g, idx, kind, ev)
+    if err is None:
+        return None
+    if best_offer is not None:
+        return pass_offer(g, idx, best_offer, ev)
+    return err
+
+
+def _npc_pending_move(g, idx, ev, rng):
+    """One keep/place/bonus decision. Returns an error string or None."""
+    pend = g["pending"]
+    kind = pend["kind"]
+    if kind == "bonus":
+        choice = max("BC", key=lambda letter:
+                     _score_card(g["goals"][letter], g["players"][idx]))
+        return apply_choice(g, idx, choice, ev)
+    if kind == "keep":
+        if not pend["cards"]:
+            # Deck and discard both ran dry mid-exchange: no legal keep
+            # exists, so clear the pending like an empty place pending
+            # is cleared, instead of stalling forever.
+            g["pending"] = None
+            _embroidery_auto(g, ev)
+            return None
+        best = max(range(len(pend["cards"])),
+                   key=lambda i: _npc_card_value(g, idx, pend["cards"][i])
+                   + rng.uniform(0, 0.5))
+        return apply_choice(g, idx, best, ev)
+    if kind == "place":
+        # Place the card whose best placement gains most; discard a card
+        # only when every placement of every held card clearly hurts
+        # (or a card cannot be placed at all).
+        ranked = []
+        for ci, cid in enumerate(pend["cards"]):
+            best = _npc_best_placement(g, idx, cid)
+            ranked.append((best[0] if best else None, ci, cid, best))
+        placeable = [r for r in ranked if r[3] is not None]
+        if placeable:
+            delta, ci, cid, (_, row, side, cover, needle) = max(
+                placeable, key=lambda r: r[0] + rng.uniform(0, 0.75))
+            if delta >= -3.0:
+                value = f"{ci}:{row}:{side}:{cover}:{int(needle)}"
+                err = apply_choice(g, idx, value, ev)
+                if err is None:
+                    return None
+                # Fall through to discarding if the engine disagrees.
+        worst = min(ranked, key=lambda r: (r[0] is not None, r[0] or 0.0))
+        return discard_supply(g, idx, [worst[2]], ev)
+    return f"unknown pending {kind}"
+
+
+def autoplay_npcs(g, events=None, rng=None):
+    """Play NPC turns until a human must act or the game ends.
+
+    Covers every NPC decision point: shopping (take_material /
+    pass_offer, including the solo adjacent-cards pass and the forced
+    last-offer take), embroidery keep/place/discard, and the final
+    B/C bonus choice. NPC moves are appended to `events` when given;
+    with no events list they are kept in g["log"] (capped, and shown
+    by board_lines/board_json) so a board-poll unstick call does not
+    lose them. Returns the game."""
+    rng = rng or random
+    ev = events if events is not None else g.setdefault("log", [])
+    guard = 0
+    while g["phase"] not in ("lobby", "game_end") and guard < 5000:
+        guard += 1
+        idx = current_index(g)
+        if idx is None or not _is_npc(g["players"][idx]):
+            break
+        if g["phase"] == "shopping":
+            err = _npc_shopping_move(g, idx, ev, rng)
+        elif g.get("pending"):
+            err = _npc_pending_move(g, idx, ev, rng)
+        else:
+            break
+        if err is not None:
+            break
+    if events is None and len(ev) > 50:
+        del ev[:-50]
+    return g

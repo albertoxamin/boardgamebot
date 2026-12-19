@@ -653,6 +653,58 @@ def test_normalize_loaded_state_keys():
         assert loaded["decks"][loc] and not loaded["discards"][loc]
 
 
+# ---------------------------------------------------------- NPC autoplay
+
+def test_npc_turn_auto_resolves_to_human():
+    # FB-0302: an NPC seat plays itself; control returns to the human.
+    g = mk(2, seed=7)
+    g["players"][1]["npc"] = True
+    g["current"] = 1
+    ev = []
+    CC.autoplay_npcs(g, ev, rng=random.Random(7))
+    assert g["phase"] == "game_end" or CC.actor_index(g) == 0, ev
+    assert len(g["players"][1]["tableau"]) == 1  # it took and placed a card
+    assert ev  # NPC moves are visible in the events
+
+
+def test_npc_full_games_finish():
+    for seed in range(3):
+        g = mk(3, seed=seed)
+        for p in g["players"]:
+            p["npc"] = True
+        ev = []
+        CC.autoplay_npcs(g, ev, rng=random.Random(seed))
+        assert g["phase"] == "game_end", (seed, ev[-3:])
+        assert all(len(p["tableau"]) == 9 for p in g["players"])
+        assert g["results"] and g["results"][0]["score"] > 0
+
+
+def test_human_random_and_npc_full_game():
+    for seed in range(2):
+        g = mk(2, seed=seed)
+        g["players"][1]["npc"] = True
+        rng = random.Random(100 + seed)
+        steps = 0
+        while g["phase"] == "playing" and steps < 200:
+            steps += 1
+            CC.autoplay_npcs(g, [], rng=rng)
+            if g["phase"] != "playing":
+                break
+            idx = CC.actor_index(g)
+            assert idx == 0, "autoplay left an NPC to act"
+            if g["pending"]:
+                opts = [o["v"] for o in g["pending"]["options"]]
+                assert CC.apply_choice(g, idx, rng.choice(opts), []) is None
+            else:
+                row = g["rows"][g["messenger"]]
+                inst = rng.choice(row)
+                flipped = rng.random() < 0.3 or \
+                    g["players"][0]["gold"] < CC.cost_for(g, 0, CC.card_of(inst))
+                assert CC.do_take(g, idx, inst["id"], flipped, []) is None
+        assert g["phase"] == "game_end", seed
+        assert all(len(p["tableau"]) == 9 for p in g["players"])
+
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_") and callable(fn):

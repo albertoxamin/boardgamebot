@@ -1231,6 +1231,445 @@ def end_turn(game, player_index, events=None, rng=None):
     return None
 
 
+def _is_npc_player(player):
+    # Bot NPC seats carry npc=True (legacy ones also user_id -1; newer
+    # ones get unique negative ids, and human Telegram ids are positive).
+    user_id = player.get("user_id")
+    return bool(player.get("npc") or (isinstance(user_id, int) and user_id < 0))
+
+
+def _npc_attack_strength(game, player_index, option):
+    player = game["players"][player_index]
+    return (game["board"][str(option["from"])]["settlements"].count(player_index)
+            + player["swords"] + naval_support(game, player_index, option["region"])
+            + (1 if "leadership" in player["achievements"] else 0))
+
+
+def _npc_defense(game, option):
+    defender = option["defender"]
+    other = game["players"][defender]
+    region = game["board"][str(option["region"])]
+    shields = min(other["shields"] + sum(CARDS.get(card, {}).get("shields", 0)
+                                         for card in other["hand"]), 4)
+    return (len(region["settlements"]) + shields
+            + (1 if "strategy" in other["achievements"] else 0))
+
+
+def _npc_winnable_attacks(game, player_index, extra_swords=0):
+    """Attack options the NPC would actually win with its current swords
+    (plus extra_swords it could still play from hand). Sea attacks that
+    would spend the last reserve settlement are skipped: only building
+    the last settlement sets end_at, so spending it at sea could leave
+    the game with no way to end."""
+    player = game["players"][player_index]
+    winnable = []
+    for option in attack_options(game, player_index):
+        if option["sea"] and player["reserve"] <= 1 and game.get("end_at") is None:
+            continue
+        strength = _npc_attack_strength(game, player_index, option) + extra_swords
+        target = option["value"] if option["kind"] == "neutral" else _npc_defense(game, option)
+        if strength > target:
+            winnable.append((option, strength - target))
+    return winnable
+
+
+def _npc_hand_swords(game, player_index, include_champion=False):
+    player = game["players"][player_index]
+    total = 0
+    for card_id in player["hand"]:
+        if card_id == "champion" and not include_champion:
+            continue
+        if card_id == "sailor":
+            total += 1
+        else:
+            total += CARDS.get(card_id, {}).get("swords", 0)
+    return total
+
+
+def _npc_try(candidates, events, game):
+    """Try (callable taking an events list) candidates in order; commit
+    the first successful one's events to the caller's list and the game
+    log (board_json's logs). Return True if one succeeded."""
+    for candidate in candidates:
+        trial = []
+        if candidate(trial) is None:
+            events.extend(trial)
+            for event in trial:
+                _log(game, event)
+            return True
+    return False
+
+
+def _npc_play_candidates(game, player_index, rng):
+    player = game["players"][player_index]
+    hand = player["hand"]
+    food_potential = player["resources"]["food"] + sum(
+        CARDS[card].get("resources", {}).get("food", 0) for card in hand)
+    # Can the swords in hand (Champion kept back for defence if possible)
+    # win any attack? If not, keep sword cards for a later turn instead
+    # of wasting them; they combine with next turn's draw.
+    sword_potential = _npc_hand_swords(game, player_index)
+    can_win = bool(_npc_winnable_attacks(game, player_index, sword_potential))
+    champion_needed = (not can_win and "champion" in hand and bool(
+        _npc_winnable_attacks(game, player_index, sword_potential + 1)))
+    # Kept cards clog the hand: end_turn only draws up to HAND_SIZE, so
+    # a hand full of kept build/Champion/sword cards never cycles and
+    # the NPC stalls forever. Keep at most one build card and one
+    # Champion, and at most two sword cards; play the extras to cycle.
+    build_cards = [i for i, c in enumerate(hand) if CARDS[c]["kind"] in ("build", "build2")]
+    champions = [i for i, c in enumerate(hand) if c == "champion"]
+    sword_cards = [i for i, c in enumerate(hand)
+                   if CARDS[c].get("swords") and c != "champion"]
+    scored = []
+    for index, card_id in enumerate(hand):
+        card = CARDS[card_id]
+        kind = card["kind"]
+        params = None
+        if kind == "produce":
+            score = 50 + sum(card.get("resources", {}).values())
+        elif kind in ("build", "build2"):
+            if food_potential < 2 or player["reserve"] <= 0:
+                if index == build_cards[0] and player["reserve"] > 0:
+                    continue  # builds expire at end of turn; keep one card
+                score = 10  # extra build card: play it to cycle the hand
+            else:
+                score = 45 + (5 if kind == "build2" else 0)
+        elif card_id == "explorer":
+            params = {"action": "coins"}  # 3 coins = 3 VP, always take them
+            score = 48
+        elif card_id == "shipwright":
+            placements = ship_placements(game, player_index)
+            if not placements or (player["ship_supply"] <= 0
+                                  and player["ships_to_place"] <= 0):
+                continue
+            zone = min(placements, key=lambda z: (player["ships"].get(z, 0), z))
+            params = {"zone": zone}
+            score = 44
+        elif card_id == "sailor":
+            if can_win or champion_needed:
+                params = {"action": "sword"}
+                score = 40
+            else:
+                crew_zones = [z for z in SEA_ZONES
+                              if player["crews"] > 0
+                              and player["ships"].get(z, 0) > player["ship_crews"].get(z, 0)]
+                if crew_zones:
+                    params = {"action": "crew", "zone": crew_zones[0]}
+                    score = 30
+                else:
+                    params = {"action": "sword"}
+                    score = 20  # cycles the card even with no target
+        elif card_id == "champion":
+            if champion_needed:
+                score = 40
+            elif index == champions[0]:
+                continue  # its shields defend from hand; keep one
+            else:
+                score = 10  # extra Champion: play it to cycle the hand
+        elif card.get("swords"):
+            if can_win or champion_needed:
+                score = 40 + card["swords"]
+            elif index in sword_cards[:2]:
+                continue  # keep up to two sword cards to combine later
+            else:
+                score = 10  # extra sword card: play it to cycle the hand
+        else:
+            continue
+        scored.append((score + rng.random() * 0.01, index, params))
+    if not scored and len(hand) >= HAND_SIZE:
+        # Full hand, nothing worth playing, and end_turn would draw
+        # nothing: play the least valuable kept card purely to cycle.
+        def cycle_value(index):
+            card_id = hand[index]
+            if card_id == "champion":
+                return 0
+            if CARDS[card_id].get("swords"):
+                return 1
+            if CARDS[card_id]["kind"] in ("build", "build2"):
+                return 2
+            return 3
+        for position, index in enumerate(sorted(range(len(hand)), key=cycle_value)):
+            card_id = hand[index]
+            if card_id == "shipwright" and not ship_placements(game, player_index):
+                continue
+            params = ({"action": "coins"} if card_id == "explorer"
+                      else {"action": "sword"} if card_id == "sailor" else None)
+            scored.append((-position, index, params))
+    scored.sort(reverse=True)
+    return [lambda ev, i=index, p=params: play_card(game, player_index, i, ev, rng, p)
+            for _score, index, params in scored]
+
+
+def _npc_attack_candidates(game, player_index, rng):
+    player = game["players"][player_index]
+    if player["swords"] <= 0:
+        return []
+    scored = []
+    for option, margin in _npc_winnable_attacks(game, player_index):
+        region_id = option["region"]
+        if option["kind"] == "neutral":
+            marker = game["board"][str(region_id)]["marker"] or {}
+            # Conquering removes the marker: avoid eating a VP marker,
+            # prefer opening a territory whose resource we are short of.
+            value = 20 + (6 if region_id in SEAFARERS_REGIONS else 0)
+            value -= 8 if marker.get("vp") else 0
+            value += 2 if player["resources"].get(marker.get("resource"), 0) == 0 else 0
+            value += len([n for n in ADJACENCY[region_id]
+                          if game["board"].get(str(n), {}).get("marker")]) * 0.3
+        else:
+            defender = option["defender"]
+            settlements = game["board"][str(region_id)]["settlements"]
+            value = 24 + score(game, defender) * 0.2
+            if settlements.count(defender) == len(settlements):
+                value += 4  # captures their last settlement there: -1 territory for them
+            if game["board"][str(region_id)]["marker"]:
+                value += game["board"][str(region_id)]["marker"].get("vp") or 0
+        if option["sea"]:
+            value -= 3  # crossing spends a ship (and any crew on it)
+        value -= margin * 0.1  # don't overkill when a closer fight pays the same
+        scored.append((value + rng.random() * 0.01, option))
+    scored.sort(key=lambda item: item[0], reverse=True)
+    return [lambda ev, o=option: attack(game, player_index, o["from"], o["region"], ev, rng)
+            for _score, option in scored]
+
+
+def _npc_build_candidates(game, player_index, rng):
+    player = game["players"][player_index]
+    scored = []
+    for region_id in legal_build(game, player_index):
+        region = game["board"][str(region_id)]
+        own = region["settlements"].count(player_index)
+        # A new territory is +1 VP and new frontiers; stacking raises
+        # attack strength from that territory towards stubborn markers.
+        value = 3.0 if own == 0 else own * 0.8
+        value += len([n for n in ADJACENCY[region_id]
+                      if game["board"].get(str(n), {}).get("marker")]) * 0.4
+        value += 1.0 if region_id in SEAFARERS_REGIONS else 0.0
+        scored.append((value + rng.random() * 0.01, region_id))
+    scored.sort(reverse=True)
+    return [lambda ev, r=region_id: build_settlement(game, player_index, r, ev, rng)
+            for _value, region_id in scored]
+
+
+def _npc_buy_value(game, player_index, card_id):
+    card = CARDS[card_id]
+    player = game["players"][player_index]
+    value = card.get("vp", 0) * 4.0
+    value += sum(card.get("resources", {}).values()) * 1.2
+    value += card.get("swords", 0) * 1.5 + card.get("shields", 0)
+    if card["kind"] == "build2":
+        value += 5.0  # builds are how the game ends (and scores)
+    if card_id == "explorer":
+        value += 4.0  # 3 coins when played
+    elif card_id == "shipwright":
+        value += 3.0 if player["ship_supply"] > 0 else 0.5
+    elif card_id == "sailor":
+        value += 1.0
+    value -= sum(card.get("cost", {}).values()) * 0.8
+    return value
+
+
+def _npc_buy_candidates(game, player_index, rng, min_value=1.5):
+    player = game["players"][player_index]
+    owned = player["hand"] + player["deck"] + player["discard"]
+    scored = []
+    for card_id in market(game):
+        if card_id in player["bought"]:
+            continue
+        # The market is unlimited in this engine; without a cap the NPC
+        # bloats its deck with copies until Villages/food never line up
+        # and the game stalls. Three copies of anything is plenty.
+        if owned.count(card_id) >= 3:
+            continue
+        if not _can_pay(player["resources"], CARDS[card_id].get("cost", {})):
+            continue
+        value = _npc_buy_value(game, player_index, card_id)
+        if value > min_value:
+            scored.append((value + rng.random() * 0.01, card_id))
+    scored.sort(reverse=True)
+    return [lambda ev, c=card_id: buy_card(game, player_index, c, ev, rng)
+            for _value, card_id in scored]
+
+
+def _npc_achievement_choice(game, player_index, completable_only=False):
+    """Best achievement to invest in: the one in progress, else the best
+    value-for-cost uncompleted one. With completable_only, only return
+    one whose remaining cost the player can pay in full this turn."""
+    player = game["players"][player_index]
+    definitions = achievement_defs(game)
+    effect_bonus = {"government": 3.0, "philosophy": 2.0, "leadership": 2.0,
+                    "strategy": 1.5, "engineering": 1.5, "mathematics": 1.5,
+                    "astronomy": 1.5, "lighthouse": 2.0}
+    best = None
+    for achievement_id, definition in definitions.items():
+        if achievement_id in player["achievements"]:
+            continue
+        if player["achievement"] and player["achievement"] != achievement_id:
+            continue
+        paid = player["achievement_paid"] if player["achievement"] == achievement_id else {}
+        remaining = {key: amount - paid.get(key, 0)
+                     for key, amount in definition["cost"].items()
+                     if amount - paid.get(key, 0) > 0}
+        if not remaining:
+            continue
+        if not any(player["resources"].get(key, 0) > 0 for key in remaining):
+            continue
+        if completable_only and not _can_pay(player["resources"], remaining):
+            continue
+        vp = achievement_vp(game, player_index, achievement_id)
+        if definition["level"] == 3 and vp == 0:
+            vp = 1.0  # wonders grow; don't write them off entirely
+        value = vp * 2.0 + effect_bonus.get(achievement_id, 0.0) - sum(remaining.values())
+        if player["achievement"] == achievement_id:
+            value += 5.0  # finish what was started
+        if best is None or value > best[0]:
+            best = (value, achievement_id)
+    return best[1] if best else None
+
+
+def _npc_trade_candidates(game, player_index, rng):
+    """Seafarers trade (once per turn) only when it unlocks something
+    this turn: food for a build, the last resource for a good buy, or
+    completing an achievement."""
+    if not is_seafarers(game):
+        return []
+    player = game["players"][player_index]
+    if player.get("traded"):
+        return []
+    resources = player["resources"]
+    desired = []
+    if player["builds"] > 0 and resources["food"] == 1 and legal_build(game, player_index):
+        desired.append("food")
+    for card_id in market(game):
+        if card_id in player["bought"] or _npc_buy_value(game, player_index, card_id) <= 1.5:
+            continue
+        short = [key for key, amount in CARDS[card_id].get("cost", {}).items()
+                 if resources.get(key, 0) < amount]
+        if len(short) == 1 and CARDS[card_id]["cost"][short[0]] - resources.get(short[0], 0) == 1:
+            desired.append(short[0])
+    achievement_id = _npc_achievement_choice(game, player_index)
+    if achievement_id:
+        paid = player["achievement_paid"] if player["achievement"] == achievement_id else {}
+        short = [key for key, amount in achievement_defs(game)[achievement_id]["cost"].items()
+                 if resources.get(key, 0) < amount - paid.get(key, 0)]
+        if len(short) == 1:
+            desired.append(short[0])
+    candidates = []
+    for receive in dict.fromkeys(desired):
+        surplus = sorted((key for key in RESOURCE_NAMES
+                          if key != receive and resources.get(key, 0) > 0),
+                         key=lambda key: -resources[key])
+        gives = []
+        for key in surplus:
+            if resources[key] >= 3:
+                gives.append({key: 3})
+        rich = [key for key in surplus if resources[key] >= 2]
+        if len(rich) >= 2:
+            gives.append({rich[0]: 1, rich[1]: 1})
+        elif len(surplus) >= 2 and resources["food"] > 2:
+            gives.append({surplus[0]: 1, surplus[1]: 1})
+        for give in gives:
+            # Never trade away the food a pending build needs.
+            if player["builds"] > 0 and resources["food"] - give.get("food", 0) < 2 \
+                    and receive != "food":
+                continue
+            candidates.append(
+                lambda ev, gv=give, rc=receive: trade(game, player_index, gv, rc, ev, rng))
+    return candidates
+
+
+def _npc_technology_candidates(game, player_index, rng):
+    player = game["players"][player_index]
+    if player.get("tech_used") or not player["hand"]:
+        return []
+    candidates = []
+    for achievement_id in ("mathematics", "engineering"):
+        if achievement_id not in player["achievements"]:
+            continue
+        for index, card_id in enumerate(player["hand"]):
+            card = CARDS[card_id]
+            if achievement_id == "engineering":
+                # Trashing is permanent: only shed the weakest producers.
+                if card_id not in ("worker", "hunter"):
+                    continue
+            else:
+                # Discarding to draw: shed a sword card that cannot win
+                # anything this turn, or an unplayable sea card.
+                if card.get("swords") and not _npc_winnable_attacks(
+                        game, player_index, _npc_hand_swords(game, player_index, True)):
+                    pass
+                elif card_id == "shipwright" and not ship_placements(game, player_index):
+                    pass
+                else:
+                    continue
+            candidates.append(
+                lambda ev, a=achievement_id, i=index:
+                use_technology(game, player_index, a, i, ev, rng))
+    return candidates
+
+
+def _npc_move(game, player_index, events, rng):
+    """Make one sensible legal move for the NPC whose turn it is.
+    Returns True if a move was made (end_turn counts)."""
+    # 1. Play hand cards (production first: it funds everything else).
+    if _npc_try(_npc_play_candidates(game, player_index, rng), events, game):
+        return True
+    # 2. Attack, but only fights that are actually won (attacking also
+    #    draws replacements for the sword cards, which may then play).
+    if _npc_try(_npc_attack_candidates(game, player_index, rng), events, game):
+        return True
+    # 3. Build: settlements score and building the last one ends the game.
+    if _npc_try(_npc_build_candidates(game, player_index, rng), events, game):
+        return True
+    # 4. Once-per-turn technology draw, then a trade that unlocks a move.
+    if _npc_try(_npc_technology_candidates(game, player_index, rng), events, game):
+        return True
+    if _npc_try(_npc_trade_candidates(game, player_index, rng), events, game):
+        return True
+    # 5. Complete an achievement if payable in full, else buy the best
+    #    affordable card, else invest surplus resources (they expire at
+    #    end of turn, achievement progress does not).
+    achievement_id = _npc_achievement_choice(game, player_index, completable_only=True)
+    if achievement_id and _npc_try(
+            [lambda ev: develop(game, player_index, achievement_id, ev, rng)], events, game):
+        return True
+    # VP/build cards first, then achievement progress, then production
+    # buys with whatever surplus is left.
+    if _npc_try(_npc_buy_candidates(game, player_index, rng, min_value=4.0), events, game):
+        return True
+    achievement_id = _npc_achievement_choice(game, player_index)
+    if achievement_id and _npc_try(
+            [lambda ev: develop(game, player_index, achievement_id, ev, rng)], events, game):
+        return True
+    if _npc_try(_npc_buy_candidates(game, player_index, rng), events, game):
+        return True
+    # 6. Nothing productive left: end the turn.
+    return _npc_try([lambda ev: end_turn(game, player_index, ev, rng)], events, game)
+
+
+def autoplay_npcs(game, events=None, rng=None):
+    """Play NPC turns until a human must act or the game ends (FB-0302).
+
+    Altay has no pending/reaction decisions: the actor is always
+    game["current"] while phase == "playing", so this simply keeps
+    making one legal move for the current player while that player is
+    an NPC. Events go to the passed list and to game["logs"]."""
+    rng = rng or random
+    events = events if events is not None else []
+    _normalize(game)
+    guard = 0
+    while game.get("phase") == "playing":
+        index = game.get("current", 0)
+        if not 0 <= index < len(game["players"]) or not _is_npc_player(game["players"][index]):
+            break
+        guard += 1
+        if guard > 20000:  # an all-NPC game is ~10 moves per turn; never loop forever
+            break
+        if not _npc_move(game, index, events, rng):
+            break
+    return game
+
+
 def board_json(game, viewer_id=None):
     _normalize(game)
     players = []

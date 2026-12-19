@@ -78,14 +78,14 @@ Add the bot to the group and make it **admin** (or @BotFather →
 /rules             how to play (reply to a board for that game's rules)
 /cancel            reply to a game's board message to cancel that game
 /start /help       show the help text (all games and commands)
-/join_npc          add a mock player anyone can control (Flip 7; other games: /<game>_join_npc)
+/join_npc          add an NPC that plays by itself (Flip 7; other games: /<game>_join_npc)
 ```
 
 Every game starts the same way: send its create command (or tap it in
 `/games`), friends join with `/<game>_join` or the lobby's Join button, then
 anyone taps Start (or `/<game>_start`). While a lobby has free seats it has
 an "Add NPC" button (same as `/join_npc` and `/<game>_join_npc`) to seat
-another mock player anyone can control; NPCs get unique negative ids and
+another NPC that plays by itself; NPCs get unique negative ids and
 distinct names. Every lobby also has a "🎥 How to play" button linking to a
 tutorial video, and a Mini App button that opens the game in the Telegram
 Mini App (see below) — lobbies can be joined and started from there too.

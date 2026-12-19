@@ -118,6 +118,114 @@ def test_game_end_first_to_zero():
     assert g["phase"] == "game_end" and g["winners"] == [1]
 
 
+# ---------- NPC autoplay (FB-0302) ----------
+def _od_actor_is_npc(g):
+    if g["phase"] == "pickup":
+        return bool(g["players"][g["pickup_player"]].get("npc"))
+    return (g["phase"] == "playing"
+            and bool(g["players"][g["current_index"]].get("npc")))
+
+
+def _od_npc_game(n=2, seed=1):
+    random.seed(seed)
+    g = O.new_game(1, 1, "Human")
+    for i in range(2, n + 1):
+        g["players"].append({"user_id": -i, "name": f"🤖 NPC {i}", "hand": [],
+                             "score": O.START_SCORE, "npc": True})
+    assert O.start_game(g, []) is None
+    return g
+
+
+def test_npc_autoplay_responds_pickup_and_returns_to_human():
+    g = _od_npc_game(2)
+    ev = []
+    O.autoplay_npcs(g, ev, rng=random.Random(1))  # human leads: no-op
+    assert g["current_index"] == 0 and not g["table"]
+    g["players"][0]["hand"] = [C(5, "red"), C(9, "blue")]
+    assert play(g, 0, [C(5, "red")]) is None
+    g["players"][1]["hand"] = [C(6, "blue"), C(2, "blue"), C(3, "green")]
+    ev.clear()
+    O.autoplay_npcs(g, ev, rng=random.Random(1))
+    # NPC responded and took its pickup card by itself; human to act.
+    assert not _od_actor_is_npc(g)
+    assert g["phase"] == "playing" and g["current_index"] == 0
+    assert any("NPC" in e for e in ev)
+
+
+def test_npc_autoplay_pickup_phase_and_mono_dump():
+    # Left in the pickup phase, the NPC takes a card by itself.
+    g = _od_npc_game(2)
+    g["players"][0]["hand"] = [C(5, "red"), C(9, "blue")]
+    assert play(g, 0, [C(5, "red")]) is None
+    g["players"][1]["hand"] = [C(6, "blue"), C(2, "blue")]
+    assert play(g, 1, [C(6, "blue")]) is None
+    assert g["phase"] == "pickup" and _od_actor_is_npc(g)
+    O.autoplay_npcs(g, [], rng=random.Random(1))
+    assert g["phase"] == "playing" and g["current_index"] == 0
+    assert C(5, "red") in g["players"][1]["hand"]
+    # A mono hand on the lead is dumped whole, ending the hand.
+    g = _od_npc_game(2)
+    g["current_index"] = 1
+    g["players"][1]["hand"] = [C(3, "blue"), C(7, "blue")]
+    g["players"][0]["hand"] = [C(1, "red"), C(2, "red"), C(4, "green")]
+    hand_no = g["hand_no"]
+    O.autoplay_npcs(g, [], rng=random.Random(1))
+    assert g["hand_no"] == hand_no + 1 or g["phase"] == "game_end"
+    assert g["players"][0]["score"] == O.START_SCORE - 3
+
+
+def test_npc_autoplay_full_games_finish():
+    # NPC vs NPC at several table sizes: one call runs the whole game.
+    for n, seed in ((2, 1), (2, 2), (3, 3), (4, 4)):
+        random.seed(seed)
+        g = O.new_game(1, -1, "🤖 NPC")
+        g["players"][0]["npc"] = True
+        for i in range(2, n + 1):
+            g["players"].append({"user_id": -i, "name": f"🤖 NPC {i}",
+                                 "hand": [], "score": O.START_SCORE,
+                                 "npc": True})
+        ev = []
+        assert O.start_game(g, ev) is None
+        O.autoplay_npcs(g, ev, rng=random.Random(seed))
+        assert g["phase"] == "game_end", f"n={n} seed={seed} stuck"
+        assert g["winners"]
+    # Human (random legal moves) + NPC: never stuck on the NPC.
+    from itertools import combinations
+    for seed in range(3):
+        rng = random.Random(50 + seed)
+        g = _od_npc_game(3, seed=50 + seed)
+        ev = []
+        guard = 0
+        while g["phase"] != "game_end":
+            guard += 1
+            assert guard < 2000
+            O.autoplay_npcs(g, ev, rng=rng)
+            assert not _od_actor_is_npc(g), "autoplay left the NPC to act"
+            if g["phase"] == "game_end":
+                break
+            if g["phase"] == "pickup":
+                assert O.choose_pickup(g, 0, rng.choice(g["table"]), ev) is None
+                continue
+            hand = g["players"][0]["hand"]
+            if not g["table"]:
+                cards = [rng.choice(hand)]
+            else:
+                legal = []
+                for size in (len(g["table"]), len(g["table"]) + 1):
+                    for combo in combinations(hand, size):
+                        if O.validate_play(g, 0, list(combo)) is None:
+                            legal.append(list(combo))
+                if not legal or rng.random() < 0.3:
+                    assert O.pass_turn(g, 0, ev) is None
+                    continue
+                cards = rng.choice(legal)
+            for c in cards:
+                hand.remove(c)
+            assert O.play_cards(g, 0, cards, ev) is None
+        assert g["phase"] == "game_end"
+
+
+
 if __name__ == "__main__":
     for name, fn in sorted(list(globals().items())):
         if name.startswith("test_"):

@@ -83,7 +83,7 @@ def new_game(chat_id, creator_id, creator_name):
         "stage": "flip",   # flip|market|cleanup|final_flip|tie_flip|game_end
         "toon_deck": [], "toon_discard": [], "market": [None] * 5,
         "first": 0, "round": 0, "flip_list": [], "flip_pos": 0,
-        "market_idx": 0, "end_triggered": False, "critic_holder": None,
+        "market_idx": 0, "market_order": [], "market_pos": 0, "end_triggered": False, "critic_holder": None,
         "stall": 0, "acted": False, "active": [], "tie_players": None, "tie_count": 0, "winner": None,
         "iid": 0, "pending": None, "pending_q": [], "board_message_id": None,
     }
@@ -681,7 +681,11 @@ def _finish_market_player(g, events):
     p["fame"] = p["fame_bonus"] = p["bonus_actions"] = 0
     p["actions"] = 0
     _refill_market(g, events)
-    if len(g["players"]) == 2 and idx == 1:
+    # FB-0302: the 2-player discard happens after the LAST market
+    # player of the round, whoever that is in the rotation.
+    _order = g.get("market_order") or []
+    _last = (_order[-1] if _order else len(g["players"]) - 1)
+    if len(g["players"]) == 2 and idx == _last:
         cards = [c for c in g["market"] if c]
         if cards:
             gone = [cards[0]] if len(cards) == 1 else [cards[0], cards[-1]]
@@ -690,7 +694,21 @@ def _finish_market_player(g, events):
                 g["market"][g["market"].index(c)] = None
             events.append("🃏 2-player: leftmost and rightmost market cards discarded.")
             _refill_market(g, events)
-    g["market_idx"] += 1
+    # FB-0302: every player gets a market turn each round, clockwise
+    # from the first player. Before this, _start_market_player was
+    # only called for the first player, so advance() auto-finished
+    # everyone else with 0 actions and only the first player ever
+    # hired/dismissed.
+    if not g.get("market_order"):
+        n = len(g["players"])
+        g["market_order"] = [(idx + k) % n for k in range(n)]
+        g["market_pos"] = 0
+    g["market_pos"] = g.get("market_pos", 0) + 1
+    if g["market_pos"] < len(g["market_order"]):
+        g["market_idx"] = g["market_order"][g["market_pos"]]
+        _start_market_player(g, events)
+    else:
+        g["market_idx"] = len(g["players"])  # market round over
 
 
 def _refill_market(g, events):
@@ -771,6 +789,9 @@ def _end_flip_phase(g, events):
     if g["stage"] == "flip":
         _check_fame(g, events)
         g["stage"] = "market"
+        n = len(g["players"])
+        g["market_order"] = [(g["first"] + k) % n for k in range(n)]
+        g["market_pos"] = 0
         g["market_idx"] = g["first"]
         _start_market_player(g, events)
     elif g["stage"] == "final_flip":
@@ -864,6 +885,12 @@ def advance(g, events):
             _flip_phase_step(g, events)
             continue
         if st == "market":
+            if not g.get("market_order") and g["market_idx"] < len(g["players"]):
+                # Legacy game saved before FB-0302: rotate from the
+                # current market player through everyone else.
+                n = len(g["players"])
+                g["market_order"] = [(g["market_idx"] + k) % n for k in range(n)]
+                g["market_pos"] = 0
             if g["market_idx"] >= len(g["players"]):
                 g["stage"] = "cleanup"
                 continue
@@ -943,3 +970,226 @@ def apply_choice(g, idx, choice, events):
     g["pending"] = None
     advance(g, events)
     return None
+
+
+# ------------------------------------------------------------ NPC autoplay
+# FB-0302: an NPC seat plays by itself instead of waiting for a human to
+# play for it — same pattern as solstis/knarr/fugu autoplay_npcs. The
+# decision points are exactly the ones bot.py exposes: the market turn
+# (hire/dismiss/skip via do_market) and the pending choices
+# (skunk/butterfly/pig/horse via apply_choice), which can also arise
+# during the flip phase (snake-stacked cards). The flip itself is
+# automatic (advance), so autoplay just drives advance() and answers
+# whichever decision lands on an NPC.
+
+def _is_npc(p):
+    # Mirrors bot.py _is_npc: the npc flag, or the legacy sentinel id.
+    return bool(p.get("npc") or p.get("user_id") == -1)
+
+
+def actor_index(g):
+    """Index of the player who must act now, or None (auto flip/end).
+    Same rule as bot.py fliptoons_actor, with the market index bounds
+    checked so a finished market round reports no actor."""
+    if g.get("pending"):
+        return g["pending"]["player"]
+    if g["phase"] == "playing" and g["stage"] == "market" \
+            and 0 <= g.get("market_idx", -1) < len(g["players"]):
+        return g["market_idx"]
+    return None
+
+
+# Expected fame of a hired toon once it flips (base fame adjusted for
+# the conditional cards), used only to rank market hires.
+_NPC_HIRE_VALUE = {
+    1: 1.0,    # ostrich
+    2: 4.0,    # eagle
+    3: 3.5,    # donkey (bottom-row +5 half the time, then self-dismisses)
+    4: 2.0,    # butterfly (+ free caterpillar dismissal, added below)
+    5: 0.5,    # dog (5 only with another dog visible, added below)
+    6: 2.5,    # goat
+    7: 3.0,    # sheep
+    8: 3.0,    # camel
+    9: 3.0,    # rabbit
+    10: 4.5,   # horse (4 fame + market churn)
+    11: 4.0,   # snake (dismisses deck top, stacks a toon)
+    12: 7.0,   # elephant
+    13: 3.0,   # rooster (counts low-rank face-ups)
+    14: 2.0,   # cat (1 + dismissed starters, added below)
+    15: 6.0,   # alligator
+    16: 5.0,   # lion
+    17: 3.0,   # monkey
+    18: -3.0,  # pig (never hire it on purpose)
+    19: 8.0,   # peacock (5 fame +2 bonus fame + bonus action)
+    20: 5.0,   # turkey
+    21: 5.0,   # bull
+    22: 4.0,   # tiger (3 + dismissed count, added below)
+    23: 5.0,   # deer
+    24: 5.0,   # bear (1 + face-up count)
+    25: 4.0,   # cow (copies best neighbour)
+}
+
+
+def _npc_hire_value(g, idx, card):
+    p = g["players"][idx]
+    value = _NPC_HIRE_VALUE.get(card["r"], float(base_fame(card)))
+    if card["r"] == 4 and any(c["s"] == CATERPILLAR and not c["fd"]
+                              for c in _all_grid_cards(p)):
+        value += 2.0
+    elif card["r"] == 5:
+        dogs = sum(1 for c in g["market"] if c and c["r"] == 5 and c is not card)
+        dogs += sum(1 for i in g["active"] if i != idx
+                    for c, _ in _face_ups(g["players"][i]) if c["r"] == 5)
+        if dogs:
+            value = 5.0
+    elif card["r"] == 14:
+        value += sum(1 for d in p["discarded"] if d["s"] is not None)
+    elif card["r"] == 22:
+        value += len(p["discarded"])
+    return value
+
+
+def _npc_keep_value(card):
+    """How much an NPC wants to keep a face-up grid card (dismissal
+    choices remove the lowest)."""
+    if card["s"] == CATERPILLAR:
+        return -1.0
+    if card["r"] == 18:      # pig: -1 fame, and dumping it is a bonus
+        return -2.0
+    if card["s"] == DRAGONFLY:
+        return 2.5           # 0 + 1 per unique adjacent name
+    if card["s"] == SKUNK:
+        return 0.5           # free dismissal when least fame
+    return float(base_fame(card)) + (1.0 if card["r"] in (11, 13, 24) else 0.0)
+
+
+def _npc_pending_choices(g, idx, rng):
+    """Pending option values for the NPC, best first (fallbacks included
+    so a rejected choice can try the next one instead of stalling)."""
+    pend = g["pending"]
+    kind = pend["kind"]
+    opts = [o["v"] for o in pend["options"]]
+    p = g["players"][idx]
+    if kind in ("skunk", "butterfly"):
+        def dismiss_rank(v):
+            if v == "skip":
+                # Butterfly: thinning a caterpillar is free value unless
+                # the deck is already tiny; skunk has no skip option.
+                total = len(p["deck"]) + len(_all_grid_cards(p))
+                return 1.0 if total <= 5 else -1.0
+            card = next((c for c in _all_grid_cards(p) if c["id"] == int(v)), None)
+            return _npc_keep_value(card) if card else 99.0
+        return sorted(opts, key=lambda v: dismiss_rank(v) + rng.uniform(0, 0.1))
+    if kind == "pig":
+        # Never keep the pig: dump it on the current fame leader's deck
+        # (it flips first next round), else shuffle it into the toon deck.
+        def pig_rank(v):
+            if v == "own":
+                return 99.0
+            if v == "toon":
+                return 50.0
+            i = int(v[1:])
+            return -grid_fame(g, g["players"][i]) + rng.uniform(0, 0.1)
+        return sorted(opts, key=pig_rank)
+    if kind == "horse":
+        # Discard market cards the NPC would not hire anyway (pig, dog
+        # with no partner, other near-zero fame), worst first; the
+        # refill on "done" may reveal something better. Cards worth
+        # hiring on the NPC's remaining actions stay.
+        budget = _available(p)
+        discards = []
+        for v in opts:
+            if v == "done":
+                continue
+            slot = int(v)
+            card = g["market"][slot]
+            if card is None:
+                continue
+            value = _npc_hire_value(g, idx, card)
+            hireable = value >= 2.5 and PRICES[slot] <= budget
+            if not hireable and (card["r"] == 18 or value <= 1.0):
+                discards.append((value + rng.uniform(0, 0.1), v))
+        return [v for _, v in sorted(discards)] + ["done"]
+    return opts
+
+
+def _npc_market_moves(g, idx, rng):
+    """Ranked (act, arg) market moves for the NPC, best first, always
+    ending in skip. Fame is spent-or-lost each round, so a decent hire
+    beats saving; junk (pig, partnerless dog) is never hired."""
+    p = g["players"][idx]
+    budget = _available(p)
+    # On the last action unspent fame evaporates: weight price less.
+    price_w = 0.25 if p["actions"] <= 1 else 0.4
+    total = len(p["deck"]) + len(_all_grid_cards(p))
+    moves = []
+    for slot, card in enumerate(g["market"]):
+        if card is None or PRICES[slot] > budget:
+            continue
+        value = _npc_hire_value(g, idx, card)
+        if value < (1.0 if total < 8 else 2.0):
+            continue
+        moves.append((value - price_w * PRICES[slot] + rng.uniform(0, 0.25),
+                      "hire", str(slot)))
+    # Thin dead weight, but never below a workable deck: the grid holds
+    # 6, so dismissing down to a handful of cards starves future fame.
+    if total >= 8:
+        for cell in _reading_cells(p):
+            for card in _stack_at(p, cell):
+                if card["fd"] or card["r"] in UNDISMISSABLE:
+                    continue
+                if card["r"] == 3:
+                    continue  # donkey dismisses itself for free
+                cost = 3 if card["s"] == CATERPILLAR else DISMISS_COST
+                if cost > budget:
+                    continue
+                keep = _npc_keep_value(card)
+                if keep > 1.0 or (total < 9 and keep > -1.0):
+                    continue  # only thin dead weight; caterpillar/pig at 8
+                thin = 3.0 - keep  # caterpillar 4, pig 5, skunk 2.5, dog 3
+                moves.append((thin - price_w * cost + rng.uniform(0, 0.25),
+                              "dismiss", str(card["id"])))
+    moves.sort(key=lambda m: -m[0])
+    ranked = [(act, arg) for score, act, arg in moves if score > -0.5]
+    ranked.append(("skip", None))
+    return ranked
+
+
+def autoplay_npcs(g, events=None, rng=None):
+    """Play NPC turns until a human must act or the game ends.
+
+    Covers every NPC decision point: market hire/dismiss/skip and the
+    skunk/butterfly/pig/horse pending choices (including pendings that
+    arise mid-flip). NPC moves are appended to `events` when given;
+    with no events list they are kept in g["events"] (capped) so a
+    board-poll unstick call does not lose them. Returns the game."""
+    rng = rng or random
+    ev = events if events is not None else g.setdefault("events", [])
+    guard = 0
+    while g["phase"] == "playing" and guard < 10000:
+        guard += 1
+        advance(g, ev)  # auto flips/cleanup; no-op when input is needed
+        if g["phase"] != "playing":
+            break
+        idx = actor_index(g)
+        if idx is None or not _is_npc(g["players"][idx]):
+            break
+        if g.get("pending"):
+            err = "no choice tried"
+            for choice in _npc_pending_choices(g, idx, rng):
+                err = apply_choice(g, idx, choice, ev)
+                if err is None:
+                    break
+            if err is not None:
+                break
+        else:
+            err = "no move tried"
+            for act, arg in _npc_market_moves(g, idx, rng):
+                err = do_market(g, idx, act, arg, ev)
+                if err is None:
+                    break
+            if err is not None:
+                break
+    if events is None and len(ev) > 50:
+        del ev[:-50]
+    return g

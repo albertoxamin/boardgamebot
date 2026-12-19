@@ -1136,3 +1136,182 @@ def preview_score(g, idx):
     for inst in fake["tableau"]:
         total += score_card(g, fake, inst, slots, p["keys"])
     return total
+
+
+# ---------------- NPC autoplay (FB-0302) ----------------
+
+def actor_index(g):
+    """Index of the player who must act now, or None."""
+    if g.get("phase") != "playing" or not g.get("players"):
+        return None
+    if g.get("pending"):
+        return g["pending"]["player"]
+    return g.get("current")
+
+
+_NPC_GOLD = 0.45   # point value of a loose gold (purse conversion / buys)
+_NPC_KEY = 0.35    # extra flexibility value on top of the 1 pt a key scores
+
+
+def _npc_state_value(g, idx):
+    """Heuristic worth of the position for player idx: current score
+    (keys and stored purse gold included) + loose resources + tableau
+    potential that score_player cannot see yet (discounts, empty purse
+    capacity, shield base for future scrolls)."""
+    p = g["players"][idx]
+    score, _ = score_player(g, idx)
+    rounds_left = max(0, ROUNDS - len(p["tableau"]))
+    # Loose gold is worth less as the tableau fills (only purse capacity
+    # converts it at the end); a face-up card's scroll is mostly
+    # unrealised early, so credit its expected final value, not just
+    # what it scores against today's half-empty tableau. Without this
+    # the NPC flips everything for the +6 gold / +2 keys.
+    gold_v = 0.10 + _NPC_GOLD * rounds_left / ROUNDS
+    v = score + gold_v * p["gold"] + _NPC_KEY * rounds_left / ROUNDS * p["keys"]
+    slots = _norm_slots(p)
+    for inst in _face_ups(p):
+        pts = score_card(g, p, inst, slots, p["keys"])
+        v += max(0.0, 7.0 - pts) * (0.25 + 0.75 * rounds_left / ROUNDS)
+    for inst in _face_ups(p):
+        card = card_of(inst)
+        if card["disc"]:
+            v += 0.35 * rounds_left
+        if card["purse"]:
+            v += 0.35 * max(0, card["purse"] - inst["gold"])
+        v += 0.25 * len(card["sh"])
+    return v
+
+
+def _npc_best_option(g, idx, rng):
+    """Best pending option by simulating each on a copy of the game."""
+    import copy
+    pend = g["pending"]
+    best_v, best = None, None
+    for opt in pend["options"]:
+        sim = copy.deepcopy(g)
+        if apply_choice(sim, idx, opt["v"], []):
+            continue
+        # A choice can queue a follow-up choice (e.g. purse2's 2nd fill);
+        # resolve those greedily in the simulation too.
+        guard = 0
+        while sim.get("pending") and sim["pending"]["player"] == idx and guard < 10:
+            guard += 1
+            nxt = _npc_best_option(sim, idx, rng)
+            if nxt is None or apply_choice(sim, idx, nxt, []):
+                break
+        v = _npc_state_value(sim, idx) + rng.random() * 0.01
+        if best_v is None or v > best_v:
+            best_v, best = v, opt["v"]
+    return best
+
+
+def _npc_take_value(g, idx, inst, flipped, rng):
+    """Value of taking display card inst (buy or flip), resolving the
+    placement/ability choices it triggers greedily in simulation.
+    Returns None if the take is illegal."""
+    import copy
+    sim = copy.deepcopy(g)
+    if do_take(sim, idx, inst["id"], flipped, []):
+        return None
+    guard = 0
+    while sim.get("pending") and sim["pending"]["player"] == idx and guard < 10:
+        guard += 1
+        nxt = _npc_best_option(sim, idx, rng)
+        if nxt is None or apply_choice(sim, idx, nxt, []):
+            break
+    return _npc_state_value(sim, idx)
+
+
+def _npc_best_take(g, idx, rng):
+    """(value, inst, flipped) of the best take from the messenger's row."""
+    p = g["players"][idx]
+    best = None
+    for inst in g["rows"][g["messenger"]]:
+        for flipped in (False, True):
+            if not flipped and p["gold"] < cost_for(g, idx, card_of(inst)):
+                continue
+            v = _npc_take_value(g, idx, inst, flipped, rng)
+            if v is None:
+                continue
+            v += rng.random() * 0.01
+            if best is None or v > best[0]:
+                best = (v, inst, flipped)
+    return best
+
+
+def _npc_move(g, idx, events, rng, key_used):
+    """One NPC decision. Returns (error, key_used)."""
+    import copy
+    p = g["players"][idx]
+    if g.get("pending"):
+        choice = _npc_best_option(g, idx, rng)
+        if choice is None:
+            # Nothing simulated cleanly: take the first listed option.
+            opts = g["pending"].get("options") or []
+            if not opts:
+                return "pending choice with no options", key_used
+            choice = opts[0]["v"]
+        return apply_choice(g, idx, choice, events), key_used
+    best = _npc_best_take(g, idx, rng)
+    if best is None:
+        # Messenger's row unusable: move the messenger if we can.
+        if p["keys"] > 0 and not key_used:
+            err = do_key(g, idx, "move", events)
+            if not err:
+                return None, True
+        return "no legal take", key_used
+    if p["keys"] > 0 and not key_used:
+        # Spend a key to move only if the other (visible) row clearly
+        # beats this one; the spent key is already priced into the value.
+        sim = copy.deepcopy(g)
+        if not do_key(sim, idx, "move", []):
+            other = _npc_best_take(sim, idx, rng)
+            if other is not None and other[0] > best[0] + 0.3:
+                err = do_key(g, idx, "move", events)
+                if not err:
+                    return None, True
+        # Renew blind (never peek at the deck) only late, when this row
+        # offers nothing worth a final tableau slot.
+        if (len(p["tableau"]) >= ROUNDS - 1
+                and best[0] - _npc_state_value(g, idx) < 3.0):
+            err = do_key(g, idx, "renew", events)
+            if not err:
+                return None, True
+    _, inst, flipped = best
+    err = do_take(g, idx, inst["id"], flipped, events)
+    if err:
+        # Fall back to flipping the first display card (always legal).
+        row = g["rows"][g["messenger"]]
+        if row:
+            err = do_take(g, idx, row[0]["id"], True, events)
+    return err, key_used
+
+
+def autoplay_npcs(g, events=None, rng=None):
+    """FB-0302: keep playing NPC decisions until a human must act (or the
+    game ends) — same pattern as solstis/knarr autoplay_npcs. Covers the
+    main turn (optional key move/renew, then buy-or-flip) and every
+    pending choice (place, ability, drop, purse2), whoever owns it.
+    At most one key action per NPC turn (the engine does not limit
+    do_key, the rules do)."""
+    rng = rng or random
+    if events is None:
+        events = []
+    guard = 0
+    key_turn = None  # (turns, idx) that already spent its key action
+    while g.get("phase") == "playing":
+        idx = actor_index(g)
+        if idx is None or not g["players"][idx].get("npc"):
+            break
+        guard += 1
+        if guard > 1000:
+            events.append("⛔ NPC autoplay stopped (too many steps).")
+            break
+        err, used = _npc_move(g, idx, events, rng,
+                              key_used=(key_turn == (g.get("turns"), idx)))
+        if used:
+            key_turn = (g.get("turns"), idx)
+        if err:
+            events.append(f"⛔ NPC error: {err}")
+            break
+    return g

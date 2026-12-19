@@ -404,3 +404,131 @@ def board_lines(g):
                                      enumerate(p["pattern"]) if line))
         lines.append("🧹 " + tiles_str(p["floor"]))
     return "\n".join(lines)
+
+
+# ---------------- NPC autoplay ----------------
+
+def _npc_wall_points(p, row, color):
+    """Points the tile would score if it landed on the wall now."""
+    c = wall_column(row, color)
+    wall = p["wall"]
+    h = 1
+    for cc in range(c - 1, -1, -1):
+        if wall[row][cc] is None:
+            break
+        h += 1
+    for cc in range(c + 1, 5):
+        if wall[row][cc] is None:
+            break
+        h += 1
+    v = 1
+    for rr in range(row - 1, -1, -1):
+        if wall[rr][c] is None:
+            break
+        v += 1
+    for rr in range(row + 1, 5):
+        if wall[rr][c] is None:
+            break
+        v += 1
+    return (h if h > 1 else 0) + (v if v > 1 else 0) or 1
+
+
+def _npc_floor_cost(p, extra):
+    """Penalty (<= 0) for adding `extra` tiles to the floor line."""
+    start = len(p["floor"])
+    return sum(FLOOR_PENALTIES[i] for i in range(start, min(start + extra, 7)))
+
+
+def _npc_place_value(g, idx, color, count, row, marker=False):
+    """Heuristic value of putting `count` tiles of `color` on `row` (-1=floor)."""
+    p = g["players"][idx]
+    extra_marker = 1 if marker else 0
+    if row == -1:
+        return _npc_floor_cost(p, count + extra_marker) * 1.6 - count * 0.7
+    line = p["pattern"][row]
+    fit = max(0, row + 1 - len(line))
+    placed = min(count, fit)
+    overflow = count - placed
+    value = _npc_floor_cost(p, overflow + extra_marker) * 1.6
+    if placed == 0:
+        return value - 5  # line already full of this colour: pure floor dump
+    # Progress toward completing the line; continuing a line beats starting one.
+    value += placed * (1.25 if line else 0.85)
+    remaining = row + 1 - len(line) - placed
+    if remaining == 0:
+        # Completes the line: wall points this round, plus set-up value.
+        value += 2.2 + _npc_wall_points(p, row, color) * 1.1
+        c = wall_column(row, color)
+        if all(p["wall"][row][cc] is not None for cc in range(5) if cc != c):
+            value += 3.0  # completes a wall row (end-game trigger + bonus)
+        if all(p["wall"][rr][c] is not None for rr in range(5) if rr != row):
+            value += 3.5  # completes a column (+7 at the end)
+        if all(color in p["wall"][rr] for rr in range(5) if rr != row):
+            value += 4.0  # completes a colour set (+10 at the end)
+    else:
+        value -= remaining * 0.18  # big lines started with few tiles tie up turns
+        if not line and row == 0:
+            value += 0.4  # row 1 with 1 tile completes immediately (remaining 0 above)
+    return value
+
+
+def _npc_ranked_rows(g, idx, color, count, marker, rng):
+    rows = rows_for(g, idx, color) + [-1]
+    return sorted(rows,
+                  key=lambda r: _npc_place_value(g, idx, color, count, r, marker)
+                  + rng.random() * 0.05,
+                  reverse=True)
+
+
+def _npc_take_one_turn(g, idx, events, rng):
+    """Make one full NPC pick+place (or just the placement if one is pending).
+    Returns True if a move was made."""
+    pend = g.get("pending")
+    if pend:
+        for row in _npc_ranked_rows(g, idx, pend["color"], len(pend["tiles"]),
+                                    pend["marker"], rng):
+            if place_tiles(g, idx, row, events) is None:
+                return True
+        return False
+    candidates = []
+    for opt in take_options(g):
+        marker = opt["source"] == "center" and g["marker_center"]
+        rows = _npc_ranked_rows(g, idx, opt["color"], opt["count"], marker, rng)
+        best = _npc_place_value(g, idx, opt["color"], opt["count"], rows[0], marker)
+        # Slight preference for taking from the centre when it is rich, and
+        # for denying a big pile to the next player.
+        if opt["source"] == "center":
+            best += min(opt["count"], 4) * 0.06
+        candidates.append((best + rng.random() * 0.05, opt, rows))
+    candidates.sort(key=lambda c: c[0], reverse=True)
+    for _value, opt, rows in candidates:
+        if take_tiles(g, idx, opt["source"], opt["index"], opt["color"], events):
+            continue
+        for row in rows:
+            if place_tiles(g, idx, row, events) is None:
+                return True
+        # Pick succeeded but every placement failed: dump on the floor so
+        # the game can never wedge on a pending pick.
+        if place_tiles(g, idx, -1, events) is None:
+            return True
+        return False
+    return False
+
+
+def autoplay_npcs(g, events=None, rng=None):
+    """Play every consecutive NPC turn until a human must act or the game
+    ends. NPC seats are players with ``npc`` truthy; the actor is always
+    ``g["current"]`` during the draft (a pending pick belongs to them)."""
+    rng = rng or random
+    ev = events if events is not None else []
+    guard = 0
+    while g["phase"] == "draft":
+        idx = g["current"]
+        if not (0 <= idx < len(g["players"])) or not g["players"][idx].get("npc"):
+            break
+        guard += 1
+        if guard > 2000:
+            break
+        if not _npc_take_one_turn(g, idx, ev, rng):
+            break
+    return g

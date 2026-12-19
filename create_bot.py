@@ -101,7 +101,7 @@ COMMANDS = (
     "fadenfroh - Fadenfroh embroidery drafting\n"
     "harvest - Worker-placement farming Harvest\n"
     "rvg - River Valley Glassworks glass drafting\n"
-    "join_npc - Add a mock player anyone can control\n"
+    "join_npc - Add an NPC that plays by itself\n"
     "rules - How to play (reply to a board for that game's rules)\n"
     "cancel - Cancel a game (reply to its board)\n"
     "start - Start the bot\n"

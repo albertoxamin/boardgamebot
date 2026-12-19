@@ -159,6 +159,86 @@ def test_turn_rides_on_title_no_turn_row():
     assert "yahtzee.js?v=6" in html
 
 
+# ---------- NPC autoplay (FB-0302) ----------
+def _yz_actor_is_npc(g):
+    return (g["phase"] == "playing"
+            and bool(g["players"][g["current_index"]].get("npc")))
+
+
+def test_npc_autoplay_plays_its_turn_and_returns_to_human():
+    random.seed(11)
+    g = Y.new_game(1, 1, "Human")
+    g["players"].append({**Y.new_player(-1, "🤖 NPC"), "npc": True})
+    ev = []
+    assert Y.start_game(g, ev) is None
+    # Human to act first: autoplay is a no-op.
+    Y.autoplay_npcs(g, ev, rng=random.Random(1))
+    assert g["current_index"] == 0 and Y.filled_count(g["players"][1]) == 0
+    # Human rolls and scores; the NPC turn then resolves by itself.
+    assert Y.roll_dice(g, 0, events=ev) is None
+    assert Y.score_category(g, 0, "chance", ev) is None
+    assert _yz_actor_is_npc(g)
+    ev.clear()
+    Y.autoplay_npcs(g, ev, rng=random.Random(2))
+    assert not _yz_actor_is_npc(g)
+    assert g["current_index"] == 0  # control back with the human
+    assert Y.filled_count(g["players"][1]) == 1
+    assert any("NPC" in e for e in ev)
+
+
+def test_npc_autoplay_banks_yahtzee_and_chases_straight():
+    g = mk(2)
+    g["players"][0]["npc"] = True
+    set_dice(g, [6, 6, 6, 6, 6], rolls=1)
+    Y.autoplay_npcs(g, [], rng=random.Random(1))
+    assert g["players"][0]["scores"]["yahtzee"] == 50
+    assert g["current_index"] == 1
+    # 1-2-3-4-6 with one reroll left: reroll the 6, bank a straight.
+    g = mk(2)
+    g["players"][0]["npc"] = True
+    set_dice(g, [1, 2, 3, 4, 6], rolls=2)
+    Y.autoplay_npcs(g, [], rng=random.Random(1))
+    scores = g["players"][0]["scores"]
+    assert scores["small_straight"] == 30 or scores["large_straight"] == 40
+
+
+def test_npc_autoplay_full_games_finish():
+    # NPC vs NPC: one autoplay call runs the whole game.
+    for seed in range(3):
+        random.seed(seed)
+        g = Y.new_game(1, -1, "🤖 NPC")
+        g["players"][0]["npc"] = True
+        g["players"].append({**Y.new_player(-2, "🤖 NPC 2"), "npc": True})
+        ev = []
+        assert Y.start_game(g, ev) is None
+        Y.autoplay_npcs(g, ev, rng=random.Random(seed))
+        assert g["phase"] == "game_end", f"seed {seed} stuck in {g['phase']}"
+        assert all(Y.filled_count(pl) == len(Y.CATEGORIES) for pl in g["players"])
+    # Human (random) + NPC: never left stuck on the NPC.
+    for seed in range(2):
+        random.seed(100 + seed)
+        rng = random.Random(100 + seed)
+        g = Y.new_game(1, 1, "Human")
+        g["players"].append({**Y.new_player(-1, "🤖 NPC"), "npc": True})
+        ev = []
+        assert Y.start_game(g, ev) is None
+        guard = 0
+        while g["phase"] != "game_end":
+            guard += 1
+            assert guard < 100
+            Y.autoplay_npcs(g, ev, rng=rng)
+            assert not _yz_actor_is_npc(g), "autoplay left the NPC to act"
+            if g["phase"] == "game_end":
+                break
+            idx = g["current_index"]
+            assert Y.roll_dice(g, idx, events=ev) is None
+            open_cats = [k for k, v in g["players"][idx]["scores"].items()
+                          if v is None]
+            assert Y.score_category(g, idx, rng.choice(open_cats), ev) is None
+        assert g["phase"] == "game_end"
+
+
+
 if __name__ == "__main__":
     for name, fn in sorted(list(globals().items())):
         if name.startswith("test_"):

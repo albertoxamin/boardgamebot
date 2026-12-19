@@ -496,7 +496,9 @@ class RegistryTests(unittest.TestCase):
         self.assertEqual(game["passed"], [1])
         json.dumps(game)
 
-    def test_azul_npc_can_be_controlled_by_any_player(self):
+    def test_azul_npc_plays_by_itself(self):
+        # FB-0302: the NPC auto-plays; a board poll on its turn resolves
+        # it and hands control back to the human.
         game = bot.AZ.new_game(7, 42, "Ada")
         self.assertIsNone(bot.add_npc("azul", game))
         self.assertTrue(game["players"][1]["npc"])
@@ -504,13 +506,17 @@ class RegistryTests(unittest.TestCase):
         self.assertIsNone(bot.AZ.start_game(game, events))
         game["current"] = 1
         self.assertEqual(bot.azul_actor_idx(game, 42), 1)
-        board = bot.azul_board_json(game, 42)
+        with patch.object(bot, "send_board", return_value={"ok": False}):
+            board = bot.azul_board_json(game, 42)
+        self.assertEqual(game["current"], 0)  # NPC took + placed by itself
         self.assertTrue(board["can_act"])
         self.assertTrue(board["players"][1]["npc"])
         self.assertTrue(board["options"])
         game["players"][1]["npc"] = False
+        game["current"] = 1
         self.assertEqual(bot.azul_actor_idx(game, 42), 1)
-        self.assertTrue(bot.azul_board_json(game, 42)["can_act"])
+        with patch.object(bot, "send_board", return_value={"ok": False}):
+            self.assertTrue(bot.azul_board_json(game, 42)["can_act"])
         state = {"azul": {"7": game}}
         opt = bot.AZ.take_options(game)[0]
         with patch.object(bot, "send_board", return_value={"ok": False}):
@@ -554,7 +560,7 @@ class RegistryTests(unittest.TestCase):
             bot.fotr_render(game)
         text = send.call_args.args[2]
         self.assertIn('<a href="tg://user?id=42">A&amp;B</a>', text)
-    def test_toybattle_npc_can_be_controlled_and_racks_are_private(self):
+    def test_toybattle_npc_plays_by_itself_and_racks_are_private(self):
         game = bot.TB.new_game(7, 42, "Ada")
         self.assertIsNone(bot.add_npc("toybattle", game))
         self.assertTrue(game["players"][1]["npc"])
@@ -562,7 +568,9 @@ class RegistryTests(unittest.TestCase):
         self.assertIsNone(bot.TB.start_game(game, events))
         game["current"] = 1
         self.assertEqual(bot.toybattle_actor_idx(game, 42), 1)
-        board = bot.toybattle_board_json(game, 42)
+        with patch.object(bot, "send_board", return_value={"ok": False}):
+            board = bot.toybattle_board_json(game, 42)
+        self.assertEqual(board["actor"], 0)  # FB-0302: NPC moved by itself
         self.assertTrue(board["can_act"])
         self.assertTrue(board["players"][1]["rack"])
         state = {"toybattle": {"7": game}}
@@ -700,7 +708,7 @@ class BlackFlagTests(unittest.TestCase):
         self.assertEqual(game["players"][target]["barrels"], before - 2)
         self.assertTrue(events)
 
-    def test_npc_can_be_controlled_and_hands_are_private(self):
+    def test_npc_plays_by_itself_and_hands_are_private(self):
         game = bot.BF.new_game(7, 42, "Ada")
         BF.join_game(game, 43, "Ben")
         BF.join_game(game, 44, "Cy")
@@ -710,11 +718,16 @@ class BlackFlagTests(unittest.TestCase):
         npc_index = len(game["players"]) - 1
         game["current"] = npc_index
         self.assertEqual(bot.blackflag_actor_idx(game, 42), npc_index)
-        board = bot.blackflag_board_json(game, 42)
-        self.assertTrue(board["can_act"])
+        with patch.object(bot, "send_board", return_value={"ok": False}):
+            board = bot.blackflag_board_json(game, 42)
+        # FB-0302: the NPC took its whole turn by itself; whoever must
+        # act now is a human (its turn may end in a defence choice).
+        self.assertFalse(game["players"][board["actor"]].get("npc"))
         self.assertTrue(board["players"][npc_index]["hand"])
         game["players"][npc_index]["npc"] = False
         game["players"][npc_index]["user_id"] = 99
+        game["current"] = npc_index
+        game["pending"] = None
         board = bot.blackflag_board_json(game, 42)
         self.assertEqual(board["players"][npc_index]["hand"], [])
         self.assertFalse(board["can_act"])
@@ -773,7 +786,9 @@ class NpcTests(unittest.TestCase):
         bot.add_npc("toybattle", two_player)
         self.assertEqual(bot.add_npc("toybattle", two_player), bot.NPC_FULL["toybattle"])
 
-    def test_each_npc_can_be_controlled_by_actor(self):
+    def test_each_npc_plays_by_itself(self):
+        # FB-0302: with three NPCs, a board poll plays every NPC turn
+        # (and NPC defence) until the human must act.
         game = bot.BF.new_game(7, 42, "Ada")
         for _ in range(3):
             self.assertIsNone(bot.add_npc("blackflag", game))
@@ -782,10 +797,13 @@ class NpcTests(unittest.TestCase):
         self.assertEqual(len(game["players"]), 4)
         for index in range(1, 4):
             game["current"] = index
+            game["pending"] = None
             self.assertEqual(bot.blackflag_actor_idx(game, 42), index)
-            board = bot.blackflag_board_json(game, 42)
-            self.assertTrue(board["can_act"])
-            self.assertTrue(board["players"][index]["hand"])
+            with patch.object(bot, "send_board", return_value={"ok": False}):
+                board = bot.blackflag_board_json(game, 42)
+            self.assertFalse(game["players"][board["actor"]].get("npc"))
+            # NPC hands are public (a list, possibly emptied by playing)
+            self.assertIsInstance(board["players"][index]["hand"], list)
 
     def test_rematch_keeps_human_creator_with_multiple_npcs(self):
         game = bot.G.new_game(7, 42, "Ada")

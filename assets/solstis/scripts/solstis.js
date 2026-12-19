@@ -1,3 +1,7 @@
+// FB-0292/FB-0293: tutorials Annalisa linked for the 🎥 buttons.
+const SO_HOW_TO_PLAY_URL = 'https://www.youtube.com/watch?v=25ajzBg0urA';
+const SO_HOW_TO_PLAY_FIREFLY_URL =
+  'https://youtu.be/Y4eAy_7EBvQ?si=irPxSQQEjg6cnu2Q&t=30';
 const SO_ = {chat_id: null, init: '', board: null, timer: null,
   pending: false, retry: null, sig: '', selHand: null, selSpirit: null,
   prev: null, fresh: null, animating: false};
@@ -488,6 +492,8 @@ function soRender(force) {
     if (lobby && b.is_player) show('soEvil'); else hide('soEvil');
   }
   if (b.phase === 'game_end') show('soRematch'); else hide('soRematch');
+  if (lobby) { show('soHowTo'); show('soHowToFirefly'); }
+  else { hide('soHowTo'); hide('soHowToFirefly'); }
 }
 
 // Fly a clone of `el` to `dest` (a DOMRect-like) so a capture is
@@ -680,6 +686,16 @@ function soWire() {
   on('soFirefly', () => soMove('firefly'));
   on('soEvil', () => soMove('evil'));
   on('soRematch', () => soMove('rematch'));
+  const soOpen = url => () => {
+    try {
+      if (window.Telegram && Telegram.WebApp &&
+          Telegram.WebApp.openLink)
+        Telegram.WebApp.openLink(url);
+      else window.open(url, '_blank');
+    } catch (e) { window.open(url, '_blank'); }
+  };
+  on('soHowTo', soOpen(SO_HOW_TO_PLAY_URL));
+  on('soHowToFirefly', soOpen(SO_HOW_TO_PLAY_FIREFLY_URL));
   ['soMain', 'soPlayers', 'soActions'].forEach(id => {
     const el = document.getElementById(id);
     if (!el) return;

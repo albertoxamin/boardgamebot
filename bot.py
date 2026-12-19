@@ -51,7 +51,7 @@ STATE_FILE = os.environ.get("FLIP7_STATE") or os.path.join(
 #                     -> legacy Telegram HTML5 Game; currently unused (no
 #                     /play command sends a game message)
 WEB_URL = os.environ.get("FLIP7_WEB_URL", "")
-WEB_VER = 171
+WEB_VER = 172
 GAME_URL = os.environ.get("FLIP7_GAME_URL", "")
 GAME_SHORT_NAME = os.environ.get("FLIP7_GAME_SHORT_NAME", "")
 # Mini App assets: per-game scripts in assets/<game>/scripts/, per-game
@@ -6541,6 +6541,12 @@ def solstis_actor_idx(g, uid):
     idx = g["players"].index(cur)
     return idx if cur["user_id"] == uid or _is_npc(cur) else None
 
+# FB-0292/FB-0293: tutorials Annalisa linked for the 🎥 buttons.
+SO_HOW_TO_PLAY_URL = "https://www.youtube.com/watch?v=25ajzBg0urA"
+SO_HOW_TO_PLAY_FIREFLY_URL = \
+    "https://youtu.be/Y4eAy_7EBvQ?si=irPxSQQEjg6cnu2Q&t=30"
+
+
 def solstis_board_text(g):
     return SO.render_text(g)
 
@@ -6567,6 +6573,11 @@ def solstis_keyboard(g):
                     "callback_data": f"so:evil:{chat_id}"}])
         kb.append([{"text": "▶️ Start game",
                     "callback_data": f"so:start:{chat_id}"}])
+        kb.append([{"text": "🎥 How to play",
+                    "url": SO_HOW_TO_PLAY_URL}])
+        kb.append([{"text": "🎥 How to play - Base game + "
+                            "Firefly expansion",
+                    "url": SO_HOW_TO_PLAY_FIREFLY_URL}])
         return kb + wk
     if g["phase"] == "game_end":
         return [[{"text": "🔄 Rematch!",

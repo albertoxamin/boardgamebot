@@ -258,7 +258,7 @@ def test_npc_game_completes_and_tiles_conserved():
 
 def test_bot_wiring():
     import bot as BOT
-    assert BOT.WEB_VER == 171
+    assert BOT.WEB_VER == 172
     sent = []
     orig = (BOT.send, BOT.send_board, BOT.edit, BOT.api)
     BOT.send = lambda *a, **k: sent.append(a) or {"ok": True}
@@ -326,7 +326,7 @@ def test_no_match_ghost_slot_and_animations():
     for kf in ("sopopin", "soflipin", "sodrawin", "soghostpulse",
                "sotargetpulse"):
         assert "@keyframes " + kf in html
-    assert "solstis.js?v=5" in html
+    assert "solstis.js?v=6" in html
 
 
 def test_completed_square_spirit_encounter_is_visible():
@@ -667,3 +667,29 @@ def test_lobby_toggle_buttons_everywhere():
         assert board["evil_spirit"] is False
     finally:
         BOT.send, BOT.send_board, BOT.edit, BOT.api = orig
+
+
+def test_how_to_play_buttons():
+    # FB-0292/FB-0293: two 🎥 tutorial buttons in the Solstis lobby,
+    # in Telegram chat and in the Mini App.
+    import bot as BOT
+    assert BOT.SO_HOW_TO_PLAY_URL == \
+        "https://www.youtube.com/watch?v=25ajzBg0urA"
+    assert BOT.SO_HOW_TO_PLAY_FIREFLY_URL == \
+        "https://youtu.be/Y4eAy_7EBvQ?si=irPxSQQEjg6cnu2Q&t=30"
+    g = SO.new_game(-1001, 10, "A")
+    g["chat_type"] = "supergroup"
+    kb = str(BOT.solstis_keyboard(g))
+    assert "🎥 How to play" in kb and BOT.SO_HOW_TO_PLAY_URL in kb
+    assert "🎥 How to play - Base game + Firefly expansion" in kb
+    assert BOT.SO_HOW_TO_PLAY_FIREFLY_URL in kb
+    root = Path(__file__).resolve().parents[2]
+    html = (root / "assets" / "shared" / "flip7.html").read_text(
+        encoding="utf-8")
+    js = (root / "assets" / "solstis" / "scripts"
+          / "solstis.js").read_text(encoding="utf-8")
+    assert 'id="soHowTo"' in html and 'id="soHowToFirefly"' in html
+    assert "🎥 How to play - Base game + Firefly expansion" in html
+    assert BOT.SO_HOW_TO_PLAY_URL in js
+    assert BOT.SO_HOW_TO_PLAY_FIREFLY_URL in js
+    assert "solstis.js?v=6" in html

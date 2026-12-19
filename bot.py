@@ -6584,13 +6584,18 @@ def solstis_keyboard(g):
         kb.append([{"text": "📖 Firefly expansion rulebook",
                     "url": SO_FIREFLY_RULEBOOK_URL}])
         return kb + wk
+    # FB-0297: Firefly rulebook button for the whole game, not
+    # only in the lobby.
+    rulebook = [[{"text": "📖 Firefly expansion rulebook",
+                  "url": SO_FIREFLY_RULEBOOK_URL}]]
     if g["phase"] == "game_end":
         return [[{"text": "🔄 Rematch!",
-                  "callback_data": f"so:rematch:{chat_id}"}]] + wk
+                  "callback_data": f"so:rematch:{chat_id}"}]] \
+            + rulebook + wk
     # No action buttons in chat: capture options would reveal which
     # private hand tile matches which display tile.  Play by tapping
     # tiles in the Mini App (button below).
-    return wk
+    return rulebook + wk
 
 def solstis_render(g, events=None):
     ev = list(events or [])

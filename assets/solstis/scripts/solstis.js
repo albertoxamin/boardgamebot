@@ -313,11 +313,16 @@ function soBoard(b) {
     const canTake = b.can_act && b.step === 'spirit' &&
       (b.pending_options || []).some(o =>
         o.id.startsWith(`spirit_faceup${i}_`));
-    html += `<div class="so-supply">${soSpirit(type,
-      (canTake ? 'so-target so-clickable' : '') +
-      (soFresh('faceup', type) ? ' so-anim-in' : ''),
-      canTake ? `data-so-spirit="faceup${i}"` : '')}` +
-      `<span>${SO_SPIRIT[type][1]}</span></div>`;
+    // FB-0296: name + effect under each Spirit on offer, so the
+    // choice does not rely on a hover tooltip.
+    html += `<div class="so-supply so-spirit-choice"` +
+      (canTake ? ` data-so-spirit="faceup${i}"` : '') + '>' +
+      soSpirit(type,
+        (canTake ? 'so-target so-clickable' : '') +
+        (soFresh('faceup', type) ? ' so-anim-in' : ''),
+        canTake ? `data-so-spirit="faceup${i}"` : '') +
+      `<span class="so-spirit-desc"><b>${SO_SPIRIT[type][1]}</b>` +
+      `<br>${SO_SPIRIT[type][2]}</span></div>`;
   });
   html += '</div>';
   if (b.step === 'second' && b.second_tile) {
@@ -335,12 +340,17 @@ function soBoard(b) {
       '</div>';
   }
   if (b.step === 'spirit_pick' && (b.drawn_spirits || []).length) {
+    // FB-0296: description under each drawn Spirit.
     html += '<div class="so-section">✨ Spirits drawn</div>' +
       '<div class="so-hand">' +
-      b.drawn_spirits.map((type, i) => soSpirit(type,
-        'so-target so-clickable' +
-        (soFresh('drawn', type) ? ' so-anim-flip' : ''),
-        `data-so-spirit="pick${i}"`)).join('') +
+      b.drawn_spirits.map((type, i) =>
+        `<div class="so-spirit-choice" data-so-spirit="pick${i}">` +
+        soSpirit(type,
+          'so-target so-clickable' +
+          (soFresh('drawn', type) ? ' so-anim-flip' : ''),
+          `data-so-spirit="pick${i}"`) +
+        `<span class="so-spirit-desc"><b>${SO_SPIRIT[type][1]}</b>` +
+        `<br>${SO_SPIRIT[type][2]}</span></div>`).join('') +
       '</div>';
   }
   return html;
@@ -499,10 +509,13 @@ function soRender(force) {
   }
   if (b.phase === 'game_end') show('soRematch'); else hide('soRematch');
   if (lobby) {
-    show('soHowTo'); show('soHowToFirefly'); show('soFireflyRulebook');
+    show('soHowTo'); show('soHowToFirefly');
   } else {
-    hide('soHowTo'); hide('soHowToFirefly'); hide('soFireflyRulebook');
+    hide('soHowTo'); hide('soHowToFirefly');
   }
+  // FB-0297: Firefly rulebook stays available for the whole game,
+  // not only in the lobby.
+  show('soFireflyRulebook');
 }
 
 // Fly a clone of `el` to `dest` (a DOMRect-like) so a capture is
@@ -721,7 +734,9 @@ function soWire() {
       const spirit = ev.target.closest('[data-so-spirit]');
       if (spirit) {
         const m = spirit.dataset.soSpirit.match(/^(faceup|pick)(\d+)$/);
-        if (m) soSpiritTap(m[1], parseInt(m[2], 10), spirit);
+        const tile = spirit.classList.contains('so-spirit')
+          ? spirit : spirit.querySelector('.so-spirit') || spirit;
+        if (m) soSpiritTap(m[1], parseInt(m[2], 10), tile);
         return;
       }
       const hand = ev.target.closest('[data-so-hand]');

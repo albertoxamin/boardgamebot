@@ -346,14 +346,24 @@ def _npc_choose_reroll(p, dice, rng):
     return list(best_mask) if best_mask is not None else None
 
 
-def autoplay_npcs(g, events=None, rng=None):
+def autoplay_npcs(g, events=None, rng=None, on_step=None):
     """FB-0302: play NPC turns by itself until a human must act (or the
     game ends) - same pattern as solstis/knarr/fugu autoplay_npcs.
     The only actor is players[current_index] in phase "playing"; one
-    iteration is one roll/reroll or one scoring decision."""
+    iteration is one roll/reroll or one scoring decision.
+
+    Replay ticks (prototype): when on_step is given it is called with
+    the game after each distinct NPC action - once before the first
+    action (the NPC-to-move frame), then after every roll, every hold
+    selection (keep flags set, dice not yet rerolled), every reroll
+    and every score - so the caller can snapshot the board and the
+    Mini App can tick through the turn instead of seeing it land
+    instantly. The last call sees the final state. on_step must not
+    mutate the game."""
     rng = rng or random
     ev = events if events is not None else []
     guard = 0
+    started = False
     while g.get("phase") == "playing" and g.get("players"):
         idx = g["current_index"]
         if not (0 <= idx < len(g["players"])) or not _is_npc(g["players"][idx]):
@@ -366,6 +376,9 @@ def autoplay_npcs(g, events=None, rng=None):
         if not t:  # defensive: a playing game always has a turn
             begin_turn(g)
             t = g["turn"]
+        if on_step is not None and not started:
+            started = True
+            on_step(g)  # opening frame: NPC to move, nothing rolled yet
         if t["rolls"] == 0:
             err = roll_dice(g, idx, events=ev)
         elif t["rolls"] < MAX_ROLLS:
@@ -373,6 +386,12 @@ def autoplay_npcs(g, events=None, rng=None):
             if keep is None:
                 err = score_category(g, idx, _npc_best_box(p, t["dice"])[1], ev)
             else:
+                if on_step is not None:
+                    # Hold frame: show which dice are kept before the
+                    # reroll replaces the rest. roll_dice sets the same
+                    # keep flags, so this is display-only.
+                    t["keep"] = [bool(k) for k in keep]
+                    on_step(g)
                 err = roll_dice(g, idx, keep=keep, events=ev)
         else:
             err = score_category(g, idx, _npc_best_box(p, t["dice"])[1], ev)
@@ -382,7 +401,11 @@ def autoplay_npcs(g, events=None, rng=None):
             if t["rolls"] >= 1:
                 open_cats = [k for k, _l in CATEGORIES if p["scores"].get(k) is None]
                 if open_cats and score_category(g, idx, open_cats[0], ev) is None:
+                    if on_step is not None:
+                        on_step(g)
                     continue
             ev.append(f"⛔ NPC error: {err}")
             break
+        if on_step is not None:
+            on_step(g)
     return None

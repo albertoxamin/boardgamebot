@@ -51,7 +51,7 @@ STATE_FILE = os.environ.get("FLIP7_STATE") or os.path.join(
 #                     -> legacy Telegram HTML5 Game; currently unused (no
 #                     /play command sends a game message)
 WEB_URL = os.environ.get("FLIP7_WEB_URL", "")
-WEB_VER = 177
+WEB_VER = 178
 GAME_URL = os.environ.get("FLIP7_GAME_URL", "")
 GAME_SHORT_NAME = os.environ.get("FLIP7_GAME_SHORT_NAME", "")
 # Mini App assets: per-game scripts in assets/<game>/scripts/, per-game
@@ -2889,10 +2889,19 @@ def yahtzee_keyboard(g):
     return kb or None
 
 
-def yahtzee_render(g, events=None):
+def yahtzee_render(g, events=None, replay=None, viewer_id=None):
     chat_id = g["chat_id"]
     events = events if events is not None else []
-    Y.autoplay_npcs(g, events)  # FB-0302: the NPC plays by itself
+    if replay is None:
+        Y.autoplay_npcs(g, events)  # FB-0302: the NPC plays by itself
+    else:
+        # Replay ticks: snapshot the board after each NPC action so the
+        # Mini App can tick through the turn (see autoplay_npcs).
+        def _snap(gg):
+            frame = _yahtzee_board_json(gg, viewer_id)
+            if not replay or replay[-1] != frame:  # no dead ticks
+                replay.append(frame)
+        Y.autoplay_npcs(g, events, on_step=_snap)
     lines = [html.escape(e) for e in events]
     if g["phase"] == "playing" and g["players"]:
         p = g["players"][g["current_index"]]
@@ -11447,6 +11456,14 @@ def yahtzee_board_json(g, viewer_id=None):
     """Yahtzee board; all scorecards are public."""
     if g["phase"] == "playing" and _is_npc(g["players"][g["current_index"]]):
         yahtzee_render(g, [])  # FB-0302: unstick an NPC turn on poll
+    return _yahtzee_board_json(g, viewer_id)
+
+
+def _yahtzee_board_json(g, viewer_id=None):
+    """Pure board snapshot, no NPC unstick - replay frames are taken
+    mid-autoplay, when the current player IS the NPC, so the unstick
+    in yahtzee_board_json would re-enter autoplay. Scores are copied:
+    a frame must not change when later actions fill more boxes."""
     me = next((p for p in g["players"] if p["user_id"] == viewer_id), None)
     t = g.get("turn")
     turn_out = None
@@ -11464,7 +11481,7 @@ def yahtzee_board_json(g, viewer_id=None):
         "winner_id": g.get("winner_id"), "winners": g.get("winners", []),
         "categories": [{"key": k, "label": lbl} for k, lbl in Y.CATEGORIES],
         "players": [{"user_id": p["user_id"], "name": p["name"], "npc": bool(p.get("npc")),
-                     "scores": p["scores"], "yahtzee_bonus": p.get("yahtzee_bonus", 0),
+                     "scores": dict(p["scores"]), "yahtzee_bonus": p.get("yahtzee_bonus", 0),
                      "total": Y.total_score(p), "filled": Y.filled_count(p)}
                     for p in g["players"]],
     }
@@ -11489,7 +11506,7 @@ def _yahtzee_keep(body):
     return None
 
 
-def yahtzee_api_move(state, chat_id, user_id, body):
+def yahtzee_api_move(state, chat_id, user_id, body, replay=None):
     g = yahtzee_get(state, chat_id)
     if not g:
         return [], "no yahtzee game in that chat"
@@ -11534,7 +11551,7 @@ def yahtzee_api_move(state, chat_id, user_id, body):
         return ev, err
     else:
         return [], "unknown action"
-    yahtzee_render(g, ev)
+    yahtzee_render(g, ev, replay=replay, viewer_id=user_id)
     return ev, None
 
 
@@ -12484,13 +12501,20 @@ def start_web_server(state):
                         chat_id = int(start_param[len("yahtzee"):])
                     except ValueError:
                         pass
+                replay = []
                 with STATE_LOCK:
-                    events, err = yahtzee_api_move(state, chat_id, uid, body)
+                    events, err = yahtzee_api_move(state, chat_id, uid, body,
+                                                   replay=replay)
                     g = yahtzee_get(state, chat_id)
                     board = yahtzee_board_json(g, uid) if g else None
                     save_state(state)
-                return self._send(200 if not err else 400,
-                                  {"ok": not err, "error": err, "events": events, "game": board})
+                resp = {"ok": not err, "error": err, "events": events,
+                        "game": board}
+                if len(replay) > 1:
+                    # NPC replay ticks: board snapshots after each NPC
+                    # action; the last one equals "game".
+                    resp["npc_replay"] = replay
+                return self._send(200 if not err else 400, resp)
             if path in ("/api/tornado/create", "/api/tornado/move"):
                 try:
                     body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))

@@ -1,6 +1,7 @@
 // Yahtzee Mini App (synced, initData auto-login). Loaded by flip7.html router.
 const YZ_HOW_TO_PLAY_URL = 'https://www.youtube.com/watch?v=XeJdf0E3YTE';
-const YZ={user_id:0,chat_id:null,board:null,timer:null,init:'',reroll:[false,false,false,false,false],prevDice:[],prevAll:null};
+const YZ={user_id:0,chat_id:null,board:null,timer:null,init:'',reroll:[false,false,false,false,false],prevDice:[],prevAll:null,replaying:false,replayTimer:null};
+const YZ_TICK_MS=700; // NPC replay tick pacing
 function yzCounts(b){let c={};(b.players||[]).forEach((p,i)=>{c['y:'+i+':total']=p.total;c['y:'+i+':filled']=p.filled;});return c;}
 const YZ_UPPER=['ones','twos','threes','fours','fives','sixes'];
 function yzLog(s){let e=document.getElementById('yzLog');if(e)e.textContent+=s+'\n';}
@@ -25,30 +26,55 @@ async function yzLoad(){
 }
 async function yzSelect(chat_id){YZ.chat_id=chat_id; await yzRefresh();
  if(YZ.timer)clearInterval(YZ.timer); YZ.timer=setInterval(yzRefresh,3000);}
-async function yzRefresh(){ if(!YZ.chat_id)return;
+async function yzRefresh(){ if(!YZ.chat_id||YZ.replaying)return; // poll must not stomp a replay
  let r=await yzApi('/api/yahtzee/game?chat_id='+encodeURIComponent(YZ.chat_id)+'&init_data='+encodeURIComponent(YZ.init));
  if(r.ok){let prev=YZ.board; YZ.board=r.game;
   let a=prev&&prev.turn, c=r.game.turn;
   if(!a||!c||a.rolls!==c.rolls||prev.current_index!==r.game.current_index) YZ.reroll=[false,false,false,false,false];
   yzRender();}}
 async function yzMove(action,extra){
+ if(YZ.replaying)return; // input locked while the NPC turn ticks through
  let body=Object.assign({chat_id:YZ.chat_id,action:action,init_data:YZ.init},extra||{});
  let r=await yzApi('/api/yahtzee/move',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
  if(r.events)r.events.forEach(e=>yzLog(e)); if(r.error)yzLog('⛔ '+r.error);
- if(r.game){YZ.board=r.game; YZ.reroll=[false,false,false,false,false]; yzRender();}}
+ if(r.game&&r.npc_replay&&r.npc_replay.length>1) yzReplay(r.npc_replay,r.game);
+ else if(r.game){YZ.board=r.game; YZ.reroll=[false,false,false,false,false]; yzRender();}}
+// NPC replay ticks: the server already played the NPC turn; step
+// through its board snapshots so it reads as a turn, not a jump cut.
+// A tap anywhere skips to the final state.
+function yzReplay(frames,finalBoard){
+ YZ.replaying=true; YZ.reroll=[false,false,false,false,false];
+ let i=0;
+ let finish=()=>{
+  if(YZ.replayTimer)clearInterval(YZ.replayTimer);
+  YZ.replayTimer=null; YZ.replaying=false;
+  document.removeEventListener('click',finish,true);
+  YZ.board=finalBoard; YZ.reroll=[false,false,false,false,false]; yzRender();
+ };
+ document.addEventListener('click',finish,true);
+ YZ.board=frames[0]; yzRender();
+ YZ.replayTimer=setInterval(()=>{
+  i++;
+  if(i>=frames.length){finish();return;}
+  YZ.board=frames[i]; yzRender();
+ },YZ_TICK_MS);
+}
 function yzRender(){
  let b=YZ.board; if(!b)return;
  let old=YZ.prevAll,oldCounts=old&&old.counts||{};
  let t=b.turn||null, cur=b.players[b.current_index]||null;
- let myTurn=(b.phase==='playing'&&cur&&(cur.user_id===YZ.user_id||cur.npc));
- let spect=b.is_player===false&&!myTurn;
+ let myTurnRaw=(b.phase==='playing'&&cur&&(cur.user_id===YZ.user_id||cur.npc));
+ let myTurn=myTurnRaw&&!YZ.replaying; // replay locks input, title still reads true
+ let spect=b.is_player===false&&!myTurnRaw;
  let diceKeys=(t&&t.dice?t.dice:[]).map(String), newDice=yzNew(YZ.prevDice,diceKeys); YZ.prevDice=diceKeys;
+ let showKeep=YZ.replaying||(cur&&cur.npc); // NPC hold selection, green dice
  let diceHtml='';
  if(t&&t.dice&&t.dice.length){
   diceHtml='<div class="ydice">'+t.dice.map((d,i)=>
-    '<div class="ydie'+(YZ.reroll[i]?' reroll':'')+(newDice.has(i)?' card-in':'')+'" data-i="'+i+'">'+d+'</div>').join('')+'</div>'
-    +'<div class="small">'+(t.rolls>=3?'No rolls left — score a box.':'Tap dice to reroll · the rest are kept')+'</div>';
- } else if(myTurn){ diceHtml='<div class="small">Tap Roll to start your turn.</div>'; }
+    '<div class="ydie'+(YZ.reroll[i]?' reroll':'')+((showKeep&&t.keep&&t.keep[i])?' kept':'')+(newDice.has(i)?' card-in':'')+'" data-i="'+i+'">'+d+'</div>').join('')+'</div>'
+    +'<div class="small">'+(YZ.replaying?'🤖 NPC is playing… tap to skip':(t.rolls>=3?'No rolls left — score a box.':'Tap dice to reroll · the rest are kept'))+'</div>';
+ } else if(YZ.replaying){ diceHtml='<div class="small">🤖 NPC is playing… tap to skip</div>'; }
+ else if(myTurn){ diceHtml='<div class="small">Tap Roll to start your turn.</div>'; }
  let cards=b.players.map((p,i)=>yzScorecard(p,i,b)).join('');
  let specBar=spect?'<div class="lobby-note">👁 Spectating — view only (join in Telegram to play)</div>':'';
  document.getElementById('yzDice').innerHTML=diceHtml;
@@ -68,7 +94,7 @@ function yzRender(){
  let turn=document.getElementById('yzTurn');
  let h1=document.querySelector('h1');
  if(h1)h1.textContent='🎲 Yahtzee'+(b.phase==='playing'
-  ?' — '+(myTurn?'👉 Your turn':'👉 '+(cur?cur.name:'?')+"'s turn"):'');
+  ?' — '+((cur&&cur.user_id===YZ.user_id)?'👉 Your turn':'👉 '+(cur?cur.name:'?')+"'s turn"):'');
  if(b.phase==='lobby')turn.textContent='🪑 Lobby - anyone taps Start';
  else if(b.phase==='game_end'){
   let win=(b.winners||[]).map(i=>b.players[i]?b.players[i].name:'?');

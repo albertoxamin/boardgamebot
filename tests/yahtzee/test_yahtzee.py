@@ -156,7 +156,7 @@ def test_turn_rides_on_title_no_turn_row():
     assert "yz-end" in js
     html = open(os.path.join(ROOT, "assets", "shared", "flip7.html")).read()
     assert "#yzTurn:empty{display:none}" in html
-    assert "yahtzee.js?v=6" in html
+    assert "yahtzee.js?v=7" in html
 
 
 # ---------- NPC autoplay (FB-0302) ----------
@@ -237,6 +237,91 @@ def test_npc_autoplay_full_games_finish():
             assert Y.score_category(g, idx, rng.choice(open_cats), ev) is None
         assert g["phase"] == "game_end"
 
+
+
+# ---------- NPC replay ticks (prototype) ----------
+def _frame(g):
+    t = g.get("turn") or {}
+    return (g["phase"], g["current_index"], t.get("rolls", 0),
+            tuple(t.get("dice") or ()), tuple(t.get("keep") or ()),
+            tuple(Y.filled_count(p) for p in g["players"]))
+
+
+def test_npc_replay_frames_tick_through_turn():
+    random.seed(11)
+    g = Y.new_game(1, 1, "Human")
+    g["players"].append({**Y.new_player(-1, "🤖 NPC"), "npc": True})
+    ev = []
+    assert Y.start_game(g, ev) is None
+    # Human to act: no frames at all.
+    frames = []
+    Y.autoplay_npcs(g, ev, rng=random.Random(1),
+                    on_step=lambda gg: frames.append(_frame(gg)))
+    assert frames == []
+    # Human rolls and scores; the NPC turn then ticks frame by frame.
+    assert Y.roll_dice(g, 0, events=ev) is None
+    assert Y.score_category(g, 0, "chance", ev) is None
+    Y.autoplay_npcs(g, ev, rng=random.Random(2),
+                    on_step=lambda gg: frames.append(_frame(gg)))
+    # Opening frame: NPC to move, nothing rolled, no box filled yet.
+    assert frames[0][1] == 1 and frames[0][2] == 0 and frames[0][5] == (1, 0)
+    # Next frame is the NPC's first roll.
+    assert frames[1][1] == 1 and frames[1][2] == 1 and len(frames[1][3]) == 5
+    # Rolls never go backwards within the NPC turn; a hold frame repeats
+    # the dice with keep flags set, the reroll after it keeps those dice.
+    for prev, cur in zip(frames, frames[1:]):
+        if prev[1] == cur[1] == 1:
+            assert cur[2] >= prev[2]
+            if cur[2] == prev[2] and cur[3] == prev[3]:
+                assert any(cur[4])  # hold frame
+            if cur[2] == prev[2] + 1 and prev[2] >= 1:
+                for i, kept in enumerate(prev[4]):
+                    if kept:
+                        assert cur[3][i] == prev[3][i]
+    # Final frame is the settled state: human to move, NPC box filled.
+    assert frames[-1] == _frame(g)
+    assert frames[-1][1] == 0 and frames[-1][5] == (1, 1)
+    assert 3 <= len(frames) <= 7  # open, roll, [hold, reroll]x2, score
+
+
+def test_npc_replay_frames_are_snapshots_not_views():
+    # Bot-level: frames from yahtzee_api_move are board_json snapshots;
+    # later actions must not rewrite earlier frames, and the last
+    # frame equals the final board the client settles on.
+    import copy
+    from unittest.mock import patch
+    import bot as BOT
+
+    random.seed(7)
+    state = {"yahtzee": {}}
+    g = Y.new_game(7, 42, "Ada")
+    state["yahtzee"]["7"] = g
+    assert BOT.add_npc("yahtzee", g) is None
+    with patch.object(BOT, "send_board", return_value={"ok": False}):
+        replay = []
+        _, err = BOT.yahtzee_api_move(state, 7, 42, {"action": "start"},
+                                      replay=replay)
+        assert err is None and replay == []  # human first: nothing to tick
+        _, err = BOT.yahtzee_api_move(state, 7, 42, {"action": "roll"},
+                                      replay=replay)
+        assert err is None and replay == []
+        _, err = BOT.yahtzee_api_move(
+            state, 7, 42, {"action": "score", "category": "chance"},
+            replay=replay)
+        assert err is None
+    assert len(replay) >= 3
+    assert replay[0]["current_index"] == 1
+    assert replay[0]["turn"]["rolls"] == 0
+    assert replay[0]["players"][1]["filled"] == 0
+    assert replay[-1] == BOT.yahtzee_board_json(g, 42)
+    assert replay[-1]["players"][1]["filled"] == 1
+    frozen = copy.deepcopy(replay)
+    # Play on: earlier frames must not mutate with the live game.
+    with patch.object(BOT, "send_board", return_value={"ok": False}):
+        BOT.yahtzee_api_move(state, 7, 42, {"action": "roll"})
+        BOT.yahtzee_api_move(state, 7, 42,
+                             {"action": "score", "category": "ones"})
+    assert replay == frozen
 
 
 if __name__ == "__main__":

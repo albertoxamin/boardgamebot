@@ -12,8 +12,20 @@
 // behaves exactly as before. Wrapped in an IIFE with no top-level
 // functions: game scripts share one page and must not collide
 // (FB-0184).
+//
+// Adaptive pacing (Altay): a game whose NPC turns run long may pass
+// hooks.maxTotalMs - the per-frame tick then shrinks so the whole
+// replay fits that budget (never below MIN_TICK_MS, never above
+// TICK_MS), keeping every action visible instead of dropping
+// frames. Games that don't pass it keep the flat TICK_MS pacing.
 window.NPC_REPLAY = (function () {
   var TICK_MS = 700; // NPC replay tick pacing
+  var MIN_TICK_MS = 300; // adaptive floor: faster reads as a strobe
+  function tickMs(count, maxTotalMs) {
+    if (!maxTotalMs || count <= 0) return TICK_MS;
+    return Math.min(TICK_MS,
+                    Math.max(MIN_TICK_MS, Math.round(maxTotalMs / count)));
+  }
   function play(frames, finalBoard, hooks) {
     var i = 0, timer = null, done = false;
     function finish() {
@@ -42,8 +54,9 @@ window.NPC_REPLAY = (function () {
       if (i >= frames.length) { finish(); return; }
       hooks.setBoard(frames[i]);
       hooks.render();
-    }, TICK_MS);
+    }, tickMs(frames.length, hooks.maxTotalMs));
     return finish;
   }
-  return { TICK_MS: TICK_MS, play: play };
+  return { TICK_MS: TICK_MS, MIN_TICK_MS: MIN_TICK_MS,
+           tickMs: tickMs, play: play };
 })();

@@ -1,4 +1,9 @@
-const ATG = {user_id: 0, chat_id: null, board: null, timer: null, init: '', mode: null, msgs: [], webVer: null, newVer: false, verAt: 0};
+const ATG = {user_id: 0, chat_id: null, board: null, timer: null, init: '', mode: null, msgs: [], webVer: null, newVer: false, verAt: 0, replaying: false};
+// NPC replay ticks: an Altay NPC turn is ~9 moves (median 10 frames),
+// so flat 700ms ticks would run ~7s. Cap the whole replay at this
+// budget instead - the shared stepper shrinks the per-frame tick to
+// fit (floor 300ms), keeping every move visible. Tune here.
+const AL_REPLAY_MAX_MS = 4900;
 const AL_HOW_TO_PLAY_URL = 'https://www.youtube.com/watch?v=siN2PgEhtGA';
 const AL_HOW_TO_PLAY_SEAFARERS_URL = 'https://youtu.be/uc2jhm9Bx8s?si=eE3gEtbIm8kgC2DF&t=344';
 
@@ -77,20 +82,39 @@ async function alSelect(chat_id) {
   ATG.timer = setInterval(alRefresh, 3000);
 }
 async function alRefresh() {
-  if (!ATG.chat_id) return;
+  if (!ATG.chat_id || ATG.replaying) return; // poll must not stomp a replay
   alCheckVer();
   const q = '?chat_id=' + encodeURIComponent(ATG.chat_id) + '&init_data=' + encodeURIComponent(ATG.init);
   const r = await alApi('/api/altay/game' + q);
   if (r.game) { ATG.board = r.game; alRender(); }
 }
 async function alMove(action, extra) {
+  if (ATG.replaying) return; // input locked while the NPC turn ticks through
   const body = Object.assign({chat_id: ATG.chat_id, action: action, init_data: ATG.init}, extra || {});
   const r = await alApi('/api/altay/move', {
     method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)
   });
-  if (r.events) r.events.forEach(e => alLog(e));
   if (r.error) alLog('⛔ ' + r.error);
-  if (r.game) { ATG.board = r.game; ATG.mode = null; alRender(); }
+  if (r.game && r.npc_replay && r.npc_replay.length > 2) {
+    ATG.mode = null;
+    alReplay(r.npc_replay, r.game, r.events || []);
+  } else {
+    if (r.events) r.events.forEach(e => alLog(e));
+    if (r.game) { ATG.board = r.game; ATG.mode = null; alRender(); }
+  }
+}
+// NPC replay ticks: shared stepper (assets/shared/scripts/
+// npc-replay.js) ticks through the server's board snapshots of the
+// NPC turn; ATG.replaying locks input and suppresses the poll.
+// Event lines are logged at the end so the log doesn't spoil the
+// ticks; the frames' own board log grows move by move meanwhile.
+function alReplay(frames, finalBoard, events) {
+  window.NPC_REPLAY.play(frames, finalBoard, {
+    setBoard: b => { ATG.board = b; },
+    render: alRender,
+    maxTotalMs: AL_REPLAY_MAX_MS,
+    onStart: () => { ATG.replaying = true; },
+    onDone: () => { ATG.replaying = false; events.forEach(e => alLog(e)); }});
 }
 function alFactionStyle(faction) {
   // FB-0023: altay-tokens.webp holds the 4 faction settlement icons in
@@ -142,7 +166,7 @@ function alAch(ach, index) {
   const y = Number((ach.sprite || [0, 0])[1]) * 100 / 2;
   const done = ach.done[index];
   const active = ach.active[index];
-  const clickable = ATG.board.can_act && !done && (!ach.active[0] || active);
+  const clickable = ATG.board.can_act && !ATG.replaying && !done && (!ach.active[0] || active);
   const cls = 'atach' + (done ? ' atdone' : '') + (active ? ' atactive' : '') + (clickable ? ' atclick' : '');
   const cost = Object.entries(ach.cost).map(([k, n]) => (ATG.board.resource_icons[k] || k) + n).join(' ');
   // FB-0020: description under each achievement card — title tooltips
@@ -162,8 +186,8 @@ function alAch(ach, index) {
 function alRegion(region, g) {
   const builds = (g.legal.build || []).map(String).includes(String(region.id));
   const attacks = (g.legal.attack || []).some(o => String(o.region) === String(region.id));
-  const canBuild = g.can_act && ATG.mode === 'build' && builds;
-  const canAttack = g.can_act && ATG.mode === 'attack' && attacks;
+  const canBuild = g.can_act && !ATG.replaying && ATG.mode === 'build' && builds;
+  const canAttack = g.can_act && !ATG.replaying && ATG.mode === 'attack' && attacks;
   const cls = 'atregion' + (canBuild ? ' atbuild' : '') + (canAttack ? ' atattack' : '');
   let html = '<div class="' + cls + '" style="top:' + region.pos[1] + '%;left:' + region.pos[0] +
     '%" data-region="' + region.id + '" title="' + escapeHtml(region.name + ' — ' + region.type) + '">';
@@ -249,10 +273,20 @@ function alRender() {
   alRenderLog();
   const names = g.players.map(p => escapeHtml(p.name) + (p.npc ? ' 🤖' : '') +
     ' <b style="color:' + p.color + '">' + p.score + ' VP</b>').join(' · ');
-  turn.innerHTML = g.phase === 'lobby' ? '🏜️ Altay lobby — ' + g.players.length + '/' + (g.max_players || 2) + ' · ' + names :
-    g.phase === 'over' ? '🏆 ' + (g.winner === null ? 'Draw' :
-      escapeHtml((g.players[g.winner] || {}).name || 'Winner')) + ' wins! · ' + names :
-    '🏜️ Turn ' + (g.turn + 1) + ' · ' + names + (g.can_act ? ' · <b>your move</b>' : '');
+  // Frames say can_act (the actor is the NPC, whom a human may play
+  // for); the replay locks input until it settles.
+  const canAct = g.can_act && !ATG.replaying;
+  if (ATG.replaying) {
+    const cur = g.players[g.current];
+    const npc = (cur && cur.npc) ? cur.name : '🤖 NPC'; // final frame's actor is the human
+    turn.innerHTML = escapeHtml(npc) + ' is playing… tap to skip · 🏜️ Turn ' +
+      (g.turn + 1) + ' · ' + names;
+  } else {
+    turn.innerHTML = g.phase === 'lobby' ? '🏜️ Altay lobby — ' + g.players.length + '/' + (g.max_players || 2) + ' · ' + names :
+      g.phase === 'over' ? '🏆 ' + (g.winner === null ? 'Draw' :
+        escapeHtml((g.players[g.winner] || {}).name || 'Winner')) + ' wins! · ' + names :
+      '🏜️ Turn ' + (g.turn + 1) + ' · ' + names + (canAct ? ' · <b>your move</b>' : '');
+  }
   if (ATG.newVer) turn.innerHTML += ' · 🔄 <b>New version — reopen the Mini App</b>';
   players.innerHTML = g.players.map((p, i) => '<div class="atplayer' +
     (i === g.current && g.phase !== 'lobby' ? ' atcurrent' : '') + '">' +
@@ -279,7 +313,7 @@ function alRender() {
     howtoSea.classList.remove('hidden');
     return;
   }
-  if (g.phase === 'over') rematch.classList.remove('hidden');
+  if (g.phase === 'over' && !ATG.replaying) rematch.classList.remove('hidden');
   board.innerHTML = '<div class="atboard">' + g.regions.map(r => alRegion(r, g)).join('') +
     alSeaBadges(g) + '</div>';
   board.querySelectorAll('[data-region]').forEach(el => el.addEventListener('click', () => {
@@ -318,7 +352,7 @@ function alRender() {
         p.played.map(c => alCardCell(c, false, '', p.name)).join('')).join('') + '</div>';
   }
   hand.innerHTML = '<div class="atlabel">Your hand</div>' + (me.hand.length
-    ? me.hand.map((c, i) => alCardCell(c, g.can_act, 'data-hand="' + i + '"')).join('')
+    ? me.hand.map((c, i) => alCardCell(c, canAct, 'data-hand="' + i + '"')).join('')
     : '<span class="atcardback"></span>'.repeat(Math.max(1, me.hand_count)));
   hand.querySelectorAll('[data-hand]').forEach(el => el.addEventListener('click', () => {
     alMove('play', {index: Number(el.dataset.hand)});
@@ -328,7 +362,7 @@ function alRender() {
     b.type = 'button';
     b.className = 'atbtn';
     b.textContent = label;
-    b.disabled = !g.can_act;
+    b.disabled = !canAct;
     b.addEventListener('click', () => {
       // FB-0022: tapping Build/Attack with nothing available used to do
       // nothing at all — explain what is missing instead.
@@ -346,14 +380,14 @@ function alRender() {
   end.type = 'button';
   end.className = 'atbtn';
   end.textContent = '✅ End turn';
-  end.disabled = !g.can_act;
+  end.disabled = !canAct;
   end.addEventListener('click', () => alMove('end'));
   actions.appendChild(end);
   // FB-0022: Buy, Build, Attack and Develop all need what hand cards
   // give you — resources, builds, swords — and end_turn discards all
   // of them, so at the start of every turn the four buttons look dead
   // unless you play cards first. Say so right next to the buttons.
-  if (g.can_act) {
+  if (canAct) {
     const res = Object.values(me.resources || {}).reduce((a, n) => a + n, 0);
     const hint = document.createElement('div');
     hint.className = 'athint';
@@ -364,7 +398,7 @@ function alRender() {
   }
   // Real achievements: Engineering (trash 1 card to draw 1) and
   // Mathematics (discard 1 card to draw 1) are usable once per turn.
-  if (g.can_act && !me.tech_used) {
+  if (canAct && !me.tech_used) {
     const usable = (me.achievements || []).filter(a => a === 'engineering' || a === 'mathematics');
     if (usable.length && (me.hand || []).length) {
       const row = document.createElement('div');
@@ -382,7 +416,7 @@ function alRender() {
       actions.appendChild(row);
     }
   }
-  if (g.seafarers && g.can_act) {
+  if (g.seafarers && canAct) {
     const seaRow = document.createElement('div');
     seaRow.className = 'atrow';
     const shipwright = alHandIndex('shipwright');
@@ -443,17 +477,17 @@ function alRender() {
   market.innerHTML = '<div class="atlabel">Market — buy once per turn</div>' + (g.market || []).map(c => {
     const affordable = Object.entries(c.cost || {}).every(([k, n]) => (me.resources[k] || 0) >= n);
     const bought = (me.bought || []).includes(c.id);
-    const clickable = g.can_act && affordable && !bought;
+    const clickable = canAct && affordable && !bought;
     return alCardCell(c, clickable, 'data-buy="' + escapeHtml(c.id) + '"');
   }).join('');
   market.querySelectorAll('[data-buy]').forEach(el => el.addEventListener('click', () => {
-    if (!g.can_act) return;
+    if (!canAct) return;
     alMove('buy', {card: el.dataset.buy});
   }));
   achievements.innerHTML = '<div class="atlabel">Achievements — click to invest one resource</div>' +
     (g.achievements || []).map(a => alAch(a, g.me === null ? 0 : g.me)).join('');
   achievements.querySelectorAll('[data-ach]').forEach(el => el.addEventListener('click', () => {
-    if (!g.can_act) return;
+    if (!canAct) return;
     alMove('develop', {achievement: el.dataset.ach});
   }));
 }

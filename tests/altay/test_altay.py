@@ -268,7 +268,7 @@ class AltayEngineTests(unittest.TestCase):
         self.assertIn("★ VP", js)
         with open(os.path.join(ROOT, "assets", "shared", "flip7.html"), encoding="utf-8") as f:
             html = f.read()
-        self.assertIn("altay.js?v=9", html)
+        self.assertIn("altay.js?v=10", html)
 
     def test_market_limits_and_costs(self):
         game, events = self.new_game()
@@ -670,7 +670,7 @@ class AltayEngineTests(unittest.TestCase):
         base = ROOT
         with open(os.path.join(ROOT, "assets", "shared", "flip7.html"), encoding="utf-8") as f:
             html = f.read()
-        self.assertIn('src="/assets/altay/scripts/altay.js?v=9"', html)
+        self.assertIn('src="/assets/altay/scripts/altay.js?v=10"', html)
         self.assertIn("url(/assets/altay/images/altay-markers.webp?v=", html)
         with open(os.path.join(ROOT, "assets", "altay", "scripts", "altay.js"), encoding="utf-8") as f:
             js = f.read()
@@ -989,6 +989,101 @@ class AltayNpcAutoplayTests(unittest.TestCase):
         self.assertIn(game["winner"], (0, 1))
         self.assertEqual(len(game["scores"]), 2)
         json.dumps(game)
+
+    def test_npc_replay_frames_tick_through_turn(self):
+        # Replay ticks: on_step fires before the first NPC move and
+        # after each play/attack/build/develop/buy/end, never on a
+        # human turn. (Exact move count varies with hash seed, so
+        # assert the shape, not a number.)
+        game = altay.new_game(7, 42, "Ada")
+        self.assertIsNone(altay.join_game(game, -2, "🤖 NPC"))
+        game["players"][1]["npc"] = True
+        random.seed(15)
+        self.assertIsNone(altay.start_game(game, []))
+        frames = []
+
+        def snap(gg):
+            frames.append((gg["current"], gg["turn"],
+                           tuple(len(p["hand"]) for p in gg["players"]),
+                           tuple(len(p["played"]) for p in gg["players"])))
+
+        altay.autoplay_npcs(game, [], on_step=snap)
+        self.assertEqual(frames, [])  # human to act: nothing to tick
+        random.seed(5015)
+        events = []
+        self.assertIsNone(altay.end_turn(game, 0, events))
+        altay.autoplay_npcs(game, events, on_step=snap)
+        self.assertGreaterEqual(len(frames), 8)  # a full NPC turn
+        # Opening frame: NPC to move, nothing played yet.
+        self.assertEqual(frames[0][0], 1)
+        self.assertEqual(frames[0][3], (0, 0))
+        # Second frame: the first card is down.
+        self.assertEqual(frames[1][3], (0, 1))
+        # Final frame is the settled state, back to Ada.
+        self.assertEqual(frames[-1], (game["current"], game["turn"],
+                                      tuple(len(p["hand"])
+                                            for p in game["players"]),
+                                      tuple(len(p["played"])
+                                            for p in game["players"])))
+        self.assertEqual(game["current"], 0)
+
+    def test_npc_replay_frames_are_snapshots_not_views(self):
+        # Bot-level: frames from altay_api_move are board_json
+        # snapshots; later moves must not rewrite earlier frames, and
+        # the last frame equals the final board.
+        import copy
+        from unittest.mock import patch
+        import bot as BOT
+
+        state = {"altay": {}}
+        game = altay.new_game(7, 42, "Ada")
+        state["altay"]["7"] = game
+        self.assertIsNone(BOT.add_npc("altay", game))
+        with patch.object(BOT, "send_board", return_value={"ok": False}):
+            random.seed(15)
+            _, err = BOT.altay_api_move(state, 7, 42, {"action": "start"})
+            self.assertIsNone(err)
+            replay = []
+            random.seed(5015)
+            _, err = BOT.altay_api_move(state, 7, 42, {"action": "end"},
+                                        replay=replay)
+            self.assertIsNone(err)
+        self.assertGreater(len(replay), 2)
+        self.assertEqual(replay[0]["current"], 1)
+        self.assertEqual(replay[0]["actor"], 1)
+        self.assertEqual(replay[-1], BOT.altay_board_json(game, 42))
+        self.assertEqual(replay[-1]["current"], 0)
+        frozen = copy.deepcopy(replay)
+        # Play on: Ada ends again and the NPC takes another turn;
+        # earlier frames must not mutate with the live game (board
+        # log/market/regions reference live structures, hence the
+        # deepcopy snapshotter).
+        with patch.object(BOT, "send_board", return_value={"ok": False}):
+            _, err = BOT.altay_api_move(state, 7, 42, {"action": "end"})
+            self.assertIsNone(err)
+        self.assertEqual(replay, frozen)
+
+    def test_npc_replay_adaptive_pacing_wired(self):
+        # Altay turns run ~10 frames, so the client caps the whole
+        # replay via the shared stepper's opt-in maxTotalMs instead of
+        # flat 700ms ticks; the constant lives in altay.js to tune.
+        with open(os.path.join(ROOT, "assets", "altay", "scripts",
+                               "altay.js"), encoding="utf-8") as f:
+            js = f.read()
+        self.assertIn("window.NPC_REPLAY.play", js)
+        self.assertIn("npc_replay", js)
+        self.assertIn("AL_REPLAY_MAX_MS = 4900", js)
+        self.assertIn("maxTotalMs: AL_REPLAY_MAX_MS", js)
+        self.assertIn("is playing… tap to skip", js)
+        with open(os.path.join(ROOT, "assets", "shared", "scripts",
+                               "npc-replay.js"), encoding="utf-8") as f:
+            shared = f.read()
+        self.assertIn("maxTotalMs", shared)
+        self.assertIn("MIN_TICK_MS = 300", shared)
+        # No maxTotalMs -> flat TICK_MS: Yahtzee/Popcorn/Artichokes
+        # pacing is unchanged by the adaptive option.
+        self.assertIn("if (!maxTotalMs || count <= 0) return TICK_MS;",
+                      shared)
 
     def test_all_npc_games_finish(self):
         cases = [(2, False, 0), (2, False, 1), (2, True, 1),

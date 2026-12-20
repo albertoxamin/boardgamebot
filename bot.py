@@ -51,7 +51,7 @@ STATE_FILE = os.environ.get("FLIP7_STATE") or os.path.join(
 #                     -> legacy Telegram HTML5 Game; currently unused (no
 #                     /play command sends a game message)
 WEB_URL = os.environ.get("FLIP7_WEB_URL", "")
-WEB_VER = 179
+WEB_VER = 180
 GAME_URL = os.environ.get("FLIP7_GAME_URL", "")
 GAME_SHORT_NAME = os.environ.get("FLIP7_GAME_SHORT_NAME", "")
 # Mini App assets: per-game scripts in assets/<game>/scripts/, per-game
@@ -8324,9 +8324,15 @@ def altay_keyboard(g):
     return kb or None
 
 
-def altay_render(g, events=None):
+def altay_render(g, events=None, replay=None, viewer_id=None):
     ev = events if events is not None else []
-    AL.autoplay_npcs(g, ev)  # FB-0302: the NPC plays by itself
+    if replay is None:
+        AL.autoplay_npcs(g, ev)  # FB-0302: the NPC plays by itself
+    else:
+        # Replay ticks: snapshot the board after each NPC move so the
+        # Mini App can tick through the turn (see autoplay_npcs).
+        AL.autoplay_npcs(g, ev, on_step=_replay_snapshotter(
+            replay, _altay_board_json, viewer_id))
     lines = [html.escape(event) for event in ev[-14:]]
     if g["phase"] == "playing":
         p = g["players"][g["current"]]
@@ -8487,6 +8493,13 @@ def handle_altay(state, msg, cmd, text, uid, name):
 def altay_board_json(g, viewer_id=None):
     if g["phase"] == "playing" and _is_npc(g["players"][g["current"]]):
         altay_render(g, [])  # FB-0302: unstick an NPC turn on poll
+    return _altay_board_json(g, viewer_id)
+
+
+def _altay_board_json(g, viewer_id=None):
+    """Pure board snapshot, no NPC unstick - replay frames are taken
+    mid-autoplay, when the actor IS the NPC, so the unstick in
+    altay_board_json would re-enter autoplay."""
     board = AL.board_json(g, viewer_id)
     me = next((i for i, p in enumerate(g["players"]) if p["user_id"] == viewer_id), None)
     actor = g["current"] if g["phase"] == "playing" else None
@@ -8509,7 +8522,7 @@ def altay_board_json(g, viewer_id=None):
     return board
 
 
-def altay_api_move(state, chat_id, user_id, body):
+def altay_api_move(state, chat_id, user_id, body, replay=None):
     g = altay_get(state, chat_id)
     if not g:
         return [], "no Altay game in that chat"
@@ -8583,7 +8596,7 @@ def altay_api_move(state, chat_id, user_id, body):
         if err:
             return [], err
     g["sel"] = None
-    altay_render(g, ev)
+    altay_render(g, ev, replay=replay, viewer_id=user_id)
     return ev, None
 
 
@@ -12883,13 +12896,21 @@ def start_web_server(state):
                         chat_id = int(str(start_param)[len("altay"):])
                     except ValueError:
                         pass
+                replay = []
                 with STATE_LOCK:
-                    events, err = altay_api_move(state, chat_id, uid, body)
+                    events, err = altay_api_move(state, chat_id, uid, body,
+                                                 replay=replay)
                     g = altay_get(state, chat_id)
                     board = altay_board_json(g, uid) if g else None
                     save_state(state)
-                return self._send(200 if not err else 400,
-                                  {"ok": not err, "error": err, "events": events, "game": board})
+                resp = {"ok": not err, "error": err, "events": events,
+                        "game": board}
+                if len(replay) > 2:
+                    # NPC replay ticks: board snapshots after each NPC
+                    # move; the last one equals "game". Two frames or
+                    # fewer is a single-action turn - no pause for it.
+                    resp["npc_replay"] = replay
+                return self._send(200 if not err else 400, resp)
             if path in ("/api/blackflag/create", "/api/blackflag/move"):
                 try:
                     body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))

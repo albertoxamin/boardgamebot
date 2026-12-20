@@ -1647,17 +1647,27 @@ def _npc_move(game, player_index, events, rng):
     return _npc_try([lambda ev: end_turn(game, player_index, ev, rng)], events, game)
 
 
-def autoplay_npcs(game, events=None, rng=None):
+def autoplay_npcs(game, events=None, rng=None, on_step=None):
     """Play NPC turns until a human must act or the game ends (FB-0302).
 
     Altay has no pending/reaction decisions: the actor is always
     game["current"] while phase == "playing", so this simply keeps
     making one legal move for the current player while that player is
-    an NPC. Events go to the passed list and to game["logs"]."""
+    an NPC. Events go to the passed list and to game["logs"].
+
+    Replay ticks (as Yahtzee, 50ce78c): when on_step is given it is
+    called with the game once before the first NPC move (the
+    NPC-to-move frame), then after each distinct move - card played,
+    attack, build, technology/trade, develop, buy, end of turn - so
+    the caller can snapshot the board and the Mini App can tick
+    through the turn instead of seeing 3-10 moves land as one jump
+    cut. The last call sees the final state. on_step must not mutate
+    the game."""
     rng = rng or random
     events = events if events is not None else []
     _normalize(game)
     guard = 0
+    started = False
     while game.get("phase") == "playing":
         index = game.get("current", 0)
         if not 0 <= index < len(game["players"]) or not _is_npc_player(game["players"][index]):
@@ -1665,8 +1675,13 @@ def autoplay_npcs(game, events=None, rng=None):
         guard += 1
         if guard > 20000:  # an all-NPC game is ~10 moves per turn; never loop forever
             break
+        if on_step is not None and not started:
+            started = True
+            on_step(game)  # opening frame: NPC to move, nothing done yet
         if not _npc_move(game, index, events, rng):
             break
+        if on_step is not None:
+            on_step(game)
     return game
 
 

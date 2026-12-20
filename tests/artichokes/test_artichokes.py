@@ -542,7 +542,7 @@ def test_artichokes_cards_not_crushed_by_altay_css():
     js = open(os.path.join(ROOT, "assets", "artichokes", "scripts", "artichokes.js")).read()
     assert "artichokes_cards/'" in js
     import bot as BOT
-    assert BOT.WEB_VER == 179
+    assert BOT.WEB_VER == 180
 
 
 def test_no_shared_js_globals_between_games():
@@ -673,11 +673,11 @@ def test_npc_replay_frames_are_snapshots_not_views():
 
 def test_npc_replay_shared_stepper_wired():
     # The stepper lives in assets/shared/scripts/npc-replay.js, loaded
-    # before every game script; Yahtzee/Popcorn/Artichokes all drive
-    # it through window.NPC_REPLAY with per-game hooks.
+    # before every game script; Yahtzee/Popcorn/Artichokes/Altay all
+    # drive it through window.NPC_REPLAY with per-game hooks.
     html = open(os.path.join(ROOT, "assets", "shared", "flip7.html")).read()
     shared = html.index("shared/scripts/npc-replay.js")
-    for game in ("yahtzee", "artichokes", "popcorn"):
+    for game in ("yahtzee", "artichokes", "popcorn", "altay"):
         assert shared < html.index(f"{game}/scripts/{game}.js"), game
         js = open(os.path.join(ROOT, "assets", game, "scripts",
                                f"{game}.js")).read()

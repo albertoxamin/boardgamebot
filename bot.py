@@ -51,7 +51,7 @@ STATE_FILE = os.environ.get("FLIP7_STATE") or os.path.join(
 #                     -> legacy Telegram HTML5 Game; currently unused (no
 #                     /play command sends a game message)
 WEB_URL = os.environ.get("FLIP7_WEB_URL", "")
-WEB_VER = 182
+WEB_VER = 183
 GAME_URL = os.environ.get("FLIP7_GAME_URL", "")
 GAME_SHORT_NAME = os.environ.get("FLIP7_GAME_SHORT_NAME", "")
 # Mini App assets: per-game scripts in assets/<game>/scripts/, per-game
@@ -6437,6 +6437,13 @@ def harvest_api_move(state, chat_id, user_id, body, replay=None):
     g = harvest_get(state, chat_id)
     if not g: return [], "no Harvest game in that chat"
     action = body.get("action"); ev=[]
+    # Replay ticks: solo Mayor Gairy resolves inside the human's
+    # move, so the snapshotter is threaded into the move itself
+    # (harvest_render's autoplay then only adds NPC-seat frames,
+    # which a solo game never has - the two never overlap).
+    on_step = (_replay_snapshotter(replay, _harvest_board_json,
+                                   user_id)
+               if replay is not None else None)
     if action == "join":
         if g["phase"] != "lobby": return [], "already started"
         if any(p["user_id"]==user_id for p in g["players"]): return ev, None
@@ -6459,17 +6466,19 @@ def harvest_api_move(state, chat_id, user_id, body, replay=None):
             idx = int(body.get("index", 0))
         except (TypeError, ValueError):
             return [], "invalid sunrise index"
-        err = HV.pick_sunrise(g, actor, idx)
+        err = HV.pick_sunrise(g, actor, idx, on_step=on_step)
         if err: return [], err
     elif action == "place":
         actor = harvest_actor_idx(g, user_id)
         if actor is None: return [], "not your turn"
-        err = HV.place_wheelbarrow(g, actor, str(body.get("space_id","")))
+        err = HV.place_wheelbarrow(g, actor, str(body.get("space_id","")),
+                                  on_step=on_step)
         if err: return [], err
     elif action == "act":
         actor = harvest_actor_idx(g, user_id)
         if actor is None: return [], "not your turn"
-        err = HV.apply_action(g, actor, str(body.get("choice","")))
+        err = HV.apply_action(g, actor, str(body.get("choice","")),
+                              on_step=on_step)
         if err: return [], err
     elif action == "rematch":
         return rematch_game(state, "harvest", chat_id, user_id)

@@ -636,7 +636,8 @@ def _apply_farmhouse(g, p, rng=None):
                 7: "fh_choice", 8: "fh_field"}[fh]
     return None
 
-def pick_sunrise(g, player_index, display_index, rng=None):
+def pick_sunrise(g, player_index, display_index, rng=None,
+                 on_step=None):
     rng = rng or random.Random()
     if g.get("phase") != "sunrise":
         return "Not sunrise phase."
@@ -676,9 +677,10 @@ def pick_sunrise(g, player_index, display_index, rng=None):
                         "resume_turn_index": resume}
         _auto_advance(g, rng)
         return None
-    return _advance_sunrise(g, rng)
+    return _advance_sunrise(g, rng, on_step)
 
-def _finish_sunrise_pending(g, player_index, pnd, rng):
+def _finish_sunrise_pending(g, player_index, pnd, rng,
+                            on_step=None):
     """A sunrise pending (farmhouse/Rose) is done: run Rose next if
     queued, else resume the sunrise order."""
     resume = pnd.get("resume_turn_index", g["turn_index"] + 1)
@@ -689,14 +691,15 @@ def _finish_sunrise_pending(g, player_index, pnd, rng):
         _auto_advance(g, rng)
         return None
     g["turn_index"] = resume
-    return _resume_sunrise(g, rng)
+    return _resume_sunrise(g, rng, on_step)
 
-def _done_pending(g, player_index, pnd, rng):
+def _done_pending(g, player_index, pnd, rng, on_step=None):
     if pnd.get("resume_turn_index") is not None:
-        return _finish_sunrise_pending(g, player_index, pnd, rng)
-    return _after_action(g, player_index, rng)
+        return _finish_sunrise_pending(g, player_index, pnd, rng,
+                                       on_step)
+    return _after_action(g, player_index, rng, on_step)
 
-def _advance_sunrise(g, rng):
+def _advance_sunrise(g, rng, on_step=None):
     g["turn_index"] += 1
     if g["turn_index"] >= len(g["turn_order"]):
         g["phase"] = "placement"
@@ -711,15 +714,15 @@ def _advance_sunrise(g, rng):
             # otherwise he acts after each player placement
             # (_after_action).
             if gairy["sunrise"]["value"] < g["players"][0]["sunrise"]["value"]:
-                _gairy_turn(g, rng)
+                _gairy_turn(g, rng, on_step)
     _auto_advance(g, rng)
     return None
 
-def _resume_sunrise(g, rng):
+def _resume_sunrise(g, rng, on_step=None):
     g["pending"] = None
     g["phase"] = "sunrise"
     g["turn_index"] -= 1  # _advance_sunrise steps to resume_turn_index
-    return _advance_sunrise(g, rng)
+    return _advance_sunrise(g, rng, on_step)
 
 ACTION_SPACES = [
 
@@ -766,15 +769,30 @@ def _gairy_target(g, tile):
             return sid
     return None
 
-def _gairy_turn(g, rng=None):
+def _gairy_turn(g, rng=None, on_step=None):
     """Mayor Gairy's turn (solo): reveal 2 Gairy tiles, blocking an
     action space with each. A tile whose section has no open space
     draws a replacement. Visiting the Workshop also reveals a
-    building into the workshop display."""
+    building into the workshop display.
+
+    Replay ticks (as autoplay_npcs): Gairy resolves inside the
+    human's own move, so the move's on_step is threaded here. It is
+    called once before his first tile (the player's placement /
+    placement-begin frame, nothing blocked yet), then after each
+    space he blocks, with the Workshop building reveal as its own
+    frame - so the Mini App ticks through his turn instead of the
+    blocks landing instantly. Replacement draws (full section)
+    get no frame of their own: late in a round they can cycle
+    through most of his deck, and they still land in the next
+    frame's revealed pile and log.
+    on_step must not mutate the game; outcomes are identical with
+    or without it."""
     rng = rng or random.Random()
     gairy = g.get("gairy")
     if not gairy or gairy.get("wheelbarrows_left", 0) <= 0:
         return
+    if on_step is not None:
+        on_step(g)  # opening frame: Gairy to act, nothing blocked yet
     labels = {sid: label for sid, label, _ in ACTION_SPACES}
     for _ in range(min(GAIRY_TILES_PER_TURN,
                        gairy["wheelbarrows_left"])):
@@ -802,6 +820,8 @@ def _gairy_turn(g, rng=None):
             g["events"].append(
                 f"\U0001f42e Mayor Gairy ({tile['label']}) blocked "
                 f"{labels.get(target, target)}.")
+            if on_step is not None:
+                on_step(g)  # this space is now blocked
             if tile["section"] == "workshop" and len(
                     g.get("workshop", [])) > 4:
                 revealed = g["workshop"].pop()
@@ -809,10 +829,14 @@ def _gairy_turn(g, rng=None):
                 g["events"].append(
                     f"\U0001f42e Gairy's workshop visit revealed "
                     f"{revealed['name']} in the workshop.")
+                if on_step is not None:
+                    on_step(g)  # building revealed into the display
             break
         if not placed:
             g["events"].append(
                 "\U0001f42e Mayor Gairy could not block any space.")
+            if on_step is not None:
+                on_step(g)
             break
 
 def available_spaces(g, player_index):
@@ -832,7 +856,8 @@ def available_spaces(g, player_index):
             res.append({"id": sid, "label": label, "kind": kind})
     return res
 
-def place_wheelbarrow(g, player_index, space_id, rng=None):
+def place_wheelbarrow(g, player_index, space_id, rng=None,
+                      on_step=None):
     rng = rng or random.Random()
     if g.get("phase") != "placement":
         return "Not placement phase."
@@ -859,22 +884,24 @@ def place_wheelbarrow(g, player_index, space_id, rng=None):
     cur["wheelbarrows_left"] -= 1
     g["events"].append(f"🚜 {cur['name']} placed a wheelbarrow on {dict((s,l) for s,l,_ in ACTION_SPACES)[space_id]}.")
 
-    return _resolve_space(g, player_index, space_id, kind, rng)
+    return _resolve_space(g, player_index, space_id, kind, rng,
+                          on_step)
 
-def _resolve_space(g, player_index, space_id, kind, rng):
+def _resolve_space(g, player_index, space_id, kind, rng,
+                   on_step=None):
     cur = g["players"][player_index]
     if space_id == "gs_fert":
         gain = min(1, MAX_FERTILIZER - cur["fertilizer"])
         cur["fertilizer"] += gain
         g["events"].append(f"🧪 {cur['name']} gained +{gain} fertilizer.")
-        return _after_action(g, player_index, rng)
+        return _after_action(g, player_index, rng, on_step)
     if space_id == "gs_water":
         if not _can_pay_coins(cur, 1):
             return "Need 1 coin."
         _pay_coins(cur, 1)
         cur["water"] = cur["bucket_cap"]
         g["events"].append(f"💧 {cur['name']} filled their bucket ({cur['water']}).")
-        return _after_action(g, player_index, rng)
+        return _after_action(g, player_index, rng, on_step)
     if space_id == "gs_seed":
         g["phase"] = "pending"
         g["pending"] = {"kind": "buy_seed", "player": player_index}
@@ -896,19 +923,19 @@ def _resolve_space(g, player_index, space_id, kind, rng):
         tile = g["market_row"][slot] if slot < len(g["market_row"]) else None
         if not tile:
             g["events"].append(f"🧺 Market slot empty for {cur['name']}.")
-            return _after_action(g, player_index, rng)
+            return _after_action(g, player_index, rng, on_step)
         ev = _apply_effect(cur, tile.get("effect", {}), g)
         g["events"].append(f"🧺 {cur['name']} took market tile {tile['label']}" + (f" ({', '.join(ev)})" if ev else "") + ".")
 
         g["market_row"].pop(slot)
-        return _after_action(g, player_index, rng)
+        return _after_action(g, player_index, rng, on_step)
     if space_id == "trading":
         g["phase"] = "pending"
         g["pending"] = {"kind": "trading_pay", "player": player_index}
         return None
     return "Unknown space."
 
-def _after_action(g, player_index, rng):
+def _after_action(g, player_index, rng, on_step=None):
 
     g["phase"] = "placement"
     g["pending"] = None
@@ -917,7 +944,7 @@ def _after_action(g, player_index, rng):
     # blocks spaces (his opening turn, when his sunrise is lower,
     # already ran at placement start).
     if g.get("gairy"):
-        _gairy_turn(g, rng)
+        _gairy_turn(g, rng, on_step)
 
     n = len(g["turn_order"])
     for step in range(1, n + 1):
@@ -1303,7 +1330,8 @@ def _has_tendable_any(p):
                     return True
     return False
 
-def apply_action(g, player_index, action_id, rng=None):
+def apply_action(g, player_index, action_id, rng=None,
+                 on_step=None):
     rng = rng or random.Random()
     pnd = g.get("pending")
     if not pnd:
@@ -1348,7 +1376,7 @@ def apply_action(g, player_index, action_id, rng=None):
         if action_id == "fh:coin":
             p["coins"] += 1
             g["events"].append(f"🏡 {p['name']} took +1 coin (farmhouse).")
-            return _finish_sunrise_pending(g, player_index, pnd, rng)
+            return _finish_sunrise_pending(g, player_index, pnd, rng, on_step)
         if action_id.startswith("fh:build:"):
             bi = int(action_id.split(":")[2])
             if bi < 0 or bi >= len(g.get("workshop", [])[:4]):
@@ -1366,7 +1394,7 @@ def apply_action(g, player_index, action_id, rng=None):
         return "Invalid action."
     if kind == "fh_upgrade":
         if action_id == "fh:skip":
-            return _finish_sunrise_pending(g, player_index, pnd, rng)
+            return _finish_sunrise_pending(g, player_index, pnd, rng, on_step)
         if action_id.startswith("fh:upg:"):
             src = action_id.split(":")[2]
             mapping = {"wheat": "strawberry", "strawberry": "blueberry_bush",
@@ -1378,7 +1406,7 @@ def apply_action(g, player_index, action_id, rng=None):
             g["events"].append(
                 f"🏡 {p['name']} upgraded {src.replace('_', ' ')} seed "
                 f"to {mapping[src].replace('_', ' ')} (farmhouse).")
-            return _finish_sunrise_pending(g, player_index, pnd, rng)
+            return _finish_sunrise_pending(g, player_index, pnd, rng, on_step)
         return "Invalid action."
     if kind == "fh_choice":
         if action_id == "fh:water":
@@ -1386,15 +1414,15 @@ def apply_action(g, player_index, action_id, rng=None):
                 return "Not enough coins."
             p["water"] = min(p["bucket_cap"], p["water"] + 1)
             g["events"].append(f"🏡 {p['name']} paid 1 coin for +1 water (farmhouse).")
-            return _finish_sunrise_pending(g, player_index, pnd, rng)
+            return _finish_sunrise_pending(g, player_index, pnd, rng, on_step)
         if action_id == "fh:fert":
             p["fertilizer"] = min(MAX_FERTILIZER, p["fertilizer"] + 2)
             g["events"].append(f"🏡 {p['name']} gained +2 fertilizer (farmhouse).")
-            return _finish_sunrise_pending(g, player_index, pnd, rng)
+            return _finish_sunrise_pending(g, player_index, pnd, rng, on_step)
         return "Invalid action."
     if kind == "fh_field":
         if action_id == "fh:skip":
-            return _finish_sunrise_pending(g, player_index, pnd, rng)
+            return _finish_sunrise_pending(g, player_index, pnd, rng, on_step)
         if action_id in ("field:plant", "field:tend", "field:harvest"):
             g["pending"] = {"kind": "fields", "player": player_index,
                             "actions_left": 1,
@@ -1405,7 +1433,7 @@ def apply_action(g, player_index, action_id, rng=None):
     if kind == "buy_seed":
         if action_id == "pass":
             g["events"].append(f"🧺 {p['name']} bought nothing.")
-            return _after_action(g, player_index, rng)
+            return _after_action(g, player_index, rng, on_step)
         if action_id.startswith("buy:"):
             s = action_id.split(":",1)[1]
             if s not in SEEDS: return "Unknown seed."
@@ -1413,7 +1441,7 @@ def apply_action(g, player_index, action_id, rng=None):
             if not _pay_coins(p, cost): return "Not enough coins."
             p["seeds"][s] += 1
             g["events"].append(f"🌱 {p['name']} bought {s.replace('_',' ')} seed.")
-            return _after_action(g, player_index, rng)
+            return _after_action(g, player_index, rng, on_step)
         return "Invalid action."
 
     if kind == "fields_bonus":
@@ -1437,7 +1465,7 @@ def apply_action(g, player_index, action_id, rng=None):
         keep = {"resume_turn_index": pnd.get("resume_turn_index"),
                 "then_rose": pnd.get("then_rose")}
         if action_id == "done":
-            return _done_pending(g, player_index, pnd, rng)
+            return _done_pending(g, player_index, pnd, rng, on_step)
         if action_id == "field:plant":
             g["pending"] = {"kind": "plant_pick", "player": player_index, "actions_left": pnd.get("actions_left",1), "free": False, **keep}
             return None
@@ -1450,7 +1478,7 @@ def apply_action(g, player_index, action_id, rng=None):
             _do_harvest(g, p)
             pnd["actions_left"] -= 1
             if pnd["actions_left"] <= 0:
-                return _done_pending(g, player_index, pnd, rng)
+                return _done_pending(g, player_index, pnd, rng, on_step)
             g["pending"] = pnd
             return None
         return "Invalid action."
@@ -1497,9 +1525,9 @@ def apply_action(g, player_index, action_id, rng=None):
             if pnd.get("free"):
 
                 g["pending"] = None
-                return _after_action(g, player_index, rng)
+                return _after_action(g, player_index, rng, on_step)
             if pnd2["actions_left"] <= 0:
-                return _done_pending(g, player_index, pnd, rng)
+                return _done_pending(g, player_index, pnd, rng, on_step)
             g["pending"] = pnd2
             return None
         return "Invalid action."
@@ -1541,10 +1569,10 @@ def apply_action(g, player_index, action_id, rng=None):
                 return "That crop cannot be tended."
             if pnd.get("free"):
                 g["pending"] = None
-                return _after_action(g, player_index, rng)
+                return _after_action(g, player_index, rng, on_step)
             left = pnd.get("actions_left",1) - 1
             if left <= 0:
-                return _done_pending(g, player_index, pnd, rng)
+                return _done_pending(g, player_index, pnd, rng, on_step)
             g["pending"] = {"kind":"fields","player":player_index,"actions_left":left,
                             "resume_turn_index": pnd.get("resume_turn_index"),
                             "then_rose": pnd.get("then_rose")}
@@ -1553,13 +1581,13 @@ def apply_action(g, player_index, action_id, rng=None):
 
     if kind == "workshop":
         if action_id == "done":
-            return _after_action(g, player_index, rng)
+            return _after_action(g, player_index, rng, on_step)
         if action_id == "ws:bucket":
             if p["bucket_cap"] >= 6: return "Bucket maxed."
             if not _pay_coins(p, 1): return "Not enough coins."
             p["bucket_cap"] += 1
             g["events"].append(f"🪣 {p['name']} upgraded bucket to {p['bucket_cap']}.")
-            return _after_action(g, player_index, rng)
+            return _after_action(g, player_index, rng, on_step)
         if action_id == "ws:clear":
             if not _can_pay_coins(p, 2): return "Not enough coins."
             if not _has_forest(p): return "No forest."
@@ -1578,12 +1606,12 @@ def apply_action(g, player_index, action_id, rng=None):
     if kind == "rose":
         resume = pnd.get("resume_turn_index", g["turn_index"] + 1)
         if action_id == "rose:skip":
-            return _finish_sunrise_pending(g, player_index, pnd, rng)
+            return _finish_sunrise_pending(g, player_index, pnd, rng, on_step)
         if action_id == "rose:bucket":
             if p["bucket_cap"] >= 6: return "Bucket maxed."
             p["bucket_cap"] += 1
             g["events"].append(f"🪣 {p['name']} upgraded bucket to {p['bucket_cap']} (Rose).")
-            return _finish_sunrise_pending(g, player_index, pnd, rng)
+            return _finish_sunrise_pending(g, player_index, pnd, rng, on_step)
         if action_id == "rose:clear":
             if not _has_forest(p): return "No forest."
             g["pending"] = {"kind": "rose_clear", "player": player_index, "resume_turn_index": resume}
@@ -1611,7 +1639,7 @@ def apply_action(g, player_index, action_id, rng=None):
             _clear_forest_at(p, r, c)
             p["forests_cleared"] = p.get("forests_cleared", 0) + 1
             g["events"].append(f"🪓 {p['name']} cleared a forest (Rose, no die).")
-            return _finish_sunrise_pending(g, player_index, pnd, rng)
+            return _finish_sunrise_pending(g, player_index, pnd, rng, on_step)
         return "Invalid action."
 
     if kind == "clear_forest":
@@ -1629,7 +1657,7 @@ def apply_action(g, player_index, action_id, rng=None):
             reward = rng.choice(FOREST_DIE)
             ev = _apply_effect(p, reward, g)
             g["events"].append(f"🪓 {p['name']} cleared a forest and rolled reward: {', '.join(ev) or 'nothing'}.")
-            return _after_action(g, player_index, rng)
+            return _after_action(g, player_index, rng, on_step)
         return "Invalid action."
 
     if kind == "build_pick_plot":
@@ -1661,13 +1689,13 @@ def apply_action(g, player_index, action_id, rng=None):
             p["buildings"].append(dict(b))
             g["workshop"].pop(bi)
             g["events"].append(f"🏗️ {p['name']} built {b['name']}.")
-            return _done_pending(g, player_index, pnd, rng)
+            return _done_pending(g, player_index, pnd, rng, on_step)
         return "Invalid action."
 
     if kind == "trading_pay":
         if action_id == "cancel":
             g["events"].append(f"↩️ {p['name']} cancelled Trading Post.")
-            return _after_action(g, player_index, rng)
+            return _after_action(g, player_index, rng, on_step)
         if action_id == "pay:seed":
             if sum(p["seeds"].values()) <= 0: return "No seeds."
             g["pending"] = {"kind":"trading_pay_seed","player":player_index}
@@ -1701,7 +1729,7 @@ def apply_action(g, player_index, action_id, rng=None):
 
     if kind == "trading_action":
         if action_id == "done":
-            return _after_action(g, player_index, rng)
+            return _after_action(g, player_index, rng, on_step)
         if action_id == "ta:fields":
             g["pending"] = {"kind":"ta_fields","player":player_index}
             return None
@@ -1729,12 +1757,12 @@ def apply_action(g, player_index, action_id, rng=None):
             p["seeds"][dst] += 1
             p["coins"] += 1
             g["events"].append(f"⬆️ {p['name']} upgraded {src.replace('_',' ')} to {dst.replace('_',' ')} and gained 1 coin.")
-            return _after_action(g, player_index, rng)
+            return _after_action(g, player_index, rng, on_step)
         return "Invalid action."
 
     if kind == "ta_fields":
         if action_id == "done":
-            return _after_action(g, player_index, rng)
+            return _after_action(g, player_index, rng, on_step)
         if action_id == "field:plant":
             g["pending"] = {"kind":"plant_pick_free","player":player_index}
             return None
@@ -1745,7 +1773,7 @@ def apply_action(g, player_index, action_id, rng=None):
         if action_id == "field:harvest":
             if not _has_any_crop(p): return "No crops."
             _do_harvest(g, p)
-            return _after_action(g, player_index, rng)
+            return _after_action(g, player_index, rng, on_step)
         return "Invalid action."
 
     if kind == "plant_pick_free":
@@ -1771,7 +1799,7 @@ def apply_action(g, player_index, action_id, rng=None):
             p["seeds"][s] -= 1
             _place_crop(p, s, r, c)
             g["events"].append(f"🌱 {p['name']} planted {s.replace('_',' ')} (Trading Post).")
-            return _after_action(g, player_index, rng)
+            return _after_action(g, player_index, rng, on_step)
         return "Invalid action."
 
     if kind == "tend_pick_free":
@@ -1799,7 +1827,7 @@ def apply_action(g, player_index, action_id, rng=None):
                 g["events"].append(f"🌿 {p['name']} tended {crop} (free, +{added}).")
             else:
                 return "Cannot tend that."
-            return _after_action(g, player_index, rng)
+            return _after_action(g, player_index, rng, on_step)
         return "Invalid action."
 
     if kind == "clear_forest_free":
@@ -1813,7 +1841,7 @@ def apply_action(g, player_index, action_id, rng=None):
             _clear_forest_at(p, r, c)
             p["forests_cleared"] = p.get("forests_cleared",0) + 1
             g["events"].append(f"🪓 {p['name']} cleared a forest (Trading Post, no die).")
-            return _after_action(g, player_index, rng)
+            return _after_action(g, player_index, rng, on_step)
         return "Invalid action."
 
     return "Unhandled pending action."
@@ -2129,9 +2157,10 @@ def autoplay_npcs(g, events=None, rng=None, on_step=None):
     farmhouse/Rose sunrise choices) - so the caller can snapshot the
     board and the Mini App can tick through the sunrise/farm steps
     instead of seeing the turn land instantly. Steps that end a
-    round or hand over to Mayor Gairy land in the same frame as the
-    action that triggered them. The last call sees the final state.
-    on_step must not mutate the game."""
+    round land in the same frame as the action that triggered them.
+    (Solo Mayor Gairy has no NPC seat: his frames come from the
+    human move's on_step, threaded to _gairy_turn.) The last call
+    sees the final state. on_step must not mutate the game."""
     guard = 0
     started = False
     while g.get("phase") in ("setup", "sunrise", "placement", "pending") and guard < 1000:

@@ -232,6 +232,194 @@ class GairyTests(unittest.TestCase):
         # Workshop visit revealed a new building into the display.
         self.assertNotEqual([b["id"] for b in g["workshop"][:4]], before)
 
+    def _solo_gairy_game(self):
+        """Deterministic solo game at sunrise: Gairy's tile (2) is
+        lower than the 9 the player will pick, so he blocks first;
+        his deck pops Workshop, Fields, Market, General Store."""
+        g, _ = make_game(1, 11)
+        g["players"][0]["character"] = 1
+        g["players"][0]["farmhouse"] = 3  # +2 coins, no pending
+        g["players"][0]["sunrise"] = dict(H.SUNRISE_TILES[6])   # 7
+        g["sunrise_display"] = [dict(H.SUNRISE_TILES[8]),       # 9
+                                dict(H.SUNRISE_TILES[9])]       # 10
+        g["gairy"]["sunrise"] = dict(H.SUNRISE_TILES[1])        # 2
+        by_id = {t["id"]: dict(t) for t in H.GAIRY_TILES}
+        g["gairy"]["deck"] = [by_id["g_fields_down"],
+                              by_id["g_market_left"],
+                              by_id["g_store_up1"],
+                              by_id["g_market_right"],
+                              by_id["g_fields_up"],
+                              by_id["g_workshop_up"]]
+        g["gairy"]["revealed"] = []
+        g["gairy"]["blocked"] = []
+        g["occupancy"] = {}
+        g["events"] = ["solo"]
+        return g
+
+    def test_gairy_replay_frames_opening_then_each_block(self):
+        # Replay ticks: Gairy resolves inside the human's move, so
+        # the move response ticks opening -> block -> workshop
+        # reveal -> block (sunrise pick), then opening -> block ->
+        # block (placement). Last frame == game; frames are
+        # snapshots, not views.
+        import copy
+        g = self._solo_gairy_game()
+        state = {"harvest": {"99": g}}
+        g["chat_id"] = 99
+        with patch.object(bot, "send_board",
+                          return_value={"ok": False}):
+            replay = []
+            ev, err = bot.harvest_api_move(
+                state, 99, 1, {"action": "pick_sunrise", "index": 0},
+                replay=replay)
+            self.assertIsNone(err)
+            self.assertEqual(
+                [f["gairy"]["blocked"] for f in replay],
+                [[], ["workshop"], ["workshop"],
+                 ["workshop", "fields_3"]])
+            self.assertEqual(
+                [[t["id"] for t in f["gairy"]["revealed"]]
+                 for f in replay],
+                [[], ["g_workshop_up"], ["g_workshop_up"],
+                 ["g_workshop_up", "g_fields_up"]])
+            # The workshop building reveal is its own frame: the
+            # display changes only between frames 1 and 2.
+            ws = [[b["id"] for b in f["workshop"]] for f in replay]
+            self.assertEqual(ws[0], ws[1])
+            self.assertNotEqual(ws[1], ws[2])
+            self.assertEqual(ws[2], ws[3])
+            self.assertTrue(all(f["phase"] == "placement"
+                                for f in replay))
+            board = bot._harvest_board_json(g, 1)
+            self.assertEqual(replay[-1], board)
+            resp = bot._attach_replay({"game": board},
+                                      list(replay), board)
+            self.assertEqual(len(resp["npc_replay"]), 4)
+            # Snapshot isolation: later play cannot reach back.
+            frozen = copy.deepcopy(replay)
+            replay2 = []
+            ev, err = bot.harvest_api_move(
+                state, 99, 1,
+                {"action": "place", "space_id": "gs_fert"},
+                replay=replay2)
+            self.assertIsNone(err)
+            self.assertEqual(replay, frozen)
+            self.assertEqual(
+                [f["gairy"]["blocked"] for f in replay2],
+                [["workshop", "fields_3"],
+                 ["workshop", "fields_3", "market_2"],
+                 ["workshop", "fields_3", "market_2", "gs_seed"]])
+            # Opening frame already shows the player's wheelbarrow.
+            self.assertEqual(replay2[0]["occupancy"]["gs_fert"], [0])
+            self.assertEqual(replay2[-1],
+                             bot._harvest_board_json(g, 1))
+        # Client: shared stepper, Gairy named in the replay banner.
+        root = os.path.join(os.path.dirname(__file__), "..", "..")
+        js = open(os.path.join(
+            root, "assets/harvest/scripts/harvest.js")).read()
+        self.assertIn("window.NPC_REPLAY.play", js)
+        self.assertIn("r.npc_replay.length > 2", js)
+        self.assertIn("HV_REPLAY_MAX_MS = 5600", js)
+        self.assertIn("maxTotalMs: HV_REPLAY_MAX_MS", js)
+        self.assertIn("'🐮 Mayor Gairy'", js)
+        self.assertIn("is blocking action spaces", js)
+        self.assertIn("HV_.replaying", js)
+
+    def test_gairy_replay_frames_pending_and_round_end(self):
+        # A pending choice that completes the placement (buy-seed
+        # pass) ticks Gairy the same way; when his blocks end the
+        # round, the sunset state is appended as the final frame
+        # so the blocks are seen before they clear.
+        g = self._solo_gairy_game()
+        state = {"harvest": {"99": g}}
+        g["chat_id"] = 99
+        g["phase"] = "placement"
+        g["turn_order"] = [0]
+        g["turn_index"] = 0
+        g["players"][0]["wheelbarrows_left"] = 2
+        g["players"][0]["coins"] = 5
+        with patch.object(bot, "send_board",
+                          return_value={"ok": False}):
+            replay = []
+            ev, err = bot.harvest_api_move(
+                state, 99, 1, {"action": "place",
+                               "space_id": "gs_seed"}, replay=replay)
+            self.assertIsNone(err)
+            self.assertEqual(replay, [])  # pending: Gairy not yet
+            self.assertEqual(g["pending"]["kind"], "buy_seed")
+            ev, err = bot.harvest_api_move(
+                state, 99, 1, {"action": "act", "choice": "pass"},
+                replay=replay)
+            self.assertIsNone(err)
+            self.assertEqual(
+                [f["gairy"]["blocked"] for f in replay],
+                [[], ["workshop"], ["workshop"],
+                 ["workshop", "fields_3"]])
+            # Last wheelbarrow: Gairy blocks, then sunset clears
+            # him and round 2 sunrise opens in the appended frame.
+            self.assertEqual(g["players"][0]["wheelbarrows_left"], 1)
+            replay = []
+            ev, err = bot.harvest_api_move(
+                state, 99, 1, {"action": "place",
+                               "space_id": "gs_water"}, replay=replay)
+            self.assertIsNone(err)
+            self.assertEqual(g["phase"], "sunrise")
+            self.assertEqual(g["round"], 2)
+            board = bot._harvest_board_json(g, 1)
+            resp = bot._attach_replay({"game": board}, replay, board)
+            frames = resp["npc_replay"]
+            self.assertEqual(frames[-1], board)
+            self.assertEqual(frames[-1]["gairy"]["blocked"], [])
+            # General Store up: gs_seed/gs_water hold the player's
+            # wheelbarrows, so he blocks gs_fert instead.
+            self.assertEqual(
+                frames[-2]["gairy"]["blocked"],
+                ["workshop", "fields_3", "market_2", "gs_fert"])
+            self.assertGreater(len(frames), 2)
+
+    def test_gairy_replay_outcome_unchanged(self):
+        # A full scripted solo game ends byte-identical with and
+        # without on_step frames; no move produces a strobe of
+        # replacement-draw frames.
+        import copy
+        import json
+
+        def play(with_frames):
+            g = H.new_game(5, 1, "A")
+            self.assertIsNone(H.start_game(g, random.Random(3)))
+            rng = random.Random(3)
+            frames = []
+            snap = (lambda gg: frames.append(copy.deepcopy(gg))
+                    ) if with_frames else None
+            steps = 0
+            while g["phase"] != "game_end" and steps < 500:
+                steps += 1
+                before = len(frames)
+                if g["phase"] == "sunrise":
+                    pi = g["turn_order"][g["turn_index"]]
+                    err = H.pick_sunrise(g, pi, 0, rng, on_step=snap)
+                elif g["phase"] == "placement":
+                    opts = H.available_spaces(g, 0)
+                    err = H.place_wheelbarrow(
+                        g, 0, opts[0]["id"], rng, on_step=snap)
+                else:
+                    opts = [o for o in H.pending_options(g)
+                            if o["enabled"]]
+                    err = H.apply_action(
+                        g, g["pending"]["player"], opts[0]["id"],
+                        rng, on_step=snap)
+                self.assertIsNone(err, (g["phase"], err))
+                self.assertLessEqual(len(frames) - before, 5)
+            self.assertEqual(g["phase"], "game_end")
+            return g, frames
+
+        with_g, frames = play(True)
+        without_g, no_frames = play(False)
+        self.assertGreater(len(frames), 20)
+        self.assertEqual(no_frames, [])
+        self.assertEqual(json.dumps(with_g, sort_keys=True),
+                         json.dumps(without_g, sort_keys=True))
+
     def test_solo_round_interleaves_and_resets(self):
         # A full solo game finishes with Gairy blocking each round,
         # and his state is exposed for the Mini App.
@@ -255,7 +443,7 @@ class GairyTests(unittest.TestCase):
         html = open(os.path.join(
             root, "assets/shared/flip7.html")).read()
         self.assertIn(".hv-gairy{", html)
-        self.assertIn("harvest.js?v=21", html)
+        self.assertIn("harvest.js?v=22", html)
 
 class WiringTests(unittest.TestCase):
     def test_registry_and_bot_wiring(self):
@@ -635,7 +823,7 @@ class WiringTests(unittest.TestCase):
         self.assertIn(".hv-plot{position:absolute;width:10.9859%;"
                       "height:13.3333%", html)
         self.assertNotIn("padding:16% 10% 8% 12%", html)
-        self.assertIn("harvest.js?v=21", html)
+        self.assertIn("harvest.js?v=22", html)
         readme = open(os.path.join(root, "README.md")).read()
         self.assertIn("River Valley Glassworks (1-5 players)", readme)
         self.assertIn("boardgame/407297/river-valley-glassworks", readme)
@@ -744,7 +932,7 @@ class WiringTests(unittest.TestCase):
         self.assertIn("qrco.de/beRZMd", js)
         self.assertIn('id="hvHowToOfficial"', html)
         self.assertIn("🎥 How to play - OFFICIAL", html)
-        self.assertEqual(bot.WEB_VER, 182)
+        self.assertEqual(bot.WEB_VER, 183)
         # FB-0247: action choice = prompt + big tappable tile cards,
         # not bare text buttons. FB-0248: workshop building tiles on
         # the Workshop board section + readable cards, tappable to build.

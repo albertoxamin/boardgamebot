@@ -3,6 +3,8 @@ const HV_ = {chat_id: null, init: '', board: null, timer: null, sig: '',
 // NPC replay ticks: a typical NPC step-chain is ~3 frames (flat
 // 700ms ticks), but a Fields placement chains plant/tend sub-choices
 // and back-to-back NPCs run past 8 frames (up to ~19 with 3 NPCs).
+// Solo Mayor Gairy ticks the same way (opening frame, then one per
+// tile he reveals/blocks - typically 3-4 frames).
 // Cap the whole replay at this budget - the shared stepper shrinks
 // the per-frame tick to fit (floor 300ms), keeping every sunrise
 // pick, wheelbarrow and farm step visible. Tune here.
@@ -293,7 +295,11 @@ function hvRender() {
   const hvActorIdx = (b.pending && b.pending.player !== undefined)
     ? b.pending.player : b.current;
   const hvActor = (b.players || [])[hvActorIdx];
-  const hvActorName = (hvActor && hvActor.npc) ? hvActor.name : '🤖 NPC';
+  // Solo replay frames are Mayor Gairy's (he resolves inside the
+  // human's move, so the human is still "current"); name him, not
+  // a generic NPC. Multiplayer boards have no gairy panel.
+  const hvActorName = b.gairy ? '🐮 Mayor Gairy'
+    : ((hvActor && hvActor.npc) ? hvActor.name : '🤖 NPC');
   turn.innerHTML = HV_.replaying
     ? `<b>🌾 Harvest</b> — round ${b.round || 1}/4 — ${escapeHtml(b.phase || '')} — ${escapeHtml(hvActorName)} is playing… tap to skip`
     : `<b>🌾 Harvest</b> — round ${b.round || 1}/4 — ${escapeHtml(b.phase || '')}` +
@@ -349,10 +355,11 @@ function hvRender() {
     // The NPC is answering its own sunrise/placement/pending choice;
     // show who is doing what, no buttons (the frame's can_act and
     // your own setup choices must not offer a move mid-replay).
-    const doing = {setup: 'is choosing their character/farmhouse…',
-                   sunrise: 'is choosing a sunrise tile…',
-                   placement: 'is placing a wheelbarrow…',
-                   pending: 'is choosing…'}[b.phase] || 'is playing…';
+    const doing = b.gairy ? 'is blocking action spaces…'
+      : ({setup: 'is choosing their character/farmhouse…',
+          sunrise: 'is choosing a sunrise tile…',
+          placement: 'is placing a wheelbarrow…',
+          pending: 'is choosing…'}[b.phase] || 'is playing…');
     html = `<div class="hv-prompt">${escapeHtml(hvActorName)} ${doing}</div>`;
   } else if (!b.is_player) {
     html = '<p class="lobby-note">👁 Spectating — view only (join in Telegram to play)</p>';

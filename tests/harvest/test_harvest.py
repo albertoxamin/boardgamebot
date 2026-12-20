@@ -669,9 +669,9 @@ class WiringTests(unittest.TestCase):
         self.assertIn("(p.bucket_cap || 3) + 1", js)
         self.assertNotIn("p.character || ((p.index", js)
         self.assertNotIn("p.character || ((i % 8)", js)
-        self.assertIn(".hv-trackfert{left:2.25%", html)
-        self.assertIn(".hv-trackwater{right:2.8%", html)
-        self.assertIn(".hv-trackbucket{right:1.9%", html)
+        self.assertIn(".hv-icon.hv-trackfert{left:2.25%", html)
+        self.assertIn(".hv-icon.hv-trackwater{right:2.8%", html)
+        self.assertIn(".hv-icon.hv-trackbucket{right:1.9%", html)
 
     def test_lobby_how_to_play_button(self):
         # FB-0241: lobby message (and Mini App lobby) link the tutorial.
@@ -701,7 +701,7 @@ class WiringTests(unittest.TestCase):
         self.assertIn("qrco.de/beRZMd", js)
         self.assertIn('id="hvHowToOfficial"', html)
         self.assertIn("🎥 How to play - OFFICIAL", html)
-        self.assertEqual(bot.WEB_VER, 176)
+        self.assertEqual(bot.WEB_VER, 177)
         # FB-0247: action choice = prompt + big tappable tile cards,
         # not bare text buttons. FB-0248: workshop building tiles on
         # the Workshop board section + readable cards, tappable to build.
@@ -726,6 +726,27 @@ class WiringTests(unittest.TestCase):
         self.assertTrue(all("art" in x for x in HV.BUILDINGS))
         self.assertTrue(all("art" in x for x in HV.MARKET_TILES))
         self.assertIn("Bakery", [x["name"] for x in HV.BUILDINGS])
+
+    def test_sunbig_and_track_markers_not_overridden(self):
+        # Same specificity-tie class as FB-0301, reverse order:
+        # .hv-sunbig (118x52) came before the later .hv-sun (59x26),
+        # so sunrise-choice / Mayor Gairy art rendered half size on
+        # desktop; the .hv-track* percentage sizes came before the
+        # later fixed-pixel .hv-fert/.hv-water/.hv-bucket icon rules,
+        # so farm track markers were too wide on phone.  Compound
+        # selectors outrank the later single-class rules; the phone
+        # media rule is compound too so 92x40 still wins there.
+        root = os.path.join(os.path.dirname(__file__), "..", "..")
+        html = open(os.path.join(root, "assets/shared/flip7.html")).read()
+        self.assertIn(".hv-sun.hv-sunbig{height:52px;width:118px", html)
+        self.assertIn(".hv-sun.hv-sunbig{height:40px;width:92px}", html)
+        self.assertIn(".hv-icon.hv-trackfert{left:2.25%", html)
+        self.assertIn(".hv-icon.hv-trackwater{right:2.8%", html)
+        self.assertIn(".hv-icon.hv-trackbucket{right:1.9%", html)
+        self.assertNotIn("\n.hv-sunbig{", html)
+        self.assertNotIn("\n.hv-trackfert{", html)
+        self.assertNotIn("\n.hv-trackwater{", html)
+        self.assertNotIn("\n.hv-trackbucket{", html)
 
 
 if __name__ == "__main__":

@@ -943,7 +943,9 @@ def board_json(g, viewer_id=None):
     if pend:
         out["pending"] = {"kind": pend["kind"], "by": pend["by"]}
         if viewer_id is None or viewer_id == g["players"][pend["by"]]["user_id"]:
-            out["pending"]["cards"] = list(pend["cards"])
+            # Bonus pendings carry no cards; a replay frame (or a poll)
+            # landing on the viewer's own B/C choice must not KeyError.
+            out["pending"]["cards"] = list(pend.get("cards", []))
         out["options"] = pending_options(g, pend["by"])
     for i, p in enumerate(g["players"]):
         show = viewer_id is None or p["user_id"] == viewer_id
@@ -1187,7 +1189,7 @@ def _npc_pending_move(g, idx, ev, rng):
     return f"unknown pending {kind}"
 
 
-def autoplay_npcs(g, events=None, rng=None):
+def autoplay_npcs(g, events=None, rng=None, on_step=None):
     """Play NPC turns until a human must act or the game ends.
 
     Covers every NPC decision point: shopping (take_material /
@@ -1196,23 +1198,40 @@ def autoplay_npcs(g, events=None, rng=None):
     B/C bonus choice. NPC moves are appended to `events` when given;
     with no events list they are kept in g["log"] (capped, and shown
     by board_lines/board_json) so a board-poll unstick call does not
-    lose them. Returns the game."""
+    lose them. Returns the game.
+
+    Replay ticks (as Yahtzee, 50ce78c): when on_step is given it is
+    called with the game once before the first NPC decision (the
+    NPC-to-move frame), then after each distinct decision — material
+    taken, offer passed, keep/place/discard, B/C bonus — so the
+    caller can snapshot the board and the Mini App can tick through
+    the shopping and stitching instead of seeing it land instantly.
+    Automatic cascades inside a decision (leftover material, scoring,
+    the next round's market) ride along with that decision's frame.
+    The last call sees the final state. on_step must not mutate."""
     rng = rng or random
     ev = events if events is not None else g.setdefault("log", [])
     guard = 0
+    started = False
     while g["phase"] not in ("lobby", "game_end") and guard < 5000:
         guard += 1
         idx = current_index(g)
         if idx is None or not _is_npc(g["players"][idx]):
             break
         if g["phase"] == "shopping":
-            err = _npc_shopping_move(g, idx, ev, rng)
+            move = _npc_shopping_move
         elif g.get("pending"):
-            err = _npc_pending_move(g, idx, ev, rng)
+            move = _npc_pending_move
         else:
             break
+        if on_step is not None and not started:
+            started = True
+            on_step(g)  # opening frame: NPC to move, nothing done yet
+        err = move(g, idx, ev, rng)
         if err is not None:
             break
+        if on_step is not None:
+            on_step(g)
     if events is None and len(ev) > 50:
         del ev[:-50]
     return g

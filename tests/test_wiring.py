@@ -747,7 +747,7 @@ class BlackFlagTests(unittest.TestCase):
         with open(os.path.join(root, "assets", "blackflag", "scripts", "blackflag.js")) as fh:
             js = fh.read()
         self.assertIn("function bfCardCell", js)
-        self.assertIn("bfCardCell(c, g.can_act", js)
+        self.assertIn("bfCardCell(c, canAct", js)
         with open(os.path.join(root, "assets", "shared", "flip7.html")) as fh:
             html = fh.read()
         self.assertIn(".bfcap{", html)

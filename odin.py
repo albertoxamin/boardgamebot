@@ -346,16 +346,25 @@ def _npc_move(g, idx, ev, rng):
     return err
 
 
-def autoplay_npcs(g, events=None, rng=None):
+def autoplay_npcs(g, events=None, rng=None, on_step=None):
     """FB-0302: play NPC turns by itself until a human must act (or the
     game ends) - same pattern as solstis/knarr/fugu autoplay_npcs.
     Actor: players[pickup_player] in phase "pickup" (take 1 card from
     the previous set), else players[current_index] in phase "playing"
     (lead / respond / pass). A new hand is dealt inside end_hand, so an
-    all-NPC game runs to game_end in one call."""
+    all-NPC game runs to game_end in one call.
+
+    Replay ticks (as Spots): when on_step is given it is called with
+    the game once before the first NPC decision (the NPC-to-move
+    frame), then after each distinct decision - lead/respond/pass and
+    every pickup choice, across back-to-back NPCs - so the caller can
+    snapshot the board and the Mini App can tick through the cards
+    landing one by one. The last call sees the final state.
+    on_step must not mutate the game."""
     rng = rng or random
     ev = events if events is not None else []
     guard = 0
+    started = False
     while g.get("phase") in ("playing", "pickup") and g.get("players"):
         idx = g.get("pickup_player") if g["phase"] == "pickup" else g.get("current_index")
         if idx is None or not (0 <= idx < len(g["players"])) \
@@ -364,16 +373,27 @@ def autoplay_npcs(g, events=None, rng=None):
         guard += 1
         if guard > 5000:
             break
+        if on_step is not None and not started:
+            started = True
+            on_step(g)  # opening frame: NPC to move, nothing done yet
         err = _npc_move(g, idx, ev, rng)
         if err:
             # Fallbacks, cheapest first: pass a response, take the first
             # pickup card. If neither applies, stop rather than loop.
             if g["phase"] == "playing" and g["table"] \
                     and pass_turn(g, idx, ev) is None:
+                if on_step is not None:
+                    on_step(g)
                 continue
             if g["phase"] == "pickup" and g["table"] \
                     and choose_pickup(g, idx, g["table"][0], ev) is None:
+                if on_step is not None:
+                    on_step(g)
                 continue
             ev.append(f"⛔ NPC error: {err}")
+            if on_step is not None:
+                on_step(g)
             break
+        if on_step is not None:
+            on_step(g)
     return None

@@ -391,5 +391,38 @@ def test_board_json_tiles_carry_descriptions():
     assert cell["room"] is True and cell["color_name"]
 
 
+class NpcReplayFrameTests(unittest.TestCase):
+    def test_on_step_frames_each_sub_action(self):
+        # NPC replay ticks: on_step fires once before the NPC turn
+        # (opening frame), after the build / each guest placement,
+        # and at end of turn; no frame when a human is to act.
+        import copy
+
+        g, ev = make_game(2, seed=2)
+        g["players"][1]["npc"] = True
+        g["_rng"] = random.Random(3)
+        g["current"] = 1
+        g["turn"] = {"built": False, "placed_display": False,
+                     "placed_valet": False}
+        frames = []
+        L.autoplay_npcs(g, ev, on_step=lambda gg: frames.append(
+            copy.deepcopy(gg)))
+        # Opening + build + end of turn at minimum (guests add more).
+        self.assertGreaterEqual(len(frames), 3)
+        first = frames[0]
+        self.assertEqual(first["current"], 1)
+        self.assertTrue(first["players"][1].get("npc"))
+        self.assertFalse(first["turn"]["built"])
+        # The build lands in a later frame, not the opening snapshot.
+        self.assertTrue(any(f["turn"]["built"] for f in frames[1:]))
+        # Last frame is the final state (log included); human to act.
+        self.assertEqual(L.board_json(frames[-1], 1),
+                         L.board_json(g, 1))
+        self.assertEqual(g["current"], 0)
+        frames2 = []
+        L.autoplay_npcs(g, [], on_step=frames2.append)
+        self.assertEqual(frames2, [])
+
+
 if __name__ == "__main__":
     unittest.main()

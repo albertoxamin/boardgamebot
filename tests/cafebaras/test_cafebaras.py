@@ -1,3 +1,4 @@
+import copy
 import os
 import random
 import unittest
@@ -251,6 +252,36 @@ class EndTests(unittest.TestCase):
                     CB.refill(g, p["user_id"], list(range(min(legal["needed"], len(g["display"])))), ev)
         self.assertEqual(g["phase"], "game_end")
         self.assertIsNotNone(g["scores"])
+
+    def test_autoplay_on_step_frames_tick_through_npc_turns(self):
+        # NPC replay ticks: on_step fires before the first NPC action
+        # (NPC to act) and after each Add/Serve/Refill, across the
+        # back-to-back NPC seats; the last frame is the final board.
+        g, ev = make_game(3, seed=3)
+        g["players"][1]["npc"] = True
+        g["players"][2]["npc"] = True
+        g["current"] = 1
+        frames = []
+        CB.autoplay_npcs(
+            g, ev,
+            on_step=lambda gg: frames.append(copy.deepcopy(CB.board_json(gg, 1))))
+        self.assertGreaterEqual(len(frames), 3, frames)
+        self.assertEqual(frames[0]["current"], 1)
+        self.assertTrue(frames[0]["players"][1]["npc"])
+        self.assertEqual(frames[-1], CB.board_json(g, 1))
+        self.assertNotEqual(frames[0], frames[-1])
+        # Snapshots: later mutation does not reach earlier frames.
+        g["players"][1]["coins"] += 99
+        self.assertNotEqual(frames[-1]["players"][1]["coins"],
+                            g["players"][1]["coins"])
+
+    def test_autoplay_on_step_no_frame_when_human_to_act(self):
+        g, ev = make_game(2, seed=3)
+        g["players"][1]["npc"] = True
+        g["current"] = 0
+        frames = []
+        CB.autoplay_npcs(g, ev, on_step=lambda gg: frames.append(gg))
+        self.assertEqual(frames, [])
 
 
 class BoardJsonTests(unittest.TestCase):

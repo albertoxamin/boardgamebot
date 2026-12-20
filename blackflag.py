@@ -1238,16 +1238,26 @@ def _npc_play_attempts(g, index, rng):
     return attempts
 
 
-def autoplay_npcs(g, events=None, rng=None):
+def autoplay_npcs(g, events=None, rng=None, on_step=None):
     """Play NPC decisions until a human must act or the game ends
     (FB-0302). The actor is the pending target while an effect is
     unresolved (defend/pass, including Counterbarrage chains), else the
     current player (take a Ship, play cards, use ability, end turn) —
     so an NPC resolves its own pending decision even mid-resolution on
-    a human's turn, and control returns as soon as a human is actor."""
+    a human's turn, and control returns as soon as a human is actor.
+
+    Replay ticks (as Spots): when on_step is given it is called with
+    the game once before the first NPC action (the NPC-to-move frame),
+    then after each distinct action - Ship taken, card played,
+    ability used, discard, defend/pass, end of turn - across every
+    consecutive NPC, so the caller can snapshot the board and the
+    Mini App can tick through the turns instead of seeing them land
+    as one jump cut. The last call sees the final state. on_step
+    must not mutate the game."""
     rng = rng or random
     events = events if events is not None else []
     guard = 0
+    started = False
     while g.get("phase") == "playing" and g.get("players"):
         index = actor(g)
         if not 0 <= index < len(g["players"]) or not _is_npc_player(g["players"][index]):
@@ -1255,6 +1265,9 @@ def autoplay_npcs(g, events=None, rng=None):
         guard += 1
         if guard > 10000:  # never loop forever; a poll can call again
             break
+        if on_step and not started:
+            started = True
+            on_step(g)  # opening frame: NPC to act, nothing done yet
         if g.get("pending"):
             attempts = _npc_defense_attempts(g, index, rng)
         elif not g["players"][index]["ship"]:
@@ -1263,6 +1276,8 @@ def autoplay_npcs(g, events=None, rng=None):
             attempts = _npc_play_attempts(g, index, rng)
         if not _npc_try(g, index, attempts, events):
             break
+        if on_step:
+            on_step(g)
     return g
 
 

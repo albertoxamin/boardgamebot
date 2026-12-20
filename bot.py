@@ -51,7 +51,7 @@ STATE_FILE = os.environ.get("FLIP7_STATE") or os.path.join(
 #                     -> legacy Telegram HTML5 Game; currently unused (no
 #                     /play command sends a game message)
 WEB_URL = os.environ.get("FLIP7_WEB_URL", "")
-WEB_VER = 180
+WEB_VER = 182
 GAME_URL = os.environ.get("FLIP7_GAME_URL", "")
 GAME_SHORT_NAME = os.environ.get("FLIP7_GAME_SHORT_NAME", "")
 # Mini App assets: per-game scripts in assets/<game>/scripts/, per-game
@@ -445,6 +445,18 @@ def _replay_snapshotter(replay, board_fn, viewer_id):
         if not replay or replay[-1] != frame:
             replay.append(frame)
     return _snap
+
+
+def _attach_replay(resp, replay, board):
+    """Add npc_replay to a move response when the NPC sequence is
+    worth ticking through (>2 frames; two or fewer is a single-action
+    turn - no pause). Guarantees the last frame equals "game": some
+    engines transition phase/log after the last NPC action."""
+    if len(replay) > 2:
+        if board is not None and replay[-1] != board:
+            replay.append(board)
+        resp["npc_replay"] = replay
+    return resp
 
 
 NPC_MAX = dict(GR.NPC_MAX)
@@ -938,9 +950,25 @@ def _flip7_npc_hits(g, idx):
     return True
 
 
-def flip7_autoplay_npcs(g, events):
+def flip7_autoplay_npcs(g, events, on_step=None):
     """FB-0302: the NPC plays by itself — resolve NPC action choices and
-    Hit/Stay turns until a human must act (or the game ends)."""
+    Hit/Stay turns until a human must act (or the game ends).
+
+    on_step (NPC replay ticks): opening frame before the first NPC
+    action, then after each NPC choice/hit/stay. No callback =
+    identical behaviour."""
+    opened = False
+
+    def _open():
+        nonlocal opened
+        if on_step and not opened:
+            opened = True
+            on_step(g)
+
+    def _after():
+        if on_step:
+            on_step(g)
+
     for _ in range(10000):
         if g["pending_action"]:
             chooser = next((i for i, p in enumerate(g["players"])
@@ -948,6 +976,7 @@ def flip7_autoplay_npcs(g, events):
                            None)
             if chooser is None or not _is_npc(g["players"][chooser]):
                 return
+            _open()
             if g["pending_action"].get("step") == "card":
                 target = _flip7_npc_card_choice(g, chooser)
             else:
@@ -955,8 +984,10 @@ def flip7_autoplay_npcs(g, events):
                                            g["pending_action"]["action"])
             if target is None:
                 advance(g, events)  # discards it (nobody eligible)
+                _after()
                 continue
             do_action_choice(g, target, events)
+            _after()
             continue
         if g["phase"] == "dealing":
             advance(g, events)
@@ -966,11 +997,13 @@ def flip7_autoplay_npcs(g, events):
         idx = g["current_index"]
         if not _is_npc(g["players"][idx]):
             return
+        _open()
         if _flip7_npc_hits(g, idx):
             do_hit(g, idx, events)
         else:
             do_stay(g, idx, events)
         advance(g, events)
+        _after()
 
 
 def _flip7_npc_must_act(g):
@@ -1095,7 +1128,7 @@ def prompt_text(g):
     return G.board_lines(g)
 
 
-def render(g, events=None):
+def render(g, events=None, replay=None, viewer_id=None):
     chat_id = g["chat_id"]
     if events is None:
         events = []
@@ -1103,7 +1136,11 @@ def render(g, events=None):
         advance(g, events)
     # FB-0302: the NPC plays by itself — resolve its choices/turns
     # before posting the board (harvest/knarr pattern).
-    flip7_autoplay_npcs(g, events)
+    if replay is None:
+        flip7_autoplay_npcs(g, events)
+    else:
+        flip7_autoplay_npcs(g, events, on_step=_replay_snapshotter(
+            replay, _board_json, viewer_id))
     text = prompt_text(g)
     kb = keyboard(g)
     if events:
@@ -1207,10 +1244,15 @@ def rg_keyboard(g):
     return kb or None
 
 
-def rg_render(g, events=None):
+def rg_render(g, events=None, replay=None, viewer_id=None):
     chat_id = g["chat_id"]
     events = events if events is not None else []
-    R.autoplay_npcs(g, events)  # FB-0302: the NPC plays by itself
+    if replay is None:
+        R.autoplay_npcs(g, events)  # FB-0302: the NPC plays by itself
+    else:
+        # Replay ticks: snapshot after each NPC action (see autoplay_npcs).
+        R.autoplay_npcs(g, events, on_step=_replay_snapshotter(
+            replay, _rg_board_json, viewer_id))
     lines = [html.escape(e) for e in events]
     # ping player to act
     ping = None
@@ -1445,10 +1487,15 @@ def odin_keyboard(g):
     return kb or None
 
 
-def odin_render(g, events=None):
+def odin_render(g, events=None, replay=None, viewer_id=None):
     chat_id = g["chat_id"]
     events = events if events is not None else []
-    O.autoplay_npcs(g, events)  # FB-0302: the NPC plays by itself
+    if replay is None:
+        O.autoplay_npcs(g, events)  # FB-0302: the NPC plays by itself
+    else:
+        # Replay ticks: snapshot after each NPC action (see autoplay_npcs).
+        O.autoplay_npcs(g, events, on_step=_replay_snapshotter(
+            replay, _odin_board_json, viewer_id))
     lines = [html.escape(e) for e in events]
     ping = None
     if g["players"] and g["phase"] in ("playing", "pickup"):
@@ -1671,9 +1718,14 @@ def leaves_keyboard(g):
     return kb or None
 
 
-def leaves_render(g, events=None):
+def leaves_render(g, events=None, replay=None, viewer_id=None):
     events = events if events is not None else []
-    LEAVES_MODULE.autoplay_npcs(g, events)  # FB-0302
+    if replay is None:
+        LEAVES_MODULE.autoplay_npcs(g, events)  # FB-0302
+    else:
+        LEAVES_MODULE.autoplay_npcs(
+            g, events, on_step=_replay_snapshotter(
+                replay, LEAVES_MODULE.board_json, viewer_id))
     lines = [html.escape(e) for e in events]
     if g.get("players") and g.get("phase") == "playing":
         cur = g["players"][g["current_index"]]
@@ -1880,7 +1932,7 @@ def fotr_actor(g, uid, ref):
     return ref if p["user_id"] == uid else None
 
 
-def fotr_apply(g, uid, action, params=None):
+def fotr_apply(g, uid, action, params=None, on_step=None):
     """Apply one Fellowship action. Returns (events, error)."""
     params = params or {}
     ev = []
@@ -1907,7 +1959,7 @@ def fotr_apply(g, uid, action, params=None):
             ev.append("🤖 NPC joined - it plays by itself!")
         return ev, err
     if action == "start":
-        err = FTR.start_game(g, ev, params.get("chapter"))
+        err = FTR.start_game(g, ev, params.get("chapter"), on_step=on_step)
         return ev, err
     if action == "chapter":
         err = FTR.set_chapter(g, params.get("chapter"), ev)
@@ -1916,7 +1968,7 @@ def fotr_apply(g, uid, action, params=None):
         idx = fotr_actor(g, uid, FTR.selection_actor(g))
         if idx is None:
             return ev, "not your turn to choose"
-        err = FTR.choose_character(g, idx, params.get("character") or params.get("key"), ev)
+        err = FTR.choose_character(g, idx, params.get("character") or params.get("key"), ev, on_step=on_step)
         return ev, err
     if action == "out":
         idx = fotr_actor(g, uid, FTR.pending_actor(g))
@@ -1931,13 +1983,13 @@ def fotr_apply(g, uid, action, params=None):
         idx = fotr_actor(g, uid, FTR.pending_actor(g))
         if idx is None:
             return ev, "not your exchange"
-        err = FTR.exchange_back(g, idx, params.get("card"), ev)
+        err = FTR.exchange_back(g, idx, params.get("card"), ev, on_step=on_step)
         return ev, err
     if action == "play":
         idx = fotr_actor(g, uid, g.get("current"))
         if idx is None:
             return ev, "not your turn"
-        err = FTR.play_card(g, idx, params.get("card"), ev)
+        err = FTR.play_card(g, idx, params.get("card"), ev, on_step=on_step)
         return ev, err
     if action == "ring":
         idx = fotr_actor(g, uid, FTR.pending_actor(g))
@@ -1946,13 +1998,13 @@ def fotr_apply(g, uid, action, params=None):
         use_it = params.get("use")
         if isinstance(use_it, str):
             use_it = use_it.lower() in ("1", "yes", "y", "true", "on")
-        err = FTR.ring_choice(g, idx, bool(use_it), ev)
+        err = FTR.ring_choice(g, idx, bool(use_it), ev, on_step=on_step)
         return ev, err
     if action == "retry":
-        err = FTR.retry_round(g, ev)
+        err = FTR.retry_round(g, ev, on_step=on_step)
         return ev, err
     if action == "restart":
-        err = FTR.restart_chapter(g, ev)
+        err = FTR.restart_chapter(g, ev, on_step=on_step)
         return ev, err
     if action == "next":
         err = FTR.next_chapter(g, ev)
@@ -2086,12 +2138,16 @@ def fotr_keyboard(g):
     return kb or None
 
 
-def fotr_render(g, events=None):
+def fotr_render(g, events=None, replay=None, viewer_id=None):
     ev = events if events is not None else []
     # FB-0302: the engine's automatic resolution (NPC character picks,
     # exchanges, Ring choices and trick plays) was never called from
     # the bot, so an NPC seat stalled until a human played for it.
-    FTR.advance(g, ev)
+    if replay is None:
+        FTR.advance(g, ev)
+    else:
+        FTR.advance(g, ev, on_step=_replay_snapshotter(
+            replay, _fotr_board_json, viewer_id))
     lines = list(ev)
     if g.get("players") and g.get("phase") not in ("lobby", "game_end"):
         idx = FTR.current_player(g)
@@ -2228,12 +2284,17 @@ def fotr_board_json(g, viewer_id=None):
     FTR.advance(g, _ev)
     if _ev:
         fotr_render(g, _ev)
+    return _fotr_board_json(g, viewer_id)
+
+
+def _fotr_board_json(g, viewer_id=None):
+    """Pure board snapshot, no NPC unstick (replay frames)."""
     board = FTR.public_board(g, viewer_id)
     board["chat_type"] = g.get("chat_type", "private")
     return board
 
 
-def fotr_api_move(state, chat_id, user_id, body):
+def fotr_api_move(state, chat_id, user_id, body, replay=None):
     g = fotr_get(state, chat_id)
     if not g:
         return [], "no Fellowship game in that chat"
@@ -2243,10 +2304,12 @@ def fotr_api_move(state, chat_id, user_id, body):
     params = dict(body)
     if params.get("character") is None and params.get("key") is not None:
         params["character"] = params["key"]
-    ev, err = fotr_apply(g, user_id, action, params)
+    on_step = (_replay_snapshotter(replay, _fotr_board_json, user_id)
+               if replay is not None else None)
+    ev, err = fotr_apply(g, user_id, action, params, on_step=on_step)
     if err:
         return ev, err
-    fotr_render(g, ev)
+    fotr_render(g, ev, replay=replay, viewer_id=user_id)
     return ev, None
 
 
@@ -2376,10 +2439,15 @@ def lsd_keyboard(g):
     return kb or None
 
 
-def lsd_render(g, events=None):
+def lsd_render(g, events=None, replay=None, viewer_id=None):
     chat_id = g["chat_id"]
     events = events if events is not None else []
-    D.autoplay_npcs(g, events)  # FB-0302: the NPC plays by itself
+    if replay is None:
+        D.autoplay_npcs(g, events)  # FB-0302: the NPC plays by itself
+    else:
+        # Replay ticks: snapshot after each NPC action (see autoplay_npcs).
+        D.autoplay_npcs(g, events, on_step=_replay_snapshotter(
+            replay, _lsd_board_json, viewer_id))
     lines = [html.escape(e) for e in events]
     ping = None
     if g["players"] and g["phase"] == "playing":
@@ -2664,10 +2732,17 @@ def spots_keyboard(g):
     return kb or None
 
 
-def spots_render(g, events=None):
+def spots_render(g, events=None, replay=None, viewer_id=None):
     chat_id = g["chat_id"]
     events = events if events is not None else []
-    SP.autoplay_npcs(g, events)  # FB-0302: the NPC plays by itself
+    if replay is None:
+        SP.autoplay_npcs(g, events)  # FB-0302: the NPC plays by itself
+    else:
+        # Replay ticks: snapshot the board after each NPC decision so
+        # the Mini App can tick through the dice landing one by one
+        # (see autoplay_npcs).
+        SP.autoplay_npcs(g, events, on_step=_replay_snapshotter(
+            replay, _spots_board_json, viewer_id))
     lines = [html.escape(e) for e in events]
     ping = None
     if g["players"] and g["phase"] == "playing":
@@ -3165,10 +3240,15 @@ def tornado_keyboard(g):
     return wk
 
 
-def tornado_render(g, events=None):
+def tornado_render(g, events=None, replay=None, viewer_id=None):
     chat_id = g["chat_id"]
     events = events if events is not None else []
-    TS.autoplay_npcs(g, events)  # FB-0302: the NPC plays by itself
+    if replay is None:
+        TS.autoplay_npcs(g, events)  # FB-0302: the NPC plays by itself
+    else:
+        # Replay ticks: snapshot after each NPC action (see autoplay_npcs).
+        TS.autoplay_npcs(g, events, on_step=_replay_snapshotter(
+            replay, _tornado_board_json, viewer_id))
     lines = [html.escape(e) for e in events]
     if g["phase"] == "playing" and g["turn_order"]:
         p = g["players"][g["turn_order"][g["current_index"]]]
@@ -3470,10 +3550,15 @@ def fliptoons_keyboard(g):
     return kb or None
 
 
-def fliptoons_render(g, events=None):
+def fliptoons_render(g, events=None, replay=None, viewer_id=None):
     chat_id = g["chat_id"]
     events = events if events is not None else []
-    FT.autoplay_npcs(g, events)  # FB-0302: the NPC plays by itself
+    if replay is None:
+        FT.autoplay_npcs(g, events)  # FB-0302: the NPC plays by itself
+    else:
+        # Replay ticks: snapshot after each NPC action (see autoplay_npcs).
+        FT.autoplay_npcs(g, events, on_step=_replay_snapshotter(
+            replay, _fliptoons_board_json, viewer_id))
     lines = [html.escape(e) for e in events[-14:]]
     if g["phase"] == "playing":
         idx = fliptoons_actor(g)
@@ -3636,6 +3721,13 @@ def fliptoons_board_json(g, viewer_id=None):
     _actor = fliptoons_actor(g)
     if _actor is not None and _is_npc(g["players"][_actor]):
         fliptoons_render(g, [])  # FB-0302: unstick an NPC turn on poll
+    return _fliptoons_board_json(g, viewer_id)
+
+
+def _fliptoons_board_json(g, viewer_id=None):
+    """Pure board snapshot, no NPC unstick - replay frames are taken
+    mid-autoplay, when the actor IS the NPC, so the unstick in
+    fliptoons_board_json would re-enter autoplay."""
     me = next((p for p in g["players"] if p["user_id"] == viewer_id), None)
     actor = fliptoons_actor(g)
     can_act = bool(actor is not None and (
@@ -3673,7 +3765,7 @@ def fliptoons_board_json(g, viewer_id=None):
     }
 
 
-def fliptoons_api_move(state, chat_id, user_id, body):
+def fliptoons_api_move(state, chat_id, user_id, body, replay=None):
     g = fliptoons_get(state, chat_id)
     if not g:
         return [], "no fliptoons game in that chat"
@@ -3725,7 +3817,7 @@ def fliptoons_api_move(state, chat_id, user_id, body):
             return [], "unknown action"
         if err:
             return [], err
-    fliptoons_render(g, ev)
+    fliptoons_render(g, ev, replay=replay, viewer_id=user_id)
     return ev, None
 
 
@@ -3957,10 +4049,15 @@ def castlecombo_mention(g, user_id):
     return f'<a href="tg://user?id={user_id}">{html.escape(CC.name_of(g, user_id))}</a>'
 
 
-def castlecombo_render(g, events=None):
+def castlecombo_render(g, events=None, replay=None, viewer_id=None):
     chat_id = g["chat_id"]
     events = events if events is not None else []
-    CC.autoplay_npcs(g, events)  # FB-0302: the NPC plays by itself
+    if replay is None:
+        CC.autoplay_npcs(g, events)  # FB-0302: the NPC plays by itself
+    else:
+        # Replay ticks: snapshot after each NPC action (see autoplay_npcs).
+        CC.autoplay_npcs(g, events, on_step=_replay_snapshotter(
+            replay, _castlecombo_board_json, viewer_id))
     lines = [html.escape(e) for e in events]
     if g["phase"] == "playing":
         idx = castlecombo_actor(g)
@@ -4116,6 +4213,13 @@ def castlecombo_board_json(g, viewer_id=None):
     _actor = CC.actor_index(g)
     if _actor is not None and g["players"][_actor].get("npc"):
         castlecombo_render(g, [])  # FB-0302: unstick an NPC turn on poll
+    return _castlecombo_board_json(g, viewer_id)
+
+
+def _castlecombo_board_json(g, viewer_id=None):
+    """Pure board snapshot, no NPC unstick - replay frames are taken
+    mid-autoplay, when the actor IS the NPC, so the unstick in
+    castlecombo_board_json would re-enter autoplay."""
     me = next((p for p in g["players"] if p["user_id"] == viewer_id), None)
     actor = castlecombo_actor(g)
     can_act = bool(actor is not None and (
@@ -4169,7 +4273,7 @@ def castlecombo_board_json(g, viewer_id=None):
     }
 
 
-def castlecombo_api_move(state, chat_id, user_id, body):
+def castlecombo_api_move(state, chat_id, user_id, body, replay=None):
     g = castlecombo_get(state, chat_id)
     if not g:
         return [], "no castlecombo game in that chat"
@@ -4223,7 +4327,7 @@ def castlecombo_api_move(state, chat_id, user_id, body):
             return [], "unknown action"
         if err:
             return [], err
-    castlecombo_render(g, ev)
+    castlecombo_render(g, ev, replay=replay, viewer_id=user_id)
     return ev, None
 
 
@@ -4723,10 +4827,15 @@ def azul_keyboard(g):
     return kb or None
 
 
-def azul_render(g, events=None):
+def azul_render(g, events=None, replay=None, viewer_id=None):
     chat_id = g["chat_id"]
     ev = events if events is not None else []
-    AZ.autoplay_npcs(g, ev)  # FB-0302: the NPC plays by itself
+    if replay is None:
+        AZ.autoplay_npcs(g, ev)  # FB-0302: the NPC plays by itself
+    else:
+        # Replay ticks: snapshot after each NPC action (see autoplay_npcs).
+        AZ.autoplay_npcs(g, ev, on_step=_replay_snapshotter(
+            replay, _azul_board_json, viewer_id))
     lines = [html.escape(e) for e in ev]
     if g["phase"] == "draft":
         p = g["players"][g["current"]]
@@ -4850,6 +4959,13 @@ def handle_azul(state, msg, cmd, text, uid, name):
 def azul_board_json(g, viewer_id=None):
     if g["phase"] == "draft" and _is_npc(g["players"][g["current"]]):
         azul_render(g, [])  # FB-0302: unstick an NPC turn on poll
+    return _azul_board_json(g, viewer_id)
+
+
+def _azul_board_json(g, viewer_id=None):
+    """Pure board snapshot, no NPC unstick - replay frames are taken
+    mid-autoplay, when the actor IS the NPC, so the unstick in
+    azul_board_json would re-enter autoplay."""
     me = next((p for p in g["players"] if p["user_id"] == viewer_id), None)
     actor = g["current"] if g["phase"] == "draft" else None
     can_act = bool(actor is not None and me is not None and
@@ -4877,7 +4993,8 @@ def azul_board_json(g, viewer_id=None):
     if can_act:
         board["options"] = AZ.take_options(g)
     pend = g.get("pending")
-    if pend and (can_act or (me and me["user_id"] == g["players"][pend["by"]]["user_id"])):
+    if pend and (can_act or _is_npc(g["players"][pend["by"]])
+                 or (me and me["user_id"] == g["players"][pend["by"]]["user_id"])):
         color = pend["color"]
         board["pending"] = {
             "color": color, "tiles": pend["tiles"], "marker": pend["marker"],
@@ -4886,7 +5003,7 @@ def azul_board_json(g, viewer_id=None):
     return board
 
 
-def azul_api_move(state, chat_id, user_id, body):
+def azul_api_move(state, chat_id, user_id, body, replay=None):
     g = azul_get(state, chat_id)
     if not g:
         return [], "no azul game in that chat"
@@ -4946,7 +5063,7 @@ def azul_api_move(state, chat_id, user_id, body):
             return [], "unknown action"
         if err:
             return [], err
-    azul_render(g, ev)
+    azul_render(g, ev, replay=replay, viewer_id=user_id)
     return ev, None
 
 
@@ -5055,9 +5172,14 @@ def toybattle_keyboard(g):
     return kb or None
 
 
-def toybattle_render(g, events=None):
+def toybattle_render(g, events=None, replay=None, viewer_id=None):
     ev = events if events is not None else []
-    TB.autoplay_npcs(g, ev)  # FB-0302: the NPC plays by itself
+    if replay is None:
+        TB.autoplay_npcs(g, ev)  # FB-0302: the NPC plays by itself
+    else:
+        # Replay ticks: snapshot after each NPC action (see autoplay_npcs).
+        TB.autoplay_npcs(g, ev, on_step=_replay_snapshotter(
+            replay, _toybattle_board_json, viewer_id))
     lines = [html.escape(e) for e in ev]
     if g["phase"] == "play":
         ref = g["pending"]["by"] if g.get("pending") else g["current"]
@@ -5174,6 +5296,13 @@ def toybattle_board_json(g, viewer_id=None):
               else g["current"] if g["phase"] == "play" else None)
     if _actor is not None and g["players"][_actor].get("npc"):
         toybattle_render(g, [])  # FB-0302: unstick an NPC turn on poll
+    return _toybattle_board_json(g, viewer_id)
+
+
+def _toybattle_board_json(g, viewer_id=None):
+    """Pure board snapshot, no NPC unstick - replay frames are taken
+    mid-autoplay, when the actor IS the NPC, so the unstick in
+    toybattle_board_json would re-enter autoplay."""
     me_idx = next((i for i, p in enumerate(g["players"]) if p["user_id"] == viewer_id), None)
     actor = g["current"] if g["phase"] == "play" else None
     can_act = bool(actor is not None and me_idx is not None and
@@ -5223,7 +5352,7 @@ def toybattle_board_json(g, viewer_id=None):
     return board
 
 
-def toybattle_api_move(state, chat_id, user_id, body):
+def toybattle_api_move(state, chat_id, user_id, body, replay=None):
     g = toybattle_get(state, chat_id)
     if not g:
         return [], "no Toy Battle game in that chat"
@@ -5246,7 +5375,6 @@ def toybattle_api_move(state, chat_id, user_id, body):
         err = TB.start_game(g, ev)
         if err:
             return [], err
-        TB.autoplay_npcs(g, ev)
     elif action == "rematch":
         return rematch_game(state, "toybattle", chat_id, user_id)
     else:
@@ -5266,9 +5394,8 @@ def toybattle_api_move(state, chat_id, user_id, body):
             return [], "unknown action"
         if err:
             return [], err
-        TB.autoplay_npcs(g, ev)
     g["selected"] = None
-    toybattle_render(g, ev)
+    toybattle_render(g, ev, replay=replay, viewer_id=user_id)
     return ev, None
 
 
@@ -5354,9 +5481,14 @@ def rumblenation_keyboard(g):
     return kb + (wk or [])
 
 
-def rumblenation_render(g, events=None):
+def rumblenation_render(g, events=None, replay=None, viewer_id=None):
     ev = events if events is not None else []
-    RN.autoplay_npcs(g, ev)  # FB-0302: the NPC plays by itself
+    if replay is None:
+        RN.autoplay_npcs(g, ev)  # FB-0302: the NPC plays by itself
+    else:
+        # Replay ticks: snapshot after each NPC action (see autoplay_npcs).
+        RN.autoplay_npcs(g, ev, on_step=_replay_snapshotter(
+            replay, _rumblenation_board_json, viewer_id))
     lines = [html.escape(e) for e in ev]
     if g["phase"] in ("action", "select"):
         p = g["players"][g["current"]]
@@ -5466,6 +5598,13 @@ def handle_rumblenation(state, msg, cmd, text, uid, name):
 def rumblenation_board_json(g, viewer_id=None):
     if g["phase"] in ("action", "select") and _is_npc(g["players"][g["current"]]):
         rumblenation_render(g, [])  # FB-0302: unstick an NPC turn on poll
+    return _rumblenation_board_json(g, viewer_id)
+
+
+def _rumblenation_board_json(g, viewer_id=None):
+    """Pure board snapshot, no NPC unstick - replay frames are taken
+    mid-autoplay, when the actor IS the NPC, so the unstick in
+    rumblenation_board_json would re-enter autoplay."""
     board = RN.board_json(g, viewer_id)
     me = next((i for i, p in enumerate(g["players"]) if p["user_id"] == viewer_id), None)
     actor = board["actor"]
@@ -5478,7 +5617,7 @@ def rumblenation_board_json(g, viewer_id=None):
     return board
 
 
-def rumblenation_api_move(state, chat_id, user_id, body):
+def rumblenation_api_move(state, chat_id, user_id, body, replay=None):
     g = rumblenation_get(state, chat_id)
     if not g:
         return [], "no Rumble Nation game in that chat"
@@ -5524,7 +5663,7 @@ def rumblenation_api_move(state, chat_id, user_id, body):
         if err:
             return [], err
     g["sel_card"] = None
-    rumblenation_render(g, ev)
+    rumblenation_render(g, ev, replay=replay, viewer_id=user_id)
     return ev, None
 
 
@@ -5613,9 +5752,14 @@ def fadenfroh_keyboard(g):
     return kb + (wk or [])
 
 
-def fadenfroh_render(g, events=None):
+def fadenfroh_render(g, events=None, replay=None, viewer_id=None):
     ev = events if events is not None else []
-    FD.autoplay_npcs(g, ev)  # FB-0302: the NPC plays by itself
+    if replay is None:
+        FD.autoplay_npcs(g, ev)  # FB-0302: the NPC plays by itself
+    else:
+        # Replay ticks: snapshot after each NPC action (see autoplay_npcs).
+        FD.autoplay_npcs(g, ev, on_step=_replay_snapshotter(
+            replay, _fadenfroh_board_json, viewer_id))
     lines = [html.escape(e) for e in ev]
     idx = FD.current_index(g)
     if idx is not None:
@@ -5756,6 +5900,13 @@ def fadenfroh_board_json(g, viewer_id=None):
     _actor = FD.current_index(g)
     if _actor is not None and _is_npc(g["players"][_actor]):
         fadenfroh_render(g, [])  # FB-0302: unstick an NPC turn on poll
+    return _fadenfroh_board_json(g, viewer_id)
+
+
+def _fadenfroh_board_json(g, viewer_id=None):
+    """Pure board snapshot, no NPC unstick - replay frames are taken
+    mid-autoplay, when the actor IS the NPC, so the unstick in
+    fadenfroh_board_json would re-enter autoplay."""
     board = FD.board_json(g, viewer_id)
     idx = next((i for i, p in enumerate(g["players"]) if p["user_id"] == viewer_id), None)
     actor = board["actor"]
@@ -5767,7 +5918,7 @@ def fadenfroh_board_json(g, viewer_id=None):
     return board
 
 
-def fadenfroh_api_move(state, chat_id, user_id, body):
+def fadenfroh_api_move(state, chat_id, user_id, body, replay=None):
     g = fadenfroh_get(state, chat_id)
     if not g:
         return [], "no Fadenfroh game in that chat"
@@ -5820,7 +5971,7 @@ def fadenfroh_api_move(state, chat_id, user_id, body):
             return [], "unknown action"
         if err:
             return [], err
-    fadenfroh_render(g, ev)
+    fadenfroh_render(g, ev, replay=replay, viewer_id=user_id)
     return ev, None
 
 
@@ -6153,11 +6304,15 @@ def harvest_keyboard(g):
                         "callback_data": f"hv:act:{chat_id}:{opt['id']}"}])
     return kb + wk
 
-def harvest_render(g, events=None):
+def harvest_render(g, events=None, replay=None, viewer_id=None):
     # FB-0230: the NPC plays by itself — resolve its steps before
     # posting the board (cafebaras/lodge pattern).
     ev = events if events is not None else []
-    HV.autoplay_npcs(g, ev)
+    if replay is None:
+        HV.autoplay_npcs(g, ev)
+    else:
+        HV.autoplay_npcs(g, ev, on_step=_replay_snapshotter(
+            replay, _harvest_board_json, viewer_id))
     lines = [html.escape(e) for e in ev[-8:] if e]
     lines += _turn_ping_lines(g, HV.current_player(g))
     text = "\n".join(lines + [harvest_board_text(g)])
@@ -6169,6 +6324,13 @@ def harvest_board_json(g, viewer_id=None):
     cur0 = HV.current_player(g)
     if cur0 is not None and _is_npc(cur0):
         harvest_render(g, [])
+    return _harvest_board_json(g, viewer_id)
+
+
+def _harvest_board_json(g, viewer_id=None):
+    """Pure board snapshot, no NPC unstick - replay frames are taken
+    mid-autoplay, when the actor IS the NPC, so the unstick in
+    harvest_board_json would re-enter autoplay."""
     me = next((i for i,p in enumerate(g["players"]) if p["user_id"]==viewer_id), None)
     cur = HV.current_player(g)
     actor = g["players"].index(cur) if cur is not None else None
@@ -6271,7 +6433,7 @@ def handle_harvest(state, msg, cmd, text, uid, name):
         harvest_render(g); return True
     return False
 
-def harvest_api_move(state, chat_id, user_id, body):
+def harvest_api_move(state, chat_id, user_id, body, replay=None):
     g = harvest_get(state, chat_id)
     if not g: return [], "no Harvest game in that chat"
     action = body.get("action"); ev=[]
@@ -6313,7 +6475,7 @@ def harvest_api_move(state, chat_id, user_id, body):
         return rematch_game(state, "harvest", chat_id, user_id)
     else:
         return [], "unknown action"
-    harvest_render(g, ev); return ev, None
+    harvest_render(g, ev, replay=replay, viewer_id=user_id); return ev, None
 
 # ============================================================ River Valley Glassworks
 RVG_RULES = RV.RULES
@@ -6563,9 +6725,13 @@ def knarr_keyboard(g):
                     "callback_data": f"kn:act:{chat_id}:{opt['id']}"}])
     return kb + wk
 
-def knarr_render(g, events=None):
+def knarr_render(g, events=None, replay=None, viewer_id=None):
     ev = events if events is not None else []
-    KN.autoplay_npcs(g)
+    if replay is None:
+        KN.autoplay_npcs(g)
+    else:
+        KN.autoplay_npcs(g, on_step=_replay_snapshotter(
+            replay, _knarr_board_json, viewer_id))
     lines = [html.escape(e) for e in ev[-8:] if e]
     lines += _turn_ping_lines(g, KN.current_player(g))
     text = "\n".join(lines + [knarr_board_text(g)])
@@ -6575,6 +6741,11 @@ def knarr_board_json(g, viewer_id=None):
     cur0 = KN.current_player(g)
     if cur0 is not None and _is_npc(cur0):
         knarr_render(g, [])
+    return _knarr_board_json(g, viewer_id)
+
+
+def _knarr_board_json(g, viewer_id=None):
+    """Pure board snapshot, no NPC unstick (replay frames)."""
     me = next((i for i, p in enumerate(g["players"])
                if p["user_id"] == viewer_id), None)
     cur = KN.current_player(g)
@@ -6665,7 +6836,7 @@ def handle_knarr(state, msg, cmd, text, uid, name):
         knarr_render(g); return True
     return False
 
-def knarr_api_move(state, chat_id, user_id, body):
+def knarr_api_move(state, chat_id, user_id, body, replay=None):
     g = knarr_get(state, chat_id)
     if not g:
         return [], "no Knarr game in that chat"
@@ -6703,7 +6874,7 @@ def knarr_api_move(state, chat_id, user_id, body):
         return rematch_game(state, "knarr", chat_id, user_id)
     else:
         return [], "unknown action"
-    knarr_render(g, ev); return ev, None
+    knarr_render(g, ev, replay=replay, viewer_id=user_id); return ev, None
 
 
 # ============================================================ Agent Avenue
@@ -6752,9 +6923,13 @@ def agentavenue_keyboard(g):
                     "callback_data": f"aa:act:{chat_id}:{opt['id']}"}])
     return kb + wk
 
-def agentavenue_render(g, events=None):
+def agentavenue_render(g, events=None, replay=None, viewer_id=None):
     ev = events if events is not None else []
-    AA.autoplay_npcs(g)
+    if replay is None:
+        AA.autoplay_npcs(g)
+    else:
+        AA.autoplay_npcs(g, on_step=_replay_snapshotter(
+            replay, _agentavenue_board_json, viewer_id))
     lines = [html.escape(e) for e in ev[-8:] if e]
     lines += _turn_ping_lines(g, AA.current_player(g))
     text = "\n".join(lines + [agentavenue_board_text(g)])
@@ -6764,6 +6939,11 @@ def agentavenue_board_json(g, viewer_id=None):
     cur0 = AA.current_player(g)
     if cur0 is not None and _is_npc(cur0):
         agentavenue_render(g, [])
+    return _agentavenue_board_json(g, viewer_id)
+
+
+def _agentavenue_board_json(g, viewer_id=None):
+    """Pure board snapshot, no NPC unstick (replay frames)."""
     me = next((i for i, p in enumerate(g["players"])
                if p["user_id"] == viewer_id), None)
     cur = AA.current_player(g)
@@ -6854,7 +7034,7 @@ def handle_agentavenue(state, msg, cmd, text, uid, name):
         agentavenue_render(g); return True
     return False
 
-def agentavenue_api_move(state, chat_id, user_id, body):
+def agentavenue_api_move(state, chat_id, user_id, body, replay=None):
     g = agentavenue_get(state, chat_id)
     if not g:
         return [], "no Agent Avenue game in that chat"
@@ -6894,7 +7074,7 @@ def agentavenue_api_move(state, chat_id, user_id, body):
         return rematch_game(state, "agentavenue", chat_id, user_id)
     else:
         return [], "unknown action"
-    agentavenue_render(g, ev); return ev, None
+    agentavenue_render(g, ev, replay=replay, viewer_id=user_id); return ev, None
 
 
 # ============================================================ Solstis
@@ -6966,9 +7146,13 @@ def solstis_keyboard(g):
     # tiles in the Mini App (button below).
     return rulebook + wk
 
-def solstis_render(g, events=None):
+def solstis_render(g, events=None, replay=None, viewer_id=None):
     ev = events if events is not None else []
-    SO.autoplay_npcs(g)
+    if replay is None:
+        SO.autoplay_npcs(g)
+    else:
+        SO.autoplay_npcs(g, on_step=_replay_snapshotter(
+            replay, _solstis_board_json, viewer_id))
     lines = [html.escape(e) for e in ev[-8:] if e]
     lines += _turn_ping_lines(g, SO.current_player(g))
     text = "\n".join(lines + [solstis_board_text(g)])
@@ -6978,6 +7162,11 @@ def solstis_board_json(g, viewer_id=None):
     cur0 = SO.current_player(g)
     if cur0 is not None and _is_npc(cur0):
         solstis_render(g, [])
+    return _solstis_board_json(g, viewer_id)
+
+
+def _solstis_board_json(g, viewer_id=None):
+    """Pure board snapshot, no NPC unstick (replay frames)."""
     me = next((i for i, p in enumerate(g["players"])
                if p["user_id"] == viewer_id), None)
     cur = SO.current_player(g)
@@ -7082,7 +7271,7 @@ def handle_solstis(state, msg, cmd, text, uid, name):
         solstis_render(g); return True
     return False
 
-def solstis_api_move(state, chat_id, user_id, body):
+def solstis_api_move(state, chat_id, user_id, body, replay=None):
     g = solstis_get(state, chat_id)
     if not g:
         return [], "no Solstis game in that chat"
@@ -7132,7 +7321,7 @@ def solstis_api_move(state, chat_id, user_id, body):
         return rematch_game(state, "solstis", chat_id, user_id)
     else:
         return [], "unknown action"
-    solstis_render(g, ev); return ev, None
+    solstis_render(g, ev, replay=replay, viewer_id=user_id); return ev, None
 
 
 FUGU_RULES = FG.RULES
@@ -7180,9 +7369,14 @@ def fugu_keyboard(g):
     return kb + (wk or [])
 
 
-def fugu_render(g, events=None):
+def fugu_render(g, events=None, replay=None, viewer_id=None):
     ev = events if events is not None else []
-    FG.autoplay_npcs(g, ev)  # FB-0302: the NPC plays by itself
+    if replay is None:
+        FG.autoplay_npcs(g, ev)  # FB-0302: the NPC plays by itself
+    else:
+        # Replay ticks: snapshot after each NPC action (see autoplay_npcs).
+        FG.autoplay_npcs(g, ev, on_step=_replay_snapshotter(
+            replay, _fugu_board_json, viewer_id))
     lines = [html.escape(e) for e in ev]
     if g["phase"] == "play":
         p = g["players"][g["current"]]
@@ -7299,6 +7493,13 @@ def handle_fugu(state, msg, cmd, text, uid, name):
 def fugu_board_json(g, viewer_id=None):
     if g["phase"] == "play" and g["players"][g["current"]].get("npc"):
         fugu_render(g, [])  # FB-0302: unstick an NPC turn on poll
+    return _fugu_board_json(g, viewer_id)
+
+
+def _fugu_board_json(g, viewer_id=None):
+    """Pure board snapshot, no NPC unstick - replay frames are taken
+    mid-autoplay, when the actor IS the NPC, so the unstick in
+    fugu_board_json would re-enter autoplay."""
     board = FG.board_json(g, viewer_id)
     # FB-0182: the Mini App needs to know the actor is the NPC so it can
     # say so instead of "your move" (the FB-0095 bug, repeated for Fugu).
@@ -7322,7 +7523,7 @@ def fugu_board_json(g, viewer_id=None):
     return board
 
 
-def fugu_api_move(state, chat_id, user_id, body):
+def fugu_api_move(state, chat_id, user_id, body, replay=None):
     g = fugu_get(state, chat_id)
     if not g:
         return [], "no Fugu game in that chat"
@@ -7373,9 +7574,8 @@ def fugu_api_move(state, chat_id, user_id, body):
         if err:
             return [], err
     # FB-0182: the NPC plays by itself — resolve its turns server-side
-    # before serving the board (same pattern as toybattle/leaves).
-    FG.autoplay_npcs(g, ev)
-    fugu_render(g, ev)
+    # before serving the board (render autoplays; replay ticks there).
+    fugu_render(g, ev, replay=replay, viewer_id=user_id)
     return ev, None
 
 
@@ -7441,12 +7641,16 @@ def lodge_keyboard(g):
     return kb + (wk or [])
 
 
-def lodge_render(g, events=None):
+def lodge_render(g, events=None, replay=None, viewer_id=None):
     ev = events if events is not None else []
     if g["phase"] == "playing":
         actor = LG.current_index(g)
         if actor is not None and _is_npc(g["players"][actor]):
-            LG.autoplay_npcs(g, ev)
+            if replay is None:
+                LG.autoplay_npcs(g, ev)
+            else:
+                LG.autoplay_npcs(g, ev, on_step=_replay_snapshotter(
+                    replay, _lodge_board_json, viewer_id))
     lines = [html.escape(e) for e in ev[-8:]]
     actor = LG.current_index(g)
     if actor is not None:
@@ -7549,6 +7753,13 @@ def lodge_board_json(g, viewer_id=None):
         _actor = LG.current_index(g)
         if _actor is not None and g["players"][_actor].get("npc"):
             lodge_render(g, [])  # FB-0302: unstick an NPC turn on poll
+    return _lodge_board_json(g, viewer_id)
+
+
+def _lodge_board_json(g, viewer_id=None):
+    """Pure board snapshot, no NPC unstick - replay frames are taken
+    mid-autoplay, when the actor IS the NPC, so the unstick in
+    lodge_board_json would re-enter autoplay."""
     board = LG.board_json(g, viewer_id)
     # FB-0195: the Mini App needs the chat id to select the game —
     # without it ldSelect(undefined) exits early and the board stays
@@ -7561,7 +7772,7 @@ def lodge_board_json(g, viewer_id=None):
     return board
 
 
-def lodge_api_move(state, chat_id, user_id, body):
+def lodge_api_move(state, chat_id, user_id, body, replay=None):
     g = lodge_get(state, chat_id)
     if not g:
         return [], "no Lodge game in that chat"
@@ -7606,7 +7817,7 @@ def lodge_api_move(state, chat_id, user_id, body):
         err = LG.act(g, actor, action, params, ev)
         if err:
             return [], err
-    lodge_render(g, ev)
+    lodge_render(g, ev, replay=replay, viewer_id=user_id)
     return ev, None
 
 
@@ -7683,10 +7894,14 @@ def cafebaras_keyboard(g):
     return kb + (wk or [])
 
 
-def cafebaras_render(g, events=None):
+def cafebaras_render(g, events=None, replay=None, viewer_id=None):
     ev = events if events is not None else []
     if g["phase"] == "play":
-        CB.autoplay_npcs(g, ev)
+        if replay is None:
+            CB.autoplay_npcs(g, ev)
+        else:
+            CB.autoplay_npcs(g, ev, on_step=_replay_snapshotter(
+                replay, _cafebaras_board_json, viewer_id))
     if ev:
         g["log"] = (g.get("log") or [])[-8:] + [e for e in ev if e]
         g["log"] = g["log"][-12:]
@@ -7822,6 +8037,13 @@ def handle_cafebaras(state, msg, cmd, text, uid, name):
 def cafebaras_board_json(g, viewer_id=None):
     if g["phase"] == "play" and g["players"][g["current"]].get("npc"):
         cafebaras_render(g, [])  # FB-0302: unstick an NPC turn on poll
+    return _cafebaras_board_json(g, viewer_id)
+
+
+def _cafebaras_board_json(g, viewer_id=None):
+    """Pure board snapshot, no NPC unstick - replay frames are taken
+    mid-autoplay, when the actor IS the NPC, so the unstick in
+    cafebaras_board_json would re-enter autoplay."""
     board = CB.board_json(g, viewer_id)
     board["key"] = "cafebaras"
     board["chat_id"] = g["chat_id"]
@@ -7834,7 +8056,7 @@ def cafebaras_board_json(g, viewer_id=None):
     return board
 
 
-def cafebaras_api_move(state, chat_id, user_id, body):
+def cafebaras_api_move(state, chat_id, user_id, body, replay=None):
     g = cafebaras_get(state, chat_id)
     if not g:
         return [], "no Café Baras game in that chat"
@@ -7886,7 +8108,7 @@ def cafebaras_api_move(state, chat_id, user_id, body):
             return [], "unknown action"
         if err:
             return [], err
-    cafebaras_render(g, ev)
+    cafebaras_render(g, ev, replay=replay, viewer_id=user_id)
     return ev, None
 
 
@@ -7963,9 +8185,14 @@ def tokaidoduo_keyboard(g):
     return kb or None
 
 
-def tokaidoduo_render(g, events=None):
+def tokaidoduo_render(g, events=None, replay=None, viewer_id=None):
     ev = events if events is not None else []
-    TD.autoplay_npcs(g, ev)  # FB-0302: the NPC plays by itself
+    if replay is None:
+        TD.autoplay_npcs(g, ev)  # FB-0302: the NPC plays by itself
+    else:
+        # Replay ticks: snapshot after each NPC action (see autoplay_npcs).
+        TD.autoplay_npcs(g, ev, on_step=_replay_snapshotter(
+            replay, _tokaidoduo_board_json, viewer_id))
     lines = [html.escape(e) for e in ev]
     if g["phase"] == "play":
         ref = TD.current_picker(g)
@@ -8081,6 +8308,13 @@ def tokaidoduo_board_json(g, viewer_id=None):
     _actor = TD.current_picker(g) if g["phase"] == "play" else None
     if _actor is not None and _is_npc(g["players"][_actor]):
         tokaidoduo_render(g, [])  # FB-0302: unstick an NPC turn on poll
+    return _tokaidoduo_board_json(g, viewer_id)
+
+
+def _tokaidoduo_board_json(g, viewer_id=None):
+    """Pure board snapshot, no NPC unstick - replay frames are taken
+    mid-autoplay, when the actor IS the NPC, so the unstick in
+    tokaidoduo_board_json would re-enter autoplay."""
     me_idx = next((i for i, p in enumerate(g["players"]) if p["user_id"] == viewer_id), None)
     actor = TD.current_picker(g) if g["phase"] == "play" else None
     can_act = bool(actor is not None and me_idx is not None and
@@ -8142,7 +8376,7 @@ def tokaidoduo_board_json(g, viewer_id=None):
     return board
 
 
-def tokaidoduo_api_move(state, chat_id, user_id, body):
+def tokaidoduo_api_move(state, chat_id, user_id, body, replay=None):
     g = tokaidoduo_get(state, chat_id)
     if not g:
         return [], "no Tokaido Duo game in that chat"
@@ -8181,7 +8415,7 @@ def tokaidoduo_api_move(state, chat_id, user_id, body):
             return [], "unknown action"
         if err:
             return [], err
-    tokaidoduo_render(g, ev)
+    tokaidoduo_render(g, ev, replay=replay, viewer_id=user_id)
     return ev, None
 
 
@@ -8692,9 +8926,14 @@ def blackflag_keyboard(g):
     return kb or None
 
 
-def blackflag_render(g, events=None):
+def blackflag_render(g, events=None, replay=None, viewer_id=None):
     ev = events if events is not None else []
-    BF.autoplay_npcs(g, ev)  # FB-0302: the NPC plays by itself
+    if replay is None:
+        BF.autoplay_npcs(g, ev)  # FB-0302: the NPC plays by itself
+    else:
+        # Replay ticks: snapshot after each NPC action (see autoplay_npcs).
+        BF.autoplay_npcs(g, ev, on_step=_replay_snapshotter(
+            replay, _blackflag_board_json, viewer_id))
     lines = [html.escape(event) for event in ev[-14:]]
     r = send_board(g, "blackflag", "\n".join(lines + [blackflag_board_text(g)]),
                    blackflag_keyboard(g))
@@ -8800,6 +9039,13 @@ def handle_blackflag(state, msg, cmd, text, uid, name):
 def blackflag_board_json(g, viewer_id=None):
     if g["phase"] == "playing" and _is_npc(g["players"][BF.actor(g)]):
         blackflag_render(g, [])  # FB-0302: unstick an NPC turn on poll
+    return _blackflag_board_json(g, viewer_id)
+
+
+def _blackflag_board_json(g, viewer_id=None):
+    """Pure board snapshot, no NPC unstick - replay frames are taken
+    mid-autoplay, when the actor IS the NPC, so the unstick in
+    blackflag_board_json would re-enter autoplay."""
     board = BF.board_json(g, viewer_id)
     board.update({
         "chat_id": g["chat_id"], "rules": BLACKFLAG_RULES,
@@ -8809,7 +9055,7 @@ def blackflag_board_json(g, viewer_id=None):
     return board
 
 
-def blackflag_api_move(state, chat_id, user_id, body):
+def blackflag_api_move(state, chat_id, user_id, body, replay=None):
     g = blackflag_get(state, chat_id)
     if not g:
         return [], "no Black Flag game in that chat"
@@ -8859,7 +9105,7 @@ def blackflag_api_move(state, chat_id, user_id, body):
         if err:
             return [], err
     g["sel"] = None
-    blackflag_render(g, ev)
+    blackflag_render(g, ev, replay=replay, viewer_id=user_id)
     return ev, None
 
 
@@ -10942,6 +11188,11 @@ def board_json(g, viewer_id=None):
     # FB-0302: a game left on an NPC turn unsticks on Mini App poll.
     if _flip7_npc_must_act(g):
         render(g, [])
+    return _board_json(g, viewer_id)
+
+
+def _board_json(g, viewer_id=None):
+    """Pure board snapshot, no NPC unstick (replay frames)."""
     pa = g.get("pending_action")
     return {
         "chat_id": g["chat_id"], "phase": g["phase"], "round": g["round"],
@@ -11010,7 +11261,7 @@ def init_user(init_data):
         return None
 
 
-def api_move(state, chat_id, user_id, action, target_index=None, name=""):
+def api_move(state, chat_id, user_id, action, target_index=None, name="", replay=None):
     """Same rules as text callbacks. Returns (events, error_or_None)."""
     g = state["games"].get(str(chat_id))
     if not g:
@@ -11085,7 +11336,7 @@ def api_move(state, chat_id, user_id, action, target_index=None, name=""):
         advance(g, events)
     else:
         return [], "unknown action"
-    render(g, events)  # keep the Telegram group board in sync too
+    render(g, events, replay=replay, viewer_id=user_id)  # keep the Telegram group board in sync too
     return events, None
 
 
@@ -11095,6 +11346,13 @@ def rg_board_json(g, viewer_id=None):
               if g["phase"] == "jester_next" else g["current_index"])
     if g["phase"] in ("playing", "discard", "jester_next") and _is_npc(g["players"][_actor]):
         rg_render(g, [])  # FB-0302: unstick an NPC turn on poll
+    return _rg_board_json(g, viewer_id)
+
+
+def _rg_board_json(g, viewer_id=None):
+    """Pure board snapshot, no NPC unstick - replay frames are taken
+    mid-autoplay, when the actor IS the NPC, so the unstick in
+    rg_board_json would re-enter autoplay."""
     me = next((p for p in g["players"] if p["user_id"] == viewer_id), None)
     is_player = me is not None
     next_rank = g["castle"][-1]["rank"] if g["castle"] else None
@@ -11121,7 +11379,7 @@ def rg_board_json(g, viewer_id=None):
     }
 
 
-def rg_api_move(state, chat_id, user_id, body):
+def rg_api_move(state, chat_id, user_id, body, replay=None):
     g = rg_get(state, chat_id)
     if not g:
         return [], "no regicide game in that chat"
@@ -11185,7 +11443,7 @@ def rg_api_move(state, chat_id, user_id, body):
         return ev, err
     else:
         return [], "unknown action"
-    rg_render(g, ev)
+    rg_render(g, ev, replay=replay, viewer_id=user_id)
     return ev, None
 
 
@@ -11194,6 +11452,13 @@ def odin_board_json(g, viewer_id=None):
     _actor = g["pickup_player"] if g["phase"] == "pickup" else g["current_index"]
     if g["phase"] in ("playing", "pickup") and _is_npc(g["players"][_actor]):
         odin_render(g, [])  # FB-0302: unstick an NPC turn on poll
+    return _odin_board_json(g, viewer_id)
+
+
+def _odin_board_json(g, viewer_id=None):
+    """Pure board snapshot, no NPC unstick - replay frames are taken
+    mid-autoplay, when the actor IS the NPC, so the unstick in
+    odin_board_json would re-enter autoplay."""
     me = next((p for p in g["players"] if p["user_id"] == viewer_id), None)
     return {
         "chat_id": g["chat_id"], "phase": g["phase"], "hand_no": g.get("hand_no", 0),
@@ -11212,7 +11477,7 @@ def odin_board_json(g, viewer_id=None):
     }
 
 
-def odin_api_move(state, chat_id, user_id, body):
+def odin_api_move(state, chat_id, user_id, body, replay=None):
     g = odin_get(state, chat_id)
     if not g:
         return [], "no odin game in that chat"
@@ -11270,7 +11535,7 @@ def odin_api_move(state, chat_id, user_id, body):
         return ev, err
     else:
         return [], "unknown action"
-    odin_render(g, ev)
+    odin_render(g, ev, replay=replay, viewer_id=user_id)
     return ev, None
 
 
@@ -11280,7 +11545,7 @@ def leaves_board_json(g, viewer_id=None):
     return LEAVES_MODULE.board_json(g, viewer_id)
 
 
-def leaves_api_move(state, chat_id, user_id, body):
+def leaves_api_move(state, chat_id, user_id, body, replay=None):
     g = leaves_get(state, chat_id)
     if not g:
         return [], "no 13 leaves game in that chat"
@@ -11305,8 +11570,7 @@ def leaves_api_move(state, chat_id, user_id, body):
         err = LEAVES_MODULE.start_game(g, ev)
         if err:
             return [], err
-        LEAVES_MODULE.autoplay_npcs(g, ev)
-        leaves_render(g, ev)
+        leaves_render(g, ev, replay=replay, viewer_id=user_id)
         return ev, None
     idx = _actor_idx(g, user_id, g.get("current_index", 0))
     if idx is None:
@@ -11315,8 +11579,7 @@ def leaves_api_move(state, chat_id, user_id, body):
     err = LEAVES_MODULE.apply_action(g, idx, action, body, ev)
     if err:
         return [], err
-    LEAVES_MODULE.autoplay_npcs(g, ev)
-    leaves_render(g, ev)
+    leaves_render(g, ev, replay=replay, viewer_id=user_id)
     return ev, None
 
 def lsd_board_json(g, viewer_id=None):
@@ -11324,6 +11587,13 @@ def lsd_board_json(g, viewer_id=None):
     _actor = D.actor_index(g)
     if _actor is not None and g["players"][_actor].get("npc"):
         lsd_render(g, [])  # FB-0302: unstick an NPC turn on poll
+    return _lsd_board_json(g, viewer_id)
+
+
+def _lsd_board_json(g, viewer_id=None):
+    """Pure board snapshot, no NPC unstick - replay frames are taken
+    mid-autoplay, when the actor IS the NPC, so the unstick in
+    lsd_board_json would re-enter autoplay."""
     me = next((p for p in g["players"] if p["user_id"] == viewer_id), None)
     pend = g.get("pending")
     pend_out = None
@@ -11345,7 +11615,7 @@ def lsd_board_json(g, viewer_id=None):
     }
 
 
-def lsd_api_move(state, chat_id, user_id, body):
+def lsd_api_move(state, chat_id, user_id, body, replay=None):
     g = lsd_get(state, chat_id)
     if not g:
         return [], "no summon demons game in that chat"
@@ -11404,7 +11674,7 @@ def lsd_api_move(state, chat_id, user_id, body):
         return ev, err
     else:
         return [], "unknown action"
-    lsd_render(g, ev)
+    lsd_render(g, ev, replay=replay, viewer_id=user_id)
     return ev, None
 
 
@@ -11413,6 +11683,13 @@ def spots_board_json(g, viewer_id=None):
     _actor = g["pending"]["player"] if g.get("pending") else g["current_index"]
     if g["phase"] == "playing" and g["players"][_actor].get("npc"):
         spots_render(g, [])  # FB-0302: unstick an NPC turn on poll
+    return _spots_board_json(g, viewer_id)
+
+
+def _spots_board_json(g, viewer_id=None):
+    """Pure board snapshot, no NPC unstick - replay frames are taken
+    mid-autoplay, when the actor IS the NPC, so the unstick in
+    spots_board_json would re-enter autoplay."""
     me = next((p for p in g["players"] if p["user_id"] == viewer_id), None)
     pend = g.get("pending")
     pend_out = None
@@ -11437,7 +11714,7 @@ def spots_board_json(g, viewer_id=None):
     }
 
 
-def spots_api_move(state, chat_id, user_id, body):
+def spots_api_move(state, chat_id, user_id, body, replay=None):
     g = spots_get(state, chat_id)
     if not g:
         return [], "no spots game in that chat"
@@ -11504,7 +11781,7 @@ def spots_api_move(state, chat_id, user_id, body):
         return ev, err
     else:
         return [], "unknown action"
-    spots_render(g, ev)
+    spots_render(g, ev, replay=replay, viewer_id=user_id)
     return ev, None
 
 
@@ -11620,6 +11897,13 @@ def tornado_board_json(g, viewer_id=None):
     if _actor is not None and g["phase"] in ("picking", "playing") \
             and g["players"][_actor].get("npc"):
         tornado_render(g, [])  # FB-0302: unstick an NPC turn on poll
+    return _tornado_board_json(g, viewer_id)
+
+
+def _tornado_board_json(g, viewer_id=None):
+    """Pure board snapshot, no NPC unstick - replay frames are taken
+    mid-autoplay, when the actor IS the NPC, so the unstick in
+    tornado_board_json would re-enter autoplay."""
     me = next((p for p in g["players"] if p["user_id"] == viewer_id), None)
     my_idx = g["players"].index(me) if me else None
     c = TS.course(g)
@@ -11669,7 +11953,7 @@ def _tornado_ints(raw):
     return [int(x) for x in raw]
 
 
-def tornado_api_move(state, chat_id, user_id, body):
+def tornado_api_move(state, chat_id, user_id, body, replay=None):
     g = tornado_get(state, chat_id)
     if not g:
         return [], "no tornado game in that chat"
@@ -11747,8 +12031,8 @@ def tornado_api_move(state, chat_id, user_id, body):
         return [], "unknown action"
     # FB-0169: the NPC plays by itself — resolve its turns now so the
     # Mini App (and the chat board) only ever waits on a human.
-    TS.autoplay_npcs(g, ev)
-    tornado_render(g, ev)
+    # (Render autoplays; replay ticks snapshot inside it.)
+    tornado_render(g, ev, replay=replay, viewer_id=user_id)
     return ev, None
 
 
@@ -12511,13 +12795,21 @@ def start_web_server(state):
                         chat_id = int(start_param[len("spots"):])
                     except ValueError:
                         pass
+                replay = []
                 with STATE_LOCK:
-                    events, err = spots_api_move(state, chat_id, uid, body)
+                    events, err = spots_api_move(state, chat_id, uid, body,
+                                                 replay=replay)
                     g = spots_get(state, chat_id)
                     board = spots_board_json(g, uid) if g else None
                     save_state(state)
-                return self._send(200 if not err else 400,
-                                  {"ok": not err, "error": err, "events": events, "game": board})
+                resp = {"ok": not err, "error": err, "events": events,
+                        "game": board}
+                if len(replay) > 2:
+                    # NPC replay ticks: board snapshots after each NPC
+                    # decision; the last one equals "game". Two frames
+                    # or fewer is a single-action turn - no pause.
+                    resp["npc_replay"] = replay
+                return self._send(200 if not err else 400, resp)
             if path in ("/api/yahtzee/create", "/api/yahtzee/move"):
                 try:
                     body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
@@ -12610,13 +12902,17 @@ def start_web_server(state):
                         chat_id = int(start_param[len("tornado"):])
                     except ValueError:
                         pass
+                replay = []
                 with STATE_LOCK:
-                    events, err = tornado_api_move(state, chat_id, uid, body)
+                    events, err = tornado_api_move(state, chat_id, uid, body,
+                                                  replay=replay)
                     g = tornado_get(state, chat_id)
                     board = tornado_board_json(g, uid) if g else None
                     save_state(state)
                 return self._send(200 if not err else 400,
-                                  {"ok": not err, "error": err, "events": events, "game": board})
+                                  _attach_replay({"ok": not err, "error": err,
+                                                   "events": events, "game": board},
+                                                 replay, board))
             if path in ("/api/fliptoons/create", "/api/fliptoons/move"):
                 try:
                     body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
@@ -12658,13 +12954,17 @@ def start_web_server(state):
                         chat_id = int(start_param[len("fliptoons"):])
                     except ValueError:
                         pass
+                replay = []
                 with STATE_LOCK:
-                    events, err = fliptoons_api_move(state, chat_id, uid, body)
+                    events, err = fliptoons_api_move(state, chat_id, uid, body,
+                                                  replay=replay)
                     g = fliptoons_get(state, chat_id)
                     board = fliptoons_board_json(g, uid) if g else None
                     save_state(state)
                 return self._send(200 if not err else 400,
-                                  {"ok": not err, "error": err, "events": events, "game": board})
+                                  _attach_replay({"ok": not err, "error": err,
+                                                   "events": events, "game": board},
+                                                 replay, board))
             if path in ("/api/castlecombo/create", "/api/castlecombo/move"):
                 try:
                     body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
@@ -12704,13 +13004,17 @@ def start_web_server(state):
                         chat_id = int(start_param[len("castlecombo"):])
                     except ValueError:
                         pass
+                replay = []
                 with STATE_LOCK:
-                    events, err = castlecombo_api_move(state, chat_id, uid, body)
+                    events, err = castlecombo_api_move(state, chat_id, uid, body,
+                                                  replay=replay)
                     g = castlecombo_get(state, chat_id)
                     board = castlecombo_board_json(g, uid) if g else None
                     save_state(state)
                 return self._send(200 if not err else 400,
-                                  {"ok": not err, "error": err, "events": events, "game": board})
+                                  _attach_replay({"ok": not err, "error": err,
+                                                   "events": events, "game": board},
+                                                 replay, board))
             if path in ("/api/artichokes/create", "/api/artichokes/move"):
                 try:
                     body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
@@ -12804,13 +13108,17 @@ def start_web_server(state):
                         chat_id = int(str(start_param)[len("azul"):])
                     except ValueError:
                         pass
+                replay = []
                 with STATE_LOCK:
-                    events, err = azul_api_move(state, chat_id, uid, body)
+                    events, err = azul_api_move(state, chat_id, uid, body,
+                                                  replay=replay)
                     g = azul_get(state, chat_id)
                     board = azul_board_json(g, uid) if g else None
                     save_state(state)
                 return self._send(200 if not err else 400,
-                                  {"ok": not err, "error": err, "events": events, "game": board})
+                                  _attach_replay({"ok": not err, "error": err,
+                                                   "events": events, "game": board},
+                                                 replay, board))
             if path in ("/api/toybattle/create", "/api/toybattle/move"):
                 try:
                     body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
@@ -12850,13 +13158,17 @@ def start_web_server(state):
                         chat_id = int(str(start_param)[len("toybattle"):])
                     except ValueError:
                         pass
+                replay = []
                 with STATE_LOCK:
-                    events, err = toybattle_api_move(state, chat_id, uid, body)
+                    events, err = toybattle_api_move(state, chat_id, uid, body,
+                                                  replay=replay)
                     g = toybattle_get(state, chat_id)
                     board = toybattle_board_json(g, uid) if g else None
                     save_state(state)
                 return self._send(200 if not err else 400,
-                                  {"ok": not err, "error": err, "events": events, "game": board})
+                                  _attach_replay({"ok": not err, "error": err,
+                                                   "events": events, "game": board},
+                                                 replay, board))
             if path in ("/api/altay/create", "/api/altay/move"):
                 try:
                     body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
@@ -12950,13 +13262,17 @@ def start_web_server(state):
                         chat_id = int(str(start_param)[len("blackflag"):])
                     except ValueError:
                         pass
+                replay = []
                 with STATE_LOCK:
-                    events, err = blackflag_api_move(state, chat_id, uid, body)
+                    events, err = blackflag_api_move(state, chat_id, uid, body,
+                                                  replay=replay)
                     g = blackflag_get(state, chat_id)
                     board = blackflag_board_json(g, uid) if g else None
                     save_state(state)
                 return self._send(200 if not err else 400,
-                                  {"ok": not err, "error": err, "events": events, "game": board})
+                                  _attach_replay({"ok": not err, "error": err,
+                                                   "events": events, "game": board},
+                                                 replay, board))
             if path in ("/api/rumblenation/create", "/api/rumblenation/move"):
                 try:
                     body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
@@ -12996,13 +13312,17 @@ def start_web_server(state):
                         chat_id = int(str(start_param)[len("rumblenation"):])
                     except ValueError:
                         pass
+                replay = []
                 with STATE_LOCK:
-                    events, err = rumblenation_api_move(state, chat_id, uid, body)
+                    events, err = rumblenation_api_move(state, chat_id, uid, body,
+                                                  replay=replay)
                     g = rumblenation_get(state, chat_id)
                     board = rumblenation_board_json(g, uid) if g else None
                     save_state(state)
                 return self._send(200 if not err else 400,
-                                  {"ok": not err, "error": err, "events": events, "game": board})
+                                  _attach_replay({"ok": not err, "error": err,
+                                                   "events": events, "game": board},
+                                                 replay, board))
             if path in ("/api/fadenfroh/create", "/api/fadenfroh/move"):
                 try:
                     body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
@@ -13042,13 +13362,17 @@ def start_web_server(state):
                         chat_id = int(str(start_param)[len("fadenfroh"):])
                     except ValueError:
                         pass
+                replay = []
                 with STATE_LOCK:
-                    events, err = fadenfroh_api_move(state, chat_id, uid, body)
+                    events, err = fadenfroh_api_move(state, chat_id, uid, body,
+                                                  replay=replay)
                     g = fadenfroh_get(state, chat_id)
                     board = fadenfroh_board_json(g, uid) if g else None
                     save_state(state)
                 return self._send(200 if not err else 400,
-                                  {"ok": not err, "error": err, "events": events, "game": board})
+                                  _attach_replay({"ok": not err, "error": err,
+                                                   "events": events, "game": board},
+                                                 replay, board))
             if path in ("/api/popcorn/create", "/api/popcorn/move"):
                 try:
                     body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
@@ -13142,13 +13466,17 @@ def start_web_server(state):
                         chat_id = int(str(start_param)[len("fugu"):])
                     except ValueError:
                         pass
+                replay = []
                 with STATE_LOCK:
-                    events, err = fugu_api_move(state, chat_id, uid, body)
+                    events, err = fugu_api_move(state, chat_id, uid, body,
+                                                  replay=replay)
                     g = fugu_get(state, chat_id)
                     board = fugu_board_json(g, uid) if g else None
                     save_state(state)
                 return self._send(200 if not err else 400,
-                                  {"ok": not err, "error": err, "events": events, "game": board})
+                                  _attach_replay({"ok": not err, "error": err,
+                                                   "events": events, "game": board},
+                                                 replay, board))
 
             if path in ("/api/harvest/create", "/api/harvest/move"):
                 try:
@@ -13190,13 +13518,17 @@ def start_web_server(state):
                         chat_id = int(str(start_param)[len("harvest"):])
                     except ValueError:
                         pass
+                replay = []
                 with STATE_LOCK:
-                    events, err = harvest_api_move(state, chat_id, uid, body)
+                    events, err = harvest_api_move(state, chat_id, uid, body,
+                                                  replay=replay)
                     g = harvest_get(state, chat_id)
                     board = harvest_board_json(g, uid) if g else None
                     save_state(state)
                 return self._send(200 if not err else 400,
-                                  {"ok": not err, "error": err, "events": events, "game": board})
+                                  _attach_replay({"ok": not err, "error": err,
+                                                   "events": events, "game": board},
+                                                 replay, board))
 
             if path in ("/api/rivervalleyglassworks/create", "/api/rivervalleyglassworks/move"):
                 try:
@@ -13291,13 +13623,17 @@ def start_web_server(state):
                         chat_id = int(str(start_param)[len("knarr"):])
                     except ValueError:
                         pass
+                replay = []
                 with STATE_LOCK:
-                    events, err = knarr_api_move(state, chat_id, uid, body)
+                    events, err = knarr_api_move(state, chat_id, uid, body,
+                                                  replay=replay)
                     g = knarr_get(state, chat_id)
                     board = knarr_board_json(g, uid) if g else None
                     save_state(state)
                 return self._send(200 if not err else 400,
-                                  {"ok": not err, "error": err, "events": events, "game": board})
+                                  _attach_replay({"ok": not err, "error": err,
+                                                   "events": events, "game": board},
+                                                 replay, board))
 
             if path in ("/api/agentavenue/create", "/api/agentavenue/move"):
                 try:
@@ -13338,13 +13674,17 @@ def start_web_server(state):
                         chat_id = int(str(start_param)[len("agentavenue"):])
                     except ValueError:
                         pass
+                replay = []
                 with STATE_LOCK:
-                    events, err = agentavenue_api_move(state, chat_id, uid, body)
+                    events, err = agentavenue_api_move(state, chat_id, uid, body,
+                                                  replay=replay)
                     g = agentavenue_get(state, chat_id)
                     board = agentavenue_board_json(g, uid) if g else None
                     save_state(state)
                 return self._send(200 if not err else 400,
-                                  {"ok": not err, "error": err, "events": events, "game": board})
+                                  _attach_replay({"ok": not err, "error": err,
+                                                   "events": events, "game": board},
+                                                 replay, board))
 
             if path in ("/api/solstis/create", "/api/solstis/move"):
                 try:
@@ -13385,13 +13725,17 @@ def start_web_server(state):
                         chat_id = int(str(start_param)[len("solstis"):])
                     except ValueError:
                         pass
+                replay = []
                 with STATE_LOCK:
-                    events, err = solstis_api_move(state, chat_id, uid, body)
+                    events, err = solstis_api_move(state, chat_id, uid, body,
+                                                  replay=replay)
                     g = solstis_get(state, chat_id)
                     board = solstis_board_json(g, uid) if g else None
                     save_state(state)
                 return self._send(200 if not err else 400,
-                                  {"ok": not err, "error": err, "events": events, "game": board})
+                                  _attach_replay({"ok": not err, "error": err,
+                                                   "events": events, "game": board},
+                                                 replay, board))
 
             if path in ("/api/lodge/create", "/api/lodge/move"):
                 try:
@@ -13432,13 +13776,17 @@ def start_web_server(state):
                         chat_id = int(str(start_param)[len("lodge"):])
                     except ValueError:
                         pass
+                replay = []
                 with STATE_LOCK:
-                    events, err = lodge_api_move(state, chat_id, uid, body)
+                    events, err = lodge_api_move(state, chat_id, uid, body,
+                                                  replay=replay)
                     g = lodge_get(state, chat_id)
                     board = lodge_board_json(g, uid) if g else None
                     save_state(state)
                 return self._send(200 if not err else 400,
-                                  {"ok": not err, "error": err, "events": events, "game": board})
+                                  _attach_replay({"ok": not err, "error": err,
+                                                   "events": events, "game": board},
+                                                 replay, board))
 
             if path in ("/api/cafebaras/create", "/api/cafebaras/move"):
                 try:
@@ -13479,13 +13827,17 @@ def start_web_server(state):
                         chat_id = int(str(start_param)[len("cafebaras"):])
                     except ValueError:
                         pass
+                replay = []
                 with STATE_LOCK:
-                    events, err = cafebaras_api_move(state, chat_id, uid, body)
+                    events, err = cafebaras_api_move(state, chat_id, uid, body,
+                                                  replay=replay)
                     g = cafebaras_get(state, chat_id)
                     board = cafebaras_board_json(g, uid) if g else None
                     save_state(state)
                 return self._send(200 if not err else 400,
-                                  {"ok": not err, "error": err, "events": events, "game": board})
+                                  _attach_replay({"ok": not err, "error": err,
+                                                   "events": events, "game": board},
+                                                 replay, board))
 
             if path in ("/api/tokaidoduo/create", "/api/tokaidoduo/move"):
                 try:
@@ -13526,13 +13878,17 @@ def start_web_server(state):
                         chat_id = int(str(start_param)[len("tokaidoduo"):])
                     except ValueError:
                         pass
+                replay = []
                 with STATE_LOCK:
-                    events, err = tokaidoduo_api_move(state, chat_id, uid, body)
+                    events, err = tokaidoduo_api_move(state, chat_id, uid, body,
+                                                  replay=replay)
                     g = tokaidoduo_get(state, chat_id)
                     board = tokaidoduo_board_json(g, uid) if g else None
                     save_state(state)
                 return self._send(200 if not err else 400,
-                                  {"ok": not err, "error": err, "events": events, "game": board})
+                                  _attach_replay({"ok": not err, "error": err,
+                                                   "events": events, "game": board},
+                                                 replay, board))
             if path in ("/api/lsd/create", "/api/lsd/move"):
                 try:
                     body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
@@ -13572,13 +13928,17 @@ def start_web_server(state):
                         chat_id = int(start_param[len("lsd"):])
                     except ValueError:
                         pass
+                replay = []
                 with STATE_LOCK:
-                    events, err = lsd_api_move(state, chat_id, uid, body)
+                    events, err = lsd_api_move(state, chat_id, uid, body,
+                                                  replay=replay)
                     g = lsd_get(state, chat_id)
                     board = lsd_board_json(g, uid) if g else None
                     save_state(state)
                 return self._send(200 if not err else 400,
-                                  {"ok": not err, "error": err, "events": events, "game": board})
+                                  _attach_replay({"ok": not err, "error": err,
+                                                   "events": events, "game": board},
+                                                 replay, board))
             if path in ("/api/leaves/create", "/api/leaves/move"):
                 try:
                     body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
@@ -13613,13 +13973,17 @@ def start_web_server(state):
                         board = leaves_board_json(g, uid)
                     return self._send(200, {"ok": True, "game": board, "created": True})
                 chat_id = body.get("chat_id")
+                replay = []
                 with STATE_LOCK:
-                    events, err = leaves_api_move(state, chat_id, uid, body)
+                    events, err = leaves_api_move(state, chat_id, uid, body,
+                                                  replay=replay)
                     g = leaves_get(state, chat_id)
                     board = leaves_board_json(g, uid) if g else None
                     save_state(state)
                 return self._send(200 if not err else 400,
-                                  {"ok": not err, "error": err, "events": events, "game": board})
+                                  _attach_replay({"ok": not err, "error": err,
+                                                   "events": events, "game": board},
+                                                 replay, board))
             if path in ("/api/fellowship/create", "/api/fellowship/move"):
                 try:
                     body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
@@ -13659,13 +14023,17 @@ def start_web_server(state):
                         chat_id = int(str(start_param)[len("fellowship"):])
                     except ValueError:
                         pass
+                replay = []
                 with STATE_LOCK:
-                    events, err = fotr_api_move(state, chat_id, uid, body)
+                    events, err = fotr_api_move(state, chat_id, uid, body,
+                                                replay=replay)
                     g = fotr_get(state, chat_id)
                     board = fotr_board_json(g, uid) if g else None
                     save_state(state)
                 return self._send(200 if not err else 400,
-                                  {"ok": not err, "error": err, "events": events, "game": board})
+                                  _attach_replay({"ok": not err, "error": err,
+                                                  "events": events, "game": board},
+                                                 replay, board))
             if path in ("/api/odin/create", "/api/odin/move"):
                 try:
                     body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
@@ -13705,13 +14073,17 @@ def start_web_server(state):
                         chat_id = int(start_param[len("odin"):])
                     except ValueError:
                         pass
+                replay = []
                 with STATE_LOCK:
-                    events, err = odin_api_move(state, chat_id, uid, body)
+                    events, err = odin_api_move(state, chat_id, uid, body,
+                                                  replay=replay)
                     g = odin_get(state, chat_id)
                     board = odin_board_json(g, uid) if g else None
                     save_state(state)
                 return self._send(200 if not err else 400,
-                                  {"ok": not err, "error": err, "events": events, "game": board})
+                                  _attach_replay({"ok": not err, "error": err,
+                                                   "events": events, "game": board},
+                                                 replay, board))
             if path in ("/api/regicide/create", "/api/regicide/move"):
                 try:
                     body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
@@ -13753,13 +14125,17 @@ def start_web_server(state):
                         chat_id = int(start_param[len("regicide"):])
                     except ValueError:
                         pass
+                replay = []
                 with STATE_LOCK:
-                    events, err = rg_api_move(state, chat_id, uid, body)
+                    events, err = rg_api_move(state, chat_id, uid, body,
+                                                  replay=replay)
                     g = rg_get(state, chat_id)
                     board = rg_board_json(g, uid) if g else None
                     save_state(state)
                 return self._send(200 if not err else 400,
-                                  {"ok": not err, "error": err, "events": events, "game": board})
+                                  _attach_replay({"ok": not err, "error": err,
+                                                   "events": events, "game": board},
+                                                 replay, board))
             if path == "/api/create":
                 try:
                     body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
@@ -13802,15 +14178,19 @@ def start_web_server(state):
                 return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
             user_id = verified
             iu = init_user(body.get("init_data", ""))
+            replay = []
             with STATE_LOCK:
                 events, err = api_move(state, body.get("chat_id"), user_id,
                                        body.get("action"), body.get("target_index"),
-                                       body.get("name") or (iu[1] if iu else ""))
+                                       body.get("name") or (iu[1] if iu else ""),
+                                       replay=replay)
                 g = state["games"].get(str(body.get("chat_id")))
                 board = board_json(g, user_id) if g else None
                 save_state(state)
             return self._send(200 if not err else 400,
-                              {"ok": not err, "error": err, "events": events, "game": board})
+                              _attach_replay({"ok": not err, "error": err,
+                                              "events": events, "game": board},
+                                             replay, board))
 
     srv = ThreadingHTTPServer(("0.0.0.0", WEB_PORT), Handler)
     threading.Thread(target=srv.serve_forever, daemon=True).start()

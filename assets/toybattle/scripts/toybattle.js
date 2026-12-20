@@ -1,4 +1,8 @@
-const TBG = {user_id: 0, chat_id: null, board: null, timer: null, init: '', selected: null};
+const TBG = {user_id: 0, chat_id: null, board: null, timer: null, init: '', selected: null, replaying: false};
+// NPC replay ticks: a plain NPC placement/draw is 2 frames (no
+// replay); ticks only show when a pending chain follows (captain
+// extra placement, jumbo, recall), typically 3-5 frames - flat
+// 700ms pacing, no cap needed.
 const TB_HOW_TO_PLAY_URL = 'https://www.youtube.com/watch?v=O2HjOQUFAio';
 // Troop special abilities, worded from the Toy Battle rules (same strings
 // as TROOP_ABILITIES in toybattle.py). Used until the board JSON serves
@@ -44,8 +48,11 @@ function tbInjectStyle() {
 // and the app tries to place the NPC's troop at that index (FB-0096c).
 function tbIsMyTurn(g) {
   const a = g.actor;
+  // Frames say the NPC is to act (a human may play its seat), and
+  // the final frame already names the viewer; the replay locks
+  // input until it settles either way.
   return a !== null && a !== undefined && g.players[a] &&
-         g.players[a].user_id === TBG.user_id;
+         g.players[a].user_id === TBG.user_id && !TBG.replaying;
 }
 function tbApi(path, opts) { return fetch(path, opts).then(r => r.json()); }
 function tbChatId(raw) {
@@ -87,19 +94,41 @@ async function tbSelect(chat_id) {
   TBG.timer = setInterval(tbRefresh, 3000);
 }
 async function tbRefresh() {
-  if (!TBG.chat_id) return;
+  if (!TBG.chat_id || TBG.replaying) return; // poll must not stomp a replay
   const q = '?chat_id=' + encodeURIComponent(TBG.chat_id) + '&init_data=' + encodeURIComponent(TBG.init);
   const r = await tbApi('/api/toybattle/game' + q);
   if (r.game) { TBG.board = r.game; tbRender(); }
 }
 async function tbMove(action, extra) {
+  if (TBG.replaying) return; // input locked while the NPC turn ticks through
   const body = Object.assign({chat_id: TBG.chat_id, action: action, init_data: TBG.init}, extra || {});
   const r = await tbApi('/api/toybattle/move', {
     method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)
   });
-  if (r.events) r.events.forEach(e => tbLog(e));
   if (r.error) tbLog('⛔ ' + r.error);
+  if (r.game && r.npc_replay && r.npc_replay.length > 2) {
+    // Events log after the replay: the log would spoil the very
+    // placements the ticks are showing.
+    tbReplay(r.npc_replay, r.game, r.events || []);
+    return;
+  }
+  if (r.events) r.events.forEach(e => tbLog(e));
   if (r.game) { TBG.board = r.game; TBG.selected = null; tbRender(); }
+}
+// NPC replay ticks: shared stepper (assets/shared/scripts/
+// npc-replay.js) ticks through the server's board snapshots of the
+// NPC turn; TBG.replaying locks input and suppresses the poll.
+function tbReplay(frames, finalBoard, events) {
+  window.NPC_REPLAY.play(frames, finalBoard, {
+    setBoard: b => { TBG.board = b; },
+    render: tbRender,
+    onStart: () => { TBG.replaying = true; TBG.selected = null; },
+    onDone: () => {
+      TBG.replaying = false;
+      TBG.selected = null;
+      events.forEach(e => tbLog(e));
+    }
+  });
 }
 function tbTile(type, owner, extraClass) {
   const col = ((Number(type) || 1) - 1) % 12;
@@ -207,10 +236,13 @@ function tbRender() {
   const names = g.players.map(p => escapeHtml(p.name) + (p.npc ? ' 🤖' : '') +
     ' <b class="tb' + (p.color === 'red' ? 'red' : 'blue') + '">' + p.medals + '/' + g.medal_target + ' 🏅</b>').join(' vs ');
   const turnSuffix = g.phase === 'play'
-    ? (myTurn ? ' · <b>your move</b>' : npcTurn ? ' · <b>NPC\'s turn</b>' :
+    ? (TBG.replaying ? ' · <b>🤖 ' + escapeHtml(npcTurn ? actorName : 'NPC') +
+         ' is playing… tap to skip</b>' :
+       myTurn ? ' · <b>your move</b>' : npcTurn ? ' · <b>NPC\'s turn</b>' :
        ' · <b>' + escapeHtml(actorName) + '\'s turn</b>')
     : '';
   turn.innerHTML = g.phase === 'lobby' ? '🎯 Toy Battle lobby — ' + g.players.length + '/2 · ' + names :
+                   g.phase === 'game_end' && TBG.replaying ? '🤖 NPC is playing… tap to skip · ' + names :
                    g.phase === 'game_end' ? '🏆 ' + (g.winner === null ? 'Draw' :
                      escapeHtml((g.players[g.winner] || {}).name || 'Winner')) + ' wins! · ' + names :
                    '🎯 Turn ' + g.turn + ' · ' + names + turnSuffix;
@@ -230,7 +262,11 @@ function tbRender() {
     banner.parentNode.insertBefore(recent, banner.nextSibling);
   }
   if (g.phase === 'play') {
-    if (myTurn) {
+    if (TBG.replaying) {
+      banner.className = 'tbbanner tbnpc';
+      banner.textContent = '🤖 ' + (npcTurn ? actorName : 'NPC') +
+        ' is playing… tap to skip';
+    } else if (myTurn) {
       banner.className = 'tbbanner tbmyturn';
       banner.textContent = '👉 Tocca a te — your move!';
     } else if (npcTurn) {
@@ -260,7 +296,7 @@ function tbRender() {
     howto.classList.remove('hidden');
     return;
   }
-  if (g.phase === 'game_end') rematch.classList.remove('hidden');
+  if (g.phase === 'game_end' && !TBG.replaying) rematch.classList.remove('hidden');
   {
     let html = '<div class="tbboard">';
     Object.entries(g.bases).forEach(([b, d]) => { html += tbBase(b, d, g); });
@@ -314,7 +350,15 @@ function tbRender() {
       if ((g.legal[String(TBG.selected)] || []).map(Number).includes(base))
         tbMove('place', {index: TBG.selected, base: base});
     }));
-    if (g.pending) {
+    if (g.pending && TBG.replaying) {
+      // The NPC is answering its own choice; show who, no buttons
+      // (the Skip button below must not offer to skip for it).
+      const hint = document.createElement('div');
+      hint.className = 'tbpendinghint';
+      hint.textContent = '⏳ ' + (actorName || '🤖 NPC') +
+        ' to choose… 🤖 NPC is playing… tap to skip';
+      actions.appendChild(hint);
+    } else if (g.pending) {
       // FB-0180: no wall of "Place X → N" buttons — the choice is made by
       // tapping on the board (troop, then glowing base for captain; the
       // target troop's base for jumbo/recall). Only Skip stays a button.

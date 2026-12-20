@@ -1,4 +1,9 @@
-const RNG = {chat_id: null, init: '', board: null, timer: null, card: null, me: 0};
+const RNG = {chat_id: null, init: '', board: null, timer: null, card: null, me: 0, replaying: false};
+// NPC replay ticks: one NPC turn is 2-3 frames (roll/reroll/deploy or
+// a tactic), but up to three NPCs can act back to back (~10 frames).
+// Cap the whole replay at this budget - the shared stepper shrinks
+// the per-frame tick to fit (floor 300ms). Tune here.
+const RN_REPLAY_MAX_MS = 5600;
 
 const RN_HOW_TO_PLAY_URL = 'https://youtu.be/l89gewMT6uQ?si=W345viv6T7_pu5rg';
 
@@ -59,19 +64,42 @@ async function rnSelect(chat_id) {
   RNG.timer = setInterval(rnRefresh, 3000);
 }
 async function rnRefresh() {
-  if (!RNG.chat_id) return;
+  if (!RNG.chat_id || RNG.replaying) return; // poll must not stomp a replay
   const q = '?chat_id=' + encodeURIComponent(RNG.chat_id) + '&init_data=' + encodeURIComponent(RNG.init);
   const r = await rnApi('/api/rumblenation/game' + q);
   if (r.game) { RNG.board = r.game; rnRender(); }
 }
 async function rnMove(action, extra) {
+  if (RNG.replaying) return; // input locked while the NPC turn ticks through
   const body = Object.assign({chat_id: RNG.chat_id, action: action, init_data: RNG.init}, extra || {});
   const r = await rnApi('/api/rumblenation/move', {
     method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)
   });
-  if (r.events) r.events.forEach(e => rnLog(e));
   if (r.error) rnLog('⛔ ' + r.error);
+  if (r.game && r.npc_replay && r.npc_replay.length > 2) {
+    // Events log after the replay: the log would spoil the very
+    // deployments the ticks are showing.
+    rnReplay(r.npc_replay, r.game, r.events || []);
+    return;
+  }
+  if (r.events) r.events.forEach(e => rnLog(e));
   if (r.game) { RNG.board = r.game; RNG.card = null; rnRender(); }
+}
+// NPC replay ticks: shared stepper (assets/shared/scripts/
+// npc-replay.js) ticks through the server's board snapshots of the
+// NPC turn; RNG.replaying locks input and suppresses the poll.
+function rnReplay(frames, finalBoard, events) {
+  window.NPC_REPLAY.play(frames, finalBoard, {
+    setBoard: b => { RNG.board = b; },
+    render: rnRender,
+    maxTotalMs: RN_REPLAY_MAX_MS,
+    onStart: () => { RNG.replaying = true; RNG.card = null; },
+    onDone: () => {
+      RNG.replaying = false;
+      RNG.card = null;
+      events.forEach(e => rnLog(e));
+    }
+  });
 }
 function rnSprite(sheet, pos, w, h, sheetW, sheetH) {
   return 'width:' + w + 'px;height:' + h + 'px;background-image:url(/assets/rumblenation/images/rumblenation-' +
@@ -121,6 +149,9 @@ function rnTurnBanner(g) {
   if (g.actor === null || g.actor === undefined) return '';
   const p = g.players[g.actor];
   if (!p) return '';
+  if (RNG.replaying)
+    return '<div class="rnturnbanner">🤖 <span class="rnturnname rn' + RN_COLORS[g.actor] +
+      '">' + escapeHtml(p.name) + '</span> is playing… tap to skip</div>';
   const mine = p.user_id === RNG.me;
   return '<div class="rnturnbanner">👉 <span class="rnturnname rn' + RN_COLORS[g.actor] +
     '">' + escapeHtml(p.name) + '</span>' + (mine ? ' — your move' : '') + '</div>';
@@ -196,6 +227,7 @@ function rnRender() {
   // stays in the lobby and at game end, where there is no banner.
   // (Turn number and points are still on the Telegram board.)
   turn.innerHTML = rnTurnBanner(g) + (g.phase === 'lobby' ? '⚔️ Rumble Nation lobby — ' + g.players.length + '/4 · ' + names :
+    RNG.replaying && g.phase === 'game_end' ? '🤖 NPC is playing… tap to skip' :
     g.phase === 'game_end' ? '🏆 ' + (g.winner === null ? 'Draw' :
       escapeHtml((g.players[g.winner] || {}).name || 'Winner')) + ' wins! · ' + names :
     '');
@@ -206,7 +238,7 @@ function rnRender() {
     howto.classList.remove('hidden');
     return;
   }
-  if (g.phase === 'game_end') rematch.classList.remove('hidden');
+  if (g.phase === 'game_end' && !RNG.replaying) rematch.classList.remove('hidden');
   let html = '';
   if (g.phase === 'action' || g.phase === 'select') html += rnReserve(g);
   // FB-0101: one shared map — label it, or every player's meeples on a
@@ -226,11 +258,14 @@ function rnRender() {
   board.innerHTML = html;
   // FB-0105: tactic cards are only selectable on your own turn — off-turn
   // tapping used to highlight a card even though no action buttons follow.
-  if (g.can_act) board.querySelectorAll('[data-card]').forEach(el => el.addEventListener('click', () => {
+  // Frames say the NPC is to act (can_act is true: a human may play
+  // its seat); the replay locks input until it settles.
+  const canAct = g.can_act && !RNG.replaying;
+  if (canAct) board.querySelectorAll('[data-card]').forEach(el => el.addEventListener('click', () => {
     RNG.card = Number(el.dataset.card);
     rnRender();
   }));
-  if (!g.can_act) return;
+  if (!canAct) return;
   if (g.phase === 'action') {
     roll.classList.remove('hidden');
     const cards = RNG.card === null ? [] : g.options.filter(o => o.card === RNG.card);

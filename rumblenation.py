@@ -590,21 +590,46 @@ def _npc_tactic_rank(g, idx, rng):
     return scored
 
 
-def autoplay_npcs(g, events=None, rng=None):
+def autoplay_npcs(g, events=None, rng=None, on_step=None):
     """FB-0302: keep making NPC moves until a human must act (or the
     game ends) - the solstis/knarr pattern. Covers roll / reroll /
     deploy / tactic, whichever NPC is current. Moves are appended
     to `events` (a fresh list if none is given) and to g["log"] so
-    they show in the Mini App log."""
+    they show in the Mini App log.
+
+    Replay ticks (as Spots): when on_step is given it is called with
+    the game once before the first NPC action (the NPC-to-move
+    frame), then after each distinct action - tactic played, roll,
+    reroll, deploy (war resolution lands with it), legacy finish
+    pass - across every back-to-back NPC, so the caller can snapshot
+    the board and the Mini App can tick through the turn instead of
+    seeing it land instantly. The log is flushed into g["log"]
+    before each step so a frame's log matches its board; the last
+    call sees the final state. on_step must not mutate the game."""
     rng = rng or random
     ev = events if events is not None else []
     start = len(ev)
+    flushed = start
+    started = False
+
+    def _step():
+        nonlocal flushed
+        if not on_step:
+            return
+        if len(ev) > flushed:
+            g["log"] = ((g.get("log") or []) + ev[flushed:])[-60:]
+            flushed = len(ev)
+        on_step(g)
+
     guard = 0
     while g["phase"] in ("action", "select") and guard < 1000:
         guard += 1
         idx = g["current"]
         if not _is_npc(g["players"][idx]):
             break
+        if on_step and not started:
+            started = True
+            on_step(g)  # opening frame: NPC to move, nothing done yet
         if idx in g["finished"] or g["players"][idx]["stock"] <= 0:
             # Legacy stuck state (stock emptied by a tactic before
             # _maybe_finish existed): register the finish and pass.
@@ -612,6 +637,7 @@ def autoplay_npcs(g, events=None, rng=None):
             g["dice"] = []
             g["rerolls"] = 0
             _advance(g, ev, idx)
+            _step()
             continue
         if g["phase"] == "action":
             # Spend a tactic only when it clearly beats deploying:
@@ -635,6 +661,7 @@ def autoplay_npcs(g, events=None, rng=None):
             if not played and roll(g, idx, ev, rng=rng):
                 ev.append("⛔ NPC could not roll.")
                 break
+            _step()  # tactic played, or dice rolled
         else:  # select: reroll a poor roll, else deploy the best split
             ranked = _npc_deploy_rank(g, idx, rng)
             if not ranked:
@@ -650,6 +677,7 @@ def autoplay_npcs(g, events=None, rng=None):
                 if reroll(g, idx, ev, rng=rng):
                     ev.append("⛔ NPC could not reroll.")
                     break
+                _step()  # rerolled dice
                 continue
             deployed = False
             for _, (die, castle) in ranked:
@@ -659,8 +687,9 @@ def autoplay_npcs(g, events=None, rng=None):
             if not deployed:
                 ev.append("⛔ NPC could not deploy.")
                 break
-    if len(ev) > start:
-        g["log"] = (g.get("log") or []) + ev[start:]
+            _step()  # deployed (war resolution lands with it)
+    if len(ev) > flushed:
+        g["log"] = (g.get("log") or []) + ev[flushed:]
         g["log"] = g["log"][-60:]
     return g
 

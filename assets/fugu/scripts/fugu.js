@@ -1,4 +1,9 @@
-const FG_ = {chat_id: null, init: '', board: null, timer: null, sel: null, anchor: false};
+const FG_ = {chat_id: null, init: '', board: null, timer: null, sel: null, anchor: false, replaying: false};
+// NPC replay ticks: one NPC swap is a single frame, but back-to-back
+// NPCs (or an NPC playing on after the humans pass) can run to dozens
+// of swaps. Cap the whole replay at this budget - the shared stepper
+// shrinks the per-frame tick to fit (floor 300ms). Tune here.
+const FG_REPLAY_MAX_MS = 5600;
 // FB-0185: Fugu how-to-play video tutorial (Annalisa's link).
 const FG_HOW_TO_PLAY_URL = 'https://www.youtube.com/watch?v=cIjUJmWhCTM';
 // Fugu Mini App: the board is the UI (Albert's rule, FB-0126). Tap a
@@ -68,7 +73,7 @@ async function fgSelect(chat_id) {
   await fgRefresh();
 }
 async function fgRefresh() {
-  if (!FG_.chat_id) return;
+  if (!FG_.chat_id || FG_.replaying) return; // poll must not stomp a replay
   const q = '?chat_id=' + encodeURIComponent(FG_.chat_id) + '&init_data=' + encodeURIComponent(FG_.init);
   let r;
   try { r = await fgApi('/api/fugu/game' + q); }
@@ -80,7 +85,7 @@ async function fgMove(action, extra) {
   // Optimistic update: one move in flight at a time — input locks while
   // the server answers, and the board shows the move at once instead of
   // waiting for the round trip.
-  if (FG_.pending) return;
+  if (FG_.pending || FG_.replaying) return; // locked while NPC ticks play
   const g = FG_.board;
   const body = Object.assign({chat_id: FG_.chat_id, action: action, init_data: FG_.init}, extra || {});
   if (action === 'swap' && g && g.can_act && FG_.sel !== null) {
@@ -109,13 +114,20 @@ async function fgMove(action, extra) {
     fgRefresh(); // roll back to the authoritative board
     return;
   }
-  if (r.events) r.events.forEach(e => fgLog(e));
   if (r.error) {
+    if (r.events) r.events.forEach(e => fgLog(e));
     FG_.pending = null; FG_.anim = null;
     fgLog('⛔ ' + r.error);
     fgRefresh(); // roll back
     return;
   }
+  if (r.game && r.npc_replay && r.npc_replay.length > 2) {
+    // Events log after the replay: the log would spoil the very swaps
+    // the ticks are showing.
+    fgReplay(r.npc_replay, r.game, r.events || []);
+    return;
+  }
+  if (r.events) r.events.forEach(e => fgLog(e));
   if (r.game) {
     // Keep the pop/flip animation on the authoritative board briefly,
     // then clear it so the 3s poll does not replay it forever.
@@ -129,6 +141,21 @@ async function fgMove(action, extra) {
     }
     fgRender();
   }
+}
+// NPC replay ticks: shared stepper (assets/shared/scripts/
+// npc-replay.js) ticks through the server's board snapshots of the
+// NPC swaps; FG_.replaying locks input and suppresses the poll.
+function fgReplay(frames, finalBoard, events) {
+  FG_.pending = null; FG_.anim = null; FG_.sel = null;
+  window.NPC_REPLAY.play(frames, finalBoard, {
+    setBoard: b => { FG_.board = b; },
+    render: fgRender,
+    maxTotalMs: FG_REPLAY_MAX_MS,
+    onStart: () => { FG_.replaying = true; },
+    onDone: () => {
+      FG_.replaying = false;
+      events.forEach(e => fgLog(e));
+    }});
 }
 // Sprite sheet: 10 cols x 8 rows, cell 284x550. background-size is
 // cols*100% x rows*100%, so a cell's position is col/(cols-1) x
@@ -174,7 +201,9 @@ function fgRender() {
     const winners = (g.winners || []).map(w => escapeHtml(g.players.find(p => p.user_id === w)?.name || '')).join(', ');
     turn.innerHTML = '🏆 ' + winners + ' win' + ((g.winners || []).length > 1 ? '!' : 's!') + ' · ' + names;
   } else {
-    turn.innerHTML = '🐡 Fugu · ' + names + (npcTurn ? ' · <b>🤖 NPC\'s turn — playing by itself…</b>' :
+    turn.innerHTML = '🐡 Fugu · ' + names + (FG_.replaying ?
+      ' · <b>' + (npcTurn ? escapeHtml(me.name) : '🤖 NPC') + ' is playing… tap to skip</b>' :
+      npcTurn ? ' · <b>🤖 NPC\'s turn — playing by itself…</b>' :
       g.can_act ? ' · <b>your move</b>' :
       (me ? ' · ' + escapeHtml(me.name) + '\'s turn' : '')) +
       ((FG_.pending && FG_.pending.pass) ? ' · ⏳ Passing…' : '');
@@ -184,10 +213,10 @@ function fgRender() {
   }
   // Centre display: tap a card to select it.
   centre.innerHTML = g.phase === 'lobby' ? '' :
-    '<div class="fglabel">🎯 Centre — tap a card, then a slot in your row</div>' +
+    '<div class="fglabel">🎯 Centre' + (FG_.replaying ? '' : ' — tap a card, then a slot in your row') + '</div>' +
     g.center.map((n, ci) => {
       const legal = (g.legal && g.legal[ci]) || [];
-      const noFit = g.can_act && !g.anchor && legal.length === 0 && !g.can_anchor;
+      const noFit = g.can_act && !FG_.replaying && !g.anchor && legal.length === 0 && !g.can_anchor;
       // Optimistic render: the centre slot is a shimmering card back
       // until the server reveals what was underneath; the revealed card
       // flips in once the authoritative board arrives.
@@ -195,21 +224,24 @@ function fgRender() {
       const isReveal = FG_.anim && FG_.anim.ci === ci;
       const card = (n === null || n === undefined)
         ? fgBackHtml('fgcentrecard fgpending-centre')
-        : fgCardHtml(n, 'fgcentrecard' + (g.can_act ? ' fgtap' : '') + (isReveal ? ' fgreveal' : ''));
+        : fgCardHtml(n, 'fgcentrecard' + (g.can_act && !FG_.replaying ? ' fgtap' : '') + (isReveal ? ' fgreveal' : ''));
       return '<span class="fgcentrewrap' + (FG_.sel === ci ? ' fgsel' : '') + (noFit ? ' fgunplaceable' : '') + '" data-ci="' + ci + '">' +
         card + '</span>';
     }).join('');
   centre.querySelectorAll('.fgcentrewrap').forEach(wrap => {
     wrap.addEventListener('click', () => {
       const ci = parseInt(wrap.dataset.ci, 10);
-      if (!g.can_act || npcTurn || FG_.pending) return;
+      if (!g.can_act || npcTurn || FG_.pending || FG_.replaying) return;
       FG_.sel = FG_.sel === ci ? null : ci;
       fgRender();
     });
   });
   // Player rows: 18 slots each; face-down slots are tappable on your turn.
   players.innerHTML = g.phase === 'lobby' ? '' : g.players.map((p, pi) => {
-    const isMe = pi === g.actor && g.can_act;
+    // Frames say the NPC is to act (a human may play its seat) and the
+    // last frame may already be the viewer's turn; the replay locks
+    // input until it settles.
+    const isMe = pi === g.actor && g.can_act && !FG_.replaying;
     const legal = isMe && FG_.sel !== null && !FG_.anchor ? ((g.legal && g.legal[FG_.sel]) || []) : [];
     const anchorable = isMe && FG_.sel !== null && FG_.anchor && g.can_anchor;
     const row = p.row.map((s, si) => {
@@ -246,7 +278,7 @@ function fgRender() {
   }).join('');
   players.querySelectorAll('.fgrow').forEach(rowEl => {
     const pi = parseInt(rowEl.dataset.pi, 10);
-    if (pi !== g.actor || !g.can_act || npcTurn || FG_.sel === null || FG_.pending) return;
+    if (pi !== g.actor || !g.can_act || npcTurn || FG_.sel === null || FG_.pending || FG_.replaying) return;
     rowEl.querySelectorAll('.fgslot').forEach(slotEl => {
       slotEl.addEventListener('click', () => {
         const si = parseInt(slotEl.dataset.si, 10);
@@ -266,9 +298,10 @@ function fgRender() {
     return;
   }
   if (g.phase === 'game_end') {
-    rematch.classList.remove('hidden');
+    if (!FG_.replaying) rematch.classList.remove('hidden');
     return;
   }
+  if (FG_.replaying) return; // no mode switch / Pass while ticks play
   if (!g.can_act || npcTurn) return;
   // One mode switch + Pass — the only controls; the board does the rest.
   const mode = document.createElement('button');

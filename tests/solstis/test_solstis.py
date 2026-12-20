@@ -258,7 +258,7 @@ def test_npc_game_completes_and_tiles_conserved():
 
 def test_bot_wiring():
     import bot as BOT
-    assert BOT.WEB_VER == 180
+    assert BOT.WEB_VER == 182
     sent = []
     orig = (BOT.send, BOT.send_board, BOT.edit, BOT.api)
     BOT.send = lambda *a, **k: sent.append(a) or {"ok": True}
@@ -326,7 +326,7 @@ def test_no_match_ghost_slot_and_animations():
     for kf in ("sopopin", "soflipin", "sodrawin", "soghostpulse",
                "sotargetpulse"):
         assert "@keyframes " + kf in html
-    assert "solstis.js?v=10" in html
+    assert "solstis.js?v=11" in html
 
 
 def test_completed_square_spirit_encounter_is_visible():
@@ -698,7 +698,7 @@ def test_how_to_play_buttons():
     assert "🎥 How to play - Base game + Firefly expansion" in html
     assert BOT.SO_HOW_TO_PLAY_URL in js
     assert BOT.SO_HOW_TO_PLAY_FIREFLY_URL in js
-    assert "solstis.js?v=10" in html
+    assert "solstis.js?v=11" in html
 
 
 def test_firefly_rulebook_saved_and_button_links_it():
@@ -739,7 +739,7 @@ def test_drawn_spirit_descriptions_and_rulebook_during_play():
           / "solstis.js").read_text(encoding="utf-8")
     assert "so-spirit-choice" in js and "so-spirit-desc" in js
     assert ".so-spirit-desc" in html
-    assert "solstis.js?v=10" in html
+    assert "solstis.js?v=11" in html
     # Rulebook shown unconditionally in the Mini App render.
     assert "show('soFireflyRulebook');" in js
     assert "hide('soFireflyRulebook')" not in js
@@ -767,7 +767,7 @@ def test_firefly_token_art_from_sprite_sheet():
     assert ".so-firefly-on{" in html and ".so-firefly-icon{" in html
     assert "so-firefly-icon" in js
     assert "🌟" not in js
-    assert "solstis.js?v=10" in html
+    assert "solstis.js?v=11" in html
 
 
 def test_placed_tiles_fully_opaque():
@@ -784,7 +784,7 @@ def test_placed_tiles_fully_opaque():
     assert "occ ? ' so-filled'" in js
     assert ".so-cell.so-filled{opacity:1}" in html
     assert "opacity:.55" in html  # empty-cell preview stays faded
-    assert "solstis.js?v=10" in html
+    assert "solstis.js?v=11" in html
 
 
 def test_spirits_not_skewed_on_phone():
@@ -805,3 +805,41 @@ def test_spirits_not_skewed_on_phone():
     assert "\n.so-spirit-fill{" not in html
     assert "\n.so-spirit-mini{" not in html
     assert "@media (max-width:600px){.so-tile{width:50px}" in html
+
+
+def test_npc_replay_frames():
+    # Replay ticks: on_step fires before the first NPC decision and
+    # after each one (second-chance play, then the capture), so the
+    # Mini App can tick through instead of jump-cutting.
+    import copy
+    g = make_game()
+    g["players"][1]["npc"] = True
+    frames = []
+    SO.autoplay_npcs(g, on_step=lambda gg: frames.append(
+        copy.deepcopy(SO.state_for_player(gg, 0))))
+    assert frames == []          # human to act: no frames at all
+    g["current"] = 1
+    SO._reset_turn(g)
+    # No hand tile matches the display; the second-chance tile does.
+    g["players"][1]["hand"] = [tile(0, 3), tile(1, 3), tile(2, 3)]
+    g["display"] = [[tile(3, 5)], [tile(5, 0)]]
+    g["deck"] = [tile(4, 4), tile(3, 2)]
+    SO.autoplay_npcs(g, rng=random.Random(3),
+                     on_step=lambda gg: frames.append(
+                         copy.deepcopy(SO.state_for_player(gg, 0))))
+    assert len(frames) == 3
+    assert frames[0]["actor"] == 1 and frames[0]["step"] == "play"
+    assert frames[0]["pending_options"] == []
+    assert frames[1]["step"] == "second"
+    assert frames[1]["second_tile"] == tile(3, 2)
+    assert frames[2]["actor"] == 0 and frames[2]["step"] == "play"
+    assert frames[-1] == SO.state_for_player(g, 0)
+    # Frames are snapshots: later mutation does not reach back.
+    g["players"][1]["panorama"]["0,3"] = "land"
+    assert "0,3" not in frames[0]["players"][1]["panorama"]
+    root = Path(__file__).resolve().parents[2]
+    js = (root / "assets/solstis/scripts/solstis.js").read_text(
+        encoding="utf-8")
+    assert "r.npc_replay" in js and "SO_.replaying" in js
+    assert "window.NPC_REPLAY.play" in js
+    assert "SO_REPLAY_MAX_MS" in js

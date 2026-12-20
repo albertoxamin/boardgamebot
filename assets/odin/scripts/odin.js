@@ -1,7 +1,14 @@
 // Odin Mini App (synced, initData auto-login). Loaded by flip7.html router.
 
 const ODIN_HOW_TO_PLAY_URL = 'https://youtu.be/c4Mufd5xY3Q?si=KmjD-GRMoGB2_Wve';
-const OD={user_id:0,chat_id:null,board:null,timer:null,init:'',selected:[],pickupSel:null,prevTable:[],prevHand:[],prev:null,flyCards:null};
+const OD={user_id:0,chat_id:null,board:null,timer:null,init:'',selected:[],pickupSel:null,prevTable:[],prevHand:[],prev:null,flyCards:null,replaying:false};
+// NPC replay ticks: one NPC answering is ~2-3 frames (flat 700ms
+// ticks), but back-to-back NPCs at a 6-player table run a median ~7
+// frames and past 14 (respond + pickup each, a hand can end and the
+// next be dealt mid-chain). Cap the whole replay at this budget -
+// the shared stepper shrinks the per-frame tick to fit (floor
+// 300ms), keeping every card visible. Tune here.
+const OD_REPLAY_MAX_MS=5600;
 function odCounts(b){let c={};(b.players||[]).forEach((p,i)=>{c['o:'+i+':score']=p.score;c['o:'+i+':hand']=p.hand_count;});return c;}
 function odOldRects(){let cards={},seats={},table=null;
  document.querySelectorAll('#odHand .ocard[data-rank][data-suit],#odBoard .ocard[data-rank][data-suit]').forEach(el=>{cards[el.dataset.rank+el.dataset.suit]={rect:el.getBoundingClientRect(),html:el.outerHTML};});
@@ -39,17 +46,34 @@ async function odLoad(){
 }
 async function odSelect(chat_id){OD.chat_id=chat_id; await odRefresh();
  if(OD.timer)clearInterval(OD.timer); OD.timer=setInterval(odRefresh,3000);}
-async function odRefresh(){ if(!OD.chat_id)return;
+async function odRefresh(){ if(!OD.chat_id||OD.replaying)return; // poll must not stomp a replay
  let r=await odApi('/api/odin/game?chat_id='+encodeURIComponent(OD.chat_id)+'&init_data='+encodeURIComponent(OD.init));
  if(r.ok){OD.board=r.game; odRender();}}
 async function odMove(action,extra){
+ if(OD.replaying)return; // input locked while the NPC turn ticks through
  let body=Object.assign({chat_id:OD.chat_id,action:action,init_data:OD.init},extra||{});
  let r=await odApi('/api/odin/move',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-  if(r.events)r.events.forEach(e=>odLog(e)); if(r.error){odLog('⛔ '+r.error);OD.flyCards=null;}
+ if(r.error){odLog('⛔ '+r.error);OD.flyCards=null;}
+ if(r.game&&r.npc_replay&&r.npc_replay.length>2){
+  // Events log after the replay: the log would spoil the very plays
+  // and pickups the ticks are showing.
+  odReplay(r.npc_replay,r.game,r.events||[]);return;}
+ if(r.events)r.events.forEach(e=>odLog(e));
  if(r.game){OD.board=r.game; OD.selected=[]; OD.pickupSel=null; odRender();}}
+// NPC replay ticks: shared stepper (assets/shared/scripts/
+// npc-replay.js) ticks through the server's board snapshots of the
+// NPC turn; OD.replaying locks input and suppresses the poll.
+function odReplay(frames,finalBoard,events){
+ window.NPC_REPLAY.play(frames,finalBoard,{
+  setBoard:b=>{OD.board=b;},
+  render:odRender,
+  maxTotalMs:OD_REPLAY_MAX_MS,
+  onStart:()=>{OD.replaying=true;OD.selected=[];OD.pickupSel=null;},
+  onDone:()=>{OD.replaying=false;OD.selected=[];OD.pickupSel=null;
+   (events||[]).forEach(e=>odLog(e));}});}
 function odRender(){let b=OD.board; if(!b)return;
  let old=OD.prev,oldCounts=old&&old.counts||{},rects=odOldRects();
- OD.spectating=b.is_player===false&&!((b.players[b.current_index]||{}).npc)&&!((b.players[b.pickup_player]||{}).npc);
+ OD.spectating=b.is_player===false&&(OD.replaying||(!((b.players[b.current_index]||{}).npc)&&!((b.players[b.pickup_player]||{}).npc)));
  let tableKeys=(b.table||[]).map(c=>c.rank+c.suit), newTable=odNew(OD.prevTable,tableKeys); OD.prevTable=tableKeys;
  let tableHtml=b.table&&b.table.length
   ? '<div class="odtable">'+b.table.map((c,i)=>odCard(c,false,newTable.has(i)?'card-in':'',true)).join('')
@@ -73,17 +97,21 @@ function odRender(){let b=OD.board; if(!b)return;
   : '<b>My hand ('+hand.length+')</b><div class="pile">'
   + hand.map((c,i)=>odCard(c,OD.selected.includes(c.rank+c.suit),newHand.has(i)?'card-in':'')).join('') + '</div>';
  mh.querySelectorAll('.ocard').forEach(el=>el.addEventListener('click',()=>{
+   if(OD.replaying)return;
    let k=el.dataset.rank+el.dataset.suit;
    if(OD.selected.includes(k)) OD.selected=OD.selected.filter(x=>x!==k); else OD.selected.push(k); odRenderHandOnly();}));
  odPreview();
- let cur=b.players[b.current_index]; let myTurn=(b.phase==='playing'&&cur&&(cur.user_id===OD.user_id||cur.npc));
- let myPickup=(b.phase==='pickup'&&b.pickup_player!==null&&b.players[b.pickup_player]&&(b.players[b.pickup_player].user_id===OD.user_id||b.players[b.pickup_player].npc));
+ let cur=b.players[b.current_index];
+ // Frames say the NPC is to act (a human may play its seat); the
+ // replay locks input until it settles.
+ let myTurn=(b.phase==='playing'&&cur&&(cur.user_id===OD.user_id||cur.npc)&&!OD.replaying);
+ let myPickup=(b.phase==='pickup'&&b.pickup_player!==null&&b.players[b.pickup_player]&&(b.players[b.pickup_player].user_id===OD.user_id||b.players[b.pickup_player].npc)&&!OD.replaying);
  document.getElementById('odPlay').classList.toggle('hidden',!myTurn);
  document.getElementById('odPass').classList.toggle('hidden',!(myTurn&&b.table&&b.table.length));
  document.getElementById('odPickup').classList.toggle('hidden',!myPickup);
  document.getElementById('odStart').classList.toggle('hidden',!(b.phase==='lobby'&&b.players.some(p=>p.user_id===OD.user_id)));
  document.getElementById('odHowTo').classList.toggle('hidden', b.phase !== 'lobby');
- document.getElementById('odRematch').classList.toggle('hidden',!(b.phase==='game_end'));
+ document.getElementById('odRematch').classList.toggle('hidden',!(b.phase==='game_end'&&!OD.replaying));
  // Pickup selection: table set cards are tappable only for the picker
  let tb=document.getElementById('odBoard');
  tb.querySelectorAll('.odtable .ocard').forEach(el=>el.addEventListener('click',()=>{
@@ -91,7 +119,9 @@ function odRender(){let b=OD.board; if(!b)return;
    OD.pickupSel={suit:el.dataset.suit,rank:parseInt(el.dataset.rank)};
    tb.querySelectorAll('.odtable .ocard').forEach(x=>x.classList.toggle('sel',x===el));}));
  let t=document.getElementById('odTurn'),ab=document.getElementById('odActions'); ab.innerHTML='';
- if(b.phase==='playing') t.textContent=myTurn?'👉 Your turn - select card(s) and Play, or Pass':'👉 '+b.players[b.current_index].name+"'s turn";
+ if(OD.replaying){let actor=b.players[b.phase==='pickup'?b.pickup_player:b.current_index];
+  t.textContent=((actor&&actor.npc)?actor.name:'🤖 NPC')+' is playing… tap to skip';}
+ else if(b.phase==='playing') t.textContent=myTurn?'👉 Your turn - select card(s) and Play, or Pass':'👉 '+b.players[b.current_index].name+"'s turn";
  else if(b.phase==='pickup') t.textContent=myPickup? '✋ You played - tap 1 card from the previous set to take' : '✋ '+b.players[b.pickup_player].name+' is taking a card';
  else if(b.phase==='lobby') t.textContent='🪑 Lobby - anyone taps Start';
  else if(b.phase==='game_end') t.textContent='🏆 Game over - first to 0 wins';

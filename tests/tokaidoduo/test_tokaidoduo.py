@@ -557,7 +557,7 @@ def test_miniapp_notices_a_new_version():
     assert "New version — reopen the Mini App" in js
     html = open(os.path.join(ROOT, "assets", "shared", "flip7.html"),
                 encoding="utf-8").read()
-    assert 'src="/assets/tokaidoduo/scripts/tokaidoduo.js?v=7"' in html
+    assert 'src="/assets/tokaidoduo/scripts/tokaidoduo.js?v=8"' in html
 
 
 def test_character_markers_use_bga_meeples_on_boutique_symbols():
@@ -1229,6 +1229,38 @@ def test_npc_autoplay_noop_on_human_turn_and_lobby():
     lobby["players"][0]["npc"] = True
     TD.autoplay_npcs(lobby, [], rng=random.Random(5))
     assert lobby["phase"] == "lobby"
+
+
+def test_npc_replay_frames_tick_through_turn():
+    # Replay ticks: on_step fires before the first NPC action and
+    # after the die pick and each pending choice, never on a human
+    # turn; the last frame is the settled state (log included).
+    import copy
+    g = _npc_game(seed=3, npc_seats=(1,))
+    rng = random.Random(3)
+    frames = []
+    TD.autoplay_npcs(g, [], rng=rng,
+                     on_step=lambda gg: frames.append(copy.deepcopy(gg)))
+    assert frames == []  # human to act: nothing to tick
+    ev = []
+    assert TD.pick_die(g, 0, TD.available_dice(g)[0], ev, rng=rng) is None
+    while g.get("pending"):
+        assert TD.choose(g, 0, TD.pending_options(g, 0)[0]["value"],
+                         ev, rng=rng) is None
+    assert TD.current_picker(g) == 1  # NPC to pick
+    TD.autoplay_npcs(g, [], rng=rng,
+                     on_step=lambda gg: frames.append(copy.deepcopy(gg)))
+    assert len(frames) >= 2, len(frames)
+    # Opening frame: NPC to move, its die not taken yet.
+    assert TD.current_picker(frames[0]) == 1
+    assert len(frames[0]["dice_taken"]) == 1
+    # Final frame equals the settled state, back to the human.
+    assert frames[-1] == g
+    assert g["phase"] == "game_end" or TD.current_picker(g) == 0
+    # Frames are snapshots: later mutation does not reach them.
+    opening_log = list(frames[0]["log"])
+    g["log"].append("mutated")
+    assert frames[0]["log"] == opening_log
 
 
 def test_npc_autoplay_resolves_every_pending_kind():

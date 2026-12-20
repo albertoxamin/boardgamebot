@@ -426,10 +426,20 @@ def npc_move(g, events):
     return do_play(g, idx, subset, events=events)
 
 
-def autoplay_npcs(g, events):
+def autoplay_npcs(g, events, on_step=None):
     """Keep playing NPC turns until a human must act (or the game ends) —
-    the same pattern as leaves.autoplay_npcs."""
+    the same pattern as leaves.autoplay_npcs.
+
+    Replay ticks (as Spots): when on_step is given it is called with
+    the game once before the first NPC action (the NPC-to-move
+    frame), then after each NPC turn - boat picked, cards played
+    (boat moves, round/race end lands with it), or wait/discard -
+    across every back-to-back NPC, so the caller can snapshot the
+    board and the Mini App can tick through the turns instead of
+    seeing them land instantly. The last call sees the final state.
+    on_step must not mutate the game."""
     guard = 0
+    started = False
     while guard < 50:
         guard += 1
         if g.get("phase") == "picking":
@@ -444,10 +454,15 @@ def autoplay_npcs(g, events):
                 break
         else:
             break
+        if on_step and not started:
+            started = True
+            on_step(g)  # opening frame: NPC to move, nothing done yet
         err = npc_move(g, events)
         if err:
             events.append(f"⛔ NPC error: {err}")
             break
+        if on_step:
+            on_step(g)
     return None
 
 

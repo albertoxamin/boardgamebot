@@ -45,9 +45,34 @@ class LeavesGame(GameModule):
         self.normalize(game)
         return rules.pass_turn(game, actor_index, events, take_index=take_index)
 
-    def autoplay_npcs(self, game, events):
+    def autoplay_npcs(self, game, events, on_step=None):
+        """Play NPC turns until a human must act (or the game ends).
+
+        Same loop as rules.autoplay_npcs (leaves.py at the repo root is
+        the live rules module this wrapper delegates to, not dead
+        code), stepped here so replay ticks can snapshot between NPC
+        turns: when on_step is given it is called with the game once
+        before the first NPC move (the NPC-to-move frame), then after
+        each NPC play/pass, across back-to-back NPCs. The last call
+        sees the final state. on_step must not mutate the game."""
         self.normalize(game)
-        return rules.autoplay_npcs(game, events)
+        guard = 0
+        started = False
+        while game.get("phase") == "playing" and guard < 50:
+            guard += 1
+            cur = game["players"][game["current_index"]]
+            if not cur.get("npc"):
+                break
+            if on_step is not None and not started:
+                started = True
+                on_step(game)  # opening frame: NPC to move, nothing done yet
+            err = rules.npc_move(game, events)
+            if err:
+                events.append(f"⛔ NPC error: {err}")
+                break
+            if on_step is not None:
+                on_step(game)
+        return None
 
     def apply_action(self, game, actor_index, action, payload, events):
         self.normalize(game)

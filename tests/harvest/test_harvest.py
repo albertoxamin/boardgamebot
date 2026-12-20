@@ -255,7 +255,7 @@ class GairyTests(unittest.TestCase):
         html = open(os.path.join(
             root, "assets/shared/flip7.html")).read()
         self.assertIn(".hv-gairy{", html)
-        self.assertIn("harvest.js?v=20", html)
+        self.assertIn("harvest.js?v=21", html)
 
 class WiringTests(unittest.TestCase):
     def test_registry_and_bot_wiring(self):
@@ -359,6 +359,49 @@ class WiringTests(unittest.TestCase):
                 self.assertIsNone(H.start_game(g, random.Random(seed)))
                 H.autoplay_npcs(g, [], random.Random(seed))
                 self.assertEqual(g["phase"], "game_end", (n, seed))
+
+    def test_npc_replay_frames_sunrise_steps(self):
+        # Replay ticks: opening NPC-to-move frame, then one frame per
+        # NPC step (setup choices, sunrise pick) until the human must
+        # act; no frames at all when a human is to act.
+        import copy
+        g = H.new_game(1, 1, "Alice")
+        npc = H.new_player(2, "NPC")
+        npc["npc"] = True
+        g["players"].append(npc)
+        self.assertIsNone(H.start_game(g, random.Random(7)))
+        # Setup order is seat order: human first, so no frames yet.
+        frames = []
+        H.autoplay_npcs(g, [], random.Random(7),
+                        on_step=lambda gg: frames.append(copy.deepcopy(gg)))
+        self.assertEqual(frames, [])
+        # Human makes both setup choices; the NPC's setup + sunrise
+        # steps then tick through in one autoplay run.
+        rng = random.Random(7)
+        while g["phase"] == "setup" and g["pending"]["player"] == 0:
+            choice = H.pending_options(g)[0]["id"]
+            self.assertIsNone(H.apply_action(g, 0, choice, rng))
+        H.autoplay_npcs(g, [], rng,
+                        on_step=lambda gg: frames.append(copy.deepcopy(gg)))
+        self.assertGreaterEqual(len(frames), 3)
+        # First frame: NPC to act, nothing done yet.
+        self.assertEqual(frames[0]["phase"], "setup")
+        self.assertEqual(frames[0]["pending"]["player"], 1)
+        self.assertTrue(frames[0]["players"][1]["npc"])
+        self.assertFalse(frames[0]["players"][1].get("character"))
+        # A later frame shows the NPC's character chosen, and the
+        # sunrise pick lands before the human is to act.
+        self.assertTrue(any(f["players"][1].get("character")
+                            for f in frames[1:]))
+        self.assertEqual(frames[-1], g,
+                         "last frame must equal the final state")
+        cur = H.current_player(g)
+        self.assertIsNotNone(cur)
+        self.assertFalse(cur.get("npc"))
+        # Snapshots: later mutation does not reach back into frames.
+        g["players"][1]["coins"] = 999
+        self.assertNotEqual(frames[-1]["players"][1]["coins"], 999)
+        self.assertNotEqual(frames[0]["players"][1]["coins"], 999)
 
     def test_npc_lobby_and_npc_turn_control(self):
         state = {"harvest": {}}
@@ -592,7 +635,7 @@ class WiringTests(unittest.TestCase):
         self.assertIn(".hv-plot{position:absolute;width:10.9859%;"
                       "height:13.3333%", html)
         self.assertNotIn("padding:16% 10% 8% 12%", html)
-        self.assertIn("harvest.js?v=20", html)
+        self.assertIn("harvest.js?v=21", html)
         readme = open(os.path.join(root, "README.md")).read()
         self.assertIn("River Valley Glassworks (1-5 players)", readme)
         self.assertIn("boardgame/407297/river-valley-glassworks", readme)
@@ -701,7 +744,7 @@ class WiringTests(unittest.TestCase):
         self.assertIn("qrco.de/beRZMd", js)
         self.assertIn('id="hvHowToOfficial"', html)
         self.assertIn("🎥 How to play - OFFICIAL", html)
-        self.assertEqual(bot.WEB_VER, 180)
+        self.assertEqual(bot.WEB_VER, 182)
         # FB-0247: action choice = prompt + big tappable tile cards,
         # not bare text buttons. FB-0248: workshop building tiles on
         # the Workshop board section + readable cards, tappable to build.

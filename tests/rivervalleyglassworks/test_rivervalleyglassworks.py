@@ -306,6 +306,43 @@ class WiringTests(unittest.TestCase):
                 RV.autoplay_npcs(g, [], random.Random(seed))
                 self.assertEqual(g["phase"], "game_end", (n, seed))
 
+    def test_npc_replay_frames_on_step(self):
+        # Replay ticks: on_step fires before the first NPC action and
+        # after each place-&-gather sub-step, so the Mini App can tick
+        # through the glass landing piece by piece; no frame at all
+        # when a human is to act.
+        import copy
+        g = RV.new_game(1, 1, "Human")
+        pl = RV.new_player(-2, "NPC")
+        pl["npc"] = True
+        g["players"].append(pl)
+        self.assertIsNone(RV.start_game(g, random.Random(0)))
+        frames = []
+        # Human to act: autoplay is a no-op, no opening frame.
+        g["turn_order"] = [0, 1]
+        g["turn_index"] = 0
+        g["pending"] = {"kind": "turn", "player": 0}
+        RV.autoplay_npcs(g, [], rng=random.Random(0),
+                         on_step=lambda gg: frames.append(copy.deepcopy(gg)))
+        self.assertEqual(frames, [])
+        g["turn_order"] = [1, 0]
+        g["turn_index"] = 0
+        g["pending"] = {"kind": "turn", "player": 1}
+        RV.autoplay_npcs(g, [], rng=random.Random(0),
+                         on_step=lambda gg: frames.append(copy.deepcopy(gg)))
+        self.assertEqual([f["pending"]["kind"] for f in frames],
+                         ["turn", "pick_gem", "pick_second",
+                          "pick_place", "pick_take", "turn"])
+        # Opening frame: NPC to act; last frame is the final state,
+        # back with the human.
+        self.assertEqual(frames[0]["pending"]["player"], 1)
+        self.assertEqual(frames[-1], g)
+        self.assertEqual(frames[-1]["pending"]["player"], 0)
+        # Frames are snapshots: later mutation does not rewrite them.
+        g["river"][0]["gems"].append({"color": "white", "shape": "circle"})
+        self.assertNotEqual(frames[0]["river"][0]["gems"],
+                            g["river"][0]["gems"])
+
     def test_no_flicker_sig_guard_and_rulebook(self):
         # FB-0228: poll re-render guard. FB-0231: rulebook in assets
         # (the generic rulebook button links assets/<game>/rulebook.pdf).
@@ -353,11 +390,11 @@ class WiringTests(unittest.TestCase):
         # centres), not the BGA section offsets that sat too high.
         self.assertIn("RVG_BOARD_CY = [35.8, 34.8, 34.5, 34.0, 36.0]", js)
         self.assertNotIn("RVG_BOARD_TOP", js)
-        self.assertIn("rivervalleyglassworks.js?v=8", html)
+        self.assertIn("rivervalleyglassworks.js?v=9", html)
         # FB-0262: first-player marker next to the name.
         self.assertIn('rv-firstplayer', js)
         self.assertIn('first-player.png', js)
-        self.assertEqual(bot.WEB_VER, 180)
+        self.assertEqual(bot.WEB_VER, 182)
         # FB-0246: glass centred on the river tiles (not low), bigger,
         # hover-zoom, and river/lake/hand taps play the turn.
         self.assertIn(".rv-gems{position:absolute;left:7%;right:7%;"

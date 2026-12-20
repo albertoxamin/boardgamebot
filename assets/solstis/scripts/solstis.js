@@ -7,7 +7,12 @@ const SO_FIREFLY_RULEBOOK_URL =
   'https://github.com/albertoxamin/boardgamebot/blob/main/assets/solstis/firefly-rulebook.pdf';
 const SO_ = {chat_id: null, init: '', board: null, timer: null,
   pending: false, retry: null, sig: '', selHand: null, selSpirit: null,
-  prev: null, fresh: null, animating: false};
+  prev: null, fresh: null, animating: false, replaying: false};
+// NPC replay ticks: a typical NPC turn is 2-3 frames (flat 700ms
+// ticks), but Spirit/Marmot chains can run to ~9. Cap the whole
+// replay at this budget - the shared stepper shrinks the per-frame
+// tick to fit (floor 300ms), keeping every placement visible.
+const SO_REPLAY_MAX_MS = 5600;
 // Panorama rows top to bottom: [colour, first col, last col].
 const SO_ROWS = [['purple', 3, 6], ['pink', 2, 7], ['blue', 1, 8],
   ['green', 0, 9], ['orange', 0, 9], ['red', 0, 9]];
@@ -44,6 +49,9 @@ function soChatId(raw) {
   const n = parseInt(s, 10);
   return isNaN(n) ? 0 : n;
 }
+// Frames say the NPC is to act (a human may play its seat, so
+// can_act is true); while a replay ticks through, input is locked.
+function soCanAct(b) { return !!(b.can_act && !SO_.replaying); }
 function soOption(b, id) {
   return (b.pending_options || []).find(o => o.id === id && o.enabled !== false);
 }
@@ -95,7 +103,7 @@ function soFresh(kind, key) {
 function soPanorama(b, p, i) {
   const mine = b.is_player && i === b.me;
   const rainbowTargets = {};
-  if (mine && b.can_act && (b.step === 'rainbow' ||
+  if (mine && soCanAct(b) && (b.step === 'rainbow' ||
       b.step === 'rainbow_move')) {
     (b.pending_options || []).forEach(o => {
       const m = o.id.match(/^rainbow(\d+)_(\d+)$/);
@@ -103,7 +111,7 @@ function soPanorama(b, p, i) {
     });
   }
   // Viper / Evil placement targets live on the opponent's board.
-  const oppBoard = b.can_act && !mine && b.is_player;
+  const oppBoard = soCanAct(b) && !mine && b.is_player;
   let extraTargets = {};
   if (oppBoard && b.step === 'viper') {
     (b.pending_options || []).forEach(o => {
@@ -167,7 +175,7 @@ function soPanorama(b, p, i) {
   // after picking a Spirit, so the encounter was easy to miss).
   // Once a Spirit is selected they become the placement targets.
   let squares = '';
-  if (mine && b.can_act &&
+  if (mine && soCanAct(b) &&
       (b.step === 'spirit' || b.step === 'spirit_pick')) {
     (b.new_squares || []).forEach(sq => {
       squares += `<div class="so-square-target` +
@@ -189,7 +197,7 @@ function soPlayer(b, p, i) {
   const s = p.score || {};
   let hand = '';
   if (mine && b.phase === 'play') {
-    const myTurn = b.can_act &&
+    const myTurn = soCanAct(b) &&
       (b.step === 'play' || b.step === 'deer');
     const forced = p.forced && b.step === 'play';
     hand = '<div class="so-section">🖐 Your hand</div>' +
@@ -213,7 +221,7 @@ function soPlayer(b, p, i) {
   } else if (b.phase === 'play') {
     hand = `<div class="so-line">🖐 Hand: ${p.hand_count} tiles</div>`;
   }
-  const coverPick = b.can_act && b.step === 'evil_cover' &&
+  const coverPick = soCanAct(b) && b.step === 'evil_cover' &&
     b.evil_holder === i;
   const spiritList = (p.spirits || []).map((x, j) =>
     `<span class="so-spiritchip${x.covered ? ' so-covered' : ''}` +
@@ -253,13 +261,13 @@ function soBoard(b) {
   let display = '';
   (b.display || []).forEach((stack, d) => {
     let act = '';
-    if (b.can_act && b.step === 'play' && SO_.selHand !== null &&
+    if (soCanAct(b) && b.step === 'play' && SO_.selHand !== null &&
         soOption(b, `capture${SO_.selHand}_${d}`)) {
       act = `capture${SO_.selHand}_${d}`;
-    } else if (b.can_act && b.step === 'second' &&
+    } else if (soCanAct(b) && b.step === 'second' &&
         soOption(b, `second_capture${d}`)) {
       act = `second_capture${d}`;
-    } else if (b.can_act && b.step === 'beetle' &&
+    } else if (soCanAct(b) && b.step === 'beetle' &&
         soOption(b, `beetle${d}`)) {
       act = `beetle${d}`;
     }
@@ -275,7 +283,7 @@ function soBoard(b) {
   // No-match play lives on the board: a pulsing ghost slot at the
   // end of the display row, where the tile will land. Tap it to
   // play the selected tile there and draw a second-chance tile.
-  const ghost = b.can_act && b.step === 'play' &&
+  const ghost = soCanAct(b) && b.step === 'play' &&
     SO_.selHand !== null && soOption(b, `play${SO_.selHand}`) &&
     b.players[b.me] && b.players[b.me].hand[SO_.selHand];
   if (ghost) {
@@ -297,7 +305,7 @@ function soBoard(b) {
     `<span>rainbows ${b.rainbow_supply}</span></div>` +
     // The face-down Spirit pile itself is the draw control while a
     // 2x2 encounter is pending: tap it to draw 2 and meet 1.
-    (b.can_act && b.step === 'spirit' && soOption(b, 'spirit_draw')
+    (soCanAct(b) && b.step === 'spirit' && soOption(b, 'spirit_draw')
       ? '<div class="so-supply"><div class="so-spirit ' +
         'so-spirit-mini so-target so-clickable" ' +
         'style="background-position:0 0" data-so-act="spirit_draw" ' +
@@ -314,7 +322,7 @@ function soBoard(b) {
       `<span>fireflies ${b.firefly_supply}</span></div>`;
   }
   (b.spirit_faceup || []).forEach((type, i) => {
-    const canTake = b.can_act && b.step === 'spirit' &&
+    const canTake = soCanAct(b) && b.step === 'spirit' &&
       (b.pending_options || []).some(o =>
         o.id.startsWith(`spirit_faceup${i}_`));
     // FB-0296: name + effect under each Spirit on offer, so the
@@ -363,7 +371,7 @@ function soBoard(b) {
 // The one instruction line, shown once at the top under the turn
 // banner. Section headings stay short labels so nothing repeats.
 function soHint(b) {
-  if (b.phase !== 'play' || !b.is_player || !b.can_act) return '';
+  if (b.phase !== 'play' || !b.is_player || !soCanAct(b)) return '';
   let t = '';
   if (b.step === 'play') {
     if (SO_.selHand !== null && soOption(b, `play${SO_.selHand}`)) {
@@ -433,7 +441,7 @@ function soRender(force) {
   const b = SO_.board;
   if (!b) return;
   const sig = JSON.stringify(b) + '|' + SO_.selHand + '|' +
-    JSON.stringify(SO_.selSpirit);
+    JSON.stringify(SO_.selSpirit) + '|' + SO_.replaying;
   if (!force && sig === SO_.sig) return;
   SO_.sig = sig;
   // Diff against the previous board: only newly appeared tiles and
@@ -450,12 +458,16 @@ function soRender(force) {
       });
   } else SO_.fresh = null;
   SO_.prev = snap;
-  const actor = (b.players[b.actor] || {}).name || '';
+  const actorP = b.players[b.actor] || {};
+  const actor = actorP.name || '';
+  const npcName = actorP.npc ? actor : 'NPC';
   // Whose turn it is rides on the page title, saving a banner row;
   // the board top is only for the game-end result.
   const h1 = document.querySelector('h1');
-  if (h1) h1.textContent = '🏔️ Solstis' + (b.phase === 'play'
-    ? (b.can_act ? ' — ▶️ your turn' : ` — ⏳ ${actor} to move`) : '');
+  if (h1) h1.textContent = '🏔️ Solstis' + (SO_.replaying
+    ? ` — 🤖 ${npcName} is playing… tap to skip`
+    : b.phase === 'play'
+    ? (soCanAct(b) ? ' — ▶️ your turn' : ` — ⏳ ${actor} to move`) : '');
   document.getElementById('soTurn').innerHTML =
     b.phase === 'game_end'
       ? '<div class="so-end"><b>🏆 ' +
@@ -483,10 +495,13 @@ function soRender(force) {
       '</b> · <span class="so-evil-icon"></span> Evil Spirit: <b>' +
       (b.evil_spirit ? 'on' : 'off') +
       '</b> — toggle below before starting.</p>';
+  } else if (SO_.replaying) {
+    html = '<p>🤖 ' + escapeHtml(npcName) +
+      ' is playing… tap to skip</p>';
   } else if (b.phase === 'play' && !b.is_player) {
     html = '<p class="lobby-note">👁 Spectating — view only ' +
       '(join in Telegram to play)</p>';
-  } else if (b.phase === 'play' && !b.can_act) {
+  } else if (b.phase === 'play' && !soCanAct(b)) {
     html = '<p>Waiting for the other explorer…</p>';
   }
   document.getElementById('soActions').innerHTML = html;
@@ -512,7 +527,8 @@ function soRender(force) {
       (b.evil_spirit ? 'on' : 'off');
     if (lobby && b.is_player) show('soEvil'); else hide('soEvil');
   }
-  if (b.phase === 'game_end') show('soRematch'); else hide('soRematch');
+  if (b.phase === 'game_end' && !SO_.replaying) show('soRematch');
+  else hide('soRematch');
   if (lobby) {
     show('soHowTo'); show('soHowToFirefly');
   } else {
@@ -559,7 +575,7 @@ function soCellRect(tile) {
 // Animate the tiles involved in `choice`, then send the move.
 function soAnimatedMove(choice, clickedEl) {
   const b = SO_.board;
-  if (SO_.animating || SO_.pending) return;
+  if (SO_.animating || SO_.pending || SO_.replaying) return;
   const flights = [];
   const handEl = j => document.querySelector(`[data-so-hand="${j}"]`);
   const dispEl = d => document.querySelectorAll(
@@ -612,7 +628,7 @@ function soAnimatedMove(choice, clickedEl) {
 }
 
 async function soMove(action, extra) {
-  if (SO_.pending) return;
+  if (SO_.pending || SO_.replaying) return; // locked while NPC ticks
   SO_.pending = true;
   const body = Object.assign({chat_id: SO_.chat_id, action: action,
     init_data: SO_.init}, extra || {});
@@ -626,11 +642,28 @@ async function soMove(action, extra) {
   if (r.error) soLog('⛔ ' + r.error);
   SO_.selHand = null;
   SO_.selSpirit = null;
+  if (r.game && r.npc_replay && r.npc_replay.length > 2) {
+    soReplay(r.npc_replay, r.game); return;
+  }
   if (r.game || r.board) { SO_.board = r.game || r.board; soRender(); }
   else soRefresh();
 }
+// NPC replay ticks: shared stepper (assets/shared/scripts/
+// npc-replay.js) ticks through the server's board snapshots of the
+// NPC turn; SO_.replaying locks input and suppresses the poll.
+// The board log is part of each frame, so it narrates as it ticks,
+// and the fresh-tile diff animates each placement as it lands.
+function soReplay(frames, finalBoard) {
+  window.NPC_REPLAY.play(frames, finalBoard, {
+    setBoard: b => { SO_.board = b; },
+    render: soRender,
+    maxTotalMs: SO_REPLAY_MAX_MS,
+    onStart: () => { SO_.replaying = true; SO_.selHand = null;
+      SO_.selSpirit = null; },
+    onDone: () => { SO_.replaying = false; }});
+}
 async function soRefresh() {
-  if (!SO_.chat_id) return;
+  if (!SO_.chat_id || SO_.replaying) return; // poll must not stomp a replay
   const q = '?chat_id=' + encodeURIComponent(SO_.chat_id) +
     '&init_data=' + encodeURIComponent(SO_.init);
   let r;
@@ -692,7 +725,7 @@ async function soLoad() {
 }
 function soSpiritTap(kind, i, el) {
   const b = SO_.board;
-  if (!b || !b.can_act) return;
+  if (!b || !soCanAct(b)) return;
   const squares = b.new_squares || [];
   const prefix = kind === 'faceup' ? `spirit_faceup${i}` : `spirit_pick${i}`;
   if (squares.length === 1) {

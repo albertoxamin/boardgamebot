@@ -1,4 +1,9 @@
-const LDG={chat_id:null,init:'',board:null,timer:null,sel:null,why:null,whyGuest:null};
+const LDG={chat_id:null,init:'',board:null,timer:null,sel:null,why:null,whyGuest:null,replaying:false};
+// NPC replay ticks: one Lodge NPC turn is ~3-4 frames (build, guests,
+// end), but back-to-back NPCs run to ~11. Cap the whole replay at
+// this budget - the shared stepper shrinks the per-frame tick to
+// fit (floor 300ms), keeping every build/guest visible. Tune here.
+const LDG_REPLAY_MAX_MS=5600;
 // FB-0194: Lodge tutorial (same URL as the README link).
 const LDG_HOW_TO_PLAY_URL='https://youtu.be/JrKc1YeEUyk?si=O-chYk1qCfnjd_LN';
 // FB-0207: tiles are 64px (was 34px, then 50px) and guest sprites 45x33 (was
@@ -45,19 +50,35 @@ async function ldSelect(chat_id){
  if(LDG.timer)clearInterval(LDG.timer);LDG.timer=setInterval(ldRefresh,3000);
 }
 async function ldRefresh(){
- if(!LDG.chat_id)return;
+ if(!LDG.chat_id||LDG.replaying)return; // poll must not stomp a replay
  const q='?chat_id='+encodeURIComponent(LDG.chat_id)+'&init_data='+encodeURIComponent(LDG.init);
  const r=await ldApi('/api/lodge/game'+q);
  if(r.game){LDG.board=r.game;ldRender();}
 }
 async function ldMove(action,extra){
+ if(LDG.replaying)return; // input locked while the NPC turn ticks through
  LDG.why=null;LDG.whyGuest=null;
  const body=Object.assign({chat_id:LDG.chat_id,action:action,init_data:LDG.init},extra||{});
  const r=await ldApi('/api/lodge/move',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
- if(r.events)r.events.forEach(e=>ldLog(e));
  if(r.error)ldLog('⛔ '+r.error);
+ if(r.game&&r.npc_replay&&r.npc_replay.length>2){
+  // Events log after the replay: the log would spoil the very
+  // builds/guests the ticks are showing.
+  ldReplay(r.npc_replay,r.game,r.events||[]);return;}
+ if(r.events)r.events.forEach(e=>ldLog(e));
  if(r.game){LDG.board=r.game;ldRender();}
 }
+// NPC replay ticks: shared stepper (assets/shared/scripts/
+// npc-replay.js) ticks through the server's board snapshots of the
+// NPC turn; LDG.replaying locks input and suppresses the poll.
+function ldReplay(frames,finalBoard,events){
+ window.NPC_REPLAY.play(frames,finalBoard,{
+  setBoard:b=>{LDG.board=b;},
+  render:ldRender,
+  maxTotalMs:LDG_REPLAY_MAX_MS,
+  onStart:()=>{LDG.replaying=true;LDG.sel=null;LDG.why=null;LDG.whyGuest=null;},
+  onDone:()=>{LDG.replaying=false;
+   (events||[]).forEach(e=>ldLog(e));}});}
 function ldAmenityInfo(n){
  // FB-0204: amenity names/VP/effect text come from the catalog the
  // board JSON already carries (board.amenity_catalog).
@@ -175,7 +196,7 @@ function ldTapTileOpts(groups,tile){
  return {cls:'ldtap'+(sel?' ldsel':''),attrs:'data-ldtile="'+tile+'"'};
 }
 function ldTapGuestOpts(groups,source,gid){
- if(!groups||gid===null||gid===undefined)return null;
+ if(!groups||gid===null||gid===undefined||LDG.replaying)return null;
  if(groups.guests[source+':'+gid]){
   const sel=LDG.sel&&LDG.sel.kind==='guest'&&LDG.sel.source===source&&LDG.sel.guest===gid;
   return {cls:'ldtap'+(sel?' ldsel':''),attrs:'data-ldguest="'+source+':'+gid+'"'};
@@ -206,7 +227,10 @@ function ldButton(label,fn){
 }
 function ldRender(){
  const g=LDG.board;if(!g)return;
- const groups=ldGroupOptions(g);
+ // Frames say the NPC is to act (can_act is true: a human may play
+ // its seat); while replaying there are no options at all - no tap
+ // targets, ghosts or buttons - until the ticks settle.
+ const groups=LDG.replaying?{build:{},guests:{},other:[]}:ldGroupOptions(g);
  ldValidateSel(groups);
  // FB-0210: once the player has built, the "build first" explanation
  // no longer applies — guests are tappable for real now.
@@ -232,7 +256,9 @@ function ldRender(){
  actions.innerHTML='';
  document.getElementById('ldLog').textContent=(g.log||[]).join('\n');
  const names=g.players.map((p,i)=>escapeHtml(p.name)+' <b>'+p.guest_total+'🚶</b> '+(p.score||0)+'🏆'+(i===g.actor?' · <b>turn</b>':'')).join(' · ');
- if(g.phase==='lobby')turn.innerHTML='🏔️ Lodge lobby — '+g.players.length+'/4 · '+names;
+ if(LDG.replaying){const actor=g.players[g.actor];
+  turn.innerHTML=escapeHtml((actor&&actor.npc)?actor.name:'🤖 NPC')+' is playing… tap to skip';}
+ else if(g.phase==='lobby')turn.innerHTML='🏔️ Lodge lobby — '+g.players.length+'/4 · '+names;
  else if(g.phase==='game_end')turn.innerHTML='🏆 '+escapeHtml((g.players[g.winner]||{}).name||'Winner')+' wins! · '+names;
  else turn.innerHTML='🏔️ Round '+g.round+(g.final?' (FINAL)':'')+(g.can_act?' · <b>your move</b>':'')+' · '+names;
  if(g.phase==='lobby'){display.innerHTML='';players.innerHTML='';}
@@ -330,12 +356,14 @@ function ldRender(){
   });
  }
  if(g.phase==='lobby'){
-  if(!g.is_player)join.classList.remove('hidden');
-  npc.classList.remove('hidden');start.classList.remove('hidden');
-  howto.classList.remove('hidden');return;
+  if(!LDG.replaying){
+   if(!g.is_player)join.classList.remove('hidden');
+   npc.classList.remove('hidden');start.classList.remove('hidden');
+   howto.classList.remove('hidden');}
+  return;
  }
- if(g.phase==='game_end'){rematch.classList.remove('hidden');return;}
- if(!g.can_act)return;
+ if(g.phase==='game_end'){if(!LDG.replaying)rematch.classList.remove('hidden');return;}
+ if(!g.can_act||LDG.replaying)return;
  // FB-0203: build and guest-placement options are tap-to-place on the
  // board now, not buttons — only refresh and End turn stay here.
  const hint=document.createElement('div');hint.className='ldhint';

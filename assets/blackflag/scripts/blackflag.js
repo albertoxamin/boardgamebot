@@ -1,4 +1,10 @@
-const BFG = {user_id: 0, chat_id: null, board: null, timer: null, init: '', mode: null};
+const BFG = {user_id: 0, chat_id: null, board: null, timer: null, init: '', mode: null, replaying: false};
+// NPC replay ticks: one NPC turn is a handful of frames (flat 700ms
+// ticks), but back-to-back NPCs plus pending defences between them
+// can run well past 8. Cap the whole replay at this budget - the
+// shared stepper shrinks the per-frame tick to fit (floor 300ms),
+// keeping every play visible. Tune here.
+const BF_REPLAY_MAX_MS = 5600;
 const BF_HOW_TO_PLAY_URL = 'https://www.youtube.com/watch?v=hXee_G0-voc';
 
 function bfLog(s) {
@@ -46,19 +52,42 @@ async function bfSelect(chatId) {
   BFG.timer = setInterval(bfRefresh, 3000);
 }
 async function bfRefresh() {
-  if (!BFG.chat_id) return;
+  if (!BFG.chat_id || BFG.replaying) return; // poll must not stomp a replay
   const q = '?chat_id=' + encodeURIComponent(BFG.chat_id) + '&init_data=' + encodeURIComponent(BFG.init);
   const r = await bfApi('/api/blackflag/game' + q);
   if (r.game) { BFG.board = r.game; bfRender(); }
 }
 async function bfMove(action, extra) {
+  if (BFG.replaying) return; // input locked while the NPC turn ticks through
   const body = Object.assign({chat_id: BFG.chat_id, action: action, init_data: BFG.init}, extra || {});
   const r = await bfApi('/api/blackflag/move', {
     method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)
   });
-  if (r.events) r.events.forEach(e => bfLog(e));
   if (r.error) bfLog('⛔ ' + r.error);
+  if (r.game && r.npc_replay && r.npc_replay.length > 2) {
+    // Events log after the replay: the log would spoil the very
+    // plays the ticks are showing.
+    bfReplay(r.npc_replay, r.game, r.events || []);
+    return;
+  }
+  if (r.events) r.events.forEach(e => bfLog(e));
   if (r.game) { BFG.board = r.game; BFG.mode = null; bfRender(); }
+}
+// NPC replay ticks: shared stepper (assets/shared/scripts/
+// npc-replay.js) ticks through the server's board snapshots of the
+// NPC turn; BFG.replaying locks input and suppresses the poll.
+function bfReplay(frames, finalBoard, events) {
+  window.NPC_REPLAY.play(frames, finalBoard, {
+    setBoard: b => { BFG.board = b; },
+    render: bfRender,
+    maxTotalMs: BF_REPLAY_MAX_MS,
+    onStart: () => { BFG.replaying = true; BFG.mode = null; },
+    onDone: () => {
+      BFG.replaying = false;
+      BFG.mode = null;
+      events.forEach(e => bfLog(e));
+    }
+  });
 }
 function bfCard(card, clickable, attrs) {
   const sprite = card.sprite || [9, 9];
@@ -102,12 +131,21 @@ function bfRender() {
   [join, npc, start, howto, rematch].forEach(el => el.classList.add('hidden'));
   [board, hand, actions, players].forEach(el => { el.innerHTML = ''; });
   document.getElementById('bfLog').textContent = (g.log || []).join('\n');
+  // Frames say the NPC is to act (a human may play its seat, so
+  // can_act is true); the replay locks input until it settles.
+  const canAct = g.can_act && !BFG.replaying;
   const names = g.players.map(p => escapeHtml(p.name) + (p.npc ? ' 🤖' : '') +
     ' <span class="bfpill">' + p.barrels + '/' + p.max_barrels + '</span>').join(' · ');
-  turn.innerHTML = g.phase === 'lobby' ? '🏴‍☠️ Black Flag lobby — ' + g.players.length + '/8 · ' + names :
-    g.phase === 'game_end' ? '🏆 ' + escapeHtml((g.winner_names || []).join(', ') || 'Draw') + ' · ' + names :
-    '🏴‍☠️ Turn ' + (g.turn + 1) + ' · Chest ' + g.chest + ' · Flags ±' + g.flags +
-    ' · Hourglass ' + g.hourglass + ' · ' + names + (g.can_act ? ' · <b>your move</b>' : '');
+  if (BFG.replaying) {
+    const actor = g.players[g.actor];
+    turn.textContent = ((actor && actor.npc) ? actor.name : '🤖 NPC') +
+      ' is playing… tap to skip';
+  } else {
+    turn.innerHTML = g.phase === 'lobby' ? '🏴‍☠️ Black Flag lobby — ' + g.players.length + '/8 · ' + names :
+      g.phase === 'game_end' ? '🏆 ' + escapeHtml((g.winner_names || []).join(', ') || 'Draw') + ' · ' + names :
+      '🏴‍☠️ Turn ' + (g.turn + 1) + ' · Chest ' + g.chest + ' · Flags ±' + g.flags +
+      ' · Hourglass ' + g.hourglass + ' · ' + names + (canAct ? ' · <b>your move</b>' : '');
+  }
   players.innerHTML = g.players.map((p, i) => '<div class="bfplayer' +
     (i === g.actor && g.phase !== 'lobby' ? ' bfcurrent' : '') + '">' +
     '<b>' + escapeHtml(p.name) + '</b>' + (p.npc ? ' 🤖' : '') +
@@ -127,14 +165,14 @@ function bfRender() {
   if (g.phase === 'game_end') {
     board.innerHTML = '<div class="bflobby">🏁 ' + escapeHtml(g.end_reason || 'Game over') + '<br>' +
       'Winner: ' + escapeHtml((g.winner_names || []).join(', ') || 'nobody') + '</div>';
-    rematch.classList.remove('hidden');
+    if (!BFG.replaying) rematch.classList.remove('hidden');
     return;
   }
   const legal = g.legal || {};
   let html = '<div class="bfrow"><span class="bfpill">🚢 Ship row</span>';
   if (!g.players[legal.actor].ship) {
-    html += (g.ship_row || []).map((s, i) => bfShip(s, g.can_act, 'data-ship="' + i + '"')).join('') +
-      (legal.ships && legal.ships.includes('deck') ? '<button class="atbtn" data-ship="deck">Blind deck</button>' : '');
+    html += (g.ship_row || []).map((s, i) => bfShip(s, canAct, 'data-ship="' + i + '"')).join('') +
+      (canAct && legal.ships && legal.ships.includes('deck') ? '<button class="atbtn" data-ship="deck">Blind deck</button>' : '');
   } else {
     html += (g.ship_row || []).map(s => bfShip(s, false)).join('');
   }
@@ -143,11 +181,12 @@ function bfRender() {
   if (g.pending) {
     const target = g.players[g.pending.target];
     html += '<div class="bfpending">⚔️ ' + escapeHtml(g.players[g.pending.attacker].name) + ' → ' +
-      escapeHtml(target.name) + ' · ' + (g.pending.kind === 'boarding' ? 'Boarding' : 'Shot') + '</div>';
+      escapeHtml(target.name) + ' · ' + (g.pending.kind === 'boarding' ? 'Boarding' : 'Shot') +
+      (BFG.replaying ? ' · ⏳ ' + escapeHtml(target.name) + ' to choose…' : '') + '</div>';
   }
   board.innerHTML = html;
   board.querySelectorAll('[data-ship]').forEach(el => el.addEventListener('click', () => {
-    if (!g.can_act) return;
+    if (!canAct) return;
     bfMove('ship', {choice: el.dataset.ship});
   }));
   const me = g.players[g.me] || g.players[legal.actor];
@@ -157,15 +196,17 @@ function bfRender() {
     hand.innerHTML = '<div class="bflabel">Choose a Ship first</div><div class="bfcardback"></div>';
   } else if (visible.length) {
     const targets = legal.defend || [];
-    hand.innerHTML = '<div class="bflabel">' + (g.pending ? 'Choose a defense' : 'Your hand') + '</div>' +
-      visible.map((c, i) => bfCardCell(c, g.can_act && (!g.pending || targets.includes(i)),
+    hand.innerHTML = '<div class="bflabel">' +
+      (BFG.replaying ? escapeHtml(g.players[legal.actor].name) + "'s hand" :
+        g.pending ? 'Choose a defense' : 'Your hand') + '</div>' +
+      visible.map((c, i) => bfCardCell(c, canAct && (!g.pending || targets.includes(i)),
         g.pending ? 'data-defend="' + i + '"' : 'data-hand="' + i + '"')).join('');
   } else {
     hand.innerHTML = '<div class="bflabel">Hidden hand</div>' +
       '<div class="bfcardback"></div>'.repeat(Math.max(1, g.players[legal.actor].hand_count));
   }
   hand.querySelectorAll('[data-hand]').forEach(el => el.addEventListener('click', () => {
-    if (!g.can_act) return;
+    if (!canAct) return;
     const index = Number(el.dataset.hand);
     if ((g.target_cards || []).includes(handCards[index].id)) {
       BFG.mode = index;
@@ -175,6 +216,7 @@ function bfRender() {
     }
   }));
   hand.querySelectorAll('[data-defend]').forEach(el => el.addEventListener('click', () => {
+    if (!canAct) return;
     bfMove('defend', {index: Number(el.dataset.defend)});
   }));
   const mk = (label, fn, disabled) => {
@@ -189,12 +231,12 @@ function bfRender() {
   if (BFG.mode !== null && legal.targets) {
     actions.appendChild(mk('🎯 Choose target', () => {}, true));
     legal.targets.forEach(target => actions.appendChild(mk(g.players[target].name,
-      () => bfMove('play', {index: BFG.mode, target: target}), !g.can_act)));
-    actions.appendChild(mk('↩️ Back', () => { BFG.mode = null; bfRender(); }));
-  } else {
-    if (legal.pass) actions.appendChild(mk('⏭ Pass', () => bfMove('pass'), !g.can_act));
-    if (legal.ability) actions.appendChild(mk('🔥 Extra Shot', () => bfMove('ability'), !g.can_act));
-    if (legal.end) actions.appendChild(mk('✅ End turn', () => bfMove('end'), !g.can_act));
+      () => bfMove('play', {index: BFG.mode, target: target}), !canAct)));
+    actions.appendChild(mk('↩️ Back', () => { BFG.mode = null; bfRender(); }, BFG.replaying));
+  } else if (!BFG.replaying) {
+    if (legal.pass) actions.appendChild(mk('⏭ Pass', () => bfMove('pass'), !canAct));
+    if (legal.ability) actions.appendChild(mk('🔥 Extra Shot', () => bfMove('ability'), !canAct));
+    if (legal.end) actions.appendChild(mk('✅ End turn', () => bfMove('end'), !canAct));
   }
 }
 document.getElementById('bfJoin').addEventListener('click', () => bfMove('join'));

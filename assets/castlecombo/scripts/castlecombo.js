@@ -1,7 +1,13 @@
 // Castle Combo Mini App (synced, initData auto-login). Loaded by flip7.html router.
 
 const CC_HOW_TO_PLAY_URL = 'https://youtu.be/W7D1JK_-HvU?si=sbc2HwRdyPHuV1p0';
-const CCAPP={user_id:0,chat_id:null,board:null,timer:null,init:'',err:'',prev:null};
+const CCAPP={user_id:0,chat_id:null,board:null,timer:null,init:'',err:'',prev:null,replaying:false};
+// NPC replay ticks: one NPC turn is ~3-5 frames (flat 700ms ticks:
+// optional key, take, placement, ability choice), but back-to-back
+// NPCs can run past 8. Cap the whole replay at this budget - the
+// shared stepper shrinks the per-frame tick to fit (floor 300ms),
+// keeping every card visible. Tune here.
+const CC_REPLAY_MAX_MS=5600;
 function ccCounts(b){let c={};(b.players||[]).forEach((p,i)=>{c['c:'+i+':gold']=p.gold;c['c:'+i+':keys']=p.keys;c['c:'+i+':cards']=p.cards;});return c;}
 function ccZones(b){let z={};[1,2].forEach(loc=>{let sec=b.rows&&b.rows[String(loc)];if(sec&&sec.live)(sec.cards||[]).forEach(c=>z[ccKey(c)]='row:'+loc);});
  (b.players||[]).forEach((p,i)=>(p.tableau||[]).forEach(c=>z[ccKey(c)]='tableau:'+i));return z;}
@@ -119,17 +125,33 @@ async function ccLoad(){
 }
 async function ccSelect(chat_id){CCAPP.chat_id=chat_id; CCAPP.err=''; await ccRefresh();
  if(CCAPP.timer)clearInterval(CCAPP.timer); CCAPP.timer=setInterval(ccRefresh,3000);}
-async function ccRefresh(){ if(!CCAPP.chat_id)return;
+async function ccRefresh(){ if(!CCAPP.chat_id||CCAPP.replaying)return; // poll must not stomp a replay
  let r=await ccApi('/api/castlecombo/game?chat_id='+encodeURIComponent(CCAPP.chat_id)+'&init_data='+encodeURIComponent(CCAPP.init));
  if(r.ok){CCAPP.board=r.game; CCAPP.err=''; ccRender();}
  else if(CCAPP.board){CCAPP.err=r.error||'game not found'; ccRender();}}
 async function ccMove(action,extra){
+ if(CCAPP.replaying)return; // input locked while the NPC turn ticks through
  let body=Object.assign({chat_id:CCAPP.chat_id,action:action,init_data:CCAPP.init},extra||{});
  let r=await ccApi('/api/castlecombo/move',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
- if(r.events)r.events.forEach(e=>ccLog(e));
  CCAPP.err=r.error||''; if(r.error)ccLog('⛔ '+r.error);
+ if(r.game&&r.npc_replay&&r.npc_replay.length>2){
+  // Events log after the replay: the log would spoil the very
+  // takes/placements the ticks are showing.
+  ccReplay(r.npc_replay,r.game,r.events||[]);return;}
+ if(r.events)r.events.forEach(e=>ccLog(e));
  if(r.game)CCAPP.board=r.game;
  if(CCAPP.board)ccRender();}
+// NPC replay ticks: shared stepper (assets/shared/scripts/
+// npc-replay.js) ticks through the server's board snapshots of the
+// NPC turn; CCAPP.replaying locks input and suppresses the poll.
+function ccReplay(frames,finalBoard,events){
+ window.NPC_REPLAY.play(frames,finalBoard,{
+  setBoard:b=>{CCAPP.board=b;},
+  render:ccRender,
+  maxTotalMs:CC_REPLAY_MAX_MS,
+  onStart:()=>{CCAPP.replaying=true;},
+  onDone:()=>{CCAPP.replaying=false;
+   events.forEach(e=>ccLog(e));}});}
 function ccZoomClose(){let z=document.getElementById('ccZoom');if(z){z.classList.remove('open');z.innerHTML='';}}
 function ccZoom(key){
  let c=CC_CARDS[key]; if(!c)return;
@@ -238,7 +260,9 @@ function ccRender(){
  let t=document.getElementById('ccTurn'), board=document.getElementById('ccBoard');
  let cur=b.actor!=null?b.players[b.actor]:null;
  let isActor=b.actor!=null&&(cur.user_id===CCAPP.user_id||cur.npc);
- let myTurn=b.can_act&&!b.pending;
+ // Frames say the NPC is to act (a human may play its seat, so
+ // can_act is true); the replay locks input until it settles.
+ let myTurn=b.can_act&&!b.pending&&!CCAPP.replaying;
  let parts=[];
  if(b.phase==='lobby'){
   t.textContent='🪑 Lobby - '+b.players.length+'/'+b.max_players+' players';
@@ -258,7 +282,13 @@ function ccRender(){
   if(b.pending){
    let pp=b.pending.player!=null?b.players[b.pending.player]:null;
    let mine=pp&&(pp.user_id===CCAPP.user_id||pp.npc);
-   if(!mine)parts.push('<div class="table"><div class="lobby-note">'+escapeHtml(b.pending.prompt)+
+   if(CCAPP.replaying){
+    // The NPC is answering its own choice; show who, no buttons.
+    parts.push('<div class="table"><div class="lobby-note">⏳ '+
+     escapeHtml(pp?pp.name:'🤖 NPC')+' to choose… '+
+     escapeHtml(b.pending.prompt)+'</div></div>');
+   }
+   else if(!mine)parts.push('<div class="table"><div class="lobby-note">'+escapeHtml(b.pending.prompt)+
     (pp?' <i>(waiting for '+escapeHtml(pp.name)+')</i>':'')+'</div></div>');
    else if(b.pending.kind==='place')parts.push(ccPlaceGrid(b));
    else parts.push('<div class="table"><div class="small">'+escapeHtml(b.pending.prompt)+'</div><div class="ccopts">'+
@@ -275,13 +305,15 @@ function ccRender(){
   });
   ph+='</div></div>'; parts.push(ph);
  }
+ if(CCAPP.replaying){let actor=(b.pending&&b.pending.player!=null)?b.players[b.pending.player]:cur;
+  t.textContent=((actor&&actor.npc)?actor.name:'🤖 NPC')+' is playing… tap to skip';}
  if(CCAPP.err)parts.unshift('<div class="table lobby-note">⛔ '+escapeHtml(CCAPP.err)+'</div>');
  board.innerHTML=parts.join('');
  ccFit(board);
  document.getElementById('ccJoin').classList.toggle('hidden',!(b.phase==='lobby'&&!b.is_player));
  document.getElementById('ccStart').classList.toggle('hidden',!(b.phase==='lobby'&&b.is_player));
  document.getElementById('ccHowTo').classList.toggle('hidden', b.phase !== 'lobby');
- document.getElementById('ccRematch').classList.toggle('hidden',!(b.phase==='game_end'));
+ document.getElementById('ccRematch').classList.toggle('hidden',!(b.phase==='game_end'&&!CCAPP.replaying));
  board.querySelectorAll('[data-buy]').forEach(el=>el.addEventListener('click',ev=>{ev.stopPropagation();ccMove('buy',{iid:parseInt(el.dataset.buy)});}));
  board.querySelectorAll('[data-flip]').forEach(el=>el.addEventListener('click',ev=>{ev.stopPropagation();ccMove('flip',{iid:parseInt(el.dataset.flip)});}));
  board.querySelectorAll('[data-choose]').forEach(el=>el.addEventListener('click',()=>ccMove('choose',{choice:el.dataset.choose})));

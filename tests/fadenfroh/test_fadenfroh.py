@@ -1,3 +1,4 @@
+import copy
 import os
 import random
 import unittest
@@ -645,6 +646,67 @@ class NpcAutoplayTests(unittest.TestCase):
         self.assertIsNotNone(idx)
         self.assertFalse(g["players"][idx].get("npc"), (idx, g["phase"]))
         self.assertTrue(any("NPC" in e for e in ev), ev)
+
+    def test_autoplay_replay_frames(self):
+        # Replay ticks: on_step fires before the first NPC decision
+        # and after each one, so the Mini App can tick through the
+        # NPC's shopping/stitching. A full Alice-vs-NPC game: every
+        # batch opens on the NPC to act, ends on the final board, and
+        # at least one batch (an embroidery run) has >2 frames.
+        g = FD.new_game(7, 1, "Alice")
+        npc = FD.new_player(-1, "🤖 NPC")
+        npc["npc"] = True
+        g["players"].append(npc)
+        ev = []
+        self.assertIsNone(FD.start_game(g, ev, rng=random.Random(0)))
+        rng = random.Random(0)
+        batches = []
+        for _ in range(5000):
+            if g["phase"] == "game_end":
+                break
+            frames = []
+            FD.autoplay_npcs(
+                g, ev, rng=rng,
+                on_step=lambda gg: frames.append(
+                    copy.deepcopy(FD.board_json(gg, 1))))
+            if frames:
+                batches.append((frames, copy.deepcopy(FD.board_json(g, 1))))
+            if g["phase"] == "game_end":
+                break
+            idx = FD.current_index(g)
+            self.assertEqual(idx, 0, (idx, g["phase"], g.get("pending")))
+            pend = g.get("pending")
+            if g["phase"] == "shopping":
+                if len(g["active"]) > 1 and g["market"]["threads"]:
+                    err = FD.take_material(g, idx, "thread", ev)
+                else:
+                    err = FD.pass_offer(g, idx, 0, ev)
+            elif pend["kind"] == "keep":
+                err = FD.apply_choice(g, idx, 0, ev)
+            elif pend["kind"] == "place":
+                err = FD.apply_choice(
+                    g, idx, FD.pending_options(g, idx)[0]["value"], ev)
+            else:  # bonus
+                err = FD.apply_choice(g, idx, "B", ev)
+            self.assertIsNone(err, err)
+        self.assertEqual(g["phase"], "game_end")
+        self.assertTrue(batches)
+        self.assertTrue(any(len(frames) > 2 for frames, _ in batches),
+                        [len(frames) for frames, _ in batches])
+        for frames, final in batches:
+            self.assertGreaterEqual(len(frames), 2)
+            self.assertEqual(frames[0]["actor"], 1)  # NPC to act
+            self.assertEqual(frames[-1], final)
+            # Snapshots: the opening frame did not mutate with the game.
+            self.assertNotEqual(frames[0], frames[-1])
+        # No NPC to act -> no frames at all.
+        g, ev = self.npc_game(2, 0)
+        g["players"][0].pop("npc")
+        g["players"][0]["user_id"] = 1
+        frames = []
+        FD.autoplay_npcs(g, ev, rng=random.Random(0),
+                         on_step=lambda gg: frames.append(gg))
+        self.assertEqual(frames, [])
 
     def test_npc_vs_npc_full_games(self):
         for n in (2, 3, 4):

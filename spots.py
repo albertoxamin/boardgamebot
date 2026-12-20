@@ -1381,14 +1381,24 @@ def _npc_choice(g, idx, events, rng):
     return False
 
 
-def autoplay_npcs(g, events=None, rng=None):
+def autoplay_npcs(g, events=None, rng=None, on_step=None):
     """Play every consecutive NPC decision until a human must act or the
     game ends: scoring/trick choice on the main turn, then every pending
     decision the trick raises (placement, reroll-or-bury, optional/repeat
-    rolls, number choices, Scavenge/Trot/Dig/Bolt/Dogpile choices)."""
+    rolls, number choices, Scavenge/Trot/Dig/Bolt/Dogpile choices).
+
+    Replay ticks (as Yahtzee, 50ce78c): when on_step is given it is
+    called with the game once before the first NPC decision (the
+    NPC-to-move frame), then after each distinct decision - scoring or
+    trick choice (the roll lands with it), every die placed or buried,
+    reroll, and every pending choice answered - so the caller can
+    snapshot the board and the Mini App can tick through the dice
+    landing one by one instead of seeing the turn land instantly. The
+    last call sees the final state. on_step must not mutate the game."""
     rng = rng or random
     ev = events if events is not None else []
     guard = 0
+    started = False
     while True:
         if g["phase"] == "playing":
             # Resume a trick whose pending choice was lost. Healing can end
@@ -1401,6 +1411,9 @@ def autoplay_npcs(g, events=None, rng=None):
         guard += 1
         if guard > 10000:
             break
+        if on_step is not None and not started:
+            started = True
+            on_step(g)  # opening frame: NPC to move, nothing done yet
         pend = g.get("pending")
         if pend:
             moved = (_npc_place(g, idx, ev, rng) if pend["kind"] == "place"
@@ -1411,4 +1424,6 @@ def autoplay_npcs(g, events=None, rng=None):
             moved = _npc_main_turn(g, idx, ev, rng)
         if not moved:
             break
+        if on_step is not None:
+            on_step(g)
     return g

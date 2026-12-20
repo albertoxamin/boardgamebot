@@ -571,7 +571,8 @@ class ViewTests(unittest.TestCase):
         # And in the Mini App the tactic cards are only selectable on
         # your own turn — off-turn tapping no longer highlights a card.
         js = open(os.path.join(ROOT, "assets", "rumblenation", "scripts", "rumblenation.js")).read()
-        self.assertIn("if (g.can_act) board.querySelectorAll('[data-card]')", js)
+        self.assertIn("const canAct = g.can_act && !RNG.replaying;", js)
+        self.assertIn("if (canAct) board.querySelectorAll('[data-card]')", js)
 
     def test_castle_token_sprites_match_their_numbers(self):
         # FB-0061: castle 7 and 11 were swapped in assets/rumblenation/scripts/rumblenation.js, so
@@ -651,6 +652,39 @@ class NpcAutoplayTests(unittest.TestCase):
         lobby["players"][0]["npc"] = True
         RN.autoplay_npcs(lobby, [], rng=rng)
         self.assertEqual(lobby["phase"], "lobby")
+
+    def test_npc_replay_frames_tick_through_turn(self):
+        # Replay ticks: on_step fires before the first NPC action and
+        # after each roll/reroll/deploy/tactic, never on a human turn;
+        # the last frame is the settled board (log included).
+        import copy
+        import random
+        g, rng = self.npc_game(seed=3)
+        frames = []
+        RN.autoplay_npcs(g, [], rng=rng,
+                         on_step=lambda gg: frames.append(
+                             copy.deepcopy(RN.board_json(gg, 1))))
+        self.assertEqual(frames, [])  # human to act: nothing to tick
+        ev = []
+        self.assertIsNone(RN.roll(g, 0, ev, rng=rng))
+        die, castle = RN.deploy_options(g, 0)[0]
+        self.assertIsNone(RN.deploy(g, 0, die, castle, ev))
+        self.assertEqual(g["current"], 1)  # NPC to act
+        RN.autoplay_npcs(g, [], rng=rng,
+                         on_step=lambda gg: frames.append(
+                             copy.deepcopy(RN.board_json(gg, 1))))
+        self.assertGreaterEqual(len(frames), 3, frames)
+        # Opening frame: NPC to move in the action phase, no dice yet.
+        self.assertEqual(frames[0]["actor"], 1)
+        self.assertEqual(frames[0]["phase"], "action")
+        self.assertEqual(frames[0]["dice"], [])
+        # Final frame equals the settled board, back to the human.
+        self.assertEqual(frames[-1], RN.board_json(g, 1))
+        self.assertTrue(g["phase"] == "game_end" or g["current"] == 0)
+        # Frames are snapshots: later mutation does not reach them.
+        opening_log = list(frames[0]["log"])
+        g["log"].append("mutated")
+        self.assertEqual(frames[0]["log"], opening_log)
 
     def test_npc_spends_tactic_when_it_flips_a_big_castle(self):
         g, rng = self.npc_game(seed=7)

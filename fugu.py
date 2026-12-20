@@ -469,19 +469,34 @@ def npc_move(g, events, rng=None):
     return swap(g, pid, ci, rng.choice(slots), True, events)
 
 
-def autoplay_npcs(g, events, rng=None):
+def autoplay_npcs(g, events, rng=None, on_step=None):
     """Keep playing NPC turns until a human must act (or the game ends) —
     the same pattern as toybattle.autoplay_npcs / leaves.autoplay_npcs.
     FB-0182: the NPC never moved by itself — bot.py never called npc_move,
-    so a game with an NPC stalled on its turn in the Mini App."""
+    so a game with an NPC stalled on its turn in the Mini App.
+
+    Replay ticks (as Yahtzee, 50ce78c): when on_step is given it is
+    called with the game once before the first NPC move (the
+    NPC-to-move frame), then after each NPC swap/pass, so the caller
+    can snapshot the board and the Mini App can tick through
+    back-to-back NPC turns instead of seeing them land as one jump
+    cut. A lone NPC turn is a single swap, so it yields just the
+    opening + final frames. The last call sees the final state.
+    on_step must not mutate the game."""
     guard = 0
+    started = False
     while g.get("phase") == "play" and guard < 50:
         guard += 1
         cur = current_player(g)
         if not cur.get("npc"):
             break
+        if on_step is not None and not started:
+            started = True
+            on_step(g)  # opening frame: NPC to move, nothing done yet
         err = npc_move(g, events, rng=rng)
         if err:
             events.append(f"⛔ NPC error: {err}")
             break
+        if on_step is not None:
+            on_step(g)
     return None

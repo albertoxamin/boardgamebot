@@ -962,7 +962,12 @@ def _build_value(g, p, build):
     return 20 + targets * 5 + (100 if targets else 0)
 
 
-def _auto_turn(g, actor, events):
+def _auto_turn(g, actor, events, on_step=None):
+    # Replay ticks: on_step fires after each distinct sub-action of
+    # the turn (room-row refresh, build, each guest placement, guest
+    # refresh) but NOT after _end_turn - autoplay_npcs fires that
+    # frame itself once _remember has folded the turn's events into
+    # g["log"], so the end-of-turn frame carries the updated log.
     p = g["players"][actor]
     rnd = _rng(g)
     if not g["turn"]["built"]:
@@ -974,6 +979,8 @@ def _auto_turn(g, actor, events):
                 floor = empty[0] if empty else rnd.choice(FLOORS)
                 p["refresh_tokens"] -= 1
                 _refresh_room_row(g, floor, events, rnd)
+                if on_step is not None:
+                    on_step(g)
                 builds = _build_options(g, p)
             if not builds:
                 return _end_turn(g, actor, events)
@@ -984,6 +991,8 @@ def _auto_turn(g, actor, events):
         err = _build(g, actor, kind, {"floor": floor, "slot": slot, "tile": tile}, events)
         if err:
             return err
+        if on_step is not None:
+            on_step(g)
     placed = 0
     for _ in range(2):
         if g["phase"] != "playing":
@@ -994,30 +1003,52 @@ def _auto_turn(g, actor, events):
         if err:
             break
         placed += 1
+        if on_step is not None:
+            on_step(g)
     if not placed and len(g["display_guests"]) > 3:
         if _common_guest_color(g["display_guests"]) and g["bag_guests"]:
-            _refresh_guests(g, events, rnd)
+            if not _refresh_guests(g, events, rnd) and on_step is not None:
+                on_step(g)
             for _ in range(2):
                 err = _place_guest_auto(g, actor, events)
                 if err:
                     break
+                if on_step is not None:
+                    on_step(g)
     return _end_turn(g, actor, events)
 
 
-def autoplay_npcs(g, events=None, max_turns=24):
+def autoplay_npcs(g, events=None, max_turns=24, on_step=None):
+    """Play NPC turns until a human must act (or the game ends).
+
+    Replay ticks (as Yahtzee, 50ce78c): when on_step is given it is
+    called with the game once before the first NPC turn (the
+    NPC-to-move frame), then after each distinct sub-action of every
+    NPC turn - refresh, build, each guest placement - and once at
+    each end of turn (after _remember, so the frame's log is current)
+    - so the caller can snapshot the board and the Mini App can tick
+    through the build and guests landing one by one instead of
+    seeing the whole turn land instantly. The last call sees the
+    final state. on_step must not mutate the game."""
     ev = events if events is not None else []
+    started = False
     for _ in range(max_turns):
         actor = current_index(g)
         if actor is None or g["phase"] != "playing":
             break
         if not g["players"][actor].get("npc"):
             break
+        if on_step is not None and not started:
+            started = True
+            on_step(g)  # opening frame: NPC to move, nothing done yet
         before = len(ev)
-        err = _auto_turn(g, actor, ev)
+        err = _auto_turn(g, actor, ev, on_step=on_step)
         if err:
             _ev(ev, f"🤖 NPC error: {err}")
             break
         _remember(g, ev, before)
+        if on_step is not None:
+            on_step(g)  # end-of-turn frame, log included
     return ev
 
 

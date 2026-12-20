@@ -217,3 +217,42 @@ def test_lobby_has_start_button():
     start = [b for b in flat if b.get("callback_data") == "lv:start"]
     assert len(start) == 1
     assert start[0].get("text") == "▶️ Start game"
+
+
+def test_npc_replay_frames_step_each_npc():
+    # NPC replay ticks: on_step fires once before the first NPC move
+    # (opening frame) and after each NPC play/pass, across
+    # back-to-back NPCs; no frame at all when a human is to act.
+    import copy
+
+    from game_modules.leaves import LEAVES_MODULE
+
+    g = _mk_npc_game()
+    g["players"][2]["npc"] = True
+    g["players"][2]["name"] = "🤖 NPC 2"
+    g["players"][0]["hand"] = [5, 5, 9]
+    g["players"][1]["hand"] = [6, 6, 6, 2]
+    g["players"][2]["hand"] = [7, 7, 7, 1]
+    g["row"] = []
+    g["passed"] = []
+    g["current_index"] = 1
+    frames = []
+    ev = []
+    assert LEAVES_MODULE.autoplay_npcs(
+        g, ev, on_step=lambda gg: frames.append(copy.deepcopy(gg))) is None
+    # Opening + NPC 1 leads 3x6 + NPC 2 plays 3x7 on the right.
+    assert len(frames) == 3
+    first = frames[0]
+    assert first["current_index"] == 1
+    assert first["players"][1].get("npc")
+    assert first["row"] == []  # snapshot: later plays don't leak back
+    assert frames[1]["row"] == [{"value": 6, "count": 3}]
+    assert frames[1]["current_index"] == 2
+    # Last frame is the final state; turn is back with the human.
+    assert LEAVES_MODULE.board_json(frames[-1], 1) == \
+        LEAVES_MODULE.board_json(g, 1)
+    assert g["current_index"] == 0
+    # Human to act: on_step never fires.
+    frames2 = []
+    LEAVES_MODULE.autoplay_npcs(g, [], on_step=frames2.append)
+    assert frames2 == []

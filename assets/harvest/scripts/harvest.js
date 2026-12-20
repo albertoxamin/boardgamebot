@@ -1,4 +1,12 @@
-const HV_ = {chat_id: null, init: '', board: null, timer: null, sig: ''};
+const HV_ = {chat_id: null, init: '', board: null, timer: null, sig: '',
+             replaying: false};
+// NPC replay ticks: a typical NPC step-chain is ~3 frames (flat
+// 700ms ticks), but a Fields placement chains plant/tend sub-choices
+// and back-to-back NPCs run past 8 frames (up to ~19 with 3 NPCs).
+// Cap the whole replay at this budget - the shared stepper shrinks
+// the per-frame tick to fit (floor 300ms), keeping every sunrise
+// pick, wheelbarrow and farm step visible. Tune here.
+const HV_REPLAY_MAX_MS = 5600;
 // FB-0241: same tutorial as the Telegram lobby button.
 const HV_HOW_TO_PLAY_URL = 'https://youtu.be/ZIHu4NqatVs?si=Qac_vbYKaZ13Jple&t=87';
 // FB-0245: official video, second lobby button (as in Telegram).
@@ -63,7 +71,7 @@ function hvGairyPanel(b) {
 // mini form, overlaid on the Workshop section of the board itself).
 // When a build choice is pending the cards are tappable.
 function hvWorkshopAct(b, i) {
-  if (!b.can_act) return null;
+  if (!b.can_act || HV_.replaying) return null;
   const opt = (b.pending_options || []).find(o =>
     (o.id === 'ws:build:' + i || o.id === 'rose:build:' + i) &&
     o.enabled !== false);
@@ -128,7 +136,7 @@ const HV_SPACE_SHORT = {
   trading: '🤝 Trading Post',
 };
 function hvSpaceTargets(b, part) {
-  if (b.phase !== 'placement' || !b.can_act) return '';
+  if (b.phase !== 'placement' || !b.can_act || HV_.replaying) return '';
   return (b.available_spaces || []).filter(o => {
     const pos = HV_SPACES[o.id];
     return pos && pos[0] === part;
@@ -279,7 +287,16 @@ function hvRender() {
   const turn = document.getElementById('hvTurn');
   const me = b.me || 0;
   const you = b.players && b.players[me];
-  turn.innerHTML = `<b>🌾 Harvest</b> — round ${b.round || 1}/4 — ${escapeHtml(b.phase || '')}` +
+  // Replay frames say the NPC is to act (can_act is set - a human may
+  // play its seat); name the NPC instead of offering the move. The
+  // pending player is the actor during a pending choice.
+  const hvActorIdx = (b.pending && b.pending.player !== undefined)
+    ? b.pending.player : b.current;
+  const hvActor = (b.players || [])[hvActorIdx];
+  const hvActorName = (hvActor && hvActor.npc) ? hvActor.name : '🤖 NPC';
+  turn.innerHTML = HV_.replaying
+    ? `<b>🌾 Harvest</b> — round ${b.round || 1}/4 — ${escapeHtml(b.phase || '')} — ${escapeHtml(hvActorName)} is playing… tap to skip`
+    : `<b>🌾 Harvest</b> — round ${b.round || 1}/4 — ${escapeHtml(b.phase || '')}` +
     (b.current !== null && b.current !== undefined ? ` — ${b.can_act ? 'your move' : escapeHtml((b.players[b.current] || {}).name || 'other player')}` : '');
 
   const players = document.getElementById('hvPlayers');
@@ -328,6 +345,15 @@ function hvRender() {
     html = '<p>Join and start when ready.</p>';
   } else if (b.phase === 'game_end') {
     html = '<b>Game over</b><br>' + (b.scores || []).map(s => `${escapeHtml(s.name)}: ${s.score}${s.band ? ' — ' + escapeHtml(s.band) : ''}`).join('<br>');
+  } else if (HV_.replaying) {
+    // The NPC is answering its own sunrise/placement/pending choice;
+    // show who is doing what, no buttons (the frame's can_act and
+    // your own setup choices must not offer a move mid-replay).
+    const doing = {setup: 'is choosing their character/farmhouse…',
+                   sunrise: 'is choosing a sunrise tile…',
+                   placement: 'is placing a wheelbarrow…',
+                   pending: 'is choosing…'}[b.phase] || 'is playing…';
+    html = `<div class="hv-prompt">${escapeHtml(hvActorName)} ${doing}</div>`;
   } else if (!b.is_player) {
     html = '<p class="lobby-note">👁 Spectating — view only (join in Telegram to play)</p>';
   } else if (!b.can_act) {
@@ -393,18 +419,18 @@ function hvRender() {
   const show = id => { const e = document.getElementById(id); if (e) e.classList.remove('hidden'); };
   const hide = id => { const e = document.getElementById(id); if (e) e.classList.add('hidden'); };
   const lobby = b.phase === 'lobby';
-  if (lobby && !b.is_player) show('hvJoin'); else hide('hvJoin');
-  if (lobby && b.is_player) show('hvNpc'); else hide('hvNpc');
-  if (lobby && b.is_player) show('hvStart'); else hide('hvStart');
-  if (b.phase === 'game_end') show('hvRematch'); else hide('hvRematch');
-  if (lobby) show('hvHowTo'); else hide('hvHowTo');
-  if (lobby) show('hvHowToOfficial'); else hide('hvHowToOfficial');
+  if (lobby && !b.is_player && !HV_.replaying) show('hvJoin'); else hide('hvJoin');
+  if (lobby && b.is_player && !HV_.replaying) show('hvNpc'); else hide('hvNpc');
+  if (lobby && b.is_player && !HV_.replaying) show('hvStart'); else hide('hvStart');
+  if (b.phase === 'game_end' && !HV_.replaying) show('hvRematch'); else hide('hvRematch');
+  if (lobby && !HV_.replaying) show('hvHowTo'); else hide('hvHowTo');
+  if (lobby && !HV_.replaying) show('hvHowToOfficial'); else hide('hvHowToOfficial');
   const log = document.getElementById('hvLog');
   if (log) log.innerHTML = (b.log || []).map(x => escapeHtml(x)).join('<br>');
 }
 
 async function hvMove(action, extra) {
-  if (HV_.pending) return;
+  if (HV_.pending || HV_.replaying) return; // locked while NPC ticks through
   HV_.pending = true;
   const body = Object.assign({chat_id: HV_.chat_id, action: action, init_data: HV_.init}, extra || {});
   let r;
@@ -412,12 +438,34 @@ async function hvMove(action, extra) {
   catch (e) { HV_.pending = false; hvLog('⛔ move failed'); return; }
   HV_.pending = false;
   if (r.error) hvLog('⛔ ' + r.error);
+  if (r.game && r.npc_replay && r.npc_replay.length > 2) {
+    // No event log to defer: each frame's board log is as of that
+    // step, so it narrates the ticks without spoiling the next one.
+    hvReplay(r.npc_replay, r.game);
+    return;
+  }
   if (r.game || r.board) { HV_.board = r.game || r.board; hvRender(); }
   else hvRefresh();
 }
 
+// NPC replay ticks: shared stepper (assets/shared/scripts/
+// npc-replay.js) ticks through the server's board snapshots of the
+// NPC steps; HV_.replaying locks input and suppresses the poll.
+// sig is cleared per frame and on done: hvRender's anti-flicker
+// guard would otherwise skip the final repaint (final board ==
+// last frame) and leave the "NPC is playing" line and locked UI up.
+function hvReplay(frames, finalBoard) {
+  window.NPC_REPLAY.play(frames, finalBoard, {
+    setBoard: b => { HV_.board = b; HV_.sig = ''; },
+    render: hvRender,
+    maxTotalMs: HV_REPLAY_MAX_MS,
+    onStart: () => { HV_.replaying = true; },
+    onDone: () => { HV_.replaying = false; HV_.sig = ''; }
+  });
+}
+
 async function hvRefresh() {
-  if (!HV_.chat_id) return;
+  if (!HV_.chat_id || HV_.replaying) return; // poll must not stomp a replay
   const q = '?chat_id=' + encodeURIComponent(HV_.chat_id) + '&init_data=' + encodeURIComponent(HV_.init);
   let r;
   try { r = await hvApi('/api/harvest/game' + q); }

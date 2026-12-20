@@ -32,7 +32,13 @@ function spTileName(slug) {
   return String(slug || '').split('-').map(w => w ? w[0].toUpperCase() + w.slice(1) : w).join(' ');
 }
 function spTileDesc(slug) { return SP_TILE_DESC[slug] || String(slug || ''); }
-const SP={user_id:0,chat_id:null,board:null,timer:null,init:'',dieSel:null,rerollSel:new Set(),prev:null,flyInfo:null};
+const SP={user_id:0,chat_id:null,board:null,timer:null,init:'',dieSel:null,rerollSel:new Set(),prev:null,flyInfo:null,replaying:false};
+// NPC replay ticks: a typical Spots NPC turn is ~5 frames (flat 700ms
+// ticks), but repeat-trick chains and back-to-back NPCs can run past
+// 20. Cap the whole replay at this budget - the shared stepper
+// shrinks the per-frame tick to fit (floor 300ms), keeping every die
+// visible. Tune here.
+const SP_REPLAY_MAX_MS=5600;
 function spCounts(b){let c={};(b.players||[]).forEach((p,i)=>{c['s:'+i+':score']=p.scored.length;c['s:'+i+':treats']=p.treats;});return c;}
 function spOldRects(){let dice={},yards={},spots={};
  document.querySelectorAll('#spotsBoard .card .sdice[data-i]').forEach(el=>dice[el.dataset.i]=el.getBoundingClientRect());
@@ -65,22 +71,45 @@ async function spLoad(){
 }
 async function spSelect(chat_id){SP.chat_id=chat_id; await spRefresh();
  if(SP.timer)clearInterval(SP.timer); SP.timer=setInterval(spRefresh,3000);}
-async function spRefresh(){ if(!SP.chat_id)return;
+async function spRefresh(){ if(!SP.chat_id||SP.replaying)return; // poll must not stomp a replay
  let r=await spApi('/api/spots/game?chat_id='+encodeURIComponent(SP.chat_id)+'&init_data='+encodeURIComponent(SP.init));
  if(r.ok){SP.board=r.game; spRender();}}
+function spLogEvents(events,game){
+ (events||[]).forEach(e=>{spLog(e);let m=/🃏 Draws (.+?)\./.exec(e);
+  if(m){let d=((game&&game.players)||[]).flatMap(p=>p.dogs||[]).find(x=>x.name===m[1]);
+   if(d)FX.popup('<div class="small">🐕 New dog!</div>'+spDogImg(d,false)+'<b>'+escapeHtml(d.name)+'</b>');}});}
 async function spMove(action,extra){
+ if(SP.replaying)return; // input locked while the NPC turn ticks through
  let body=Object.assign({chat_id:SP.chat_id,action:action,init_data:SP.init},extra||{});
  let r=await spApi('/api/spots/move',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-  if(r.events)r.events.forEach(e=>{spLog(e);let m=/🃏 Draws (.+?)\./.exec(e);
-   if(m){let d=((r.game&&r.game.players)||[]).flatMap(p=>p.dogs||[]).find(x=>x.name===m[1]);
-    if(d)FX.popup('<div class="small">🐕 New dog!</div>'+spDogImg(d,false)+'<b>'+escapeHtml(d.name)+'</b>');}});
   if(r.error){spLog('⛔ '+r.error);SP.flyInfo=null;}
+  if(r.game&&r.npc_replay&&r.npc_replay.length>2){
+   // Events log after the replay: the log (and the new-dog popup)
+   // would spoil the very placements the ticks are showing.
+   spReplay(r.npc_replay,r.game,r.events||[],action);return;}
+  spLogEvents(r.events,r.game);
   if(r.game){SP.board=r.game; SP.dieSel=(action==='place'&&r.game.trick&&r.game.trick.dice&&r.game.trick.dice.length)?0:null; SP.rerollSel=new Set(); spRender();}}
+// NPC replay ticks: shared stepper (assets/shared/scripts/
+// npc-replay.js) ticks through the server's board snapshots of the
+// NPC turn; SP.replaying locks input and suppresses the poll.
+function spReplay(frames,finalBoard,events,action){
+ SP.flyInfo=null;
+ window.NPC_REPLAY.play(frames,finalBoard,{
+  setBoard:b=>{SP.board=b;},
+  render:spRender,
+  maxTotalMs:SP_REPLAY_MAX_MS,
+  onStart:()=>{SP.replaying=true;SP.dieSel=null;SP.rerollSel=new Set();},
+  onDone:()=>{SP.replaying=false;
+   SP.dieSel=(action==='place'&&finalBoard.trick&&finalBoard.trick.dice&&finalBoard.trick.dice.length)?0:null;
+   SP.rerollSel=new Set();spLogEvents(events,finalBoard);}});}
 function spRender(){let b=SP.board; if(!b)return;
  let old=SP.prev,oldCounts=old&&old.counts||{},rects=spOldRects();
- SP.spectating=b.is_player===false&&!(cur&&cur.npc);
  let me=b.players.find(p=>p.user_id===SP.user_id);
- let cur=b.players[b.current_index]; let myTurn=(b.phase==='playing'&&cur&&(cur.user_id===SP.user_id||cur.npc)&&!b.pending);
+ let cur=b.players[b.current_index];
+ SP.spectating=b.is_player===false&&!(cur&&cur.npc);
+ // Frames say the NPC is to act (a human may play its seat); the
+ // replay locks input until it settles.
+ let myTurn=(b.phase==='playing'&&cur&&(cur.user_id===SP.user_id||cur.npc)&&!b.pending&&!SP.replaying);
  let tiles='<div class="small"><b>Trick tiles</b> (tap one to do it — hover to enlarge, steps under each card)</div><div>'
   + b.tiles.map(t=>'<span class="tilewrap"><span class="tiley'+(t.faceup?'':' tilety')+'" data-slug="'+t.slug+'" title="'+escapeHtml(spTileName(t.slug)+' — '+spTileDesc(t.slug))+'"><img src="/assets/spots/images/spots_tiles/'+t.slug+'.jpg?v=2" alt="'+escapeHtml(t.slug)+'">'+(t.treat_on?'<div class="tiletreats">'+Array.from({length:t.treat_on},()=>'<img class="treatic" src="/assets/spots/images/treat.png" alt="treat">').join('')+'</div>':'')+'</span><span class="tiledesc"><b>'+escapeHtml(spTileName(t.slug))+'</b> — '+escapeHtml(spTileDesc(t.slug))+'</span></span>').join('') + '</div>';
  let seats=b.players.map((p,i)=>{
@@ -96,21 +125,33 @@ function spRender(){let b=SP.board; if(!b)return;
     +(isTurn?'<div class="small"><b>▶ Turn</b></div>':'')+'</div>';}).join('');
  let pend=b.pending;
  let poolHtml='';
- if(pend&&pend.kind==='place'&&me&&b.current_index===b.players.indexOf(me)){
+ let myPool=!!(me&&b.current_index===b.players.indexOf(me));
+ if(pend&&pend.kind==='place'&&(myPool||SP.replaying)){
+   // During a replay the pool is read-only: the NPC's dice leave it
+   // one by one, no buttons, nothing to tap.
    let dice=(b.trick?b.trick.dice:[]);
-   poolHtml='<div class="card" style="border-color:#f59e0b"><div class="small"><b>🎲 Dice to place:</b> tap a die, then tap a matching spot on a dog or your yard'+(b.trick&&b.trick.tile==='search'?' — place dice totalling exactly 8, then Done':'')+'</div><div>'
-    + dice.map((v,i)=>'<img class="sdice'+(SP.dieSel===i?' sel':'')+'" data-i="'+i+'" src="/assets/spots/images/spots_dice/'+v+'.png" alt="die '+v+'" title="die showing '+v+'">').join('')+'</div>'
-    + (SP.dieSel!==null&&dice[SP.dieSel]!==undefined&&me.yard.reduce((a,c)=>a+c,0)+dice[SP.dieSel]>7
+   poolHtml='<div class="card" style="border-color:#f59e0b"><div class="small"><b>🎲 Dice to place:</b> '
+    +(SP.replaying?escapeHtml((b.players[pend.player]||{}).name||'🤖 NPC')+' is placing…'
+      :'tap a die, then tap a matching spot on a dog or your yard'+(b.trick&&b.trick.tile==='search'?' — place dice totalling exactly 8, then Done':''))
+    +'</div><div>'
+    + dice.map((v,i)=>'<img class="sdice'+(!SP.replaying&&SP.dieSel===i?' sel':'')+'" data-i="'+i+'" src="/assets/spots/images/spots_dice/'+v+'.png" alt="die '+v+'" title="die showing '+v+'">').join('')+'</div>'
+    + (!SP.replaying&&SP.dieSel!==null&&dice[SP.dieSel]!==undefined&&me.yard.reduce((a,c)=>a+c,0)+dice[SP.dieSel]>7
        ?'<div class="small" style="color:#fca5a5">⚠️ Burying this die busts you (yard '+me.yard.reduce((a,c)=>a+c,0)+' + '+dice[SP.dieSel]+' = '+(me.yard.reduce((a,c)=>a+c,0)+dice[SP.dieSel])+')</div>':'')
-    + '<button class="lsdchoice" id="spBury">⛏ Bury selected die in yard</button>'
+    + (SP.replaying?'':'<button class="lsdchoice" id="spBury">⛏ Bury selected die in yard</button>'
     + (me.treats>0?'<button class="lsdchoice" id="spReroll">🎲 Reroll'+(b.trick&&b.trick.tile==='track'?' selected':' all')+' (1 treat)</button>':'')
-    + (b.trick&&b.trick.tile==='search'?'<button class="lsdchoice" id="spDone">✅ Done (discard rest)</button>':'')+'</div>';
+    + (b.trick&&b.trick.tile==='search'?'<button class="lsdchoice" id="spDone">✅ Done (discard rest)</button>':''))
+    +'</div>';
  }
  let lastRollHtml=b.last_roll?'<div class="small"><b>Last roll:</b> '+b.last_roll.map(v=>'<img class="sdice" src="/assets/spots/images/spots_dice/'+v+'.png" alt="die '+v+'" style="width:30px;height:32px">').join('')+'</div>':'';
  let scoreBtnHtml=(myTurn&&!b.trick&&(me?me.dogs.some(d=>Object.keys(d.placed||{}).length===d.spots.length):false))
    ?'<button class="hit" id="spScoreDyn" style="margin:6px 0">🏅 Score dogs</button>':'';
  let choiceHtml='';
- if(pend&&pend.kind!=='place'){
+ if(pend&&pend.kind!=='place'&&SP.replaying){
+   // The NPC is answering its own choice; show who, no buttons.
+   let pendPlayer=b.players[pend.player];
+   choiceHtml='<div class="card"><b>⏳ '+(pendPlayer?escapeHtml(pendPlayer.name):'🤖 NPC')+' to choose…</b>'
+    +'<div class="small">🤖 NPC is playing… tap to skip</div></div>';
+ }else if(pend&&pend.kind!=='place'){
    let pendPlayer=b.players[pend.player];
    choiceHtml='<div class="card"><b>⏳ '+(pendPlayer?escapeHtml(pendPlayer.name):'')+' to choose:</b>'
     +(pend.options_detail||[]).map(o=>'<button class="lsdchoice" data-choice="'+escapeHtml(JSON.stringify(o.choice))+'">'
@@ -134,7 +175,7 @@ function spRender(){let b=SP.board; if(!b)return;
    });
  }
  // Dice pool handlers (pool tray is inside the board, at the top)
- if(pend&&pend.kind==='place'&&me&&b.current_index===b.players.indexOf(me)){
+ if(pend&&pend.kind==='place'&&myPool&&!SP.replaying){
    document.querySelectorAll('.card .sdice').forEach(el=>el.addEventListener('click',()=>{
      let i=parseInt(el.dataset.i);
      if(b.trick&&b.trick.tile==='track'){SP.rerollSel.has(i)?SP.rerollSel.delete(i):SP.rerollSel.add(i); el.classList.toggle('sel');}
@@ -174,9 +215,11 @@ function spRender(){let b=SP.board; if(!b)return;
   document.getElementById('spotsScore').classList.add('hidden'); // score action lives in the top strip now
  document.getElementById('spotsStart').classList.toggle('hidden',!(b.phase==='lobby'&&b.players.some(p=>p.user_id===SP.user_id)));
  document.getElementById('spotsHowTo').classList.toggle('hidden', b.phase !== 'lobby');
- document.getElementById('spotsRematch').classList.toggle('hidden',!(b.phase==='game_end'));
+ document.getElementById('spotsRematch').classList.toggle('hidden',!(b.phase==='game_end'&&!SP.replaying));
  let t=document.getElementById('spotsTurn');
- if(b.phase==='playing') t.textContent=pend? '👉 '+nameOf(b,pend.player)+' to choose' : (myTurn?'👉 Your turn - choose a trick or Score':'👉 '+b.players[b.current_index].name+"'s turn");
+ if(SP.replaying){let actor=b.players[pend?pend.player:b.current_index];
+  t.textContent=((actor&&actor.npc)?actor.name:'🤖 NPC')+' is playing… tap to skip';}
+ else if(b.phase==='playing') t.textContent=pend? '👉 '+((b.players[pend.player]||{}).name||'?')+' to choose' : (myTurn?'👉 Your turn - choose a trick or Score':'👉 '+b.players[b.current_index].name+"'s turn");
  else if(b.phase==='lobby') t.textContent='🪑 Lobby - anyone taps Start';
  else if(b.phase==='game_end') t.textContent='🏆 Game over!';
  else t.textContent='';

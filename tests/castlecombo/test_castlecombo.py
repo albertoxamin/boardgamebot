@@ -1,5 +1,5 @@
 """Run: python3 test_castlecombo.py"""
-import json, os, random, sys
+import copy, json, os, random, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import castlecombo as CC
@@ -665,6 +665,43 @@ def test_npc_turn_auto_resolves_to_human():
     assert g["phase"] == "game_end" or CC.actor_index(g) == 0, ev
     assert len(g["players"][1]["tableau"]) == 1  # it took and placed a card
     assert ev  # NPC moves are visible in the events
+
+
+def test_npc_autoplay_on_step_frames_tick_through_turn():
+    # NPC replay ticks: on_step fires before the first NPC decision
+    # (NPC to act) and after each key/take/pending choice; the last
+    # frame is the final state.
+    def proj(gg):
+        return {"actor": CC.actor_index(gg), "phase": gg["phase"],
+                "tableau": [len(p["tableau"]) for p in gg["players"]],
+                "gold": [p["gold"] for p in gg["players"]],
+                "pending": bool(gg.get("pending"))}
+    g = mk(2, seed=7)
+    g["players"][1]["npc"] = True
+    # One card already placed: the take then raises a placement
+    # choice (a first card auto-places inside do_take, one frame).
+    put(g, g["players"][1], 65)
+    g["current"] = 1
+    frames = []
+    CC.autoplay_npcs(g, [], rng=random.Random(7),
+                     on_step=lambda gg: frames.append(copy.deepcopy(proj(gg))))
+    assert len(frames) >= 3, frames  # opening, take, placement
+    assert frames[0]["actor"] == 1 and frames[0]["tableau"][1] == 1
+    assert frames[-1] == proj(g)
+    assert frames[-1]["tableau"][1] == 2
+    # Snapshots: later mutation does not reach earlier frames.
+    g["players"][1]["gold"] += 99
+    assert frames[-1]["gold"][1] != g["players"][1]["gold"]
+
+
+def test_npc_autoplay_on_step_no_frame_when_human_to_act():
+    g = mk(2, seed=7)
+    g["players"][1]["npc"] = True
+    g["current"] = 0
+    frames = []
+    CC.autoplay_npcs(g, [], rng=random.Random(7),
+                     on_step=lambda gg: frames.append(gg))
+    assert frames == []
 
 
 def test_npc_full_games_finish():

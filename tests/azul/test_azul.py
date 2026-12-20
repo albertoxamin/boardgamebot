@@ -245,6 +245,68 @@ def test_npc_pending_placement_auto_resolves():
     assert g["phase"] == "game_end" or not _npc_actor_is_npc(g)
 
 
+def test_npc_replay_frames_draft_then_place():
+    # Replay ticks: opening NPC-to-move frame, drafted (pending held),
+    # placed (turn handed over) - and no frames at all when a human
+    # is to act.
+    import copy
+    g, ev = mk(2, seed=3)
+    g["players"][1]["npc"] = True
+    frames = []
+    A.autoplay_npcs(g, ev, rng=random.Random(3),
+                    on_step=lambda gg: frames.append(copy.deepcopy(gg)))
+    assert frames == [], "human to act: autoplay must not emit frames"
+    g["current"] = 1
+    g["pending"] = None
+    A.autoplay_npcs(g, ev, rng=random.Random(3),
+                    on_step=lambda gg: frames.append(copy.deepcopy(gg)))
+    assert len(frames) == 3, len(frames)
+    assert frames[0]["current"] == 1 and frames[0]["pending"] is None
+    assert frames[0]["players"][1]["npc"]
+    assert frames[1]["current"] == 1 and frames[1]["pending"]["by"] == 1
+    assert frames[1]["pending"]["tiles"]
+    assert frames[2]["current"] == 0 and frames[2]["pending"] is None
+    assert frames[-1] == g, "last frame must equal the final state"
+    # Snapshots: later mutation does not reach back into frames.
+    g["current"] = 1
+    g["players"][1]["score"] = 999
+    assert frames[0]["current"] == 1 and frames[-1]["current"] == 0
+    assert frames[-1]["players"][1]["score"] != 999
+
+
+def test_npc_replay_frames_round_end_scores_before_next_deal():
+    # A round-ending NPC placement ticks placed -> wall-tiled/scored
+    # -> next round dealt, instead of one jump cut.
+    import copy
+    g, ev = mk(2, seed=3)
+    g["players"][1]["npc"] = True
+    g["current"] = 1
+    g["factories"] = [[] for _ in g["factories"]]
+    g["center"] = []
+    g["marker_center"] = False
+    g["players"][1]["pattern"][0] = ["blue"]  # full line, tiles to wall
+    g["pending"] = {"by": 1, "color": "red", "tiles": ["red"],
+                    "marker": False, "source": "center", "source_index": 0}
+    frames = []
+    A.autoplay_npcs(g, ev, rng=random.Random(3),
+                    on_step=lambda gg: frames.append(copy.deepcopy(gg)))
+    assert len(frames) == 4, len(frames)
+    # Opening: NPC holds the pending pick.
+    assert frames[0]["pending"]["by"] == 1 and frames[0]["round"] == 1
+    # Placed: pick committed, round not yet scored, wall still empty.
+    assert frames[1]["pending"] is None and frames[1]["round"] == 1
+    assert frames[1]["players"][1]["wall"][0][0] is None
+    assert frames[1]["players"][1]["pattern"][0] == ["blue"]
+    # Wall-tiled/scored: blue on the wall, factories not yet refilled.
+    assert frames[2]["round"] == 1
+    assert frames[2]["players"][1]["wall"][0][0] == "blue"
+    assert not any(frames[2]["factories"])
+    # Final: round 2 dealt, human to act, equals the final state.
+    assert frames[3]["round"] == 2 and any(frames[3]["factories"])
+    assert frames[3]["current"] == 0
+    assert frames[-1] == g
+
+
 def test_npc_vs_npc_full_games_finish():
     for seed in range(8):
         for n in (2, 3, 4):
@@ -317,4 +379,4 @@ def test_turn_rides_on_title_no_banner_row():
     assert "azmine" not in js and "azwait" not in js
     html = open(os.path.join(ROOT, "assets", "shared", "flip7.html")).read()
     assert "h1.azmyturn{color:#4ade80}" in html
-    assert "azul.js?v=7" in html
+    assert "azul.js?v=8" in html

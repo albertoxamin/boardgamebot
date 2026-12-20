@@ -1155,17 +1155,29 @@ def _npc_market_moves(g, idx, rng):
     return ranked
 
 
-def autoplay_npcs(g, events=None, rng=None):
+def autoplay_npcs(g, events=None, rng=None, on_step=None):
     """Play NPC turns until a human must act or the game ends.
 
     Covers every NPC decision point: market hire/dismiss/skip and the
     skunk/butterfly/pig/horse pending choices (including pendings that
     arise mid-flip). NPC moves are appended to `events` when given;
     with no events list they are kept in g["events"] (capped) so a
-    board-poll unstick call does not lose them. Returns the game."""
+    board-poll unstick call does not lose them. Returns the game.
+
+    Replay ticks (as Yahtzee, 50ce78c): when on_step is given it is
+    called with the game once before the first NPC decision (the
+    NPC-to-move frame, after advance() has settled the automatic
+    flips), then after each distinct decision — market hire/dismiss/
+    skip and every pending choice answered (each horse discard is its
+    own frame) — so the caller can snapshot the board and the Mini
+    App can tick through the turn instead of seeing it land
+    instantly. The flips/cleanup advance() runs inside a decision
+    ride along with that decision's frame. The last call sees the
+    final state. on_step must not mutate the game."""
     rng = rng or random
     ev = events if events is not None else g.setdefault("events", [])
     guard = 0
+    started = False
     while g["phase"] == "playing" and guard < 10000:
         guard += 1
         advance(g, ev)  # auto flips/cleanup; no-op when input is needed
@@ -1174,6 +1186,9 @@ def autoplay_npcs(g, events=None, rng=None):
         idx = actor_index(g)
         if idx is None or not _is_npc(g["players"][idx]):
             break
+        if on_step is not None and not started:
+            started = True
+            on_step(g)  # opening frame: NPC to move, nothing done yet
         if g.get("pending"):
             err = "no choice tried"
             for choice in _npc_pending_choices(g, idx, rng):
@@ -1190,6 +1205,8 @@ def autoplay_npcs(g, events=None, rng=None):
                     break
             if err is not None:
                 break
+        if on_step is not None:
+            on_step(g)
     if events is None and len(ev) > 50:
         del ev[:-50]
     return g

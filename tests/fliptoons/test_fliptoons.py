@@ -1,5 +1,5 @@
 """Run: python3 test_fliptoons.py"""
-import os, random, sys
+import copy, os, random, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import fliptoons as F
@@ -619,6 +619,54 @@ def test_npc_autoplay_noop_on_human_turn():
     F.autoplay_npcs(g, ev, rng=random.Random(1))
     assert ev == [] and g["market"] == market_before
     assert F.actor_index(g) == 0
+
+
+def test_autoplay_replay_frames():
+    # Replay ticks: on_step fires before the first NPC decision and
+    # after each one (market hire/dismiss/skip, pending choices), so
+    # the Mini App can tick through the NPC market turn.
+    def snap(gg):
+        return {"actor": F.actor_index(gg), "stage": gg["stage"],
+                "phase": gg["phase"],
+                "market": [c["id"] if c else None for c in gg["market"]],
+                "decks": [[c["id"] for c in p["deck"]]
+                          for p in gg["players"]],
+                "grids": [[[c["id"] for c in st] for st in p["grid"]]
+                          for p in gg["players"]]}
+    g = mk(3)
+    g["players"][1] = _ft_npc()
+    g["stage"] = "market"
+    g["first"] = 2
+    g["market_idx"] = 1
+    g["pending"] = None
+    g["pending_q"] = []
+    npc = g["players"][1]
+    npc["fame"] = 20
+    npc["actions"] = 2
+    elephant = T(g, npc, 12)
+    g["market"] = [elephant, T(g, npc, 18), None, None, None]
+    ev = []
+    frames = []
+    F.autoplay_npcs(g, ev, rng=random.Random(1),
+                    on_step=lambda gg: frames.append(copy.deepcopy(snap(gg))))
+    assert len(frames) >= 3, frames  # opening + hire + skip(s)
+    assert frames[0]["actor"] == 1  # NPC to act, nothing done yet
+    assert elephant["id"] in frames[0]["market"]
+    assert frames[-1] == snap(g)  # last frame is the final state
+    assert frames[0] != frames[-1]  # snapshots, not live views
+    idx = F.actor_index(g)
+    assert idx is not None and not g["players"][idx].get("npc")
+    # No NPC to act -> no frames at all.
+    g = mk(2)
+    g["players"][1] = _ft_npc()
+    g["stage"] = "market"
+    g["market_idx"] = 0
+    g["pending"] = None
+    g["players"][0]["actions"] = 2
+    frames = []
+    F.autoplay_npcs(g, [], rng=random.Random(1),
+                    on_step=lambda gg: frames.append(gg))
+    assert frames == []
 
 
 def test_npc_autoplay_pig_and_horse_pendings():

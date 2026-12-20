@@ -182,7 +182,11 @@ let saved=localStorage.getItem('flip7_save');
 if(saved){try{G=JSON.parse(saved);document.getElementById('setup').classList.add('hidden');document.getElementById('game').classList.remove('hidden');log('↩️ Restored saved game');render();}catch(e){}}
 
 // ---------- Synced mode: live Telegram games via /api (Mini App auto-login) ----------
-const SYNC={user_id:0,chat_id:null,board:null,timer:null,name:'',init:'',prevPiles:{},prevDeck:-1,prevAll:null};
+const SYNC={user_id:0,chat_id:null,board:null,timer:null,name:'',init:'',prevPiles:{},prevDeck:-1,prevAll:null,replaying:false};
+// NPC replay ticks: several NPCs hitting in a row can run long; cap
+// the whole replay here (shared stepper shrinks the tick, floor
+// 300ms). Tune here.
+const F7_REPLAY_MAX_MS=5600;
 function f7Counts(b){let c={'f:deck':b.deck_count};(b.players||[]).forEach((p,i)=>{
  let hs=handScore(p);
  c['f:'+i+':total']=p.total;c['f:'+i+':hand']=hs;c['f:'+i+':handtotal']=p.total+hs;});return c;}
@@ -211,7 +215,7 @@ async function loadGames(){
 }
 async function selectGame(chat_id){SYNC.chat_id=chat_id; await refreshBoard();
  if(SYNC.timer)clearInterval(SYNC.timer); SYNC.timer=setInterval(refreshBoard,3000);}
-async function refreshBoard(){ if(!SYNC.chat_id)return;
+async function refreshBoard(){ if(!SYNC.chat_id||SYNC.replaying)return; // poll must not stomp a replay
  let r=await api('/api/game?chat_id='+encodeURIComponent(SYNC.chat_id)+'&init_data='+encodeURIComponent(SYNC.init)); if(!r.ok)return;
  SYNC.board=r.game; renderSync();}
 // Flip 7 sprite: 7 cols x 4 rows (cell 130x204 at full size)
@@ -273,7 +277,7 @@ function seatHtml(p,i,b){
  if(p.second_chance)cards.push({v:'Second Chance',token:'sc'});
  let pileKeys=cards.map(c=>c.token), newCards=newIdx(SYNC.prevPiles[p.name]||[],pileKeys); SYNC.prevPiles[p.name]=pileKeys;
  let f3pool=[...f3cards];
- let pa=b.pending_action, iAmChooser=pa&&(pa.chooser_id===SYNC.user_id||((b.players.find(q=>q.user_id===pa.chooser_id)||{}).npc));
+ let pa=b.pending_action, iAmChooser=!SYNC.replaying&&pa&&(pa.chooser_id===SYNC.user_id||((b.players.find(q=>q.user_id===pa.chooser_id)||{}).npc));
  let options=(pa&&pa.step==='card'&&iAmChooser)?(pa.options||[]):[];
  let pile=cards.map((c,ci)=>{let cls=[]; if(newCards.has(ci))cls.push('card-in');
    let j=f3pool.indexOf(c.token); if(j<0)j=f3pool.indexOf(String(c.v));
@@ -310,7 +314,7 @@ function renderSync(){let b=SYNC.board; if(!b)return;
  }
  document.querySelectorAll('#syncBoard .fcard.clickable').forEach(el=>{
   el.addEventListener('click',()=>move('action',el.dataset.choice));});
- let me=b.players.find(p=>p.user_id===SYNC.user_id); let cur=b.players[b.current_index]; let myTurn=b.phase==='playing'&&!b.pending_action&&cur&&(cur.user_id===SYNC.user_id||cur.npc);
+ let me=b.players.find(p=>p.user_id===SYNC.user_id); let cur=b.players[b.current_index]; let myTurn=!SYNC.replaying&&b.phase==='playing'&&!b.pending_action&&cur&&(cur.user_id===SYNC.user_id||cur.npc);
  document.getElementById('syncHit').classList.toggle('hidden',!myTurn);
  let zeroForced=cur&&(cur.specials||[]).includes('zero');
  document.getElementById('syncStay').classList.toggle('hidden',!myTurn||zeroForced);
@@ -325,7 +329,7 @@ function renderSync(){let b=SYNC.board; if(!b)return;
  let t=document.getElementById('syncTurn'),ab=document.getElementById('syncActions'); ab.innerHTML='';
  if(b.flip3){let tgt=b.players[b.flip3.target_index];
   t.textContent='🎲 '+tgt.name+' is flipping '+(b.flip3.count===4?'four':'three')+' ('+b.flip3.remaining+' left)';}
- else if(b.pending_action){let iAmChooser=b.pending_action.chooser_id===SYNC.user_id||(_ch&&_ch.npc);
+ else if(b.pending_action){let iAmChooser=!SYNC.replaying&&(b.pending_action.chooser_id===SYNC.user_id||(_ch&&_ch.npc));
   let act=b.pending_action.action;
   if(b.pending_action.step==='card'){
    t.textContent=iAmChooser? '❓ '+act+': tap a card on the board'+(b.pending_action.first?' to swap with the selected one':'') : '⏳ Waiting for '+act+' card choice';
@@ -335,17 +339,32 @@ function renderSync(){let b=SYNC.board; if(!b)return;
   }}
  else if(b.phase==='playing') t.textContent=myTurn? '👉 Your turn - Hit or Stay?' : '👉 '+b.players[b.current_index].name+"'s turn";
  else if(b.phase==='lobby') t.textContent='🪑 Lobby - tap Start';
+ if(SYNC.replaying) t.textContent='🤖 NPC is playing… tap to skip';
  else if(b.phase==='round_end') t.textContent='Round scored!';
   else if(b.phase==='game_end') t.textContent='🏆 Game over!';
   if(old)FX.bump(document.getElementById('syncBoard'),'data-fx-count',oldCounts,f7Counts(b));
   SYNC.prevAll={counts:f7Counts(b)};
 }
-async function move(action,target){ if(!SYNC.chat_id)return;
+async function move(action,target){ if(!SYNC.chat_id||SYNC.replaying)return;
  let r=await api('/api/move',{method:'POST',headers:{'Content-Type':'application/json'},
   body:JSON.stringify({chat_id:SYNC.chat_id,action:action,target_index:target,init_data:SYNC.init})});
- if(r.events) r.events.forEach(e=>syncLog(e));
  if(r.error) syncLog('⛔ '+r.error);
+ if(r.game&&r.npc_replay&&r.npc_replay.length>2){
+  // Events log after the replay: they would spoil the very cards
+  // the ticks are showing.
+  f7Replay(r.npc_replay,r.game,r.events||[]);return;}
+ if(r.events) r.events.forEach(e=>syncLog(e));
  if(r.game) SYNC.board=r.game; renderSync();}
+// NPC replay ticks: shared stepper (assets/shared/scripts/
+// npc-replay.js) ticks through the server's board snapshots of the
+// NPC turns; SYNC.replaying locks input and suppresses the poll.
+function f7Replay(frames,finalBoard,events){
+ window.NPC_REPLAY.play(frames,finalBoard,{
+  setBoard:b=>{SYNC.board=b;},
+  render:renderSync,
+  maxTotalMs:F7_REPLAY_MAX_MS,
+  onStart:()=>{SYNC.replaying=true;},
+  onDone:()=>{SYNC.replaying=false;events.forEach(e=>syncLog(e));}});}
 document.getElementById('syncHit').addEventListener('click',()=>move('hit'));
 document.getElementById('syncStay').addEventListener('click',()=>move('stay'));
 document.getElementById('syncJoin').addEventListener('click',()=>move('join'));

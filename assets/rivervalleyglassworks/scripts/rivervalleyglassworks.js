@@ -1,4 +1,11 @@
-const RVG_ = {chat_id: null, init: '', board: null, timer: null, pending: false, retry: null, sig: ''};
+const RVG_ = {chat_id: null, init: '', board: null, timer: null, pending: false, retry: null, sig: '', replaying: false};
+// NPC replay ticks: one place-&-gather NPC turn is ~6 frames
+// (opening + place/gem/one-or-second/tile/gather sub-steps, flat
+// 700ms ticks), but back-to-back NPCs multiply it - a median ~11
+// frames with 2 NPCs, ~21 with 4. Cap the whole replay at this
+// budget - the shared stepper shrinks the per-frame tick to fit
+// (floor 300ms), keeping every piece visible. Tune here.
+const RVG_REPLAY_MAX_MS = 5600;
 // FB-0240: same tutorial as the Telegram lobby button.
 const RVG_HOW_TO_PLAY_URL = 'https://www.youtube.com/watch?v=Te14hvoJ0JQ';
 
@@ -40,7 +47,9 @@ function rvgGem(piece, act) {
 }
 
 function rvgOptionEnabled(b, id) {
-  return !!(b.can_act && (b.pending_options || []).some(
+  // Frames say the NPC is to act (can_act, a human may play its
+  // seat); the replay locks every board tap until it settles.
+  return !!(!RVG_.replaying && b.can_act && (b.pending_options || []).some(
     o => o.id === id && o.enabled !== false));
 }
 
@@ -52,7 +61,7 @@ function rvgRiver(b) {
       if (o.id[0] === 'p' && o.enabled !== false) {
         const i = parseInt(o.id.slice(1), 10);
         allowed[i] = 'rv-target';
-        if (b.can_act) acts[i] = o.id;
+        if (rvgOptionEnabled(b, o.id)) acts[i] = o.id;
       }
     });
   }
@@ -157,7 +166,9 @@ function rvgRender() {
   const cur = (b.current !== null && b.current !== undefined) ? (b.players[b.current] || {}).name : '';
   turn.innerHTML = `<b>🫙 River Valley Glassworks</b> — round ${b.round || 1}` +
     (b.triggered ? ' — <span class="rv-trig">end triggered</span>' : '') +
-    (cur ? ` — ${b.can_act ? 'your move' : escapeHtml(cur)}` : '');
+    (RVG_.replaying
+      ? ` — ${escapeHtml(cur || '🤖 NPC')} is playing… tap to skip`
+      : (cur ? ` — ${b.can_act ? 'your move' : escapeHtml(cur)}` : ''));
 
   const main = document.getElementById('rvMain');
   // FB-0239: river tiles flow into the lake in one strip, as on BGA.
@@ -173,6 +184,9 @@ function rvgRender() {
   } else if (b.phase === 'game_end') {
     html = '<b>🏁 Game over</b><br>' + (b.scores || []).map((s, i) =>
       `${i === 0 ? '🥇 ' : ''}${escapeHtml(s.name)}: ${s.score} (rows ${s.rows} + cols ${s.columns} ${s.overflow})`).join('<br>');
+  } else if (RVG_.replaying) {
+    // The NPC is answering its own choice; show who, no buttons.
+    html = '<p>🤖 ' + escapeHtml(cur || 'NPC') + ' is playing… tap to skip</p>';
   } else if (!b.is_player) {
     html = '<p class="lobby-note">👁 Spectating — view only (join in Telegram to play)</p>';
   } else if (!b.can_act) {
@@ -192,12 +206,12 @@ function rvgRender() {
   if (lobby && !b.is_player) show('rvJoin'); else hide('rvJoin');
   if (lobby && b.is_player) show('rvNpc'); else hide('rvNpc');
   if (lobby && b.is_player) show('rvStart'); else hide('rvStart');
-  if (b.phase === 'game_end') show('rvRematch'); else hide('rvRematch');
+  if (b.phase === 'game_end' && !RVG_.replaying) show('rvRematch'); else hide('rvRematch');
   if (lobby) show('rvHowTo'); else hide('rvHowTo');
 }
 
 async function rvgMove(action, extra) {
-  if (RVG_.pending) return;
+  if (RVG_.pending || RVG_.replaying) return; // input locked while the NPC turn ticks through
   RVG_.pending = true;
   const body = Object.assign({chat_id: RVG_.chat_id, action: action, init_data: RVG_.init}, extra || {});
   let r;
@@ -205,12 +219,33 @@ async function rvgMove(action, extra) {
   catch (e) { RVG_.pending = false; rvgLog('⛔ move failed'); return; }
   RVG_.pending = false;
   if (r.error) rvgLog('⛔ ' + r.error);
+  if (r.game && r.npc_replay && r.npc_replay.length > 2) {
+    // No event deferral needed: the log rides inside each frame's
+    // board, growing as the NPC acts, so it cannot spoil ahead.
+    rvgReplay(r.npc_replay, r.game); return;
+  }
   if (r.game || r.board) { RVG_.board = r.game || r.board; rvgRender(); }
   else rvgRefresh();
 }
 
+// NPC replay ticks: shared stepper (assets/shared/scripts/
+// npc-replay.js) ticks through the server's board snapshots of the
+// NPC turn; RVG_.replaying locks input and suppresses the poll.
+function rvgReplay(frames, finalBoard) {
+  window.NPC_REPLAY.play(frames, finalBoard, {
+    setBoard: b => { RVG_.board = b; },
+    render: rvgRender,
+    maxTotalMs: RVG_REPLAY_MAX_MS,
+    // The sig guard would skip the first frame if it matched the
+    // pre-move board, and - worse - the final render (same board as
+    // the last frame, but buttons must come back). Reset it at both
+    // ends of the replay.
+    onStart: () => { RVG_.replaying = true; RVG_.sig = ''; },
+    onDone: () => { RVG_.replaying = false; RVG_.sig = ''; }});
+}
+
 async function rvgRefresh() {
-  if (!RVG_.chat_id) return;
+  if (!RVG_.chat_id || RVG_.replaying) return; // poll must not stomp a replay
   const q = '?chat_id=' + encodeURIComponent(RVG_.chat_id) + '&init_data=' + encodeURIComponent(RVG_.init);
   let r;
   try { r = await rvgApi('/api/rivervalleyglassworks/game' + q); }

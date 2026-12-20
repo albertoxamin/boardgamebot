@@ -1103,21 +1103,47 @@ def _npc_pick_rank(g, pid, rng):
     return [char for _, char in scored]
 
 
-def autoplay_npcs(g, events=None, rng=None):
+def autoplay_npcs(g, events=None, rng=None, on_step=None):
     """FB-0302: keep making NPC moves until a human must act (or the
     game ends) - the solstis/knarr pattern. Covers the draft pick
     and every pending choice, whichever NPC is the actor. Moves are
     appended to `events` (a fresh list if none is given) and to
-    g["log"] so they show in the Mini App log."""
+    g["log"] so they show in the Mini App log.
+
+    Replay ticks (as Spots): when on_step is given it is called with
+    the game once before the first NPC action (the NPC-to-move
+    frame), then after each distinct action - die picked, and every
+    pending choice answered (destination, wave, each ware sold,
+    keep/sell/artist/hot-spring choices) - so the caller can
+    snapshot the board and the Mini App can tick through the turn
+    instead of seeing it land instantly. The log is flushed into
+    g["log"] before each step so a frame's log matches its board;
+    the last call sees the final state. on_step must not mutate
+    the game."""
     rng = rng or random
     ev = events if events is not None else []
     start = len(ev)
+    flushed = start
+    started = False
+
+    def _step():
+        nonlocal flushed
+        if not on_step:
+            return
+        if len(ev) > flushed:
+            g["log"] = ((g.get("log") or []) + ev[flushed:])[-60:]
+            flushed = len(ev)
+        on_step(g)
+
     guard = 0
     while g["phase"] == "play" and guard < 2000:
         guard += 1
         pid = current_picker(g)
         if pid is None or not _is_npc(g["players"][pid]):
             break
+        if on_step and not started:
+            started = True
+            on_step(g)  # opening frame: NPC to move, nothing done yet
         if g.get("pending"):
             ranked = _npc_pending_rank(g, pid, rng)
             done = False
@@ -1130,6 +1156,7 @@ def autoplay_npcs(g, events=None, rng=None):
             if not done:
                 ev.append("⛔ NPC stuck on a pending choice.")
                 break
+            _step()  # pending choice answered
         else:
             ranked = _npc_pick_rank(g, pid, rng)
             for char in ranked:
@@ -1138,8 +1165,9 @@ def autoplay_npcs(g, events=None, rng=None):
             else:
                 ev.append("⛔ NPC could not pick a die.")
                 break
-    if len(ev) > start:
-        g["log"] = (g.get("log") or []) + ev[start:]
+            _step()  # die picked
+    if len(ev) > flushed:
+        g["log"] = (g.get("log") or []) + ev[flushed:]
         g["log"] = g["log"][-60:]
     return g
 

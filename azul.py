@@ -218,8 +218,15 @@ def take_tiles(g, idx, source, source_index, color, events):
     return None
 
 
-def place_tiles(g, idx, row, events):
-    """Commit the pending pick to a pattern line (`row` 0-4) or the floor (-1)."""
+def place_tiles(g, idx, row, events, on_step=None):
+    """Commit the pending pick to a pattern line (`row` 0-4) or the floor (-1).
+
+    Replay ticks: when this placement empties the factories and centre,
+    on_step (NPC autoplay only) fires once with the tiles placed but
+    the round not yet scored, then again after wall-tiling (see
+    _resolve_round), so the Mini App shows the last placement, the
+    wall/scoring, and the next round dealt as separate frames instead
+    of one jump cut."""
     pend = g.get("pending")
     if not pend or pend["by"] != idx:
         return "pick tiles first"
@@ -259,7 +266,9 @@ def place_tiles(g, idx, row, events):
     g["pending"] = None
     g["current"] = (idx + 1) % len(g["players"])
     if not any(g["factories"]) and not g["center"]:
-        _resolve_round(g, events)
+        if on_step is not None:
+            on_step(g)  # last tiles placed; wall-tiling not yet scored
+        _resolve_round(g, events, on_step=on_step)
     return None
 
 
@@ -307,8 +316,12 @@ def complete_colors(p):
                if all(color in p["wall"][r] for r in range(5)))
 
 
-def _resolve_round(g, events):
-    """Wall-tiling, floor penalties, marker rotation and end-of-game scoring."""
+def _resolve_round(g, events, on_step=None):
+    """Wall-tiling, floor penalties, marker rotation and end-of-game scoring.
+
+    on_step (replay ticks) fires after every player is tiled/scored
+    but before the next round is dealt (or final bonuses land), so
+    the scoring frame is not swallowed by the new factories."""
     for idx, p in enumerate(g["players"]):
         gained = 0
         for r in range(5):
@@ -339,6 +352,8 @@ def _resolve_round(g, events):
         g["lid"].extend(t for t in p["floor"] if t != MARKER)
         p["floor"] = []
         p["last_round"] = gained
+    if on_step is not None:
+        on_step(g)  # wall-tiled and scored; next round not yet dealt
     if any(complete_rows(p) for p in g["players"]):
         _end_game(g, events)
     else:
@@ -480,14 +495,20 @@ def _npc_ranked_rows(g, idx, color, count, marker, rng):
                   reverse=True)
 
 
-def _npc_take_one_turn(g, idx, events, rng):
+def _npc_take_one_turn(g, idx, events, rng, on_step=None):
     """Make one full NPC pick+place (or just the placement if one is pending).
-    Returns True if a move was made."""
+    Returns True if a move was made.
+
+    Replay ticks: on_step fires after the take (tiles picked, factory
+    rest slid to the centre, placement not yet chosen) so drafting and
+    placement read as two frames; the caller fires it again after the
+    placement lands. A round-ending placement adds its own frames via
+    place_tiles/_resolve_round."""
     pend = g.get("pending")
     if pend:
         for row in _npc_ranked_rows(g, idx, pend["color"], len(pend["tiles"]),
                                     pend["marker"], rng):
-            if place_tiles(g, idx, row, events) is None:
+            if place_tiles(g, idx, row, events, on_step=on_step) is None:
                 return True
         return False
     candidates = []
@@ -504,24 +525,36 @@ def _npc_take_one_turn(g, idx, events, rng):
     for _value, opt, rows in candidates:
         if take_tiles(g, idx, opt["source"], opt["index"], opt["color"], events):
             continue
+        if on_step is not None:
+            on_step(g)  # drafted: pending pick held, not yet placed
         for row in rows:
-            if place_tiles(g, idx, row, events) is None:
+            if place_tiles(g, idx, row, events, on_step=on_step) is None:
                 return True
         # Pick succeeded but every placement failed: dump on the floor so
         # the game can never wedge on a pending pick.
-        if place_tiles(g, idx, -1, events) is None:
+        if place_tiles(g, idx, -1, events, on_step=on_step) is None:
             return True
         return False
     return False
 
 
-def autoplay_npcs(g, events=None, rng=None):
+def autoplay_npcs(g, events=None, rng=None, on_step=None):
     """Play every consecutive NPC turn until a human must act or the game
     ends. NPC seats are players with ``npc`` truthy; the actor is always
-    ``g["current"]`` during the draft (a pending pick belongs to them)."""
+    ``g["current"]`` during the draft (a pending pick belongs to them).
+
+    Replay ticks (as Spots): when on_step is given it is called with
+    the game once before the first NPC action (the NPC-to-move frame,
+    only when an NPC is actually about to act), after each NPC take
+    (drafted, placement pending), and after each placement - plus the
+    placed/scored frames when a placement ends the round - so the
+    caller can snapshot the board and the Mini App can tick through
+    the draft instead of seeing the turn land instantly. The last
+    call sees the final state. on_step must not mutate the game."""
     rng = rng or random
     ev = events if events is not None else []
     guard = 0
+    started = False
     while g["phase"] == "draft":
         idx = g["current"]
         if not (0 <= idx < len(g["players"])) or not g["players"][idx].get("npc"):
@@ -529,6 +562,11 @@ def autoplay_npcs(g, events=None, rng=None):
         guard += 1
         if guard > 2000:
             break
-        if not _npc_take_one_turn(g, idx, ev, rng):
+        if on_step is not None and not started:
+            started = True
+            on_step(g)  # opening frame: NPC to move, nothing done yet
+        if not _npc_take_one_turn(g, idx, ev, rng, on_step=on_step):
             break
+        if on_step is not None:
+            on_step(g)
     return g

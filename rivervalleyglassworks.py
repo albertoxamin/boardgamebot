@@ -673,12 +673,17 @@ def _npc_best_gather(g, pi):
     return best
 
 
-def npc_move(g, events=None, rng=None):
+def npc_move(g, events=None, rng=None, on_step=None):
     """FB-0230: one full NPC turn. Place & gather the most valuable
     adjacent tile it can reach; draw from the lake when its satchel is
     empty/low or nothing worth gathering is reachable. Also finishes a
     half-made choice (pending kinds past 'turn') so a game left mid-NPC
-    -choice unsticks."""
+    -choice unsticks.
+
+    Replay ticks: on_step (see autoplay_npcs) fires after each
+    apply_action sub-step - place mode, gem pick, one/second piece,
+    river tile, gather tile (or the single draw) - so a place-&-gather
+    turn ticks through piece by piece instead of landing whole."""
     rng = rng or random.Random()
     cur = current_player(g)
     if cur is None or not cur.get("npc"):
@@ -698,6 +703,8 @@ def npc_move(g, events=None, rng=None):
         )
         if draw and g["lake"]:
             err = apply_action(g, pi, "draw", rng)
+            if not err and on_step is not None:
+                on_step(g)
         elif best is not None:
             _, first, second, place, take = best
             for action in ("place", f"g{first}",
@@ -706,8 +713,12 @@ def npc_move(g, events=None, rng=None):
                 err = apply_action(g, pi, action, rng)
                 if err:
                     break
+                if on_step is not None:
+                    on_step(g)
         elif g["lake"]:
             err = apply_action(g, pi, "draw", rng)
+            if not err and on_step is not None:
+                on_step(g)
         else:
             err = "npc-has-no-move"
     elif kind == "pick_take":
@@ -716,6 +727,8 @@ def npc_move(g, events=None, rng=None):
                  if 0 <= i < len(g["river"])]
         take = max(takes, key=lambda i: _gather_value(cur, g["river"][i]["gems"]))
         err = apply_action(g, pi, f"t{take}", rng)
+        if not err and on_step is not None:
+            on_step(g)
     else:
         # pick_gem / pick_second / pick_place: first real option, never Back.
         opts = [o["id"] for o in pending_options(g)
@@ -723,24 +736,40 @@ def npc_move(g, events=None, rng=None):
         if kind == "pick_second" and "one" in opts:
             opts = ["one"]
         err = apply_action(g, pi, opts[0], rng) if opts else "npc-has-no-move"
+        if not err and on_step is not None:
+            on_step(g)
     if events is not None:
         events.extend(g.get("events", [])[before:])
     return err
 
 
-def autoplay_npcs(g, events=None, rng=None):
+def autoplay_npcs(g, events=None, rng=None, on_step=None):
     """FB-0230: keep playing NPC turns until a human must act (or the
-    game ends) — same pattern as fugu/cafebaras autoplay_npcs."""
+    game ends) — same pattern as fugu/cafebaras autoplay_npcs.
+
+    Replay ticks (as Spots): when on_step is given it is called with
+    the game once before the first NPC action (the NPC-to-move frame),
+    then after each apply_action sub-step of every NPC turn (see
+    npc_move), across back-to-back NPCs, so the caller can snapshot
+    the board and the Mini App can tick through the glass landing
+    piece by piece. The last call sees the final state.
+    on_step must not mutate the game."""
     guard = 0
+    started = False
     while g.get("phase") == "pending" and guard < 200:
         guard += 1
         cur = current_player(g)
         if cur is None or not cur.get("npc"):
             break
-        err = npc_move(g, events, rng=rng)
+        if on_step is not None and not started:
+            started = True
+            on_step(g)  # opening frame: NPC to move, nothing done yet
+        err = npc_move(g, events, rng=rng, on_step=on_step)
         if err:
             if events is not None:
                 events.append(f"⛔ NPC error: {err}")
+            if on_step is not None:
+                on_step(g)
             break
     return None
 

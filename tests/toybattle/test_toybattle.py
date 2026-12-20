@@ -278,7 +278,7 @@ class EngineTests(unittest.TestCase):
         self.assertIn(".tbmedal{position:absolute;width:28px;height:28px;", html)
         self.assertIn(".tbmedal.tbunclaimed{box-shadow:0 0 0 2px #f8fafc", html)
         self.assertNotIn(".tbmedal.tbunclaimed{opacity", html)
-        self.assertIn("toybattle.js?v=4", html)
+        self.assertIn("toybattle.js?v=5", html)
 
 
     def test_miniapp_turn_banner_npc_log_rack_lock(self):
@@ -381,6 +381,38 @@ class NpcTests(unittest.TestCase):
         self.assertEqual(g["current"], 0)
         self.assertTrue(any(s and s[-1]["owner"] == 1
                             for s in g["stacks"].values()))
+
+    def test_npc_replay_frames_tick_through_captain_chain(self):
+        # Replay ticks: on_step fires before the first NPC action and
+        # after each placement / pending choice, never on a human
+        # turn; the last frame is the settled state.
+        import copy
+        g = self.npc_game()
+        frames = []
+        TB.autoplay_npcs(g, [],
+                         on_step=lambda gg: frames.append(
+                             copy.deepcopy(gg)))
+        self.assertEqual(frames, [])  # human to act: nothing to tick
+        # Cap'N chain: place, extra Cap'N, extra troop.
+        g["players"][1]["rack"] = [2, 2, 7]
+        g["current"] = 1
+        ev = []
+        TB.autoplay_npcs(g, ev,
+                         on_step=lambda gg: frames.append(
+                             copy.deepcopy(gg)))
+        self.assertEqual(len(frames), 4, ev)
+        # Opening frame: NPC to move, nothing placed yet.
+        self.assertEqual(frames[0]["current"], 1)
+        self.assertIsNone(frames[0].get("pending"))
+        # Middle frames carry the captain pending choice.
+        self.assertEqual(frames[1]["pending"]["kind"], "captain")
+        self.assertEqual(frames[2]["pending"]["kind"], "captain")
+        # Final frame equals the settled state, back to the human.
+        self.assertEqual(frames[-1], g)
+        self.assertEqual(g["current"], 0)
+        # Frames are snapshots: later mutation does not reach them.
+        g["players"][1]["rack"].append(8)
+        self.assertNotIn(8, frames[-1]["players"][1]["rack"])
 
     def test_npc_takes_winning_hq(self):
         g = self.npc_game()

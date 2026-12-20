@@ -1287,17 +1287,27 @@ def _npc_move(g, idx, events, rng, key_used):
     return err, key_used
 
 
-def autoplay_npcs(g, events=None, rng=None):
+def autoplay_npcs(g, events=None, rng=None, on_step=None):
     """FB-0302: keep playing NPC decisions until a human must act (or the
     game ends) — same pattern as solstis/knarr autoplay_npcs. Covers the
     main turn (optional key move/renew, then buy-or-flip) and every
     pending choice (place, ability, drop, purse2), whoever owns it.
     At most one key action per NPC turn (the engine does not limit
-    do_key, the rules do)."""
+    do_key, the rules do).
+
+    Replay ticks (as Spots): when on_step is given it is called with
+    the game once before the first NPC decision (the NPC-to-move
+    frame), then after each distinct decision - key move/renew,
+    buy-or-flip take, and every pending choice answered - across
+    every consecutive NPC, so the caller can snapshot the board and
+    the Mini App can tick through the turns instead of seeing them
+    land as one jump cut. The last call sees the final state.
+    on_step must not mutate the game."""
     rng = rng or random
     if events is None:
         events = []
     guard = 0
+    started = False
     key_turn = None  # (turns, idx) that already spent its key action
     while g.get("phase") == "playing":
         idx = actor_index(g)
@@ -1307,6 +1317,9 @@ def autoplay_npcs(g, events=None, rng=None):
         if guard > 1000:
             events.append("⛔ NPC autoplay stopped (too many steps).")
             break
+        if on_step and not started:
+            started = True
+            on_step(g)  # opening frame: NPC to act, nothing done yet
         err, used = _npc_move(g, idx, events, rng,
                               key_used=(key_turn == (g.get("turns"), idx)))
         if used:
@@ -1314,4 +1327,6 @@ def autoplay_npcs(g, events=None, rng=None):
         if err:
             events.append(f"⛔ NPC error: {err}")
             break
+        if on_step:
+            on_step(g)
     return g

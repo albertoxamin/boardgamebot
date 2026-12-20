@@ -297,9 +297,9 @@ def test_trick_tiles_enlarge_on_hover_and_show_description():
     assert ".tiley:hover{transform:scale(2)" in html
     assert ".tilewrap{" in html
     assert ".tiledesc{" in html
-    assert "spots.js?v=17" in html
+    assert "spots.js?v=18" in html
     import bot as BOT
-    assert BOT.WEB_VER == 180
+    assert BOT.WEB_VER == 182
 
 
 
@@ -416,6 +416,117 @@ def test_human_random_plus_npc_full_games_finish():
             assert not _actor_is_npc(g), "autoplay left an NPC to act"
             _human_random_move(g, S._npc_actor(g), rng, ev)
         assert g["phase"] == "game_end", seed
+
+def _replay_setup():
+    # Ada to move, NPC seeded with broad dog-spot coverage and only
+    # Beg/Run faceup, so Ada's Beg hands the NPC a long Run turn.
+    import bot as BOT
+    g = S.new_game(7, 42, "Ada")
+    assert BOT.add_npc("spots", g) is None
+    random.seed(11)
+    assert S.start_game(g, []) is None
+    g["current_index"] = 0
+    g["trick"] = None
+    g["pending"] = None
+    for t in g["tiles"]:
+        t["faceup"] = t["slug"] in ("beg", "run")
+    npc = g["players"][1]
+    dogs = []
+    for slug in ("pebble", "gumbo", "burt"):
+        d = next(d for d in g["dog_deck"] if d["slug"] == slug)
+        g["dog_deck"].remove(d)
+        d["placed"] = {}
+        dogs.append(d)
+    npc["dogs"] = dogs
+    npc["yard"] = [1]
+    npc["treats"] = 1
+    return g
+
+
+def test_npc_replay_frames_tick_through_turn():
+    # Replay ticks: on_step fires before the first NPC decision and
+    # after each trick choice / placement / choice, never on a human
+    # turn; the dice pool shrinks frame by frame.
+    g = _replay_setup()
+    frames = []
+
+    def snap(gg):
+        t = gg.get("trick")
+        npc = gg["players"][1]
+        frames.append((gg["current_index"], t["tile"] if t else None,
+                       tuple(t["dice"]) if t else (),
+                       gg["pending"]["kind"] if gg.get("pending") else None,
+                       sum(len(d.get("placed", {})) for d in npc["dogs"]),
+                       tuple(npc["yard"])))
+
+    S.autoplay_npcs(g, [], on_step=snap)
+    assert frames == []  # human to act: nothing to tick
+    random.seed(3)
+    assert S.choose_trick(g, 0, "beg", []) is None
+    S.autoplay_npcs(g, [], on_step=snap)
+    assert len(frames) == 10, frames
+    # Opening frame: NPC to move, no trick yet.
+    assert frames[0] == (1, None, (), None, 0, (1,))
+    # Second frame: Run chosen, three dice rolled, placement pending.
+    assert frames[1][1] == "run" and len(frames[1][2]) == 3
+    assert frames[1][3] == "place"
+    # Dice land one by one on the dogs.
+    placed = [f[4] for f in frames]
+    assert placed == sorted(placed) and placed[-1] == 4
+    # Final frame is the settled state, back to Ada.
+    assert frames[-1][0] == 0 and frames[-1][1] is None
+    assert g["current_index"] == 0 and g["trick"] is None
+
+
+def test_npc_replay_frames_are_snapshots_not_views():
+    # Bot-level: frames from spots_api_move are board_json snapshots;
+    # later moves must not rewrite earlier frames, and the last frame
+    # equals the final board.
+    import copy
+    from unittest.mock import patch
+    import bot as BOT
+
+    g = _replay_setup()
+    state = {"spots": {"7": g}}
+    replay = []
+    with patch.object(BOT, "send_board", return_value={"ok": False}):
+        random.seed(3)
+        _, err = BOT.spots_api_move(state, 7, 42,
+                                    {"action": "trick", "tile": "beg"},
+                                    replay=replay)
+        assert err is None
+    assert len(replay) > 2
+    assert replay[0]["current_index"] == 1 and replay[0]["trick"] is None
+    assert replay[1]["trick"]["tile"] == "run"
+    assert len(replay[1]["trick"]["dice"]) == 3
+    assert replay[-1] == BOT.spots_board_json(g, 42)
+    assert replay[-1]["current_index"] == 0
+    frozen = copy.deepcopy(replay)
+    # Play on: Ada begs again and the NPC takes another turn; earlier
+    # frames must not mutate with the live game (tiles/players/dogs
+    # reference live structures, hence the deepcopy snapshotter).
+    with patch.object(BOT, "send_board", return_value={"ok": False}):
+        _, err = BOT.spots_api_move(state, 7, 42,
+                                    {"action": "trick", "tile": "beg"})
+        assert err is None
+    assert replay == frozen
+
+
+def test_npc_replay_pacing_wired():
+    # Typical Spots NPC turn is ~5 frames (flat 700ms), but repeat
+    # tricks / back-to-back NPCs run long, so the client caps the
+    # whole replay via the shared stepper's opt-in maxTotalMs; the
+    # constant lives in spots.js to tune.
+    js = open(os.path.join(ROOT, "assets", "spots", "scripts",
+                           "spots.js")).read()
+    assert "window.NPC_REPLAY.play" in js
+    assert "npc_replay" in js
+    assert "SP_REPLAY_MAX_MS=5600" in js
+    assert "maxTotalMs:SP_REPLAY_MAX_MS" in js
+    assert "is playing… tap to skip" in js
+    html = open(os.path.join(ROOT, "assets", "shared", "flip7.html")).read()
+    assert "spots.js?v=18" in html
+
 
 if __name__ == "__main__":
     for name, fn in sorted(list(globals().items())):

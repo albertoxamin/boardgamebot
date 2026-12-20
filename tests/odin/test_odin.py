@@ -225,6 +225,31 @@ def test_npc_autoplay_full_games_finish():
         assert g["phase"] == "game_end"
 
 
+def test_npc_replay_frames_on_step():
+    # Replay ticks: on_step fires before the first NPC decision and
+    # after each one (respond, then pickup), so the Mini App can tick
+    # through them; no frame at all when a human is to act.
+    import copy
+    g = _od_npc_game(2)
+    frames = []
+    O.autoplay_npcs(g, [], rng=random.Random(1),
+                    on_step=lambda gg: frames.append(copy.deepcopy(gg)))
+    assert frames == []  # human leads: nothing to replay
+    g["players"][0]["hand"] = [C(5, "red"), C(9, "blue")]
+    assert play(g, 0, [C(5, "red")]) is None
+    g["players"][1]["hand"] = [C(6, "blue"), C(2, "blue"), C(3, "green")]
+    O.autoplay_npcs(g, [], rng=random.Random(1),
+                    on_step=lambda gg: frames.append(copy.deepcopy(gg)))
+    assert len(frames) == 3
+    # Opening frame: NPC to act, human's card still to beat.
+    assert _od_actor_is_npc(frames[0]) and frames[0]["table"] == [C(5, "red")]
+    # Then the NPC's response (pickup pending), then the final state.
+    assert frames[1]["phase"] == "pickup" and frames[1]["pickup_player"] == 1
+    assert frames[-1] == g and not _od_actor_is_npc(frames[-1])
+    # Frames are snapshots: later mutation does not rewrite them.
+    g["table"].append(C(9, "blue"))
+    assert frames[0]["table"] == [C(5, "red")]
+
 
 if __name__ == "__main__":
     for name, fn in sorted(list(globals().items())):

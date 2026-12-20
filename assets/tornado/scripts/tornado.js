@@ -1,7 +1,14 @@
 // Tornado Splash Mini App (synced, initData auto-login). Loaded by flip7.html router.
 
 const TS_HOW_TO_PLAY_URL = 'https://youtu.be/7iSZihL0nWw?si=5o_WTg3LRXG2ALzg';
-const TSV={user_id:0,chat_id:null,board:null,timer:null,init:'',sel:new Set(),boost:false,prevKey:'',prevAll:null};
+const TSV={user_id:0,chat_id:null,board:null,timer:null,init:'',sel:new Set(),boost:false,prevKey:'',prevAll:null,replaying:false};
+// NPC replay ticks: one NPC turn is a single frame (boat pick, card
+// play or wait), so a replay only happens with back-to-back NPCs -
+// up to 4 in a 5-racer game, and more when the human has finished
+// and the NPCs race on alone. Cap the whole replay at this budget -
+// the shared stepper shrinks the per-frame tick to fit (floor
+// 300ms). Tune here.
+const TS_REPLAY_MAX_MS=5600;
 function tsCounts(b){let c={};(b.players||[]).forEach((p,i)=>{c['s:'+i+':hand']=p.hand_count;c['s:'+i+':pos']=p.pos;c['s:'+i+':points']=p.points;});return c;}
 function tsLog(s){let e=document.getElementById('tsLog');if(e)e.textContent+=s+'\n';}
 function tsApi(path,opts){return fetch(path,opts).then(r=>r.json());}
@@ -40,14 +47,31 @@ async function tsLoad(){
 }
 async function tsSelect(chat_id){TSV.chat_id=chat_id; await tsRefresh();
  if(TSV.timer)clearInterval(TSV.timer); TSV.timer=setInterval(tsRefresh,3000);}
-async function tsRefresh(){ if(!TSV.chat_id)return;
+async function tsRefresh(){ if(!TSV.chat_id||TSV.replaying)return; // poll must not stomp a replay
  let r=await tsApi('/api/tornado/game?chat_id='+encodeURIComponent(TSV.chat_id)+'&init_data='+encodeURIComponent(TSV.init));
  if(r.ok){TSV.board=r.game; tsCleanSel(); tsRender();}}
 async function tsMove(action,extra){
+ if(TSV.replaying)return; // input locked while the NPC turn ticks through
  let body=Object.assign({chat_id:TSV.chat_id,action:action,init_data:TSV.init},extra||{});
  let r=await tsApi('/api/tornado/move',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
- if(r.events)r.events.forEach(e=>tsLog(e)); if(r.error)tsLog('⛔ '+r.error);
+ if(r.error)tsLog('⛔ '+r.error);
+ if(r.game&&r.npc_replay&&r.npc_replay.length>2){
+  // Events log after the replay: the log would spoil the very
+  // moves the ticks are showing.
+  tsReplay(r.npc_replay,r.game,r.events||[]);return;}
+ if(r.events)r.events.forEach(e=>tsLog(e));
  if(r.game){TSV.board=r.game; TSV.sel=new Set(); tsCleanSel(); tsRender();}}
+// NPC replay ticks: shared stepper (assets/shared/scripts/
+// npc-replay.js) ticks through the server's board snapshots of the
+// NPC turns; TSV.replaying locks input and suppresses the poll.
+function tsReplay(frames,finalBoard,events){
+ window.NPC_REPLAY.play(frames,finalBoard,{
+  setBoard:b=>{TSV.board=b;},
+  render:tsRender,
+  maxTotalMs:TS_REPLAY_MAX_MS,
+  onStart:()=>{TSV.replaying=true;TSV.sel=new Set();TSV.boost=false;},
+  onDone:()=>{TSV.replaying=false;TSV.sel=new Set();tsCleanSel();
+   events.forEach(e=>tsLog(e));}});}
 function tsCleanSel(){
  let b=TSV.board; if(!b)return;
  let n=(b.my_hand||[]).length;
@@ -56,7 +80,9 @@ function tsCleanSel(){
 }
 function tsMyTurn(b){
  let cur=b.current_index!=null?b.players[b.current_index]:null;
- return b.phase==='playing'&&cur&&(cur.user_id===TSV.user_id||cur.npc);
+ // Frames say the NPC is to act (a human may play its seat); the
+ // replay locks input until it settles.
+ return b.phase==='playing'&&cur&&(cur.user_id===TSV.user_id||cur.npc)&&!TSV.replaying;
 }
 function tsRender(){
  let b=TSV.board; if(!b)return;
@@ -71,7 +97,10 @@ function tsRender(){
  let specBar=spect?'<div class="lobby-note">👁 Spectating — view only (join in Telegram to play)</div>':'';
  // ---- turn line ----
  let turn=document.getElementById('tsTurn');
- if(b.phase==='lobby') turn.textContent='🪑 Lobby — '+b.players.length+'/'+b.max_players+' racers';
+ if(TSV.replaying){
+  let actor=b.phase==='picking'&&b.picker_index!=null?b.players[b.picker_index]:cur;
+  turn.textContent='🤖 '+((actor&&actor.npc)?actor.name:'NPC')+' is playing… tap to skip';
+ } else if(b.phase==='lobby') turn.textContent='🪑 Lobby — '+b.players.length+'/'+b.max_players+' racers';
  else if(b.phase==='picking'){
   let picker=b.picker_index!=null?b.players[b.picking_order[b.picker_index]]:null;
   turn.textContent='🛥️ '+(picker?picker.name+' is picking a boat':'Boat selection');
@@ -111,7 +140,7 @@ function tsRender(){
  if(b.phase==='picking'){
   let taken=new Set(b.players.filter(p=>p.boat!=null).map(p=>p.boat));
   let picker=b.picker_index!=null?b.players[b.picking_order[b.picker_index]]:null;
-  let canPick=me&&picker&&(picker.user_id===TSV.user_id||picker.npc);
+  let canPick=me&&picker&&(picker.user_id===TSV.user_id||picker.npc)&&!TSV.replaying;
   pickHtml='<div class="tsboats">'+b.boats.map(x=>{
    let dis=taken.has(x.index)||!canPick;
    return '<button class="tsboat'+(taken.has(x.index)?' taken':'')+'" data-boat="'+x.index+'"'+(dis?' disabled':'')+'>'
@@ -129,7 +158,7 @@ function tsRender(){
  $('tsStart').classList.toggle('hidden',!(b.phase==='lobby'&&b.is_player&&b.players.length>=2));
  $('tsHowTo').classList.toggle('hidden', b.phase !== 'lobby');
  $('tsGp').classList.toggle('hidden',!(b.phase==='lobby'&&b.is_player&&b.players.length>=2));
- $('tsAuto').classList.toggle('hidden',!(b.phase==='picking'&&b.is_player));
+ $('tsAuto').classList.toggle('hidden',!(b.phase==='picking'&&b.is_player&&!TSV.replaying));
  $('tsPlay').classList.toggle('hidden',!(myTurn&&b.is_player));
  $('tsPlay').disabled=!(sel.length>0&&sel.length<=cap&&total>0&&total<=cap);
  $('tsPlay').textContent='🛥️ Play '+sel.length+' card'+(sel.length===1?'':'s')+' ('+total+')';
@@ -138,8 +167,8 @@ function tsRender(){
  $('tsWait').classList.toggle('hidden',!(myTurn&&b.is_player));
  $('tsDiscard').classList.toggle('hidden',!(myTurn&&b.is_player&&sel.length>0));
  $('tsDiscard').textContent='🗑 Discard '+sel.length+' & wait';
- $('tsNext').classList.toggle('hidden',!(b.phase==='race_end'&&b.gp&&b.is_player));
- $('tsRematch').classList.toggle('hidden',!((b.phase==='game_end'||(b.phase==='race_end'&&!b.gp))));
+ $('tsNext').classList.toggle('hidden',!(b.phase==='race_end'&&b.gp&&b.is_player&&!TSV.replaying));
+ $('tsRematch').classList.toggle('hidden',!((b.phase==='game_end'||(b.phase==='race_end'&&!b.gp))&&!TSV.replaying));
  // ---- taps ----
  if(myTurn&&me){
   document.querySelectorAll('#tsHand .tscard').forEach(el=>el.addEventListener('click',()=>{

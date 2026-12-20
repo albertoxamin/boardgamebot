@@ -301,9 +301,9 @@ def test_hand_cards_enlarge_on_hover_and_show_description():
     assert ".ftr-cardwrap{" in html
     assert ".ftr-carddesc{" in html
     assert ".ftr-card.big{" in html
-    assert "fellowship.js?v=9" in html
+    assert "fellowship.js?v=10" in html
     import bot as BOT
-    assert BOT.WEB_VER == 180
+    assert BOT.WEB_VER == 182
 
 
 def test_character_cards_show_description_and_enlarge_on_hover():
@@ -332,9 +332,9 @@ def test_character_cards_show_description_and_enlarge_on_hover():
     assert ".ftr-charwrap{" in html
     assert ".ftr-chardesc{" in html
     assert ".ftr-seats:hover{overflow:visible}" in html
-    assert "fellowship.js?v=9" in html
+    assert "fellowship.js?v=10" in html
     import bot as BOT
-    assert BOT.WEB_VER == 180
+    assert BOT.WEB_VER == 182
 
 
 if __name__ == "__main__":
@@ -389,3 +389,46 @@ def test_lobby_sends_cover_photo():
         BOT.send_photo = orig
     assert seen.get("path") == BOT.cover_path("fellowship"), seen
     assert "Fellowship" in seen.get("caption", "")
+
+
+def test_npc_replay_frames_step_through_resolution():
+    """on_step fires before the first NPC action and after each one,
+    so the Mini App can tick through NPC picks/plays (replay ticks)."""
+    import copy
+    random.seed(7)
+    g = F.new_game(-100, 10, "Human", 1)
+    g["players"].append(F.new_player(11, "NPC one"))
+    g["players"].append(F.new_player(12, "NPC two"))
+    g["players"][1]["npc"] = True
+    g["players"][2]["npc"] = True
+    frames = []
+    ev = []
+    assert F.start_game(g, ev, on_step=lambda gg: frames.append(copy.deepcopy(F.public_board(gg, 10)))) is None
+    # Drive any human decisions until NPC resolution has produced a
+    # sequence; frames must be snapshots in order, last == current.
+    guard = 0
+    while len(frames) < 3 and guard < 30:
+        guard += 1
+        if g["phase"] == "choosing":
+            idx = F.current_player(g)
+            if idx is None or g["players"][idx].get("npc"):
+                break
+            avail = F.available_characters(g)
+            ch = next((c for c in avail if c in F.chapter(g["chapter"])["required"]), avail[0])
+            assert F.choose_character(g, idx, ch, ev, on_step=lambda gg: frames.append(copy.deepcopy(F.public_board(gg, 10)))) is None
+        elif g["phase"] == "playing" and g.get("current") is not None \
+                and not g["players"][g["current"]].get("npc"):
+            idx = g["current"]
+            legal = F.legal_cards(g, idx)
+            if not legal:
+                break
+            assert F.play_card(g, idx, legal[0], ev, on_step=lambda gg: frames.append(copy.deepcopy(F.public_board(gg, 10)))) is None
+        else:
+            break
+    assert len(frames) >= 3, f"expected NPC frames, got {len(frames)}"
+    # Dedupe consecutive (central snapshotter does this) then the last
+    # frame must equal the live board.
+    deduped = [f for i, f in enumerate(frames) if i == 0 or f != frames[i - 1]]
+    assert deduped[-1] == F.public_board(g, 10)
+    # Snapshot isolation: earlier frames don't mutate with the game.
+    assert deduped[0] != deduped[-1]

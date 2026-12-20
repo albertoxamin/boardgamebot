@@ -892,7 +892,7 @@ def board_json(g, viewer_id=None):
     }
 
 
-def npc_move(g, events, rng=None):
+def npc_move(g, events, rng=None, on_step=None):
     rng = rng or _rng(g)
     p = current_player(g)
     pid = p["user_id"]
@@ -914,6 +914,11 @@ def npc_move(g, events, rng=None):
         err = add_card(g, pid, card_id, events)
         if err:
             return err
+        if on_step:
+            # Replay ticks: the Add lands as its own frame before the
+            # bundled Refill below (Serve already returns before its
+            # Refill, so the two paths tick alike).
+            on_step(g)
         # Extra-add chain: stop after one extra to keep NPC turns bounded.
         return refill(g, pid, list(range(min(_needed(g, p), len(g["display"])))),
                        events)
@@ -923,15 +928,32 @@ def npc_move(g, events, rng=None):
     return refill(g, pid, [], events)
 
 
-def autoplay_npcs(g, events, rng=None):
+def autoplay_npcs(g, events, rng=None, on_step=None):
+    """Play NPC turns until a human must act or the game ends
+    (FB-0302).
+
+    Replay ticks (as Spots): when on_step is given it is called with
+    the game once before the first NPC action (the NPC-to-move
+    frame), then after each distinct action - Add (split from its
+    bundled Refill inside npc_move), Serve, and Refill - across
+    every consecutive NPC, so the caller can snapshot the board and
+    the Mini App can tick through the turns instead of seeing them
+    land as one jump cut. The last call sees the final state.
+    on_step must not mutate the game."""
     guard = 0
+    started = False
     while g.get("phase") == "play" and guard < 400:
         guard += 1
         cur = current_player(g)
         if not cur.get("npc"):
             break
-        err = npc_move(g, events, rng=rng)
+        if on_step and not started:
+            started = True
+            on_step(g)  # opening frame: NPC to act, nothing done yet
+        err = npc_move(g, events, rng=rng, on_step=on_step)
         if err:
             _ev(events, f"⛔ NPC error: {err}")
             break
+        if on_step:
+            on_step(g)
     return None

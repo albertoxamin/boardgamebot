@@ -1289,16 +1289,26 @@ def _npc_move(g, idx, events, rng):
     return None
 
 
-def autoplay_npcs(g, events=None, rng=None):
+def autoplay_npcs(g, events=None, rng=None, on_step=None):
     """FB-0302: keep playing NPC decisions until a human must act (or the
     game ends) — same pattern as solstis/knarr autoplay_npcs. Covers the
     main turn (summon / buy / roll / end) and every pending choice kind
     (reroll, optional, steals, gains, goat/sam/annie, rosemary, gross
-    book, replace_block...), whoever the pending owner is."""
+    book, replace_block...), whoever the pending owner is.
+
+    Replay ticks (as Yahtzee, 50ce78c): when on_step is given it is
+    called with the game once before the first NPC decision (the
+    NPC-to-move frame), then after each distinct decision - summon,
+    buy, roll, every pending choice answered, end of turn - across
+    back-to-back NPCs, so the caller can snapshot the board and the
+    Mini App can tick through the turn instead of seeing it land
+    instantly. The last call sees the final state. on_step must not
+    mutate the game."""
     rng = rng or random
     if events is None:
         events = []
     guard = 0
+    started = False
     while g.get("phase") == "playing":
         idx = actor_index(g)
         if idx is None or not g["players"][idx].get("npc"):
@@ -1307,8 +1317,13 @@ def autoplay_npcs(g, events=None, rng=None):
         if guard > 1000:
             events.append("⛔ NPC autoplay stopped (too many steps).")
             break
+        if on_step is not None and not started:
+            started = True
+            on_step(g)  # opening frame: NPC to move, nothing done yet
         err = _npc_move(g, idx, events, rng)
         if err:
             events.append(f"⛔ NPC error: {err}")
             break
+        if on_step is not None:
+            on_step(g)
     return g

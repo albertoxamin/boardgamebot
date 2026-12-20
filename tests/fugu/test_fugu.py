@@ -1,5 +1,5 @@
 """Run: python3 -m pytest test_fugu.py  OR  python3 test_fugu.py"""
-import os, random, re, sys
+import copy, os, random, re, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import fugu as FG
@@ -292,6 +292,38 @@ def test_autoplay_npcs_plays_npc_turns_by_itself():
     assert g["winners"]
 
 
+def test_autoplay_replay_frames():
+    # Replay ticks: on_step fires before the first NPC swap and after
+    # each one. A lone NPC swap is just opening+final; back-to-back
+    # NPCs tick one swap at a time.
+    g = FG.new_game(1, 101, "Alice")
+    for i in range(2):
+        p = FG.new_player(-1 - i, f"🤖 NPC {i + 1}")
+        p["npc"] = True
+        g["players"].append(p)
+    ev = []
+    assert FG.start_game(g, ev, rng=random.Random(7)) is None
+    # Human to act -> no frames at all.
+    frames = []
+    FG.autoplay_npcs(g, ev, rng=random.Random(5),
+                     on_step=lambda gg: frames.append(gg))
+    assert frames == []
+    legal = FG.legal_number_slots(g, 101)
+    ci, slots = next((c, s) for c, s in legal.items() if s)
+    assert FG.swap(g, 101, ci, slots[0], False, ev) is None
+    assert g["current"] == 1
+    FG.autoplay_npcs(
+        g, ev, rng=random.Random(5),
+        on_step=lambda gg: frames.append(
+            copy.deepcopy(FG.board_json(gg, 101))))
+    assert len(frames) == 3, frames  # opening + NPC swap + NPC swap
+    assert frames[0]["current"] == -1  # first NPC to act
+    assert frames[1]["current"] == -2  # second NPC to act
+    assert frames[-1]["current"] == 101  # back to the human
+    assert frames[-1] == FG.board_json(g, 101)  # last frame is final
+    assert frames[0] != frames[-1]  # snapshots, not live views
+
+
 def test_miniapp_row_numbers_npc_turn_and_autoplay_wiring():
     # FB-0182: "take a screenshot of the deployed fugu miniapp; the ui is
     # unusable" — the row cards are 34px wide and their printed numbers
@@ -304,7 +336,7 @@ def test_miniapp_row_numbers_npc_turn_and_autoplay_wiring():
     assert ".fgnumbadge{position:absolute;" in html
     # Rows are 9+9: 34px cards, 9x34 + 8x3 gap = 330 <= 336 panel width.
     assert ".fgrowcard{width:34px;height:68px}" in html
-    assert "fugu.js?v=6" in html
+    assert "fugu.js?v=7" in html
     # FB-0185: lobby "🎥 How to play" button linking to Annalisa's tutorial.
     assert 'id="fgHowTo"' in html
     assert "FG_HOW_TO_PLAY_URL" in js

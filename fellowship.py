@@ -190,7 +190,7 @@ def _rng():
     return random.SystemRandom()
 
 
-def _deal(g, events, chapter_n=None):
+def _deal(g, events, chapter_n=None, on_step=None):
     """Shuffle, remove the lost card, deal hands and assign the Ring holder."""
     if chapter_n is not None:
         g["chapter"] = max(1, min(18, int(chapter_n)))
@@ -240,7 +240,7 @@ def _deal(g, events, chapter_n=None):
                   f"— lost card: {cname(g['lost'])}.")
     events.append(f"💍 Ring-bearer: <b>{html_safe(g['players'][g['ring_holder']]['name'])}</b> "
                   "(leads the first trick).")
-    _auto(g, events)
+    _auto(g, events, on_step=on_step)
 
 
 def html_safe(s):
@@ -252,7 +252,7 @@ def _order_from(g, idx):
     return [(idx + k) % n for k in range(n)]
 
 
-def start_game(g, events, chapter_n=None):
+def start_game(g, events, chapter_n=None, on_step=None):
     if g.get("phase") != "lobby":
         return "game already started"
     if not MIN_PLAYERS <= len(g["players"]) <= MAX_PLAYERS:
@@ -264,23 +264,23 @@ def start_game(g, events, chapter_n=None):
             return "bad chapter number"
         if chapter(n) is None:
             return "no such chapter (1-18)"
-    _deal(g, events, chapter_n)
+    _deal(g, events, chapter_n, on_step=on_step)
     return None
 
 
-def retry_round(g, events):
+def retry_round(g, events, on_step=None):
     if g.get("phase") not in ("round_end", "chapter_end"):
         return "round is not over"
-    _deal(g, events)
+    _deal(g, events, on_step=on_step)
     return None
 
 
-def restart_chapter(g, events):
+def restart_chapter(g, events, on_step=None):
     if g.get("phase") not in ("round_end", "chapter_end"):
         return "round is not over"
     g["completed"] = []
     events.append(f"🔁 Chapter {g['chapter']} restarted.")
-    _deal(g, events)
+    _deal(g, events, on_step=on_step)
     return None
 
 
@@ -333,7 +333,7 @@ def available_characters(g):
     return [c for c in ch["roster"] if c not in used]
 
 
-def choose_character(g, idx, key, events):
+def choose_character(g, idx, key, events, on_step=None):
     if selection_actor(g) != idx:
         return "not your turn to choose"
     ch = chapter(g["chapter"])
@@ -350,12 +350,12 @@ def choose_character(g, idx, key, events):
     events.append(f"🎭 {html_safe(g['players'][idx]['name'])} is <b>{CHARACTERS[key]['name']}</b> "
                   f"({CHARACTERS[key]['epithet']}).")
     if selection_actor(g) is None:
-        _begin_setup(g, events)
-    _auto(g, events)
+        _begin_setup(g, events, on_step=on_step)
+    _auto(g, events, on_step=on_step)
     return None
 
 
-def _begin_setup(g, events):
+def _begin_setup(g, events, on_step=None):
     ch = chapter(g["chapter"])
     missing = [r for r in ch["required"] if r not in {p["character"] for p in g["players"]}]
     if missing:
@@ -369,7 +369,7 @@ def _begin_setup(g, events):
     g["setup_queue"] = _order_from(g, start)
     g["setup_pos"] = 0
     events.append("🔨 Setup actions, starting to the Ring-bearer's left.")
-    _auto(g, events)
+    _auto(g, events, on_step=on_step)
 
 
 def _setup_actor(g):
@@ -452,7 +452,7 @@ def exchange_cards(g, idx, card, target=None, events=None):
     return None
 
 
-def exchange_back(g, idx, card, events=None):
+def exchange_back(g, idx, card, events=None, on_step=None):
     """Exchange stage 2: receiver passes any card back (may be the same one)."""
     events = events if events is not None else []
     pend = g.get("pending") or {}
@@ -470,7 +470,7 @@ def exchange_back(g, idx, card, events=None):
                   f"{html_safe(g['players'][idx]['name'])} exchanged a card.")
     g["pending"] = None
     g["setup_pos"] += 1
-    _auto(g, events)
+    _auto(g, events, on_step=on_step)
     return None
 
 
@@ -509,7 +509,7 @@ def current_player(g):
     return None
 
 
-def play_card(g, idx, card, events=None):
+def play_card(g, idx, card, events=None, on_step=None):
     """Play one card into the current trick. May raise a One Ring choice."""
     events = events if events is not None else []
     if g.get("phase") != "playing" or g.get("pending"):
@@ -534,14 +534,14 @@ def play_card(g, idx, card, events=None):
         if ring_play:
             g["pending"] = {"kind": "ring_choice", "actor": ring_play["player"]}
         else:
-            _finish_trick(g, events)
+            _finish_trick(g, events=events, on_step=on_step)
     else:
         g["current"] = _next_active(g, idx)
-    _auto(g, events)
+    _auto(g, events, on_step=on_step)
     return None
 
 
-def ring_choice(g, idx, use_it, events=None):
+def ring_choice(g, idx, use_it, events=None, on_step=None):
     events = events if events is not None else []
     pend = g.get("pending") or {}
     if g.get("phase") != "playing" or pend.get("kind") != "ring_choice" or pend.get("actor") != idx:
@@ -549,7 +549,7 @@ def ring_choice(g, idx, use_it, events=None):
     g["pending"] = None
     if use_it:
         events.append(f"💍 {html_safe(g['players'][idx]['name'])} claims the trick with the One Ring!")
-    _finish_trick(g, bool(use_it), events)
+    _finish_trick(g, bool(use_it), events, on_step=on_step)
     return None
 
 
@@ -562,7 +562,7 @@ def _next_active(g, idx):
     return idx
 
 
-def _finish_trick(g, use_ring=False, events=None):
+def _finish_trick(g, use_ring=False, events=None, on_step=None):
     events = events if events is not None else []
     trick = g["trick"] or {"plays": [], "suit": None}
     plays = trick["plays"]
@@ -587,11 +587,11 @@ def _finish_trick(g, use_ring=False, events=None):
     g["trick"] = None
     if len(active_players(g)) < 2 or all(is_done(p) for p in g["players"]):
         # No further trick is possible once fewer than two players hold cards.
-        _end_round(g, events)
+        _end_round(g, events, on_step=on_step)
         return
     act = [i for i in _order_from(g, winner) if i in set(active_players(g))]
     if not act:
-        _end_round(g, events)
+        _end_round(g, events, on_step=on_step)
         return
     _start_trick(g, act[0])
 
@@ -718,7 +718,7 @@ def goal_status(g):
     return out
 
 
-def _end_round(g, events):
+def _end_round(g, events, on_step=None):
     ch = chapter(g["chapter"])
     goals = _goals(g)
     chosen = [p["character"] for p in g["players"] if p["character"]]
@@ -744,7 +744,7 @@ def _end_round(g, events):
                          if k not in g["completed"]]
             events.append(f"⭐ Round won! Still to finish: {', '.join(remaining) or '?'}. Next round deals now.")
             g["round"] += 1
-            _deal(g, events)
+            _deal(g, events, on_step=on_step)
     else:
         g["result"] = "lost"
         events.append("💔 Round failed: " + ", ".join(
@@ -754,20 +754,47 @@ def _end_round(g, events):
 
 
 # ---------- automatic resolution (NPC turns and no-decision phases) ----------
-def _auto(g, events, limit=40):
+def _auto(g, events, limit=40, on_step=None):
+    """Resolve NPC turns and no-decision phases until a human must act.
+
+    on_step (NPC replay ticks): called once before the first NPC
+    action of this resolution (opening NPC-to-act frame) and after
+    each NPC action, so the Mini App can tick through character
+    picks, exchanges and trick plays instead of jump-cutting. Nested
+    _auto calls (via play_card etc.) may re-fire the opening frame;
+    the caller's snapshotter dedupes exact duplicates. No callback =
+    behaviour identical to before.
+    """
+    opened = False
+
+    def _npc_step():
+        nonlocal opened
+        if not on_step:
+            return
+        if not opened:
+            opened = True
+            on_step(g)
+        # caller fires the after-action step via _after()
+
+    def _after():
+        if on_step:
+            on_step(g)
+
     for _ in range(limit):
         if g.get("phase") == "choosing":
             idx = selection_actor(g)
             if idx is None:
-                _begin_setup(g, events)
+                _begin_setup(g, events, on_step=on_step)
                 continue
             if not g["players"][idx].get("npc"):
-                return
+                break
+            _npc_step()
             ch = chapter(g["chapter"])
             avail = available_characters(g)
             req = [c for c in avail if c in ch["required"]]
             pick = (req or avail or ["frodo"])[0]
-            choose_character(g, idx, pick, events)
+            choose_character(g, idx, pick, events, on_step=on_step)
+            _after()
             continue
         if g.get("phase") == "setup":
             idx = pending_actor(g)
@@ -780,10 +807,16 @@ def _auto(g, events, limit=40):
                     _start_trick(g, act[0])
                     events.append("▶️ Play begins. Lead any suit (Rings only if broken).")
                     continue
-                _setup_step(g, idx, events)
+                if g["players"][idx].get("npc"):
+                    _npc_step()
+                    _setup_step(g, idx, events)
+                    _after()
+                else:
+                    _setup_step(g, idx, events)
                 continue
             if not g["players"][idx].get("npc"):
-                return
+                break
+            _npc_step()
             pend = g["pending"]
             if pend["kind"] == "exchange_out":
                 hand = [c for c in g["players"][idx]["hand"]
@@ -798,31 +831,42 @@ def _auto(g, events, limit=40):
             elif pend["kind"] == "exchange_in":
                 hand = [c for c in g["players"][idx]["hand"]
                         if not (idx == g["ring_holder"] and c == "R1")]
-                exchange_back(g, idx, _rng().choice(hand), events) if hand else exchange_back(g, idx, pend["given"], events)
+                exchange_back(g, idx, _rng().choice(hand), events, on_step=on_step) if hand else exchange_back(g, idx, pend["given"], events, on_step=on_step)
+            _after()
             continue
         if g.get("phase") == "playing":
             idx = g.get("current")
             pend = g.get("pending")
             if pend and pend.get("kind") == "ring_choice":
                 if not g["players"][pend["actor"]].get("npc"):
-                    return
-                ring_choice(g, pend["actor"], True, events)
+                    break
+                _npc_step()
+                ring_choice(g, pend["actor"], True, events, on_step=on_step)
+                _after()
                 continue
             if idx is None:
-                return
+                break
             if not g["players"][idx].get("npc"):
-                return
+                break
             legal = legal_cards(g, idx)
             if not legal:
-                return
-            play_card(g, idx, _rng().choice(legal), events)
+                break
+            _npc_step()
+            play_card(g, idx, _rng().choice(legal), events, on_step=on_step)
+            _after()
             continue
-        return
+        break
+
+    # Closing frame: resolution may transition phase after the last
+    # NPC action (setup -> playing), so guarantee the last frame
+    # equals the board the caller renders. Dedupe drops it if equal.
+    if opened and on_step:
+        on_step(g)
 
 
-def advance(g, events=None):
+def advance(g, events=None, on_step=None):
     """Public wrapper used by the bot after any mutation."""
-    _auto(g, events if events is not None else [])
+    _auto(g, events if events is not None else [], on_step=on_step)
     return g
 
 

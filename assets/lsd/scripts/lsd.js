@@ -1,7 +1,12 @@
 // Let's Summon Demons Mini App (synced, initData auto-login). Loaded by flip7.html router.
 
 const LSD_HOW_TO_PLAY_URL = 'https://youtu.be/RFJhMRZ3lpE?si=nKoy2Yg4Rzqep-8Y';
-const SD={user_id:0,chat_id:null,board:null,timer:null,init:'',sacSel:[],demonSel:null,summonMode:false,replaceSel:[],prevMarket:[],prev:null};
+const SD={user_id:0,chat_id:null,board:null,timer:null,init:'',sacSel:[],demonSel:null,summonMode:false,replaceSel:[],prevMarket:[],prev:null,replaying:false};
+// NPC replay ticks: one NPC turn is ~3-5 frames (buy/summon, roll,
+// choices, end), but back-to-back NPCs run to ~20. Cap the whole
+// replay at this budget - the shared stepper shrinks the per-frame
+// tick to fit (floor 300ms), keeping every decision visible.
+const SD_REPLAY_MAX_MS=5600;
 function sdCounts(b){let c={};(b.players||[]).forEach((p,i)=>{c['d:'+i+':souls']=p.souls;c['d:'+i+':demons']=p.demons.length;});return c;}
 function sdPublic(b){let z={};(b.players||[]).forEach((p,i)=>{
  (p.in_play||[]).forEach(c=>z[c.iid]={card:c,zone:'play:'+i});
@@ -42,16 +47,34 @@ async function sdLoad(){
 }
 async function sdSelect(chat_id){SD.chat_id=chat_id; await sdRefresh();
  if(SD.timer)clearInterval(SD.timer); SD.timer=setInterval(sdRefresh,3000);}
-async function sdRefresh(){ if(!SD.chat_id)return;
+async function sdRefresh(){ if(!SD.chat_id||SD.replaying)return; // poll must not stomp a replay
  let r=await sdApi('/api/lsd/game?chat_id='+encodeURIComponent(SD.chat_id)+'&init_data='+encodeURIComponent(SD.init));
  if(r.ok){SD.board=r.game; sdRender();}}
+function sdLogEvents(events,game){
+ (events||[]).forEach(e=>{sdLog(e);let name=sdEventName(e);if(name&&game){let entry=Object.values(sdPublic(game)).find(x=>x.card.name===name);
+  if(entry)FX.popup('<div class="small">'+escapeHtml(e)+'</div><img src="/assets/lsd/images/lsd_cards/'+entry.card.slug+'.jpg" style="width:110px;height:150px;border:2px solid #84cc16;border-radius:8px"><div><b>'+escapeHtml(name)+'</b></div>');}});}
 async function sdMove(action,extra){
+ if(SD.replaying)return; // input locked while the NPC turn ticks through
  let body=Object.assign({chat_id:SD.chat_id,action:action,init_data:SD.init},extra||{});
  let r=await sdApi('/api/lsd/move',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
- if(r.events)r.events.forEach(e=>{sdLog(e);let name=sdEventName(e);if(name&&r.game){let entry=Object.values(sdPublic(r.game)).find(x=>x.card.name===name);
-  if(entry)FX.popup('<div class="small">'+escapeHtml(e)+'</div><img src="/assets/lsd/images/lsd_cards/'+entry.card.slug+'.jpg" style="width:110px;height:150px;border:2px solid #84cc16;border-radius:8px"><div><b>'+escapeHtml(name)+'</b></div>');}});
  if(r.error)sdLog('⛔ '+r.error);
+ if(r.game&&r.npc_replay&&r.npc_replay.length>2){
+  // Events log after the replay: the log (and the card popup)
+  // would spoil the very decisions the ticks are showing.
+  sdReplay(r.npc_replay,r.game,r.events||[]);return;}
+ sdLogEvents(r.events,r.game);
  if(r.game){SD.board=r.game; SD.sacSel=[]; SD.demonSel=null; SD.summonMode=false; SD.replaceSel=[]; sdRender();}}
+// NPC replay ticks: shared stepper (assets/shared/scripts/
+// npc-replay.js) ticks through the server's board snapshots of the
+// NPC turn; SD.replaying locks input and suppresses the poll.
+function sdReplay(frames,finalBoard,events){
+ window.NPC_REPLAY.play(frames,finalBoard,{
+  setBoard:b=>{SD.board=b;},
+  render:sdRender,
+  maxTotalMs:SD_REPLAY_MAX_MS,
+  onStart:()=>{SD.replaying=true;SD.sacSel=[];SD.demonSel=null;SD.summonMode=false;SD.replaceSel=[];},
+  onDone:()=>{SD.replaying=false;SD.sacSel=[];SD.demonSel=null;SD.summonMode=false;SD.replaceSel=[];
+   sdLogEvents(events,finalBoard);}});}
 function summonCost(b){
  for(let j=0;j<b.players.length;j++){ if(j===b.current_index)continue;
   if((b.players[j].demons||[]).some(c=>c.eff==='baphometal')) return 4; }
@@ -60,7 +83,9 @@ function sdRender(){let b=SD.board; if(!b)return;
  let old=SD.prev,oldCounts=old&&old.counts||{},rects=sdOldRects();
  SD.spectating=b.is_player===false&&!((b.players[b.current_index]||{}).npc)&&!((b.players[b.pending?b.pending.player:-1]||{}).npc);
  let me=b.players.find(p=>p.user_id===SD.user_id);
- let cur=b.players[b.current_index]; let myTurn=(b.phase==='playing'&&cur&&(cur.user_id===SD.user_id||cur.npc)&&!b.pending);
+ // Frames say the NPC is to act (a human may play its seat); the
+ // replay locks input until it settles.
+ let cur=b.players[b.current_index]; let myTurn=(b.phase==='playing'&&cur&&(cur.user_id===SD.user_id||cur.npc)&&!b.pending&&!SD.replaying);
  let cost=summonCost(b);
  let marketKeys=(b.market||[]).map(c=>c.iid), newMarket=sdNew(SD.prevMarket,marketKeys); SD.prevMarket=marketKeys;
  let market='<div class="small"><b>THE BLOCK</b> (buy for 3 👻) · Supply '+b.supply+'</div><div class="lsdrow">'
@@ -83,7 +108,7 @@ function sdRender(){let b=SD.board; if(!b)return;
    mh.innerHTML='<b>My Demons ('+hand.length+' unsummoned)</b><div class="lsdrow">'
     + hand.map(c=>sdCard(c,SD.demonSel===c.iid)).join('') + '</div>'
     +(SD.summonMode?'<div class="small">Tap 1 Demon to summon it, and tap '+cost+' Block cards above to sacrifice.</div>':'');
-   mh.querySelectorAll('.lsdcard').forEach(el=>el.addEventListener('click',()=>{SD.demonSel=parseInt(el.dataset.iid); sdRender();}));
+   if(!SD.replaying)mh.querySelectorAll('.lsdcard').forEach(el=>el.addEventListener('click',()=>{SD.demonSel=parseInt(el.dataset.iid); sdRender();}));
  } else mh.innerHTML=SD.spectating?'<div class="small">👁 Spectating — demon hands are private</div>':'';
  // In-play taps (sacrifice selection in summon mode, market taps for buy)
  let boardEl=document.getElementById('lsdBoard');
@@ -102,9 +127,9 @@ function sdRender(){let b=SD.board; if(!b)return;
  document.getElementById('lsdSummon').classList.toggle('hidden',!(myTurn&&b.turn&&!b.turn.summoned));
  document.getElementById('lsdSummon').textContent=SD.summonMode?'✖ Cancel summon':'😈 Summon (select cards)';
  document.getElementById('lsdEnd').classList.toggle('hidden',!(myTurn&&b.turn&&b.turn.rolled));
- document.getElementById('lsdStart').classList.toggle('hidden',!(b.phase==='lobby'&&b.players.some(p=>p.user_id===SD.user_id)));
+ document.getElementById('lsdStart').classList.toggle('hidden',!(b.phase==='lobby'&&b.players.some(p=>p.user_id===SD.user_id)&&!SD.replaying));
  document.getElementById('lsdHowTo').classList.toggle('hidden', b.phase !== 'lobby');
- document.getElementById('lsdRematch').classList.toggle('hidden',!(b.phase==='game_end'));
+ document.getElementById('lsdRematch').classList.toggle('hidden',!(b.phase==='game_end'&&!SD.replaying));
  // Summon confirm (in Actions, appended after demon hand)
  if(SD.summonMode && myTurn){
    let ok=SD.sacSel.length===cost&&SD.demonSel!==null;
@@ -115,7 +140,14 @@ function sdRender(){let b=SD.board; if(!b)return;
  }
  // Pending choices
  let ch=document.getElementById('lsdChoice'); ch.innerHTML='';
- if(b.pending){
+ if(b.pending&&SD.replaying){
+   // The NPC is answering its own choice; show who, no buttons.
+   let pendPlayer=b.players[b.pending.player];
+   let box=document.createElement('div'); box.className='card';
+   box.innerHTML='<b>⏳ '+(pendPlayer?escapeHtml(pendPlayer.name):'🤖 NPC')+' to choose…</b>'
+    +'<div class="small">🤖 NPC is playing… tap to skip</div>';
+   ch.appendChild(box);
+ } else if(b.pending){
    let pend=b.pending, opts=pend.options_detail||[];
    let title={reroll:'🔁 Re-roll?',optional:'⚡ '+(pend.name||'')+' — optional discard?',steal_souls:'👻 Steal Souls from:',steal_card:'😈 Steal which card?',gain_block:'🛒 Gain which card from THE BLOCK?',activate_choice:'⚡ Activate which card?',replace_block:'🔁 Replace any number of BLOCK cards, then Done:',alligator:'🐊 Discard up to 2 BOYs/GIRLs from others:',goat_boy:'🐐 Discard 1 BOY:',goat_girl:'🐐 Discard 1 GIRL:',sam_animal:'🐀 Discard 1 ANIMAL:',rosemary:'🥚 Hatch which Demon (top 3)?',gross_book:'📖 Summon which Demon from the deck?',glen_player:'👻 Choose who collects a Soul:',steal_player:'😈 Steal all cards from:',annie_branch:'😈 Annie: steal or gain?'}[pend.kind]||'Choose:';
    let box=document.createElement('div'); box.className='card';
@@ -148,7 +180,9 @@ function sdRender(){let b=SD.board; if(!b)return;
   }
   SD.prev={counts:fresh,zones:zones};
   let t=document.getElementById('lsdTurn');
- if(b.phase==='playing') t.textContent=b.pending? '👉 '+nameOf(b,b.pending.player)+' to choose' : (myTurn?'👉 Your turn - Roll, Buy (tap a BLOCK card), Summon, End':'👉 '+b.players[b.current_index].name+"'s turn");
+ if(SD.replaying){let actor=b.players[b.pending?b.pending.player:b.current_index];
+  t.textContent=((actor&&actor.npc)?actor.name:'🤖 NPC')+' is playing… tap to skip';}
+ else if(b.phase==='playing') t.textContent=b.pending? '👉 '+nameOf(b,b.pending.player)+' to choose' : (myTurn?'👉 Your turn - Roll, Buy (tap a BLOCK card), Summon, End':'👉 '+b.players[b.current_index].name+"'s turn");
  else if(b.phase==='lobby') t.textContent='🪑 Lobby - anyone taps Start';
  else if(b.phase==='game_end') t.textContent='🏆 Game over!';
  else t.textContent='';

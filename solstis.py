@@ -1186,9 +1186,24 @@ def _npc_choose(g, rng):
     return best or opts[0]
 
 
-def autoplay_npcs(g, events=None, rng=None):
+def autoplay_npcs(g, events=None, rng=None, on_step=None):
+    """Play every consecutive NPC decision until a human must act or
+    the game ends (a Marmot extra turn chains into the same call;
+    the Evil Spirit cover choice belongs to the holder's opponent,
+    so a human may be the actor who stops the loop).
+
+    Replay ticks (as Spots): when on_step is given it is called with
+    the game once before the first NPC decision (the NPC-to-move
+    frame), then after each distinct decision - a capture or
+    second-chance play, a Rainbow placed/moved, a Spirit drawn,
+    met or picked, and each Spirit-effect choice (Deer, Beetle,
+    Viper, Fox, Evil placement/cover) - so the caller can snapshot
+    the board and the Mini App can tick through the turn instead of
+    seeing it land instantly.  The last call sees the final state.
+    on_step must not mutate the game."""
     rng = rng or random
     guard = 0
+    started = False
     while g["phase"] == "play":
         idx = actor_index(g)
         if idx is None or not g["players"][idx].get("npc"):
@@ -1197,8 +1212,15 @@ def autoplay_npcs(g, events=None, rng=None):
         if guard > 1000:
             break
         action = _npc_choose(g, rng)
-        if action is None or apply_action(g, idx, action, rng=rng):
+        if action is None:
             break
+        if on_step is not None and not started:
+            started = True
+            on_step(g)  # opening frame: NPC to move, nothing done yet
+        if apply_action(g, idx, action, rng=rng):
+            break
+        if on_step is not None:
+            on_step(g)
     if events is not None:
         events.extend(g["events"][-6:])
     return g

@@ -471,19 +471,34 @@ def npc_move(g, events, rng=None):
     return draw(g, pid, events, rng)
 
 
-def autoplay_npcs(g, events, rng=None):
+def autoplay_npcs(g, events, rng=None, on_step=None):
     """Keep playing NPC turns until a human must act (or the game ends) —
-    the same pattern as leaves.autoplay_npcs / tornado.autoplay_npcs."""
+    the same pattern as leaves.autoplay_npcs / tornado.autoplay_npcs.
+
+    Replay ticks (as Spots): when on_step is given it is called with
+    the game once before the first NPC action (the NPC-to-move
+    frame), then after each distinct action - troop placed, troops
+    drawn, and every pending choice answered (captain extra
+    placement, jumbo discard, special-base recall) - so the caller
+    can snapshot the board and the Mini App can tick through the
+    turn instead of seeing it land instantly. The last call sees
+    the final state. on_step must not mutate the game."""
     guard = 0
+    started = False
     while g.get("phase") == "play" and guard < 50:
         guard += 1
         cur = g["players"][g["current"]]
         if not cur.get("npc"):
             break
+        if on_step and not started:
+            started = True
+            on_step(g)  # opening frame: NPC to move, nothing done yet
         err = npc_move(g, events, rng=rng)
         if err:
             events.append(f"⛔ NPC error: {err}")
             break
+        if on_step:
+            on_step(g)
     return None
 
 

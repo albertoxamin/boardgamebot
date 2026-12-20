@@ -615,7 +615,10 @@ def render_text(g):
 
 
 def state_for_player(g, viewer_index):
-    """Board JSON: viewer's hand only; everyone else's hand is a count."""
+    """Board JSON: viewer's hand only; everyone else's hand is a count.
+    Pending options only for the player to act: the recruit labels
+    name each hand card's colour and asset, so sending them to anyone
+    else (e.g. in NPC replay frames) would leak that hand."""
     players = []
     for i, p in enumerate(g["players"]):
         players.append({
@@ -638,7 +641,8 @@ def state_for_player(g, viewer_index):
         "dest_deck_counts": {k: len(v) for k, v in g["dest_decks"].items()},
         "destinations": DESTINATIONS,
         "pay": g["pay"], "recruit_color": g["recruit_color"],
-        "pending_options": pending_options(g),
+        "pending_options": (pending_options(g)
+                            if viewer_index == g["current"] else []),
         "winners": g["winners"], "events": g["events"][-12:],
         "ship_trade": SHIP_TRADE,
     }
@@ -684,9 +688,23 @@ def _npc_choose(g, rng):
     return ids[0]
 
 
-def autoplay_npcs(g, events=None, rng=None):
+def autoplay_npcs(g, events=None, rng=None, on_step=None):
+    """Play every consecutive NPC turn until a human must act or the
+    game ends (back-to-back NPCs in a 3-4 player game all play).
+
+    Replay ticks (as Spots): when on_step is given it is called with
+    the game once before the first NPC decision (the NPC-to-move
+    frame), then after each distinct decision - a trade, a recruit
+    (column assets land with it), the board Viking picked, an
+    explore chosen, the explore payment confirmed (destination and
+    its assets land with it), and the end-of-turn step (the next
+    player's reputation VP lands with it) - so the caller can
+    snapshot the board and the Mini App can tick through the turns
+    instead of seeing them land instantly.  The last call sees the
+    final state.  on_step must not mutate the game."""
     rng = rng or random
     guard = 0
+    started = False
     while g["phase"] == "play" and g["players"][g["current"]].get("npc"):
         guard += 1
         if guard > 500:
@@ -694,9 +712,14 @@ def autoplay_npcs(g, events=None, rng=None):
         action = _npc_choose(g, rng)
         if action is None:
             break
+        if on_step is not None and not started:
+            started = True
+            on_step(g)  # opening frame: NPC to move, nothing done yet
         err = apply_action(g, g["current"], action, rng=rng)
         if err:
             break
+        if on_step is not None:
+            on_step(g)
     if events is not None:
         events.extend(g["events"][-6:])
     return g

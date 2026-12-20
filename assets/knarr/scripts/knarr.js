@@ -1,4 +1,10 @@
-const KN_ = {chat_id: null, init: '', board: null, timer: null, pending: false, retry: null, sig: ''};
+const KN_ = {chat_id: null, init: '', board: null, timer: null, pending: false, retry: null, sig: '', replaying: false};
+// NPC replay ticks: one NPC turn is ~4 frames (flat 700ms ticks),
+// but back-to-back NPCs in a 4-player game run to ~10. Cap the
+// whole replay at this budget - the shared stepper shrinks the
+// per-frame tick to fit (floor 300ms), keeping every action
+// visible. Tune here.
+const KN_REPLAY_MAX_MS = 5600;
 // FB-0277: tutorial Annalisa linked for the 🎥 How to play button.
 const KN_HOW_TO_PLAY_URL = 'https://www.youtube.com/watch?v=vTdIdRR_vm0';
 const KN_COLORS = {1: 'red', 2: 'yellow', 3: 'green', 4: 'blue', 5: 'purple'};
@@ -20,7 +26,10 @@ function knChatId(raw) {
 function knOption(b, id) {
   return (b.pending_options || []).find(o => o.id === id && o.enabled !== false);
 }
-function knCan(b, id) { return !!(b.can_act && knOption(b, id)); }
+// Frames say the NPC is to act (a human may play its seat, so
+// can_act is true); while a replay ticks through, input is locked.
+function knCanAct(b) { return !!(b.can_act && !KN_.replaying); }
+function knCan(b, id) { return !!(knCanAct(b) && knOption(b, id)); }
 
 function knCard(card, act, cls) {
   if (!card) return '<div class="kn-card kn-empty"></div>';
@@ -108,7 +117,7 @@ function knMain(b) {
       knOption(b, 'explore' + id) ? '' : 'kn-dim')).join('');
   html += '</div>';
   html += `<div class="kn-section">🧑 Board Vikings (deck ${b.deck_count})` +
-    (b.step === 'recruit_pick' && b.can_act
+    (b.step === 'recruit_pick' && knCanAct(b)
       ? ` — tap the Viking to take into hand (the ${KN_COLORS[b.recruit_color]} space is free, others cost 1 recruit)` : '') +
     '</div><div class="kn-boardrow">';
   html += (b.board || []).map((card, slot) =>
@@ -119,9 +128,13 @@ function knMain(b) {
   html += '</div>';
   if (b.step === 'explore_pay' && b.pay) {
     const d = b.destinations[String(b.pay.dest)];
-    html += `<div class="kn-paybar">⛵ Paying for destination #${b.pay.dest} ` +
-      `(cost ${knCostLabel(d)}): tap your crew Vikings to select/deselect, ` +
-      `recruit tokens used: ${b.pay.recruits}. Then confirm below.</div>`;
+    html += KN_.replaying
+      ? `<div class="kn-paybar">⛵ ${escapeHtml((b.players[b.current] || {}).name || 'NPC')} ` +
+        `is paying for destination #${b.pay.dest} (cost ${knCostLabel(d)}), ` +
+        `recruit tokens used: ${b.pay.recruits}.</div>`
+      : `<div class="kn-paybar">⛵ Paying for destination #${b.pay.dest} ` +
+        `(cost ${knCostLabel(d)}): tap your crew Vikings to select/deselect, ` +
+        `recruit tokens used: ${b.pay.recruits}. Then confirm below.</div>`;
   }
   return html;
 }
@@ -166,16 +179,21 @@ function knPlayer(b, p, i) {
 function knRender() {
   const b = KN_.board;
   if (!b) return;
-  const sig = JSON.stringify(b);
+  const sig = JSON.stringify(b) + '|' + KN_.replaying;
   if (sig === KN_.sig) return;
   KN_.sig = sig;
-  const cur = (b.players[b.current] || {}).name || '';
+  const curP = b.players[b.current] || {};
+  const cur = curP.name || '';
+  const npcName = curP.npc ? cur : 'NPC';
   // Turn rides on the page title; board top is for game end only.
   const h1 = document.querySelector('h1');
   if (h1) h1.textContent = '⛵ Knarr' +
-    (b.phase === 'play' && cur
-      ? (b.can_act ? ' — ▶️ your move' : ` — ⏳ ${cur} to move`)
-      : '') + (b.final_round ? ' · final round!' : '');
+    (KN_.replaying
+      ? ` — 🤖 ${npcName} is playing… tap to skip`
+      : b.phase === 'play' && cur
+      ? (knCanAct(b) ? ' — ▶️ your move' : ` — ⏳ ${cur} to move`)
+      : '') + (b.final_round && !KN_.replaying
+        ? ' · final round!' : '');
   document.getElementById('knTurn').innerHTML =
     b.phase === 'game_end'
       ? '<div class="kn-end"><b>🏆 ' +
@@ -192,9 +210,12 @@ function knRender() {
     html = '<p>Join and start when ready (' + (b.players || []).length + '/' + (b.max_players || 4) + ' players, 2-4).</p>';
   } else if (b.phase === 'game_end') {
     html = '';  // result banner is at the top (knTurn)
+  } else if (KN_.replaying) {
+    html = '<p>🤖 ' + escapeHtml(npcName) +
+      ' is playing… tap to skip</p>';
   } else if (!b.is_player) {
     html = '<p class="lobby-note">👁 Spectating — view only (join in Telegram to play)</p>';
-  } else if (!b.can_act) {
+  } else if (!knCanAct(b)) {
     html = '<p>Waiting for the active player.</p>';
   } else {
     // Board taps cover recruit/explore/pick/pay; buttons are only the
@@ -216,12 +237,13 @@ function knRender() {
   if (lobby && !b.is_player) show('knJoin'); else hide('knJoin');
   if (lobby && b.is_player) show('knNpc'); else hide('knNpc');
   if (lobby && b.is_player) show('knStart'); else hide('knStart');
-  if (b.phase === 'game_end') show('knRematch'); else hide('knRematch');
+  if (b.phase === 'game_end' && !KN_.replaying) show('knRematch');
+  else hide('knRematch');
   if (lobby) show('knHowTo'); else hide('knHowTo');
 }
 
 async function knMove(action, extra) {
-  if (KN_.pending) return;
+  if (KN_.pending || KN_.replaying) return; // locked while NPC ticks
   KN_.pending = true;
   const body = Object.assign({chat_id: KN_.chat_id, action: action, init_data: KN_.init}, extra || {});
   let r;
@@ -229,11 +251,26 @@ async function knMove(action, extra) {
   catch (e) { KN_.pending = false; knLog('⛔ move failed'); return; }
   KN_.pending = false;
   if (r.error) knLog('⛔ ' + r.error);
+  if (r.game && r.npc_replay && r.npc_replay.length > 2) {
+    knReplay(r.npc_replay, r.game); return;
+  }
   if (r.game || r.board) { KN_.board = r.game || r.board; knRender(); }
   else knRefresh();
 }
+// NPC replay ticks: shared stepper (assets/shared/scripts/
+// npc-replay.js) ticks through the server's board snapshots of the
+// NPC turns; KN_.replaying locks input and suppresses the poll.
+// The board log is part of each frame, so it narrates as it ticks.
+function knReplay(frames, finalBoard) {
+  window.NPC_REPLAY.play(frames, finalBoard, {
+    setBoard: b => { KN_.board = b; },
+    render: knRender,
+    maxTotalMs: KN_REPLAY_MAX_MS,
+    onStart: () => { KN_.replaying = true; },
+    onDone: () => { KN_.replaying = false; }});
+}
 async function knRefresh() {
-  if (!KN_.chat_id) return;
+  if (!KN_.chat_id || KN_.replaying) return; // poll must not stomp a replay
   const q = '?chat_id=' + encodeURIComponent(KN_.chat_id) + '&init_data=' + encodeURIComponent(KN_.init);
   let r;
   try { r = await knApi('/api/knarr/game' + q); }

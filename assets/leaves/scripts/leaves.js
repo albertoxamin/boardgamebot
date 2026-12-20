@@ -1,7 +1,7 @@
 // Leaves Mini App (synced). Loaded by flip7.html router.
 
 const LV_HOW_TO_PLAY_URL = 'https://youtu.be/s_pJ2p1Zjew?si=nIVNTKu1QTiW4j6S';
-const LV={user_id:0,chat_id:null,board:null,timer:null,init:'',sel:[]};
+const LV={user_id:0,chat_id:null,board:null,timer:null,init:'',sel:[],replaying:false};
 const LV_COLS=7, LV_ROWS=2;
 const LV_TILE_W=330, LV_TILE_H=518;
 function lvLog(s){let e=document.getElementById('lvLog');if(e)e.textContent+=s+'\n';}
@@ -31,7 +31,7 @@ function lvRowStack(s,i){
   let extra=(parseInt(s.count,10)||1)-count;
   let offset=22, height=88+(count-1)*offset, cards='';
   for(let k=0;k<count;k++) cards+=lvCardEl(s.value,false,false,false,k*offset);
-  return `<div class="lvrow-item" onclick="lvPassFrom(${i})" title="Tap to pass taking from this stack (pos ${i+1})">`+
+  return `<div class="lvrow-item"${LV.replaying?'':` onclick="lvPassFrom(${i})"`} title="Tap to pass taking from this stack (pos ${i+1})">`+
     `<div class="lvstack" style="width:56px;height:${height}px">${cards}</div>`+
     `<div class="small">×${s.count}<br>#${i+1}${extra>0?'<br>+'+extra:''}</div></div>`;
 }
@@ -59,16 +59,38 @@ async function lvLoad(){
   else document.getElementById('lvBoard').innerHTML='<div class="table lobby-note">No Leaves game for you yet — send /leaves in a chat.</div>';
 }
 async function lvSelect(chat_id){LV.chat_id=chat_id; await lvRefresh(); if(LV.timer)clearInterval(LV.timer); LV.timer=setInterval(lvRefresh,3000);}
-async function lvRefresh(){if(!LV.chat_id)return; let r=await lvApi('/api/leaves/game?chat_id='+encodeURIComponent(LV.chat_id)+'&init_data='+encodeURIComponent(LV.init)); if(r.ok){LV.board=r.game; lvRender();}}
+async function lvRefresh(){if(!LV.chat_id||LV.replaying)return; // poll must not stomp a replay
+ let r=await lvApi('/api/leaves/game?chat_id='+encodeURIComponent(LV.chat_id)+'&init_data='+encodeURIComponent(LV.init)); if(r.ok){LV.board=r.game; lvRender();}}
 async function lvMove(action,extra){
+  if(LV.replaying)return; // input locked while the NPC turn ticks through
   let body=Object.assign({chat_id:LV.chat_id,action:action,init_data:LV.init},extra||{});
   let r=await lvApi('/api/leaves/move',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-  if(r.events)r.events.forEach(e=>lvLog(e)); if(r.error)lvLog('⛔ '+r.error);
+  if(r.error)lvLog('⛔ '+r.error);
+  if(r.game&&r.npc_replay&&r.npc_replay.length>2){
+    // Events log after the replay: the log would spoil the very
+    // plays/passes the ticks are showing. A single NPC is 2 frames
+    // (opening + its move) and never replays; back-to-back NPCs do.
+    lvReplay(r.npc_replay,r.game,r.events||[]);return;}
+  if(r.events)r.events.forEach(e=>lvLog(e));
   if(r.game){LV.board=r.game; LV.sel=[]; lvRender();}
 }
+// NPC replay ticks: shared stepper (assets/shared/scripts/
+// npc-replay.js) ticks through the server's board snapshots of the
+// NPC turns at the flat 700ms pace (at most ~6 frames: one per
+// consecutive NPC plus the opening); LV.replaying locks input and
+// suppresses the poll.
+function lvReplay(frames,finalBoard,events){
+  window.NPC_REPLAY.play(frames,finalBoard,{
+    setBoard:b=>{LV.board=b;},
+    render:lvRender,
+    onStart:()=>{LV.replaying=true;LV.sel=[];},
+    onDone:()=>{LV.replaying=false;LV.sel=[];
+      (events||[]).forEach(e=>lvLog(e));}});}
 function lvRender(){
   let b=LV.board; if(!b)return;
-  let isMyTurn = b.phase==='playing' && b.current_index>=0 && b.players[b.current_index] && (b.players[b.current_index].user_id===LV.user_id || b.players[b.current_index].npc);
+  // Frames say the NPC is to act (a human may play its seat); the
+  // replay locks input until it settles.
+  let isMyTurn = b.phase==='playing' && b.current_index>=0 && b.players[b.current_index] && (b.players[b.current_index].user_id===LV.user_id || b.players[b.current_index].npc) && !LV.replaying;
   // row
   let rowHtml = (b.row&&b.row.length) ? '<div class="lvrow">'+b.row.map(lvRowStack).join('')+'</div>' : '<div class="small">Row empty — lead any set</div>';
   // players
@@ -87,24 +109,27 @@ function lvRender(){
     let hint=picked===null?'tap cards to select':'only '+picked+' can be selected — deselect to choose another value';
     mh.innerHTML='<b>My hand ('+hand.length+') — '+hint+'</b><div class="pile">'+hand.map((v,i)=>{
       let selected=LV.sel.includes(i);
-      let disabled=picked!==null&&v!==picked&&!selected;
+      let disabled=LV.replaying||(picked!==null&&v!==picked&&!selected);
       return `<div onclick="${disabled?'':'lvPick('+i+')'}">${lvCardEl(v,selected,false,disabled)}</div>`;
     }).join('')+'</div>';
   }
   let selText=LV.sel.length?(LV.sel.map(i=>hand[i]).join(',')+' selected'):'none';
   let t=document.getElementById('lvTurn');
-  if(b.phase==='lobby') t.textContent='🪑 Lobby — tap Start';
+  if(LV.replaying){let actor=b.players[b.current_index];
+    t.textContent=((actor&&actor.npc)?actor.name:'🤖 NPC')+' is playing… tap to skip';}
+  else if(b.phase==='lobby') t.textContent='🪑 Lobby — tap Start';
   else if(b.phase==='playing') t.textContent=isMyTurn?('👉 Your turn (tap the cards you want to play, then Play). Tap a row stack to Pass. Sel: '+selText):('👉 '+(b.players[b.current_index]?b.players[b.current_index].name:'?')+"'s turn");
   else if(b.phase==='game_end') t.textContent='🏆 Winner: '+(b.winner_name||'?');
   else t.textContent='';
-  document.getElementById('lvStart').classList.toggle('hidden',!(b.phase==='lobby'&&b.is_player));
+  document.getElementById('lvStart').classList.toggle('hidden',!(b.phase==='lobby'&&b.is_player&&!LV.replaying));
   // FB-0192: anyone may start a new game once this one is over.
-  document.getElementById('lvRematch').classList.toggle('hidden', b.phase!=='game_end');
+  document.getElementById('lvRematch').classList.toggle('hidden', b.phase!=='game_end'||LV.replaying);
  document.getElementById('lvHowTo').classList.toggle('hidden', b.phase !== 'lobby');
   document.getElementById('lvPlay').classList.toggle('hidden',!(isMyTurn&&b.phase==='playing'));
   document.getElementById('lvPass').classList.toggle('hidden',!(isMyTurn&&b.phase==='playing'&&b.row&&b.row.length>0));
 }
 window.lvPick=function(i){
+  if(LV.replaying)return;
   let hand=(LV.board&&LV.board.my_hand)||[];
   if(i<0||i>=hand.length)return;
   let at=LV.sel.indexOf(i);

@@ -1,5 +1,9 @@
 // Fellowship Mini App (synced). Loaded by flip7.html router.
-const FTR = {user_id: 0, chat_id: null, board: null, timer: null, init: '', target: null, sig: ''};
+const FTR = {user_id: 0, chat_id: null, board: null, timer: null, init: '', target: null, sig: '', replaying: false};
+// NPC replay ticks: trick plays tick at 700ms; character selection and
+// setup with several NPCs can run long, so cap the whole replay here
+// (shared stepper shrinks the tick to fit, floor 300ms). Tune here.
+const FTR_REPLAY_MAX_MS = 5600;
 const FTR_HOW_TO_PLAY_URL = 'https://www.youtube.com/watch?v=0WdRKisfgH4';
 const FTR_CARD_SHEET = '/assets/fellowship/images/fellowship_cards/cards.jpg';
 const FTR_CHAR_SHEETS = {
@@ -158,7 +162,7 @@ async function ftrSelect(chat_id) {
   FTR.timer = setInterval(ftrRefresh, 3000);
 }
 async function ftrRefresh() {
-  if (!FTR.chat_id) return;
+  if (!FTR.chat_id || FTR.replaying) return; // poll must not stomp a replay
   let r = await fetch('/api/fellowship/game?chat_id=' + encodeURIComponent(FTR.chat_id) +
     '&init_data=' + encodeURIComponent(FTR.init)).then(x => x.json());
   if (r.ok) {
@@ -170,12 +174,19 @@ async function ftrRefresh() {
   }
 }
 async function ftrMove(action, extra) {
+  if (FTR.replaying) return; // input locked while the NPC turn ticks through
   let body = Object.assign({chat_id: FTR.chat_id, action: action, init_data: FTR.init}, extra || {});
   let r = await fetch('/api/fellowship/move', {
     method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)
   }).then(x => x.json());
-  if (r.events) r.events.forEach(e => ftrLog(e.replace(/<[^>]+>/g, '')));
   if (r.error) ftrLog('⛔ ' + r.error);
+  if (r.game && r.npc_replay && r.npc_replay.length > 2) {
+    // Events log after the replay: they would spoil the very plays
+    // the ticks are showing.
+    ftrReplay(r.npc_replay, r.game, r.events || []);
+    return;
+  }
+  if (r.events) r.events.forEach(e => ftrLog(e.replace(/<[^>]+>/g, '')));
   if (r.game) {
     FTR.sig = JSON.stringify(r.game);
     FTR.board = r.game;
@@ -183,14 +194,32 @@ async function ftrMove(action, extra) {
     ftrRender();
   }
 }
+// NPC replay ticks: shared stepper (assets/shared/scripts/
+// npc-replay.js) ticks through the server's board snapshots of the
+// NPC resolution; FTR.replaying locks input and suppresses the poll.
+function ftrReplay(frames, finalBoard, events) {
+  window.NPC_REPLAY.play(frames, finalBoard, {
+    setBoard: b => { FTR.board = b; },
+    render: ftrRender,
+    maxTotalMs: FTR_REPLAY_MAX_MS,
+    onStart: () => { FTR.replaying = true; FTR.target = null; },
+    onDone: () => {
+      FTR.replaying = false;
+      FTR.sig = JSON.stringify(finalBoard);
+      events.forEach(e => ftrLog(e.replace(/<[^>]+>/g, '')));
+    }
+  });
+}
 function ftrRender() {
   let b = FTR.board;
   if (!b) return;
   let me = (b.players || []).find(p => p.user_id === FTR.user_id);
   let myIdx = b.viewer_index;
   let pendingActor = b.pending && b.players[b.pending.actor];
-  let isPendingMine = !!pendingActor && (pendingActor.npc || pendingActor.user_id === FTR.user_id);
-  let isTurnMine = b.phase === 'playing' && b.current != null && b.players[b.current] &&
+  // Frames say the NPC is to act (a human may play its seat); the
+  // replay locks input until it settles.
+  let isPendingMine = !FTR.replaying && !!pendingActor && (pendingActor.npc || pendingActor.user_id === FTR.user_id);
+  let isTurnMine = !FTR.replaying && b.phase === 'playing' && b.current != null && b.players[b.current] &&
     (b.players[b.current].npc || b.players[b.current].user_id === FTR.user_id);
   let turnText = '';
   if (b.phase === 'lobby') turnText = '🪑 Lobby — join, then start';
@@ -200,6 +229,7 @@ function ftrRender() {
   else if (b.phase === 'playing') turnText = b.current != null && b.players[b.current] ?
     '👉 ' + (b.players[b.current].npc ? '🤖 NPC' : ftrEsc(b.players[b.current].name)) + "'s turn" : '🃏 Playing';
   else turnText = '🏁 ' + ftrEsc(b.result || b.phase);
+  if (FTR.replaying) turnText = '🤖 NPC is playing… tap to skip';
   document.getElementById('ftrTurn').innerHTML = turnText;
 
   let head = `<b>Chapter ${b.chapter}: ${ftrEsc(b.chapter_title)}</b> · round ${b.round} · ${ftrEsc(b.victory)}` +
@@ -221,7 +251,7 @@ function ftrRender() {
   document.getElementById('ftrBoard').innerHTML = '<div class="card">' + head + seats + trickHtml + '</div>';
 
   let actions = '';
-  if (b.phase === 'choosing' && b.current != null && (b.current === myIdx || b.players[b.current].npc)) {
+  if (!FTR.replaying && b.phase === 'choosing' && b.current != null && (b.current === myIdx || b.players[b.current].npc)) {
     actions += '<div class="small">Choose a character:</div><div class="ftr-choices">' + (b.available || []).map(c =>
       `<button class="primary ftr-choice" onclick="ftrMove('choose',{character:'${c}'})">${ftrChar(c, 'small')}</button>`).join('') + '</div>';
   }
@@ -254,10 +284,10 @@ function ftrRender() {
       let attr = clickable ? `onclick="ftrCardClick('${c}')"` : `onclick="ftrShowCard('${c}')"`;
       return ftrCardWithDesc(c, !clickable, attr);
     }).join('') + '</div>';
-  } else if (b.current_is_npc && (b.current_legal || []).length) {
+  } else if (!FTR.replaying && b.current_is_npc && (b.current_legal || []).length) {
     handHtml = '<div class="small">🤖 NPC legal cards (anyone may tap):</div><div class="pile">' +
       (b.current_legal || []).map(c => ftrCardWithDesc(c, false, `onclick="ftrMove('play',{card:'${c}'})"`)).join('') + '</div>';
-  } else if (b.pending_hand && b.pending_hand.length) {
+  } else if (!FTR.replaying && b.pending_hand && b.pending_hand.length) {
     handHtml = '<div class="small">🤖 NPC exchange hand (anyone may tap):</div><div class="pile">' +
       b.pending_hand.map(c => ftrCardWithDesc(c, false, `onclick="ftrNpcExchange('${c}')"`)).join('') + '</div>';
   }

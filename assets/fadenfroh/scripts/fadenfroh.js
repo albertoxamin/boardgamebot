@@ -1,4 +1,9 @@
-const FF = {chat_id: null, init: '', board: null, timer: null, me: 0, placeCard: null, placeKey: '', placeMode: 'c1', soloPick: [], soloKey: ''};
+const FF = {chat_id: null, init: '', board: null, timer: null, me: 0, placeCard: null, placeKey: '', placeMode: 'c1', soloPick: [], soloKey: '', replaying: false};
+// NPC replay ticks: a lone material take is one frame, but an NPC
+// left alone in the market (or back-to-back NPCs) shops and stitches
+// for a dozen frames. Cap the whole replay at this budget - the
+// shared stepper shrinks the per-frame tick to fit (floor 300ms).
+const FF_REPLAY_MAX_MS = 5600;
 const FF_HOW_TO_PLAY_URL = 'https://www.youtube.com/watch?v=ezMd-IwlTyA';
 
 // FB-0126 (Albert): the Mini App is an interactive board, not a wall of
@@ -61,19 +66,44 @@ async function ffSelect(chat_id) {
   FF.timer = setInterval(ffRefresh, 3000);
 }
 async function ffRefresh() {
-  if (!FF.chat_id) return;
+  if (!FF.chat_id || FF.replaying) return; // poll must not stomp a replay
   const q = '?chat_id=' + encodeURIComponent(FF.chat_id) + '&init_data=' + encodeURIComponent(FF.init);
   const r = await ffApi('/api/fadenfroh/game' + q);
   if (r.game) { FF.board = r.game; ffRender(); }
 }
 async function ffMove(action, extra) {
+  if (FF.replaying) return; // input locked while the NPC turn ticks through
   const body = Object.assign({chat_id: FF.chat_id, action: action, init_data: FF.init}, extra || {});
   const r = await ffApi('/api/fadenfroh/move', {
     method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)
   });
-  if (r.events) r.events.forEach(e => ffLog(e));
-  if (r.error) ffLog('⛔ ' + r.error);
+  if (r.error) {
+    if (r.events) r.events.forEach(e => ffLog(e));
+    ffLog('⛔ ' + r.error);
+  }
+  if (!r.error && r.game && r.npc_replay && r.npc_replay.length > 2) {
+    // Events log after the replay: the log would spoil the very
+    // shopping/stitching the ticks are showing.
+    ffReplay(r.npc_replay, r.game, r.events || []);
+    return;
+  }
+  if (!r.error && r.events) r.events.forEach(e => ffLog(e));
   if (r.game) { FF.board = r.game; ffRender(); }
+}
+// NPC replay ticks: shared stepper (assets/shared/scripts/
+// npc-replay.js) ticks through the server's board snapshots of the
+// NPC turn; FF.replaying locks input and suppresses the poll.
+function ffReplay(frames, finalBoard, events) {
+  FF.placeCard = null; FF.placeKey = ''; FF.soloPick = [];
+  window.NPC_REPLAY.play(frames, finalBoard, {
+    setBoard: b => { FF.board = b; },
+    render: ffRender,
+    maxTotalMs: FF_REPLAY_MAX_MS,
+    onStart: () => { FF.replaying = true; },
+    onDone: () => {
+      FF.replaying = false;
+      events.forEach(e => ffLog(e));
+    }});
 }
 function ffIcon(c) {
   return (FF.board && FF.board.symbols ? FF.board.symbols.colors[c] : '') +
@@ -141,7 +171,7 @@ function ffTurnBanner(g) {
   if (g.actor === null || g.actor === undefined) return '';
   const p = g.players[g.actor];
   if (!p) return '';
-  const mine = p.user_id === FF.me;
+  const mine = p.user_id === FF.me && !FF.replaying;
   return '<div class="ffturnbanner">👉 <span class="ffturnname">' + escapeHtml(p.name) +
     '</span>' + (mine ? ' — your move' : '') + '</div>';
 }
@@ -338,7 +368,9 @@ function ffRender() {
   const spectating = !g.is_player && g.phase !== 'lobby';
   const specBar = spectating ?
     '<div class="lobby-note">👁 Spectating — view only (join in Telegram to play)</div>' : '';
-  const turnSuffix = myTurn ? ' · <b>your move</b>' : npcTurn ? ' · <b>NPC\'s turn</b>' :
+  const turnSuffix = FF.replaying ?
+    ' · <b>' + (npcTurn ? escapeHtml(actorP.name) : '🤖 NPC') + ' is playing… tap to skip</b>' :
+    myTurn ? ' · <b>your move</b>' : npcTurn ? ' · <b>NPC\'s turn</b>' :
     actorP ? ' · <b>' + escapeHtml(actorP.name) + '\'s turn</b>' : '';
   turn.innerHTML = specBar + ffTurnBanner(g) + (g.phase === 'lobby' ? '🪡 Fadenfroh lobby — ' + g.players.length + '/4 · ' + names :
     g.phase === 'game_end' ? (g.solo ?
@@ -349,7 +381,7 @@ function ffRender() {
     '🪡 Round ' + g.round + '/5 · ' + g.phase + ' · ' + names + turnSuffix);
   // FB-0126: in the bonus phase the B and C goal tiles are the choice —
   // tap one to score it. Other goals dim while choosing.
-  const bonusPick = g.phase === 'bonus' && g.can_act;
+  const bonusPick = g.phase === 'bonus' && g.can_act && !FF.replaying;
   // Goals are only dealt at start — in the lobby g.goals is {} and the
   // tiles rendered as "Goal A: undefined" with a NaN sprite position.
   const dealt = ['A', 'B', 'C', 'D'].filter(k => g.goals[k] !== undefined && g.goals[k] !== null);
@@ -370,7 +402,9 @@ function ffRender() {
   if (g.phase === 'lobby') {
     market.innerHTML = '';
   } else {
-    const shopping = g.phase === 'shopping' && g.can_act;
+    // Frames say the NPC is to act (a human may play its seat); the
+    // replay locks the market until it settles.
+    const shopping = g.phase === 'shopping' && g.can_act && !FF.replaying;
     const soloShop = shopping && !!g.solo;
     // FB-0127: solo passing takes 1-2 adjacent market cards — the
     // selection lives on the market cards themselves, confirmed with
@@ -438,12 +472,12 @@ function ffRender() {
   players.innerHTML = g.phase === 'lobby' ? '' : g.players.map((p, i) => {
     const active = i === g.actor;
     const badge = active ? ' <span class="ffturnbadge">👉 ' +
-      (p.user_id === FF.me ? 'your turn' : 'turn') + '</span>' : '';
+      (p.user_id === FF.me && !FF.replaying ? 'your turn' : 'turn') + '</span>' : '';
     // FB-0126: when a card is selected, the actor's own rows show the
     // ghost where the card would land (only for placements the engine
     // actually allows); tapping the ghost stitches the card there.
     const rowGhosts = [[], [], []];
-    if (active && g.can_act && g.pending && g.pending.kind === 'place' && FF.placeCard !== null) {
+    if (active && g.can_act && !FF.replaying && g.pending && g.pending.kind === 'place' && FF.placeCard !== null) {
       const cid = g.pending.cards[FF.placeCard];
       for (let r = 0; r < 3; r++) {
         ['left', 'right'].forEach(side => {
@@ -472,7 +506,18 @@ function ffRender() {
     howto.classList.remove('hidden');
     return;
   }
+  if (g.phase === 'game_end' && FF.replaying) return; // rematch after ticks
   if (g.phase === 'game_end') { rematch.classList.remove('hidden'); return; }
+  if (FF.replaying) {
+    // The NPC is answering its own choice; show who, no buttons.
+    if (g.pending && actorP) {
+      const hint = document.createElement('div');
+      hint.className = 'ffhint';
+      hint.textContent = '⏳ ' + actorP.name + ' to choose… 🤖 NPC is playing… tap to skip';
+      actions.appendChild(hint);
+    }
+    return;
+  }
   if (!g.can_act) return;
   if (!g.pending || g.pending.kind !== 'place') { FF.placeCard = null; FF.placeKey = ''; }
   if (g.phase === 'shopping') return;

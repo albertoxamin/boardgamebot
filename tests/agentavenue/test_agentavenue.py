@@ -201,7 +201,7 @@ def test_npc_game_completes():
 
 def test_bot_wiring():
     import bot as BOT
-    assert BOT.WEB_VER == 180
+    assert BOT.WEB_VER == 182
     assert BOT.AGENTAVENUE_HOW_TO_PLAY_URL == \
         "https://www.youtube.com/watch?v=BrNGWU092Dc"
     sent = []
@@ -250,4 +250,42 @@ def test_turn_in_title_game_end_at_top():
     turn = js.split("getElementById('aaTurn')")[1].split(
         "getElementById('aaMain')")[0]
     assert "aa-end" in turn and "wins!" in turn
-    assert "agentavenue.js?v=2" in html
+    assert "agentavenue.js?v=3" in html
+
+
+def test_npc_replay_frames():
+    # Replay ticks: on_step fires before the first NPC decision and
+    # after each one (recruit the human's offer, then play its own
+    # pair), so the Mini App can tick through instead of jump-cutting.
+    import copy
+    g = make_game()
+    g["current"] = 0
+    g["players"][1]["npc"] = True
+    g["players"][0]["hand"] = [card("enforcer"), card("mole"),
+                               card("sentinel"), card("sidekick")]
+    g["players"][1]["hand"] = [card("enforcer"), card("sentinel"),
+                               card("codebreaker"), card("sidekick")]
+    # Human to act: no frames at all.
+    frames = []
+    AA.autoplay_npcs(g, on_step=lambda gg: frames.append(
+        copy.deepcopy(AA.state_for_player(gg, 0))))
+    assert frames == []
+    assert AA.apply_action(g, 0, "play0_1") is None
+    AA.autoplay_npcs(g, rng=random.Random(3),
+                     on_step=lambda gg: frames.append(
+                         copy.deepcopy(AA.state_for_player(gg, 0))))
+    assert len(frames) == 3
+    assert frames[0]["actor"] == 1 and frames[0]["step"] == "choose"
+    assert frames[0]["offered"]["up"]["type"] == "enforcer"
+    assert frames[1]["actor"] == 1 and frames[1]["step"] == "play"
+    assert frames[1]["offered"] is None
+    assert frames[2]["actor"] == 0 and frames[2]["step"] == "choose"
+    assert frames[-1] == AA.state_for_player(g, 0)
+    # Frames are snapshots: later mutation does not reach back.
+    g["players"][0]["pos"] = 99
+    assert frames[0]["players"][0]["pos"] != 99
+    root = Path(__file__).resolve().parents[2]
+    js = (root / "assets/agentavenue/scripts"
+          / "agentavenue.js").read_text()
+    assert "r.npc_replay" in js and "AA_.replaying" in js
+    assert "window.NPC_REPLAY.play" in js

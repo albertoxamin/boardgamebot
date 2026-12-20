@@ -170,7 +170,7 @@ def test_fb0280_card_descriptions_and_hover_enlarge():
     assert ".kn-card:hover,.kn-card:active{transform:scale(2)" in html
     assert ".kn-dest:hover,.kn-dest:active{transform:scale(1.6)" in html
     assert ".kn-carddesc{" in html
-    assert "knarr.js?v=3" in html
+    assert "knarr.js?v=4" in html
 
 
 def test_turn_in_title_game_end_at_top():
@@ -187,3 +187,39 @@ def test_turn_in_title_game_end_at_top():
         "getElementById('knMain')")[0]
     assert "kn-end" in turn and "wins!" in turn
     assert ".kn-end{" in html or ".kn-end" in html
+
+
+def test_npc_replay_frames():
+    # Replay ticks: on_step fires before the first NPC decision and
+    # after each one (recruit/explore, pick/payment, trade/end), so
+    # the Mini App can tick through instead of jump-cutting.
+    import copy
+    g = make_game()
+    g["players"][1]["npc"] = True
+    g["current"] = 0
+    frames = []
+    KN.autoplay_npcs(g, on_step=lambda gg: frames.append(
+        copy.deepcopy(KN.state_for_player(gg, 0))))
+    assert frames == []          # human to act: no frames at all
+    g["current"] = 1
+    # Recruit labels name hand cards: only the actor may see them,
+    # or NPC replay frames would leak the NPC's hand.
+    assert KN.state_for_player(g, 0)["pending_options"] == []
+    assert KN.state_for_player(g, 1)["pending_options"]
+    KN.autoplay_npcs(g, rng=random.Random(3),
+                     on_step=lambda gg: frames.append(
+                         copy.deepcopy(KN.state_for_player(gg, 0))))
+    assert len(frames) >= 3
+    assert frames[0]["current"] == 1
+    assert frames[0]["pending_options"] == []
+    assert frames[-1] == KN.state_for_player(g, 0)
+    assert g["phase"] == "game_end" or g["current"] == 0
+    # Frames are snapshots: later mutation does not reach back.
+    score = frames[0]["players"][1]["score"]
+    g["players"][1]["score"] = score + 99
+    assert frames[0]["players"][1]["score"] == score
+    root = Path(__file__).resolve().parents[2]
+    js = (root / "assets/knarr/scripts/knarr.js").read_text()
+    assert "r.npc_replay" in js and "KN_.replaying" in js
+    assert "window.NPC_REPLAY.play" in js
+    assert "KN_REPLAY_MAX_MS" in js

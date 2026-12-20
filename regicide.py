@@ -541,17 +541,28 @@ def _npc_move(g, idx, ev, rng):
     return err
 
 
-def autoplay_npcs(g, events=None, rng=None):
+def autoplay_npcs(g, events=None, rng=None, on_step=None):
     """FB-0302: play NPC turns by itself until a human must act (or the
     game ends) - same pattern as solstis/knarr/fugu autoplay_npcs.
     Actor: players[jester_player] in phase "jester_next" (pick who goes
     next), else players[current_index] in phases "playing" (play/yield)
     and "discard" (cover the enemy attack). After a kill the same player
     plays again, so an NPC killer keeps going; a Jester target who is
-    human ends the autoplay."""
+    human ends the autoplay.
+
+    Replay ticks (as Spots): when on_step is given it is called with
+    the game once before the first NPC decision (the NPC-to-move
+    frame), then after each distinct decision - play/yield, the
+    discard covering the enemy attack, and every Jester next-player
+    choice, across back-to-back NPCs (co-op: a kill keeps the same
+    NPC going, a Jester can hand straight to another NPC) - so the
+    caller can snapshot the board and the Mini App can tick through
+    the cards landing one by one. The last call sees the final state.
+    on_step must not mutate the game."""
     rng = rng or random
     ev = events if events is not None else []
     guard = 0
+    started = False
     while g.get("phase") in ("playing", "discard", "jester_next") and g.get("players"):
         if g["phase"] == "jester_next":
             idx = g.get("jester_player", g.get("current_index"))
@@ -563,19 +574,32 @@ def autoplay_npcs(g, events=None, rng=None):
         guard += 1
         if guard > 2000:
             break
+        if on_step is not None and not started:
+            started = True
+            on_step(g)  # opening frame: NPC to move, nothing done yet
         err = _npc_move(g, idx, ev, rng)
         if err:
             # Fallbacks: yield a main turn, concede an uncoverable
             # discard, or hand a Jester choice to the current player.
             # If none applies, stop rather than loop or corrupt state.
             if g["phase"] == "playing" and yield_turn(g, idx, ev) is None:
+                if on_step is not None:
+                    on_step(g)
                 continue
             if g["phase"] == "discard" and not g["players"][idx]["hand"] \
                     and discard_cards(g, idx, [], ev) is None:
+                if on_step is not None:
+                    on_step(g)
                 continue
             if g["phase"] == "jester_next" \
                     and jester_next(g, g["current_index"], ev) is None:
+                if on_step is not None:
+                    on_step(g)
                 continue
             ev.append(f"⛔ NPC error: {err}")
+            if on_step is not None:
+                on_step(g)
             break
+        if on_step is not None:
+            on_step(g)
     return None

@@ -1,7 +1,15 @@
 // Regicide Mini App (synced, initData auto-login). Loaded by flip7.html router.
 
 const RG_HOW_TO_PLAY_URL = 'https://youtu.be/l2MhBVsfxr0?si=KjuojBZisaPyrAoT';
-const RG={user_id:0,chat_id:null,board:null,timer:null,init:'',selected:[],prevPlayed:[],prevHand:[],prevEnemyKey:'',prevDamage:0,prevCounts:{},prevAll:null};
+const RG={user_id:0,chat_id:null,board:null,timer:null,init:'',selected:[],prevPlayed:[],prevHand:[],prevEnemyKey:'',prevDamage:0,prevCounts:{},prevAll:null,replaying:false};
+// NPC replay ticks: one NPC turn is ~3 frames (play, then discard to
+// cover the attack; flat 700ms ticks), but co-op chains run longer -
+// a kill keeps the same NPC going, a Jester can hand straight to
+// another NPC, and 3 back-to-back NPCs run a median ~7 frames, past
+// 10. Cap the whole replay at this budget - the shared stepper
+// shrinks the per-frame tick to fit (floor 300ms), keeping every
+// card visible. Tune here.
+const RG_REPLAY_MAX_MS=5600;
 function rgHp(b){let e=b.enemy,max=e?(e.rank==='K'?40:e.rank==='Q'?30:20):0;return max-(b.enemy_damage||0);}
 function rgCounts(b){let c={'g:castle':(b.castle||[]).length,'g:tavern':b.tavern_count,'g:discard':b.discard_count,'g:kills':b.kills,'g:hp':rgHp(b)};
  (b.players||[]).forEach((p,i)=>{c['r:'+i+':hand']=p.hand_count;});return c;}
@@ -37,17 +45,34 @@ async function rgLoad(){
 }
 async function rgSelect(chat_id){RG.chat_id=chat_id; await rgRefresh();
  if(RG.timer)clearInterval(RG.timer); RG.timer=setInterval(rgRefresh,3000);}
-async function rgRefresh(){ if(!RG.chat_id)return;
+async function rgRefresh(){ if(!RG.chat_id||RG.replaying)return; // poll must not stomp a replay
  let r=await rgApi('/api/regicide/game?chat_id='+encodeURIComponent(RG.chat_id)+'&init_data='+encodeURIComponent(RG.init));
  if(r.ok){RG.board=r.game; rgRender();}}
 async function rgMove(action,extra){
+ if(RG.replaying)return; // input locked while the NPC turn ticks through
  let body=Object.assign({chat_id:RG.chat_id,action:action,init_data:RG.init},extra||{});
  let r=await rgApi('/api/regicide/move',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
- if(r.events)r.events.forEach(e=>rgLog(e)); if(r.error)rgLog('⛔ '+r.error);
+ if(r.error)rgLog('⛔ '+r.error);
+ if(r.game&&r.npc_replay&&r.npc_replay.length>2){
+  // Events log after the replay: the log would spoil the very plays,
+  // discards and Jester choices the ticks are showing.
+  rgReplay(r.npc_replay,r.game,r.events||[]);return;}
+ if(r.events)r.events.forEach(e=>rgLog(e));
  if(r.game){RG.board=r.game; RG.selected=[]; rgRender();}}
+// NPC replay ticks: shared stepper (assets/shared/scripts/
+// npc-replay.js) ticks through the server's board snapshots of the
+// NPC turn; RG.replaying locks input and suppresses the poll.
+function rgReplay(frames,finalBoard,events){
+ window.NPC_REPLAY.play(frames,finalBoard,{
+  setBoard:b=>{RG.board=b;},
+  render:rgRender,
+  maxTotalMs:RG_REPLAY_MAX_MS,
+  onStart:()=>{RG.replaying=true;RG.selected=[];},
+  onDone:()=>{RG.replaying=false;RG.selected=[];
+   (events||[]).forEach(e=>rgLog(e));}});}
 function rgRender(){let b=RG.board; if(!b)return;
  let old=RG.prevAll,oldCounts=old&&old.counts||{};
- RG.spectating=b.is_player===false&&!((b.players[b.current_index]||{}).npc);
+ RG.spectating=b.is_player===false&&(RG.replaying||!((b.players[b.current_index]||{}).npc));
  let e=b.enemy, atk=e?(e.rank==='K'?20:e.rank==='Q'?15:10):0, hp=e?(e.rank==='K'?40:e.rank==='Q'?30:20):0;
  let enemyKey=e?e.rank+e.suit:'';
  let enemyAnim=enemyKey!==RG.prevEnemyKey?'card-in':(e&&b.enemy_damage>RG.prevDamage?'hit-shake':'');
@@ -71,11 +96,15 @@ function rgRender(){let b=RG.board; if(!b)return;
   : '<b>My hand ('+hand.length+'/'+b.hand_limit+')</b><div class="pile">'
   + hand.map((c,i)=>rgCard(c, RG.selected.includes(i), newHand.has(i)?'card-in':'')).join('') + '</div>';
  mh.querySelectorAll('.rcimg').forEach(el=>el.addEventListener('click',()=>{
+   if(RG.replaying)return;
    let i=hand.findIndex(c=>c.suit===el.dataset.suit&&c.rank===el.dataset.rank);
    if(RG.selected.includes(i)) RG.selected=RG.selected.filter(x=>x!==i); else RG.selected.push(i); rgRenderHandOnly();}));
  rgPreview();
- let cur=b.players[b.current_index]; let myTurn=(b.phase==='playing'&&cur&&(cur.user_id===RG.user_id||cur.npc));
- let myDiscard=(b.phase==='discard'&&b.players[b.current_index]&&(b.players[b.current_index].user_id===RG.user_id||b.players[b.current_index].npc));
+ let cur=b.players[b.current_index];
+ // Frames say the NPC is to act (a human may play its seat); the
+ // replay locks input until it settles.
+ let myTurn=(b.phase==='playing'&&cur&&(cur.user_id===RG.user_id||cur.npc)&&!RG.replaying);
+ let myDiscard=(b.phase==='discard'&&b.players[b.current_index]&&(b.players[b.current_index].user_id===RG.user_id||b.players[b.current_index].npc)&&!RG.replaying);
  let emptyDiscard=myDiscard&&!hand.length;
  document.getElementById('rgDiscard').textContent=emptyDiscard?'🏳 Concede loss':'🗑 Discard selected';
  document.getElementById('rgPlay').classList.toggle('hidden',!myTurn);
@@ -83,9 +112,11 @@ function rgRender(){let b=RG.board; if(!b)return;
  document.getElementById('rgDiscard').classList.toggle('hidden',!myDiscard);
  document.getElementById('rgStart').classList.toggle('hidden',!(b.phase==='lobby'&&b.players.some(p=>p.user_id===RG.user_id)));
  document.getElementById('rgHowTo').classList.toggle('hidden', b.phase !== 'lobby');
- document.getElementById('rgRematch').classList.toggle('hidden',!((b.phase==='won'||b.phase==='lost')));
+ document.getElementById('rgRematch').classList.toggle('hidden',!((b.phase==='won'||b.phase==='lost')&&!RG.replaying));
  let t=document.getElementById('rgTurn'),ab=document.getElementById('rgActions'); ab.innerHTML='';
- if(b.phase==='playing') t.textContent=myTurn?'👉 Your turn - select card(s) and Play, or Yield':'👉 '+b.players[b.current_index].name+"'s turn";
+ if(RG.replaying){let actor=b.players[b.phase==='jester_next'?b.jester_player:b.current_index];
+  t.textContent=((actor&&actor.npc)?actor.name:'🤖 NPC')+' is playing… tap to skip';}
+ else if(b.phase==='playing') t.textContent=myTurn?'👉 Your turn - select card(s) and Play, or Yield':'👉 '+b.players[b.current_index].name+"'s turn";
  else if(b.phase==='discard') t.textContent=emptyDiscard?'💀 No cards left to cover the attack - concede the loss':(myDiscard? '💥 Discard ≥'+b.discard_needed+' (done '+b.discard_total+') - select card(s), then Discard' : '💥 '+b.players[b.current_index].name+' is discarding');
  else if(b.phase==='jester_next'){t.textContent='🎯 Pick who goes next:';
    b.players.forEach((p,i)=>{let btn=document.createElement('button');btn.className='targetbtn';btn.textContent='➡️ '+p.name;btn.addEventListener('click',()=>rgMove('jester_next',{target_index:i}));ab.appendChild(btn);});}

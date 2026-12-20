@@ -277,6 +277,33 @@ def test_npc_autoplay_full_games_finish():
         assert g["phase"] in ("won", "lost")
 
 
+def test_npc_replay_frames_on_step():
+    # Replay ticks: on_step fires before the first NPC decision and
+    # after each one (play, then the discard covering the attack -
+    # and on through kills/Jester choices/back-to-back NPCs), so the
+    # Mini App can tick through them; no frame when a human is to act.
+    import copy
+    g = _rg_npc_game(2, seed=3)  # NPC first, human second
+    frames = []
+    R.autoplay_npcs(g, [], rng=random.Random(1),
+                    on_step=lambda gg: frames.append(copy.deepcopy(gg)))
+    assert len(frames) == 3
+    # Opening frame: NPC to act, nothing played yet.
+    assert _rg_actor_is_npc(frames[0]) and frames[0]["phase"] == "playing"
+    assert not frames[0]["played"]
+    # Then its play (enemy attack to cover), then the final state.
+    assert frames[1]["phase"] == "discard" and frames[1]["current_index"] == 0
+    assert frames[-1] == g and not _rg_actor_is_npc(frames[-1])
+    assert frames[-1]["current_index"] == 1
+    # Frames are snapshots: later mutation does not rewrite them.
+    g["played"].append({"rank": "2", "suit": "♠"})
+    assert not frames[0]["played"]
+    # Human to act: autoplay is a no-op and emits no opening frame.
+    frames.clear()
+    R.autoplay_npcs(g, [], rng=random.Random(1),
+                    on_step=lambda gg: frames.append(copy.deepcopy(gg)))
+    assert frames == []
+
 
 if __name__ == "__main__":
     for name, fn in sorted(list(globals().items())):

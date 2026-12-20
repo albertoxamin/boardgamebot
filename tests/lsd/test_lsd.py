@@ -211,3 +211,34 @@ def test_lobby_has_how_to_play_button():
     html = open(os.path.join(ROOT, "assets", "shared", "flip7.html")).read()
     assert 'id="lsdHowTo"' in html
     assert "🎥 How to play" in html
+
+
+def test_npc_replay_frames_step_each_decision():
+    # NPC replay ticks: on_step fires once before the first NPC
+    # decision (opening frame) and after each decision (buy / roll /
+    # choices / end); no frame at all when a human is to act.
+    import copy
+
+    g = mk(2, seed=7)
+    g["players"][1]["npc"] = True
+    g["current_index"] = 1
+    frames = []
+    ev = []
+    L.autoplay_npcs(g, ev, rng=random.Random(7),
+                    on_step=lambda gg: frames.append(copy.deepcopy(gg)))
+    # Opening + buy + roll + end at minimum (pending choices add more).
+    assert len(frames) >= 4, ev
+    first = frames[0]
+    assert L.actor_index(first) == 1
+    assert first["players"][1].get("npc")
+    assert not first["turn"]["bought"] and not first["turn"]["rolled"]
+    # Snapshots: the opening frame still shows the pre-turn market.
+    assert len(first["market"]) == 5
+    # Last frame is the final state; control is back with the human.
+    assert frames[-1] == g
+    assert g["phase"] == "game_end" or L.actor_index(g) == 0
+    if g["phase"] == "playing":
+        frames2 = []
+        L.autoplay_npcs(g, [], rng=random.Random(1),
+                        on_step=frames2.append)
+        assert frames2 == []

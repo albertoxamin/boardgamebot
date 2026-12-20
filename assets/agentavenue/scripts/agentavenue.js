@@ -1,5 +1,6 @@
 const AA_ = {chat_id: null, init: '', board: null, timer: null,
-  pending: false, retry: null, sig: '', selUp: null, discardMode: false};
+  pending: false, retry: null, sig: '', selUp: null, discardMode: false,
+  replaying: false};
 // FB-0279: tutorial Annalisa linked for the 🎥 How to play button.
 const AA_HOW_TO_PLAY_URL = 'https://www.youtube.com/watch?v=BrNGWU092Dc';
 // Row of each agent type in the BGA agents sheet (6 cols x 8 rows);
@@ -33,7 +34,10 @@ function aaChatId(raw) {
 function aaOption(b, id) {
   return (b.pending_options || []).find(o => o.id === id && o.enabled !== false);
 }
-function aaCan(b, id) { return !!(b.can_act && aaOption(b, id)); }
+// Frames say the NPC is to act (a human may play its seat, so
+// can_act is true); while a replay ticks through, input is locked.
+function aaCanAct(b) { return !!(b.can_act && !AA_.replaying); }
+function aaCan(b, id) { return !!(aaCanAct(b) && aaOption(b, id)); }
 
 function aaCard(card, act, cls, handIdx) {
   // card null = face-down back.
@@ -66,7 +70,7 @@ function aaBoard(b) {
   // Offered pair + deck, in the middle of the table.
   html += '<div class="aa-offer">';
   if (b.offered) {
-    const choose = b.step === 'choose' && b.can_act;
+    const choose = b.step === 'choose' && aaCanAct(b);
     html += '<div class="aa-offerslot"><div class="aa-offerlabel">face up</div>' +
       aaCard(b.offered.up, choose ? 'choose_up' : '',
         choose ? 'aa-target' : '') + '</div>';
@@ -97,7 +101,7 @@ function aaPlayer(b, p, i) {
     : '<div class="aa-line">No agents recruited yet</div>';
   let hand = '';
   if (me && b.phase === 'play') {
-    const myTurn = b.can_act && b.step === 'play';
+    const myTurn = aaCanAct(b) && b.step === 'play';
     hand = '<div class="aa-section">🖐 Your hand' +
       (myTurn
         ? (AA_.discardMode
@@ -127,14 +131,19 @@ function aaPlayer(b, p, i) {
 function aaRender(force) {
   const b = AA_.board;
   if (!b) return;
-  const sig = JSON.stringify(b) + '|' + AA_.selUp + '|' + AA_.discardMode;
+  const sig = JSON.stringify(b) + '|' + AA_.selUp + '|' +
+    AA_.discardMode + '|' + AA_.replaying;
   if (!force && sig === AA_.sig) return;
   AA_.sig = sig;
-  const actor = (b.players[b.actor] || {}).name || '';
+  const actorP = b.players[b.actor] || {};
+  const actor = actorP.name || '';
+  const npcName = actorP.npc ? actor : 'NPC';
   // Turn rides on the page title; board top is for game end only.
   const h1 = document.querySelector('h1');
-  if (h1) h1.textContent = '🕵️ Agent Avenue' + (b.phase === 'play'
-    ? (b.can_act
+  if (h1) h1.textContent = '🕵️ Agent Avenue' + (AA_.replaying
+    ? ` — 🤖 ${npcName} is playing… tap to skip`
+    : b.phase === 'play'
+    ? (aaCanAct(b)
       ? (b.step === 'choose' ? ' — ▶️ recruit one'
         : ' — ▶️ your turn')
       : ` — ⏳ ${actor} to move`)
@@ -154,9 +163,12 @@ function aaRender(force) {
       'win, 3 Daredevils lose.</p>';
   } else if (b.phase === 'game_end') {
     html = '';  // result banner is at the top (aaTurn)
+  } else if (AA_.replaying) {
+    html = '<p>🤖 ' + escapeHtml(npcName) +
+      ' is playing… tap to skip</p>';
   } else if (!b.is_player) {
     html = '<p class="lobby-note">👁 Spectating — view only (join in Telegram to play)</p>';
-  } else if (!b.can_act) {
+  } else if (!aaCanAct(b)) {
     html = '<p>Waiting for the other spy…</p>';
   } else if (b.step === 'choose') {
     html = '<p class="aa-hint">Tap the face-up or the face-down card ' +
@@ -190,12 +202,13 @@ function aaRender(force) {
   if (lobby && b.is_player && (b.players || []).length < 2) show('aaNpc');
   else hide('aaNpc');
   if (lobby && b.is_player) show('aaStart'); else hide('aaStart');
-  if (b.phase === 'game_end') show('aaRematch'); else hide('aaRematch');
+  if (b.phase === 'game_end' && !AA_.replaying) show('aaRematch');
+  else hide('aaRematch');
   if (lobby) show('aaHowTo'); else hide('aaHowTo');
 }
 
 async function aaMove(action, extra) {
-  if (AA_.pending) return;
+  if (AA_.pending || AA_.replaying) return; // locked while NPC ticks
   AA_.pending = true;
   const body = Object.assign({chat_id: AA_.chat_id, action: action,
     init_data: AA_.init}, extra || {});
@@ -207,11 +220,27 @@ async function aaMove(action, extra) {
   } catch (e) { AA_.pending = false; aaLog('⛔ move failed'); return; }
   AA_.pending = false;
   if (r.error) aaLog('⛔ ' + r.error);
+  if (r.game && r.npc_replay && r.npc_replay.length > 2) {
+    aaReplay(r.npc_replay, r.game); return;
+  }
   if (r.game || r.board) { AA_.board = r.game || r.board; aaRender(); }
   else aaRefresh();
 }
+// NPC replay ticks: shared stepper (assets/shared/scripts/
+// npc-replay.js) ticks through the server's board snapshots of the
+// NPC decisions (recruit, then its own pair: 3-4 frames at the flat
+// 700ms tick); AA_.replaying locks input and suppresses the poll.
+// The board log is part of each frame, so it narrates as it ticks.
+function aaReplay(frames, finalBoard) {
+  window.NPC_REPLAY.play(frames, finalBoard, {
+    setBoard: b => { AA_.board = b; },
+    render: aaRender,
+    onStart: () => { AA_.replaying = true; AA_.selUp = null;
+      AA_.discardMode = false; },
+    onDone: () => { AA_.replaying = false; }});
+}
 async function aaRefresh() {
-  if (!AA_.chat_id) return;
+  if (!AA_.chat_id || AA_.replaying) return; // poll must not stomp a replay
   const q = '?chat_id=' + encodeURIComponent(AA_.chat_id) +
     '&init_data=' + encodeURIComponent(AA_.init);
   let r;
@@ -273,7 +302,7 @@ async function aaLoad() {
 }
 function aaHandTap(j) {
   const b = AA_.board;
-  if (!b || !b.can_act || b.step !== 'play') return;
+  if (!b || !aaCanAct(b) || b.step !== 'play') return;
   if (AA_.discardMode) {
     AA_.discardMode = false;
     AA_.selUp = null;

@@ -1,4 +1,10 @@
-const TDG = {user_id: 0, chat_id: null, board: null, timer: null, init: '', webVer: null, newVer: false, verAt: 0};
+const TDG = {user_id: 0, chat_id: null, board: null, timer: null, init: '', webVer: null, newVer: false, verAt: 0, replaying: false};
+// NPC replay ticks: one NPC pick is usually 2-4 frames (pick +
+// destination/choice), but a sell chain answers one pending per ware
+// (up to 6) plus pick/destination - ~10 frames. Cap the whole replay
+// at this budget - the shared stepper shrinks the per-frame tick to
+// fit (floor 300ms). Tune here.
+const TD_REPLAY_MAX_MS = 5600;
 const TD_HOW_TO_PLAY_URL = 'https://youtu.be/fOsKvq0FlaU?si=O9RLwyu3qvbCV7QT';
 
 async function tdCheckVer() {
@@ -64,20 +70,42 @@ async function tdSelect(chat_id) {
   TDG.timer = setInterval(tdRefresh, 3000);
 }
 async function tdRefresh() {
-  if (!TDG.chat_id) return;
+  if (!TDG.chat_id || TDG.replaying) return; // poll must not stomp a replay
   tdCheckVer();
   const q = '?chat_id=' + encodeURIComponent(TDG.chat_id) + '&init_data=' + encodeURIComponent(TDG.init);
   const r = await tdApi('/api/tokaidoduo/game' + q);
   if (r.game) { TDG.board = r.game; tdRender(); }
 }
 async function tdMove(action, extra) {
+  if (TDG.replaying) return; // input locked while the NPC turn ticks through
   const body = Object.assign({chat_id: TDG.chat_id, action: action, init_data: TDG.init}, extra || {});
   const r = await tdApi('/api/tokaidoduo/move', {
     method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)
   });
-  if (r.events) r.events.forEach(e => tdLog(e));
   if (r.error) tdLog('⛔ ' + r.error);
+  if (r.game && r.npc_replay && r.npc_replay.length > 2) {
+    // Events log after the replay: the log would spoil the very
+    // moves the ticks are showing.
+    tdReplay(r.npc_replay, r.game, r.events || []);
+    return;
+  }
+  if (r.events) r.events.forEach(e => tdLog(e));
   if (r.game) { TDG.board = r.game; tdRender(); }
+}
+// NPC replay ticks: shared stepper (assets/shared/scripts/
+// npc-replay.js) ticks through the server's board snapshots of the
+// NPC turn; TDG.replaying locks input and suppresses the poll.
+function tdReplay(frames, finalBoard, events) {
+  window.NPC_REPLAY.play(frames, finalBoard, {
+    setBoard: b => { TDG.board = b; },
+    render: tdRender,
+    maxTotalMs: TD_REPLAY_MAX_MS,
+    onStart: () => { TDG.replaying = true; },
+    onDone: () => {
+      TDG.replaying = false;
+      events.forEach(e => tdLog(e));
+    }
+  });
 }
 function tdStationPos(g, i) {
   // FB-0042: the Pilgrim meeple must sit exactly on the drawn station
@@ -384,13 +412,19 @@ function tdRender() {
   const dice = ['pilgrim', 'merchant', 'artist'].map(ch =>
     (g.char_emoji[ch] || '') + ' ' + (g.dice[ch] !== undefined ? g.dice[ch] : '?') +
     (g.dice_taken.includes(ch) ? ' ✓' : '')).join(' · ');
-  turn.innerHTML = g.phase === 'game_end'
+  // Frames say the NPC is to act (can_act is true: a human may play
+  // its seat); the replay locks input until it settles.
+  const canAct = g.can_act && !TDG.replaying;
+  const actorP = (g.actor !== null && g.actor !== undefined) ? g.players[g.actor] : null;
+  turn.innerHTML = TDG.replaying
+    ? '🤖 ' + escapeHtml(actorP ? actorP.name : 'NPC') + ' is playing… tap to skip · ' + names
+    : g.phase === 'game_end'
     ? '🏆 ' + (g.winner === null ? 'Shared victory!' :
         escapeHtml((g.players[g.winner] || {}).name || 'Winner')) + ' wins! · ' + names
     : '🗾 Round ' + g.round + ' · 🎲 ' + dice + ' · ' + names +
-      (g.can_act ? ' · <b>your move</b>' : '');
+      (canAct ? ' · <b>your move</b>' : '');
   if (TDG.newVer) turn.innerHTML += ' · 🔄 <b>New version — reopen the Mini App</b>';
-  if (g.phase === 'game_end') rematch.classList.remove('hidden');
+  if (g.phase === 'game_end' && !TDG.replaying) rematch.classList.remove('hidden');
   let html = '<div class="tdboard">';
   // meeples: pilgrim on the ring, merchant on towns, artist in zones.
   // FB-0024: when a Merchant or a Pilgrim is at a boutique, its marker
@@ -459,7 +493,7 @@ function tdRender() {
   // FB-0015: tap the board to move — when a move choice is pending,
   // highlight every legal destination on the board (station, town or
   // zone) so the player can tap it instead of hunting for the button.
-  if (g.pending && g.can_act) {
+  if (g.pending && canAct) {
     (g.options || []).forEach(o => {
       let pos = null;
       if (g.pending.kind === 'pilgrim_wave' && o.station !== undefined && o.station !== null) pos = tdStationPos(g, o.station);
@@ -523,8 +557,15 @@ function tdRender() {
   }));
   // actions
   if (g.phase === 'game_end') return;
-  if (g.pending) {
-    if (g.can_act && board.querySelector('[data-tap]')) {
+  if (g.pending && TDG.replaying) {
+    // The NPC is answering its own choice; show who, no buttons.
+    const hint = document.createElement('div');
+    hint.className = 'small';
+    hint.textContent = '⏳ ' + ((g.players[g.pending.by] || {}).name || '🤖 NPC') +
+      ' to choose… 🤖 NPC is playing… tap to skip';
+    actions.appendChild(hint);
+  } else if (g.pending) {
+    if (canAct && board.querySelector('[data-tap]')) {
       const hint = document.createElement('div');
       hint.className = 'small';
       hint.textContent = '👆 Tap a glowing spot on the board — or use a button below.';
@@ -540,7 +581,7 @@ function tdRender() {
     });
     // FB-0030: while the meeple has not moved yet, offer to cancel the
     // die pick — the die goes back in the pool and the player picks again.
-    if (g.can_act && TD_CANCELLABLE.includes(g.pending.kind)) {
+    if (canAct && TD_CANCELLABLE.includes(g.pending.kind)) {
       const c = document.createElement('button');
       c.type = 'button';
       c.className = 'stay';
@@ -548,7 +589,7 @@ function tdRender() {
       c.addEventListener('click', () => tdMove('cancel', {}));
       actions.appendChild(c);
     }
-  } else if (g.can_act) {
+  } else if (canAct) {
     (g.legal.dice || []).forEach(ch => {
       const b = document.createElement('button');
       b.type = 'button';

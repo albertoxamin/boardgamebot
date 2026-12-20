@@ -2,7 +2,14 @@
 
 const AZ_HOW_TO_PLAY_URL = 'https://youtu.be/byHjDCxF5WU?si=aTYP9yfTQMTcqRXY';
 const AZ = {user_id: 0, chat_id: null, board: null, timer: null, init: '',
-            pick: null, pickKey: ''};
+            pick: null, pickKey: '', replaying: false};
+// NPC replay ticks: one NPC turn is 3 frames (to-move, drafted,
+// placed) at flat 700ms ticks, but back-to-back NPCs and a
+// round-ending placement (placed / wall-tiled / next round dealt,
+// then the NPC may draft again) run to ~7 frames in 2p and ~15 in
+// 4p. Cap the whole replay at this budget - the shared stepper
+// shrinks the per-frame tick to fit (floor 300ms). Tune here.
+const AZ_REPLAY_MAX_MS = 5600;
 const AZ_TILE_SRC = {
   blue: '/assets/azul/images/azul_assets/img/blue.svg',
   yellow: '/assets/azul/images/azul_assets/img/yellow.svg',
@@ -53,19 +60,39 @@ async function azSelect(chat_id) {
   AZ.timer = setInterval(azRefresh, 3000);
 }
 async function azRefresh() {
-  if (!AZ.chat_id) return;
+  if (!AZ.chat_id || AZ.replaying) return; // poll must not stomp a replay
   const q = '?chat_id=' + encodeURIComponent(AZ.chat_id) + '&init_data=' + encodeURIComponent(AZ.init);
   const r = await azApi('/api/azul/game' + q);
   if (r.game) { AZ.board = r.game; azRender(); }
 }
 async function azMove(action, extra) {
+  if (AZ.replaying) return; // input locked while the NPC turn ticks through
   const body = Object.assign({chat_id: AZ.chat_id, action: action, init_data: AZ.init}, extra || {});
   const r = await azApi('/api/azul/move', {
     method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)
   });
-  if (r.events) r.events.forEach(e => azLog(e));
   if (r.error) azLog('⛔ ' + r.error);
+  if (r.game && r.npc_replay && r.npc_replay.length > 2) {
+    // Events log after the replay: the log would spoil the very
+    // draft/placement the ticks are showing.
+    azReplay(r.npc_replay, r.game, r.events || []);
+    return;
+  }
+  if (r.events) r.events.forEach(e => azLog(e));
   if (r.game) { AZ.board = r.game; azRender(); }
+}
+// NPC replay ticks: shared stepper (assets/shared/scripts/
+// npc-replay.js) ticks through the server's board snapshots of the
+// NPC turn; AZ.replaying locks input and suppresses the poll.
+function azReplay(frames, finalBoard, events) {
+  window.NPC_REPLAY.play(frames, finalBoard, {
+    setBoard: b => { AZ.board = b; },
+    render: azRender,
+    maxTotalMs: AZ_REPLAY_MAX_MS,
+    onStart: () => { AZ.replaying = true; AZ.pick = null; },
+    onDone: () => { AZ.replaying = false;
+                    (events || []).forEach(e => azLog(e)); }
+  });
 }
 function azTile(t) {
   if (!t) return '';
@@ -144,7 +171,11 @@ function azPlayer(p, b, idx) {
   // board — not only when its user_id is yours. FB-0161: on the NPC's
   // turn the "tap a highlighted line" hint showed but no line was
   // highlighted, because the NPC's user_id never matches the viewer.
-  const placing = b.can_act && b.pending && idx === b.current;
+  // During an NPC replay the frames say the NPC is to act (can_act
+  // set, pending held) but the NPC is placing by itself: no ghost
+  // rows and no tap zones - the picked tiles show in the hint line
+  // and land on the pattern line next frame.
+  const placing = b.can_act && b.pending && idx === b.current && !AZ.replaying;
   if (placing) {
     const pend = b.pending;
     const rows = pend.rows || [];
@@ -196,9 +227,8 @@ function azRender() {
     banner.classList.add('hidden');
     board.innerHTML = '<div class="table azlobby lobby-note">Join, then anyone taps Start.</div>' +
       b.players.map(p => '<div class="azplayer"><div class="azhead">' + escapeHtml(p.name) + '</div></div>').join('');
-    if (!b.is_player) join.classList.remove('hidden');
-    start.classList.remove('hidden');
-    howto.classList.remove('hidden');
+    if (!b.is_player && !AZ.replaying) join.classList.remove('hidden');
+    if (!AZ.replaying) { start.classList.remove('hidden'); howto.classList.remove('hidden'); }
     return;
   }
   const head = '🔷 Round ' + b.round + ' · bag ' + b.bag + ' · lid ' + b.lid +
@@ -211,7 +241,7 @@ function azRender() {
     banner.textContent = '🏆 ' + winNames.join(' & ') +
       (winNames.length === 1 ? ' wins the game!' : ' win the game!');
     board.innerHTML = b.players.map((p, i) => azPlayer(p, b, i)).join('');
-    rematch.classList.remove('hidden');
+    if (!AZ.replaying) rematch.classList.remove('hidden');
     return;
   }
   const cur = b.players[b.current];
@@ -221,15 +251,20 @@ function azRender() {
   // hard to miss; the TURNO badge on the current board remains.
   turn.textContent = head;
   banner.classList.add('hidden');
-  const mine = !!(cur && cur.user_id === AZ.user_id);
+  const mine = !!(cur && cur.user_id === AZ.user_id) && !AZ.replaying;
   if (h1) {
-    h1.textContent = '🔷 Azul — ' + (mine ? '👉 Your turn!'
+    // Replay frames say the NPC is to act (a human may play its
+    // seat); the title names the NPC instead of offering the turn.
+    h1.textContent = AZ.replaying
+      ? '🔷 Azul — ' + ((cur && cur.npc) ? cur.name : '🤖 NPC') +
+        ' is playing… tap to skip'
+      : '🔷 Azul — ' + (mine ? '👉 Your turn!'
       : cur ? '⏳ ' + cur.name + "'s turn" +
               (cur.npc && b.can_act ? ' — you play for them' : '')
       : '⏳ Waiting…');
     h1.classList.toggle('azmyturn', mine);
   }
-  const picking = b.can_act && !b.pending;
+  const picking = b.can_act && !b.pending && !AZ.replaying;
   const facs = b.factories.map(f => {
     const avail = azPickColors(b, 'factory', f.index);
     const sel = picking && AZ.pick && AZ.pick.source === 'factory' && AZ.pick.index === f.index;
@@ -250,13 +285,20 @@ function azRender() {
   board.innerHTML = '<div class="table aztable"><div class="small">FACTORIES</div><div>' + (facs || '<span class="small">empty</span>') +
     '</div><div class="small" style="margin-top:8px">CENTER</div>' + centerHtml + '</div>' +
     b.players.map((p, i) => azPlayer(p, b, i)).join('');
-  if (b.can_act && b.pending) {
+  if (AZ.replaying && b.pending) {
+    // The NPC drafted these tiles and is placing them itself; show
+    // who picked what, no tap hint and no ghost rows.
+    opts.innerHTML = '<div class="small">' +
+      escapeHtml(cur ? cur.name : '🤖 NPC') + ' picked: ' +
+      b.pending.tiles.map(azTile).join('') +
+      (b.pending.marker ? azTile('first') : '') + ' — placing…</div>';
+  } else if (b.can_act && b.pending && !AZ.replaying) {
     // No Line/Floor buttons: tap a highlighted line (or the floor line)
     // on your own board — the ghosts show where the tiles land.
     opts.innerHTML = '<div class="small">Picked: ' + b.pending.tiles.map(azTile).join('') +
       (b.pending.marker ? azTile('first') : '') +
       ' — tap a highlighted line on your board, or the floor line.</div>';
-  } else if (b.can_act) {
+  } else if (b.can_act && !AZ.replaying) {
     if (AZ.pick) {
       opts.innerHTML = '<div class="small">Tap a tile in the highlighted ' +
         escapeHtml(azSourceLabel(AZ.pick.source, AZ.pick.index)) +
@@ -269,12 +311,14 @@ function azRender() {
 (function azStart() {
   if (!document.getElementById('azBoard')) return;
   document.getElementById('azOpts').addEventListener('click', e => {
+    if (AZ.replaying) return;
     const clear = e.target.closest('[data-az-clear]');
     if (clear) { AZ.pick = null; azRender(); return; }
     const btn = e.target.closest('[data-az-act]');
     if (btn && btn.dataset.azAct === 'place') azMove('place', {row: parseInt(btn.dataset.azRow, 10)});
   });
   document.getElementById('azBoard').addEventListener('click', e => {
+    if (AZ.replaying) return; // the skipping tap is the stepper's
     // Tap a highlighted pattern line / floor line on your board to place.
     const row = e.target.closest('[data-az-row]');
     if (row) {

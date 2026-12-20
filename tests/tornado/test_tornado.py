@@ -457,6 +457,38 @@ def test_npc_waits_when_no_legal_play():
     assert g["players"][1]["hand"] == []
 
 
+def test_npc_replay_frames_tick_through_back_to_back_npcs():
+    # Replay ticks: on_step fires before the first NPC action and
+    # after each NPC turn across back-to-back NPCs, never on a human
+    # turn; the last frame is the settled state.
+    import copy
+    g = mk(3, boats=[0, 1, 2])  # turn order [1, 2, 0]
+    assert g["turn_order"] == [1, 2, 0]
+    g["players"][1]["npc"] = True
+    g["players"][2]["npc"] = True
+    frames = []
+    ev = []
+    TS.autoplay_npcs(g, ev,
+                     on_step=lambda gg: frames.append(copy.deepcopy(gg)))
+    # Opening frame plus one per NPC play/wait.
+    assert len(frames) == 3, len(frames)
+    assert frames[0]["turn_order"][frames[0]["current_index"]] == 1
+    assert frames[0]["players"][1]["pos"] == 0  # nothing done yet
+    assert frames[1]["players"][1]["pos"] > 0  # first NPC moved
+    assert frames[-1] == g
+    assert g["turn_order"][g["current_index"]] == 0  # back to the human
+    # Human to act: nothing to tick.
+    human_frames = []
+    TS.autoplay_npcs(g, ev,
+                     on_step=lambda gg: human_frames.append(
+                         copy.deepcopy(gg)))
+    assert human_frames == []
+    # Frames are snapshots: later mutation does not reach them.
+    settled_pos = frames[-1]["players"][1]["pos"]
+    g["players"][1]["pos"] = 99
+    assert frames[-1]["players"][1]["pos"] == settled_pos
+
+
 def test_npc_autoplay_finishes_solo_race():
     # FB-0169: a whole race, human waiting every turn, NPC driving itself.
     g = _solo_game(seed=11)
@@ -514,7 +546,7 @@ def test_api_join_npc_and_miniapp_button():
     html = open(os.path.join(ROOT, "assets", "shared", "flip7.html")).read()
     assert 'id="tsNpc"' in html
     assert "🤖 Add NPC" in html
-    assert "tornado.js?v=6" in html
+    assert "tornado.js?v=7" in html
     bot_src = open(os.path.join(ROOT, "bot.py")).read()
     assert '["ts", "npc"]' in bot_src
     assert "TS.autoplay_npcs(g, ev)" in bot_src
@@ -540,4 +572,4 @@ def test_hand_cards_show_description():
     html = open(os.path.join(ROOT, "assets", "shared", "flip7.html")).read()
     assert ".tscarddesc{" in html
     assert ".tscardwrap{" in html
-    assert "tornado.js?v=6" in html
+    assert "tornado.js?v=7" in html

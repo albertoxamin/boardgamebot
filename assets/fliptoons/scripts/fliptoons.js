@@ -1,7 +1,12 @@
 // Fliptoons Mini App (synced, initData auto-login). Loaded by flip7.html router.
 
 const FT_HOW_TO_PLAY_URL = 'https://youtu.be/BP-DW0KpinA?si=1nrdo7uzt6ANssLd';
-const FLP={user_id:0,chat_id:null,board:null,timer:null,init:'',err:'',prevAll:null};
+const FLP={user_id:0,chat_id:null,board:null,timer:null,init:'',err:'',prevAll:null,replaying:false};
+// NPC replay ticks: one NPC market turn is ~3 frames (flat 700ms
+// ticks), but horse discards, pendings and back-to-back NPCs can run
+// past a dozen. Cap the whole replay at this budget - the shared
+// stepper shrinks the per-frame tick to fit (floor 300ms). Tune here.
+const FLP_REPLAY_MAX_MS=5600;
 function ftCounts(b){let c={};(b.players||[]).forEach((p,i)=>{c['t:'+i+':fame']=p.fame;c['t:'+i+':deck']=p.deck;c['t:'+i+':discarded']=p.discarded;});return c;}
 function ftLog(s){let e=document.getElementById('ftLog');if(e)e.textContent+=s+'\n';}
 function ftApi(path,opts){return fetch(path,opts).then(r=>r.json());}
@@ -32,17 +37,33 @@ async function ftLoad(){
 }
 async function ftSelect(chat_id){FLP.chat_id=chat_id; FLP.err=''; await ftRefresh();
  if(FLP.timer)clearInterval(FLP.timer); FLP.timer=setInterval(ftRefresh,3000);}
-async function ftRefresh(){ if(!FLP.chat_id)return;
+async function ftRefresh(){ if(!FLP.chat_id||FLP.replaying)return; // poll must not stomp a replay
  let r=await ftApi('/api/assets/fliptoons/images/fliptoons/game?chat_id='+encodeURIComponent(FLP.chat_id)+'&init_data='+encodeURIComponent(FLP.init));
  if(r.ok){FLP.board=r.game; FLP.err=''; ftRender();}
  else if(FLP.board){FLP.err=r.error||'game not found'; ftRender();}}
 async function ftMove(action,extra){
+ if(FLP.replaying)return; // input locked while the NPC turn ticks through
  let body=Object.assign({chat_id:FLP.chat_id,action:action,init_data:FLP.init},extra||{});
  let r=await ftApi('/api/assets/fliptoons/images/fliptoons/move',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
- if(r.events)r.events.forEach(e=>ftLog(e));
- FLP.err=r.error||''; if(r.error)ftLog('⛔ '+r.error);
+ FLP.err=r.error||'';
+ if(r.error){if(r.events)r.events.forEach(e=>ftLog(e)); ftLog('⛔ '+r.error);}
+ else if(r.game&&r.npc_replay&&r.npc_replay.length>2){
+  // Events log after the replay: the log would spoil the very
+  // hires/choices the ticks are showing.
+  ftReplay(r.npc_replay,r.game,r.events||[]);return;}
+ else if(r.events)r.events.forEach(e=>ftLog(e));
  if(r.game)FLP.board=r.game;
  if(FLP.board)ftRender();}
+// NPC replay ticks: shared stepper (assets/shared/scripts/
+// npc-replay.js) ticks through the server's board snapshots of the
+// NPC turn; FLP.replaying locks input and suppresses the poll.
+function ftReplay(frames,finalBoard,events){
+ window.NPC_REPLAY.play(frames,finalBoard,{
+  setBoard:b=>{FLP.board=b;},
+  render:ftRender,
+  maxTotalMs:FLP_REPLAY_MAX_MS,
+  onStart:()=>{FLP.replaying=true;},
+  onDone:()=>{FLP.replaying=false;events.forEach(e=>ftLog(e));}});}
 // BGA sprite sheet: 6 columns x 5 rows. Cells 0-4 are the starters in
 // STARTER_NAMES order; toon rank r (1-25) sits at cell r+4 (ostrich=5 .. cow=29).
 const FT_SHEET='/assets/fliptoons/images/fliptoons/fl-toon-cards.webp', FT_BACK='/assets/fliptoons/images/fliptoons/fl-toon-cards-back.webp';
@@ -193,7 +214,7 @@ function ftArt(c){
    '<div class="small" style="margin-top:8px">tap anywhere to dismiss</div>';
   // Hire from inside the zoom when it's this player's market turn.
   let g=FLP.board;
-  if(zslot!=null&&g&&g.can_act&&g.stage==='market'&&!g.pending){
+  if(zslot!=null&&g&&g.can_act&&!FLP.replaying&&g.stage==='market'&&!g.pending){
    let m=(g.market||[]).find(x=>x.slot===parseInt(zslot));
    if(m&&m.card)z.insertAdjacentHTML('beforeend',
     '<button class="hit" data-zhire="'+m.slot+'">Hire ('+m.price+'💰)</button>');
@@ -230,7 +251,9 @@ function ftRender(){
  let t=document.getElementById('ftTurn'), board=document.getElementById('ftBoard');
  let cur=b.actor!=null?b.players[b.actor]:null;
  let isActor=b.actor!=null&&(cur.user_id===FLP.user_id||cur.npc);
- let myMarket=b.can_act&&b.stage==='market'&&!b.pending;
+ // Frames say the NPC is to act (a human may play its seat); the
+ // replay locks input until it settles.
+ let myMarket=b.can_act&&!FLP.replaying&&b.stage==='market'&&!b.pending;
  let parts=[];
  if(b.phase==='lobby'){
   t.textContent='🪑 Lobby - '+b.players.length+'/4 players';
@@ -241,11 +264,13 @@ function ftRender(){
   if(b.winner!=null){let w=b.players[b.winner]; parts.push('<div class="table lobby-note">Winner: <b>'+escapeHtml(w.name)+'</b> with '+w.fame+' fame!</div>');}
   else parts.push('<div class="table lobby-note">It\'s a draw!</div>');
  } else {
-  t.textContent=isActor?(b.pending?'👉 Your choice':(b.stage==='market'?'👉 Your market turn':'⏳ Resolving flips…')):(cur?'👉 '+escapeHtml(cur.name)+'\'s turn':'⏳ Resolving flips…');
+  t.textContent=FLP.replaying?((cur&&cur.npc?cur.name:'🤖 NPC')+' is playing… tap to skip')
+   :isActor?(b.pending?'👉 Your choice':(b.stage==='market'?'👉 Your market turn':'⏳ Resolving flips…')):(cur?'👉 '+escapeHtml(cur.name)+'\'s turn':'⏳ Resolving flips…');
    if(b.pending){
     let pp=b.pending.player!=null?b.players[b.pending.player]:null;
     let mine=pp&&(pp.user_id===FLP.user_id||pp.npc);
-    if(!mine)parts.push('<div class="table"><div class="lobby-note">'+escapeHtml(b.pending.prompt)+
+    // During a replay the pending is read-only: who + prompt, no buttons.
+    if(!mine||FLP.replaying)parts.push('<div class="table"><div class="lobby-note">'+escapeHtml(b.pending.prompt)+
      (pp?' <i>(waiting for '+escapeHtml(pp.name)+')</i>':'')+'</div></div>');
     // mine: prompt + buttons move into that player's seat, below their cards
    }
@@ -260,7 +285,7 @@ function ftRender(){
     (b.critic_holder===i?'<img class="ftbadge" src="/assets/fliptoons/images/fliptoons/fl-critics-choice.webp" title="Critics\' Choice" alt="critics choice">':'');
    // Per-card actions: dismiss on my market turn; pending choose-options pinned
    // under the matching card (skunk/butterfly), leftovers stay below the grid.
-   let minePend=b.pending&&b.pending.player===i&&(p.user_id===FLP.user_id||p.npc);
+   let minePend=b.pending&&b.pending.player===i&&(p.user_id===FLP.user_id||p.npc)&&!FLP.replaying;
    let act=null;
    if(i===b.actor&&myMarket)act={dis:true};
    if(minePend){act=act||{};act.opt={};b.pending.options.forEach(o=>{act.opt[String(o.v)]=o;});}
@@ -277,11 +302,11 @@ function ftRender(){
  if(FLP.err)parts.unshift('<div class="table lobby-note">⛔ '+escapeHtml(FLP.err)+'</div>');
  board.innerHTML=parts.join('');
  ftFit(board);
- document.getElementById('ftJoin').classList.toggle('hidden',!(b.phase==='lobby'&&!b.is_player));
- document.getElementById('ftStart').classList.toggle('hidden',!(b.phase==='lobby'&&b.is_player));
+ document.getElementById('ftJoin').classList.toggle('hidden',!(b.phase==='lobby'&&!b.is_player&&!FLP.replaying));
+ document.getElementById('ftStart').classList.toggle('hidden',!(b.phase==='lobby'&&b.is_player&&!FLP.replaying));
  document.getElementById('ftHowTo').classList.toggle('hidden', b.phase !== 'lobby');
  document.getElementById('ftSkip').classList.toggle('hidden',!myMarket);
- document.getElementById('ftRematch').classList.toggle('hidden',!(b.phase==='game_end'));
+ document.getElementById('ftRematch').classList.toggle('hidden',!(b.phase==='game_end'&&!FLP.replaying));
  board.querySelectorAll('[data-hire]').forEach(el=>el.addEventListener('click',()=>ftMove('hire',{slot:parseInt(el.dataset.hire)})));
  board.querySelectorAll('[data-zoom]').forEach(el=>el.addEventListener('click',()=>ftZoom(el.dataset.zoom,el.dataset.zslot)));
  board.querySelectorAll('[data-choose]').forEach(el=>el.addEventListener('click',()=>ftMove('choose',{choice:el.dataset.choose})));

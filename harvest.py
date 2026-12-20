@@ -2116,20 +2116,39 @@ def npc_move(g, events=None, rng=None):
     return err
 
 
-def autoplay_npcs(g, events=None, rng=None):
+def autoplay_npcs(g, events=None, rng=None, on_step=None):
     """FB-0230: keep playing NPC steps until a human must act (or the
-    game ends) — same pattern as fugu/cafebaras autoplay_npcs."""
+    game ends) — same pattern as fugu/cafebaras autoplay_npcs.
+
+    Replay ticks (as Spots): when on_step is given it is called with
+    the game once before the first NPC step (the NPC-to-move frame,
+    only when an NPC is actually about to act), then after each
+    distinct NPC step npc_move makes - a setup choice, a sunrise
+    pick, a wheelbarrow placement, and every pending choice answered
+    (fields plant/tend/harvest sub-choices, buy-seed, workshop build,
+    farmhouse/Rose sunrise choices) - so the caller can snapshot the
+    board and the Mini App can tick through the sunrise/farm steps
+    instead of seeing the turn land instantly. Steps that end a
+    round or hand over to Mayor Gairy land in the same frame as the
+    action that triggered them. The last call sees the final state.
+    on_step must not mutate the game."""
     guard = 0
+    started = False
     while g.get("phase") in ("setup", "sunrise", "placement", "pending") and guard < 1000:
         guard += 1
         cur = current_player(g)
         if cur is None or not cur.get("npc"):
             break
+        if on_step is not None and not started:
+            started = True
+            on_step(g)  # opening frame: NPC to move, nothing done yet
         err = npc_move(g, events, rng=rng)
         if err:
             if events is not None:
                 events.append(f"⛔ NPC error: {err}")
             break
+        if on_step is not None:
+            on_step(g)
     return None
 
 

@@ -244,6 +244,117 @@ body.yz-skeuo .yz-end-line{color:#274b8f;font-family:'Segoe Print','Bradley Hand
 body.yz-skeuo #yzLog{background:rgba(6,30,18,.55);color:#cfe6d2;border-radius:10px;padding:8px 10px;margin-top:10px;
  box-shadow:inset 0 3px 10px rgba(0,0,0,.55);font-size:13px}
 body.yz-skeuo #yzLog:empty{display:none}
+/* Flip 7 modern-skeuomorphism theme, Gen Z / Spotify-Wrapped redo.
+   Everything is
+   scoped under body.f7-skeuo, a class flip7.js adds only when
+   Flip 7 is the selected game (guideKey 'games'), so other games
+   render exactly as before. No felt/leather/wood/brass: physicality
+   comes from a saturated gradient poster backdrop with grain and
+   glossy floating blobs, cards as glossy stickers (thick white
+   borders, hard offset shadows, shine sweep, slight rotations),
+   chunky gloss pill buttons with press-down shadows, big heavy
+   rounded type. Pure CSS — no assets, no webfonts. Card faces stay
+   the real sprites at full size so numbers stay readable. */
+body.f7-skeuo{background:
+ radial-gradient(circle at 85% 8%,rgba(163,230,53,.55) 0 90px,transparent 150px),
+ radial-gradient(circle at 6% 88%,rgba(34,211,238,.5) 0 80px,transparent 140px),
+ radial-gradient(circle at 92% 78%,rgba(250,204,21,.45) 0 55px,transparent 110px),
+ linear-gradient(160deg,#4c1d95 0%,#7c3aed 30%,#db2777 68%,#f97316 100%);
+ background-attachment:fixed;color:#fff;min-height:100vh;padding:8px 10px;
+ font-family:ui-rounded,'SF Pro Rounded',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
+body.f7-skeuo:before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.5;z-index:0;
+ background-image:repeating-linear-gradient(0deg,rgba(255,255,255,.045) 0 1px,transparent 1px 3px),
+ repeating-linear-gradient(90deg,rgba(0,0,0,.05) 0 1px,transparent 1px 3px)}
+body.f7-skeuo>*{position:relative;z-index:1}
+body.f7-skeuo h1{font-size:24px;font-weight:900;letter-spacing:-.5px;text-align:center;color:#fff;
+ margin:0;padding:2px 44px 0;transform:rotate(-1.2deg);
+ text-shadow:3px 3px 0 #1e1b4b,-1px -1px 0 rgba(30,27,75,.35)}
+body.f7-skeuo{position:relative}
+/* Help pinned absolute in the header corner (Albert): body.f7-skeuo>*
+   above would otherwise outrank the base position:fixed and drop both
+   buttons into flow at top-left, pushing the title off-centre. */
+body.f7-skeuo .guide-btn{position:absolute;top:8px;right:10px;z-index:5}
+body.f7-skeuo .rulebook-btn{position:fixed;bottom:12px;right:12px;z-index:900}
+body.f7-skeuo .guide-btn,body.f7-skeuo .rulebook-btn{background:linear-gradient(180deg,#fff,#e0e7ff);
+ color:#1e1b4b;border:3px solid #1e1b4b;box-shadow:3px 3px 0 #1e1b4b;font-weight:900}
+body.f7-skeuo #synced{font-family:ui-rounded,'SF Pro Rounded',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
+/* Glass poster panel the game floats on */
+body.f7-skeuo #syncBoard .table{padding:8px;margin:4px 0;background:rgba(255,255,255,.14);border:3px solid rgba(255,255,255,.55);
+ border-radius:26px;box-shadow:8px 8px 0 rgba(30,27,75,.55),inset 0 2px 0 rgba(255,255,255,.5);
+ backdrop-filter:blur(2px)}
+body.f7-skeuo #syncBoard .lobby-note{background:#fff;color:#1e1b4b;border:3px solid #1e1b4b;border-radius:18px;
+ box-shadow:6px 6px 0 #1e1b4b;transform:rotate(-.8deg);margin-bottom:8px;padding:7px 10px;font-weight:700}
+body.f7-skeuo #syncBoard .lobby-note .small{color:#6d28d9}
+/* Deck: a sticker stack with hard offset layers */
+body.f7-skeuo .deckpile{color:#fff;font-weight:900;text-shadow:2px 2px 0 #1e1b4b;margin:1px 0 5px;gap:8px}
+body.f7-skeuo .deckpile .fcard{width:34px;height:53px;background-size:238px 212px;background-position:-34px -106px!important;
+ transform:rotate(-4deg);border-radius:8px;border:3px solid #fff;
+ box-shadow:3px 3px 0 #facc15,6px 6px 0 #22d3ee,10px 12px 0 rgba(30,27,75,.85)}
+body.f7-skeuo .deckpile .fcard.revenge{background-position:-68px -106px!important}
+body.f7-skeuo .deckpile .small{color:#fff}
+/* Seats: glossy white sticker cards, current one popped */
+body.f7-skeuo #syncBoard .seats{gap:6px}
+body.f7-skeuo #syncBoard .seat{position:relative;border:3px solid #1e1b4b;border-radius:18px;padding:7px 9px;min-height:0;
+ background:linear-gradient(180deg,#fff,#eef2ff);color:#1e1b4b;
+ box-shadow:6px 6px 0 rgba(30,27,75,.85);transition:transform .18s ease}
+body.f7-skeuo #syncBoard .seat.current{transform:scale(1.025) rotate(-.6deg);
+ box-shadow:0 0 0 4px #a3e635,8px 10px 0 rgba(30,27,75,.9)}
+body.f7-skeuo #syncBoard .seat.flip3{box-shadow:0 0 0 4px #c084fc,8px 10px 0 rgba(30,27,75,.9)}
+body.f7-skeuo #syncBoard .seat.busted{opacity:.55;filter:grayscale(.85);transform:rotate(.8deg)}
+body.f7-skeuo #syncBoard .seat.stayed,body.f7-skeuo #syncBoard .seat.frozen{opacity:.88}
+body.f7-skeuo .seat-head{color:#1e1b4b;font-weight:900;letter-spacing:-.3px}
+body.f7-skeuo .avatar{background:linear-gradient(145deg,#facc15,#f97316);color:#1e1b4b;
+ border:2.5px solid #1e1b4b;box-shadow:2px 2px 0 #1e1b4b,inset 0 2px 2px rgba(255,255,255,.7)}
+body.f7-skeuo .score{background:linear-gradient(100deg,#22d3ee,#818cf8 45%,#e879f9);color:#fff;
+ border:2.5px solid #1e1b4b;border-radius:999px;box-shadow:3px 3px 0 #1e1b4b;
+ font-weight:900;padding:2px 12px;text-shadow:1px 1px 0 rgba(30,27,75,.6)}
+body.f7-skeuo .badge{background:#1e1b4b;color:#fff;border:2px solid #1e1b4b;font-weight:800;
+ box-shadow:2px 2px 0 rgba(30,27,75,.45)}
+body.f7-skeuo .badge.dealer{background:#facc15;color:#1e1b4b}
+body.f7-skeuo .badge.turn{background:#a3e635;color:#1e1b4b}
+body.f7-skeuo .badge.flip3{background:#c084fc;color:#1e1b4b}
+body.f7-skeuo #syncBoard .seat .small{color:#4c1d95;font-weight:700}
+body.f7-skeuo #syncBoard .seat .small b{color:#db2777;font-weight:900}
+/* Cards as glossy stickers: white border, hard shadow, shine sweep */
+body.f7-skeuo .pile{gap:6px;padding:3px 2px 1px;margin-top:4px;min-height:0}
+body.f7-skeuo .pile .fcard{position:relative;border-radius:9px;border:3px solid #fff;overflow:hidden;
+ box-shadow:4px 4px 0 rgba(30,27,75,.9)}
+body.f7-skeuo .pile .fcard:after{content:"";position:absolute;inset:0;pointer-events:none;
+ background:linear-gradient(115deg,transparent 32%,rgba(255,255,255,.38) 46%,transparent 62%)}
+body.f7-skeuo .pile .fcard:nth-child(odd){transform:rotate(-2.4deg)}
+body.f7-skeuo .pile .fcard:nth-child(even){transform:rotate(1.8deg) translateY(1px)}
+body.f7-skeuo .pile .fcard:hover{transform:scale(2.2) rotate(0deg);z-index:20;
+ box-shadow:8px 10px 0 rgba(30,27,75,.9)}
+body.f7-skeuo .pile .fcard.clickable{outline:4px solid #facc15;outline-offset:1px;cursor:pointer}
+body.f7-skeuo .pile .fcard.selected{outline:4px solid #a3e635;outline-offset:1px;transform:translateY(-7px) rotate(0deg) scale(1.06)}
+body.f7-skeuo .pile .fcard.f3card{outline:4px dashed #c084fc;outline-offset:1px}
+/* Turn line + chunky gloss pill Hit/Stay */
+body.f7-skeuo #syncTurn{text-align:center;color:#fff;font-weight:900;font-size:16px;letter-spacing:-.3px;
+ margin:7px 0 1px;text-shadow:2px 2px 0 #1e1b4b}
+body.f7-skeuo #syncHit:not(.hidden),body.f7-skeuo #syncStay:not(.hidden){display:inline-block;width:calc(50% - 14px);
+ margin:8px 3px 2px;padding:13px 0;font-family:inherit;font-size:20px;font-weight:900;letter-spacing:.5px;
+ color:#fff;border:3px solid #1e1b4b;border-radius:999px;text-shadow:2px 2px 0 rgba(30,27,75,.55)}
+body.f7-skeuo #syncHit{background:linear-gradient(180deg,#fb7185,#e11d48 55%,#be123c);
+ box-shadow:0 7px 0 #1e1b4b,inset 0 3px 3px rgba(255,255,255,.65)}
+body.f7-skeuo #syncStay{background:linear-gradient(180deg,#bef264,#65a30d 55%,#4d7c0f);
+ box-shadow:0 7px 0 #1e1b4b,inset 0 3px 3px rgba(255,255,255,.65)}
+body.f7-skeuo #syncHit:active:not(:disabled),body.f7-skeuo #syncStay:active:not(:disabled){
+ transform:translateY(5px);box-shadow:0 2px 0 #1e1b4b,inset 0 3px 3px rgba(255,255,255,.65)}
+body.f7-skeuo #syncHit:disabled,body.f7-skeuo #syncStay:disabled{opacity:.5;filter:grayscale(.5)}
+body.f7-skeuo #synced button.primary:not(.hidden){display:block;width:min(320px,100%);margin:7px auto;
+ padding:12px 0;font-family:inherit;font-size:18px;font-weight:900;letter-spacing:.3px;color:#1e1b4b;
+ background:linear-gradient(180deg,#bef264,#84cc16 60%,#65a30d);border:3px solid #1e1b4b;border-radius:999px;
+ box-shadow:0 6px 0 #1e1b4b,inset 0 3px 3px rgba(255,255,255,.7)}
+body.f7-skeuo #synced button#syncRevenge:not(.hidden){color:#fff;
+ background:linear-gradient(180deg,#3b0764,#1e1b4b 60%,#0f0a2e);text-shadow:2px 2px 0 #db2777}
+body.f7-skeuo #synced button.primary:active:not(:disabled){transform:translateY(4px);box-shadow:0 2px 0 #1e1b4b}
+body.f7-skeuo #synced button.primary:disabled{opacity:.5;filter:grayscale(.5)}
+body.f7-skeuo .targetbtn{background:#fff;color:#1e1b4b;border:3px solid #1e1b4b;border-radius:999px;
+ font-family:inherit;font-weight:900;box-shadow:4px 4px 0 #1e1b4b}
+body.f7-skeuo .targetbtn:active{transform:translate(2px,2px);box-shadow:2px 2px 0 #1e1b4b}
+body.f7-skeuo #syncLog{background:rgba(30,27,75,.78);color:#e0e7ff;border:3px solid rgba(255,255,255,.4);
+ border-radius:16px;padding:6px 9px;margin-top:8px;font-size:13px;font-weight:600}
+body.f7-skeuo #syncLog:empty{display:none}
 .ftmarket{display:flex;gap:4px;flex-wrap:nowrap;justify-content:center;margin:6px 0}
 .ftmcard{background:rgba(15,23,42,.85);border:2px solid #334155;border-radius:10px;padding:4px;flex:1;min-width:0;max-width:96px;text-align:center}
 .ftmcard .price{color:#f59e0b;font-weight:900}
@@ -1694,7 +1805,7 @@ window.PXSCROLL={
  }
 };
 </script>
-  <script data-cfasync="false" src="/assets/shared/scripts/flip7.js?v=41"></script>
+  <script data-cfasync="false" src="/assets/shared/scripts/flip7.js?v=42"></script>
   <script data-cfasync="false" src="/assets/shared/scripts/npc-replay.js?v=2"></script>
   <script data-cfasync="false" src="/assets/regicide/scripts/regicide.js?v=21"></script>
 

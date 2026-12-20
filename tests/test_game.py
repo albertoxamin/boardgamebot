@@ -165,3 +165,23 @@ def test_lobby_has_how_to_play_button():
     html = open(os.path.join(ROOT, "assets", "shared", "flip7.html")).read()
     assert 'id="syncHowTo"' in html
     assert "🎥 How to play" in html
+
+
+def test_skeuo_theme_scoped_to_flip7():
+    # Modern-skeuomorphism theme (after Yahtzee's): every theme rule
+    # is scoped under body.f7-skeuo, a class flip7.js adds only when
+    # Flip 7 is the selected game, so other games on the shared page
+    # render exactly as before.
+    js = open(os.path.join(ROOT, "assets", "shared", "scripts",
+                           "flip7.js")).read()
+    assert "classList.add('f7-skeuo')" in js
+    assert "guideKey==='games'" in js
+    html = open(os.path.join(ROOT, "assets", "shared",
+                             "flip7.html")).read()
+    assert "flip7.js?v=42" in html
+    theme = html.split("Flip 7 modern-skeuomorphism theme")[1]
+    theme = theme.split(".ftmarket")[0]
+    for line in theme.splitlines():
+        line = line.strip()
+        if "{" in line and not line.startswith(("/*", "*", "@")):
+            assert line.startswith("body.f7-skeuo"), line

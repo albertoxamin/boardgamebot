@@ -170,6 +170,7 @@ def test_skeuo_theme_scoped_to_yahtzee():
     html = open(os.path.join(ROOT, "assets", "shared",
                              "flip7.html")).read()
     theme = html.split("Yahtzee modern-skeuomorphism theme")[1]
+    theme = theme.split("Flip 7 modern-skeuomorphism theme")[0]
     theme = theme.split(".ftmarket")[0]
     for line in theme.splitlines():
         line = line.strip()

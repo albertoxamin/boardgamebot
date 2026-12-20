@@ -44,6 +44,8 @@ let guideKey='games';
      artichokes:'artichokes',fellowship:'fellowship',azul:'azul',toybattle:'toybattle',tokaidoduo:'tokaidoduo',altay:'altay',blackflag:'blackflag',rumblenation:'rumblenation',fadenfroh:'fadenfroh',popcorn:'popcorn',fugu:'fugu',lodge:'lodge',cafebaras:'cafebaras',harvest:'harvest',rivervalleyglassworks:'rivervalleyglassworks',knarr:'knarr',agentavenue:'agentavenue',solstis:'solstis',coffeerush:'coffeerush',pointsalad:'pointsalad'};
   for(let panel in panelKeys){let el=document.getElementById(panel);
     if(el&&!el.classList.contains('hidden')){guideKey=panelKeys[panel];break;}}
+  // Skeuomorphism theme scope: Flip 7 only (no other panel shown).
+  if(guideKey==='games')document.body.classList.add('f7-skeuo');
   let btn=document.getElementById('guideBtn');if(btn)btn.classList.remove('hidden');
   // FB-0154: bottom-right rulebook button, always visible during the
   // game, linking to this game's rulebook PDF in the repo. guideKey is

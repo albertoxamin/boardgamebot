@@ -36,6 +36,8 @@ import rivervalleyglassworks as RV
 import knarr as KN
 import agentavenue as AA
 import solstis as SO
+import coffeerush as CR
+import pointsalad as PS
 import game_registry as GR
 import web_assets
 from game_modules.leaves import LEAVES_MODULE
@@ -51,7 +53,7 @@ STATE_FILE = os.environ.get("FLIP7_STATE") or os.path.join(
 #                     -> legacy Telegram HTML5 Game; currently unused (no
 #                     /play command sends a game message)
 WEB_URL = os.environ.get("FLIP7_WEB_URL", "")
-WEB_VER = 183
+WEB_VER = 185
 GAME_URL = os.environ.get("FLIP7_GAME_URL", "")
 GAME_SHORT_NAME = os.environ.get("FLIP7_GAME_SHORT_NAME", "")
 # Mini App assets: per-game scripts in assets/<game>/scripts/, per-game
@@ -542,6 +544,8 @@ NPC_PLAYERS = {
     "knarr": lambda uid=NPC_ID, name="🤖 NPC": {**KN.new_player(uid, name), **_npc_player(uid, name)},
     "agentavenue": lambda uid=NPC_ID, name="🤖 NPC": {**AA.new_player(uid, name), **_npc_player(uid, name)},
     "solstis": lambda uid=NPC_ID, name="🤖 NPC": {**SO.new_player(uid, name), **_npc_player(uid, name)},
+    "coffeerush": lambda uid=NPC_ID, name="🤖 NPC": {**CR.new_player(uid, name), **_npc_player(uid, name)},
+    "pointsalad": lambda uid=NPC_ID, name="🤖 NPC": {**PS.new_player(uid, name), **_npc_player(uid, name)},
 }
 
 
@@ -7333,6 +7337,413 @@ def solstis_api_move(state, chat_id, user_id, body, replay=None):
     solstis_render(g, ev, replay=replay, viewer_id=user_id); return ev, None
 
 
+
+# ============================================================ Coffee Rush
+COFFEERUSH_RULES = CR.RULES
+# FB-0306: tutorial Annalisa linked for the 🎥 How to play button.
+CR_HOW_TO_PLAY_URL = "https://www.youtube.com/watch?v=Vgdu9Ktm-SM"
+# FB-0304: rulebook Annalisa attached, saved in assets.
+CR_RULEBOOK_URL = \
+    "https://github.com/albertoxamin/boardgamebot/blob/main/assets/coffeerush/rulebook.pdf"
+
+def coffeerush_get(state, chat_id):
+    return state.setdefault("coffeerush", {}).get(str(chat_id))
+
+def coffeerush_actor_idx(g, uid):
+    cur = CR.current_player(g)
+    if cur is None:
+        return None
+    idx = g["players"].index(cur)
+    return idx if cur["user_id"] == uid or _is_npc(cur) else None
+
+def coffeerush_board_text(g):
+    return CR.render_text(g)
+
+def coffeerush_keyboard(g):
+    chat_id = g["chat_id"]
+    ct = g.get("chat_type") or ("supergroup" if int(chat_id) < 0 else "private")
+    wk = web_keyboard(ct, chat_id, game="coffeerush") or []
+    rulebook = [[{"text": "📖 Rulebook", "url": CR_RULEBOOK_URL}]]
+    if g["phase"] == "lobby":
+        kb = [[{"text": "🙋 Join Coffee Rush",
+                "callback_data": f"cr:join:{chat_id}"}]]
+        if can_add_npc("coffeerush", g):
+            kb.append([{"text": "🤖 Add NPC",
+                        "callback_data": f"cr:npc:{chat_id}"}])
+        if can_remove_player(g):
+            kb.extend(remove_player_rows("cr", g))
+        kb.append([{"text": "▶️ Start game",
+                    "callback_data": f"cr:start:{chat_id}"}])
+        kb.append([{"text": "🎥 How to play",
+                    "url": CR_HOW_TO_PLAY_URL}])
+        return kb + rulebook + wk
+    if g["phase"] == "game_end":
+        return [[{"text": "🔄 Rematch!",
+                  "callback_data": f"cr:rematch:{chat_id}"}]] \
+            + rulebook + wk
+    kb = []
+    for opt in CR.pending_options(g)[:20]:
+        if not opt.get("enabled", True):
+            continue
+        kb.append([{"text": opt["label"][:56],
+                    "callback_data": f"cr:act:{chat_id}:{opt['id']}"}])
+    return kb + rulebook + wk
+
+def coffeerush_render(g, events=None, replay=None, viewer_id=None):
+    ev = events if events is not None else []
+    if replay is None:
+        CR.autoplay_npcs(g)
+    else:
+        CR.autoplay_npcs(g, on_step=_replay_snapshotter(
+            replay, _coffeerush_board_json, viewer_id))
+    lines = [html.escape(e) for e in ev[-8:] if e]
+    lines += _turn_ping_lines(g, CR.current_player(g))
+    text = "\n".join(lines + [coffeerush_board_text(g)])
+    _send_game_board(g, "coffeerush", text, coffeerush_keyboard(g))
+
+def coffeerush_board_json(g, viewer_id=None):
+    cur0 = CR.current_player(g)
+    if cur0 is not None and _is_npc(cur0):
+        coffeerush_render(g, [])
+    return _coffeerush_board_json(g, viewer_id)
+
+
+def _coffeerush_board_json(g, viewer_id=None):
+    """Pure board snapshot, no NPC unstick (replay frames)."""
+    me = next((i for i, p in enumerate(g["players"])
+               if p["user_id"] == viewer_id), None)
+    cur = CR.current_player(g)
+    actor = g["players"].index(cur) if cur is not None else None
+    npc_turn = cur is not None and _is_npc(cur)
+    view = me if me is not None else -1
+    if g["players"]:
+        board = CR.state_for_player(g, view)
+    else:
+        board = {"phase": g.get("phase"), "players": []}
+    can_act = (board.get("phase") == "play"
+               and (me == actor or npc_turn))
+    board.update({"chat_id": g.get("chat_id"), "actor": actor,
+                  "can_act": can_act, "is_player": me is not None,
+                  "me": me if me is not None else 0,
+                  "max_players": CR.MAX_PLAYERS, "rules": CR.RULES,
+                  "log": board.get("events", [])})
+    return board
+
+def handle_coffeerush(state, msg, cmd, text, uid, name):
+    chat_id = msg["chat"]["id"]
+    games = state.setdefault("coffeerush", {})
+    g = games.get(str(chat_id))
+    parts = text.split()
+    if cmd == "/coffeerush_rules":
+        send(chat_id, CR.RULES); return True
+    if cmd == "/coffeerush":
+        if not g:
+            g = CR.new_game(chat_id, uid, name)
+            g["chat_type"] = msg.get("chat", {}).get("type", "private")
+            games[str(chat_id)] = g
+            coffeerush_render(g, [f"☕ Coffee Rush game created by {name}!"])
+        else:
+            g["chat_type"] = g.get("chat_type") or msg.get("chat", {}).get("type", "private")
+            coffeerush_render(g)
+        return True
+    if not g:
+        send(chat_id, "No Coffee Rush game here yet - send /coffeerush to create one.")
+        return True
+    g["chat_type"] = g.get("chat_type") or msg.get("chat", {}).get("type", "private")
+    if cmd == "/coffeerush_join":
+        if g["phase"] != "lobby":
+            send(chat_id, "⛔ Game already started.")
+        elif any(p["user_id"] == uid for p in g["players"]):
+            send(chat_id, "You're already in!")
+        elif len(g["players"]) >= CR.MAX_PLAYERS:
+            send(chat_id, "⛔ Coffee Rush is 2-4 players (full).")
+        else:
+            g["players"].append(CR.new_player(uid, name))
+            send(chat_id, f"🙋 <b>{name}</b> joined Coffee Rush.")
+            coffeerush_render(g)
+        return True
+    if cmd == "/coffeerush_join_npc":
+        err = add_npc("coffeerush", g)
+        send(chat_id, err or "🤖 NPC joined - it plays by itself!")
+        if not err:
+            coffeerush_render(g)
+        return True
+    if cmd == "/coffeerush_start":
+        if g["phase"] != "lobby":
+            send(chat_id, "Already started.")
+        else:
+            err = CR.start_game(g)
+            send(chat_id, f"⛔ {err}" if err else "☕ Coffee Rush started!")
+            if not err:
+                coffeerush_render(g)
+        return True
+    if cmd == "/coffeerush_rematch":
+        ev, err = rematch_game(state, "coffeerush", chat_id, uid)
+        send(chat_id, f"⛔ {err}" if err else "🔄 Rematch!")
+        return True
+    if cmd == "/coffeerush_cancel":
+        if uid != g.get("created_by"):
+            send(chat_id, "⛔ Only the creator can cancel.")
+        else:
+            games.pop(str(chat_id), None)
+            send(chat_id, "🗑 Coffee Rush game cancelled.")
+        return True
+    if cmd == "/coffeerush_act":
+        actor = coffeerush_actor_idx(g, uid)
+        if actor is None:
+            send(chat_id, "⛔ Not your turn."); return True
+        if len(parts) < 2:
+            send(chat_id, "Usage: /coffeerush_act <action_id>"); return True
+        err = CR.apply_action(g, actor, parts[1])
+        if err:
+            send(chat_id, f"⛔ {err}"); return True
+        coffeerush_render(g); return True
+    return False
+
+def coffeerush_api_move(state, chat_id, user_id, body, replay=None):
+    g = coffeerush_get(state, chat_id)
+    if not g:
+        return [], "no Coffee Rush game in that chat"
+    action = body.get("action"); ev = []
+    if action == "join":
+        if g["phase"] != "lobby":
+            return [], "already started"
+        if any(p["user_id"] == user_id for p in g["players"]):
+            return ev, None
+        if len(g["players"]) >= CR.MAX_PLAYERS:
+            return [], "Coffee Rush is 2-4 players (full)"
+        iu_name = (init_user(body.get("init_data", "")) or (None, "Player"))[1]
+        g["players"].append(CR.new_player(user_id, iu_name)); ev.append("joined")
+    elif action in ("npc", "join_npc"):
+        if g["phase"] != "lobby":
+            return [], "already started"
+        err = add_npc("coffeerush", g)
+        if err:
+            return [], err
+        ev.append("npc joined")
+    elif action == "start":
+        if g["phase"] != "lobby":
+            return [], "already started"
+        err = CR.start_game(g)
+        if err:
+            return [], err
+        ev.append("started")
+    elif action in ("act", "move"):
+        actor = coffeerush_actor_idx(g, user_id)
+        if actor is None:
+            return [], "not your turn"
+        choice = str(body.get("choice") or body.get("action_id") or "")
+        err = CR.apply_action(g, actor, choice)
+        if err:
+            return [], err
+    elif action == "rematch":
+        return rematch_game(state, "coffeerush", chat_id, user_id)
+    else:
+        return [], "unknown action"
+    coffeerush_render(g, ev, replay=replay, viewer_id=user_id); return ev, None
+
+
+# ============================================================ Point Salad
+POINTSALAD_RULES = PS.RULES
+# FB-0307: AEG rulebook, saved in assets.
+PS_RULEBOOK_URL = \
+    "https://github.com/albertoxamin/boardgamebot/blob/main/assets/pointsalad/rulebook.pdf"
+
+def pointsalad_get(state, chat_id):
+    return state.setdefault("pointsalad", {}).get(str(chat_id))
+
+def pointsalad_actor_idx(g, uid):
+    cur = PS.current_player(g)
+    if cur is None:
+        return None
+    idx = g["players"].index(cur)
+    return idx if cur["user_id"] == uid or _is_npc(cur) else None
+
+def pointsalad_board_text(g):
+    return PS.render_text(g)
+
+def pointsalad_keyboard(g):
+    chat_id = g["chat_id"]
+    ct = g.get("chat_type") or ("supergroup" if int(chat_id) < 0 else "private")
+    wk = web_keyboard(ct, chat_id, game="pointsalad") or []
+    rulebook = [[{"text": "📖 Rulebook", "url": PS_RULEBOOK_URL}]]
+    if g["phase"] == "lobby":
+        kb = [[{"text": "🙋 Join Point Salad",
+                "callback_data": f"ps:join:{chat_id}"}]]
+        if can_add_npc("pointsalad", g):
+            kb.append([{"text": "🤖 Add NPC",
+                        "callback_data": f"ps:npc:{chat_id}"}])
+        if can_remove_player(g):
+            kb.extend(remove_player_rows("ps", g))
+        kb.append([{"text": "▶️ Start game",
+                    "callback_data": f"ps:start:{chat_id}"}])
+        return kb + rulebook + wk
+    if g["phase"] == "game_end":
+        return [[{"text": "🔄 Rematch!",
+                  "callback_data": f"ps:rematch:{chat_id}"}]] \
+            + rulebook + wk
+    kb = []
+    for opt in PS.pending_options(g)[:20]:
+        if not opt.get("enabled", True):
+            continue
+        kb.append([{"text": opt["label"][:56],
+                    "callback_data": f"ps:act:{chat_id}:{opt['id']}"}])
+    return kb + rulebook + wk
+
+def pointsalad_render(g, events=None, replay=None, viewer_id=None):
+    ev = events if events is not None else []
+    if replay is None:
+        PS.autoplay_npcs(g)
+    else:
+        PS.autoplay_npcs(g, on_step=_replay_snapshotter(
+            replay, _pointsalad_board_json, viewer_id))
+    lines = [html.escape(e) for e in ev[-8:] if e]
+    lines += _turn_ping_lines(g, PS.current_player(g))
+    text = "\n".join(lines + [pointsalad_board_text(g)])
+    _send_game_board(g, "pointsalad", text, pointsalad_keyboard(g))
+
+def pointsalad_board_json(g, viewer_id=None):
+    cur0 = PS.current_player(g)
+    if cur0 is not None and _is_npc(cur0):
+        pointsalad_render(g, [])
+    return _pointsalad_board_json(g, viewer_id)
+
+
+def _pointsalad_board_json(g, viewer_id=None):
+    """Pure board snapshot, no NPC unstick (replay frames)."""
+    me = next((i for i, p in enumerate(g["players"])
+               if p["user_id"] == viewer_id), None)
+    cur = PS.current_player(g)
+    actor = g["players"].index(cur) if cur is not None else None
+    npc_turn = cur is not None and _is_npc(cur)
+    view = me if me is not None else -1
+    if g["players"]:
+        board = PS.state_for_player(g, view)
+    else:
+        board = {"phase": g.get("phase"), "players": []}
+    can_act = (board.get("phase") == "play"
+               and (me == actor or npc_turn))
+    board.update({"chat_id": g.get("chat_id"), "actor": actor,
+                  "can_act": can_act, "is_player": me is not None,
+                  "me": me if me is not None else 0,
+                  "max_players": PS.MAX_PLAYERS, "rules": PS.RULES,
+                  "log": board.get("events", [])})
+    return board
+
+def handle_pointsalad(state, msg, cmd, text, uid, name):
+    chat_id = msg["chat"]["id"]
+    games = state.setdefault("pointsalad", {})
+    g = games.get(str(chat_id))
+    parts = text.split()
+    if cmd == "/pointsalad_rules":
+        send(chat_id, PS.RULES); return True
+    if cmd == "/pointsalad":
+        if not g:
+            g = PS.new_game(chat_id, uid, name)
+            g["chat_type"] = msg.get("chat", {}).get("type", "private")
+            games[str(chat_id)] = g
+            pointsalad_render(g, [f"🥗 Point Salad game created by {name}!"])
+        else:
+            g["chat_type"] = g.get("chat_type") or msg.get("chat", {}).get("type", "private")
+            pointsalad_render(g)
+        return True
+    if not g:
+        send(chat_id, "No Point Salad game here yet - send /pointsalad to create one.")
+        return True
+    g["chat_type"] = g.get("chat_type") or msg.get("chat", {}).get("type", "private")
+    if cmd == "/pointsalad_join":
+        if g["phase"] != "lobby":
+            send(chat_id, "⛔ Game already started.")
+        elif any(p["user_id"] == uid for p in g["players"]):
+            send(chat_id, "You're already in!")
+        elif len(g["players"]) >= PS.MAX_PLAYERS:
+            send(chat_id, "⛔ Point Salad is 2-6 players (full).")
+        else:
+            g["players"].append(PS.new_player(uid, name))
+            send(chat_id, f"🙋 <b>{name}</b> joined Point Salad.")
+            pointsalad_render(g)
+        return True
+    if cmd == "/pointsalad_join_npc":
+        err = add_npc("pointsalad", g)
+        send(chat_id, err or "🤖 NPC joined - it plays by itself!")
+        if not err:
+            pointsalad_render(g)
+        return True
+    if cmd == "/pointsalad_start":
+        if g["phase"] != "lobby":
+            send(chat_id, "Already started.")
+        else:
+            err = PS.start_game(g)
+            send(chat_id, f"⛔ {err}" if err else "🥗 Point Salad started!")
+            if not err:
+                pointsalad_render(g)
+        return True
+    if cmd == "/pointsalad_rematch":
+        ev, err = rematch_game(state, "pointsalad", chat_id, uid)
+        send(chat_id, f"⛔ {err}" if err else "🔄 Rematch!")
+        return True
+    if cmd == "/pointsalad_cancel":
+        if uid != g.get("created_by"):
+            send(chat_id, "⛔ Only the creator can cancel.")
+        else:
+            games.pop(str(chat_id), None)
+            send(chat_id, "🗑 Point Salad game cancelled.")
+        return True
+    if cmd == "/pointsalad_act":
+        actor = pointsalad_actor_idx(g, uid)
+        if actor is None:
+            send(chat_id, "⛔ Not your turn."); return True
+        if len(parts) < 2:
+            send(chat_id, "Usage: /pointsalad_act <action_id>"); return True
+        err = PS.apply_action(g, actor, parts[1])
+        if err:
+            send(chat_id, f"⛔ {err}"); return True
+        pointsalad_render(g); return True
+    return False
+
+def pointsalad_api_move(state, chat_id, user_id, body, replay=None):
+    g = pointsalad_get(state, chat_id)
+    if not g:
+        return [], "no Point Salad game in that chat"
+    action = body.get("action"); ev = []
+    if action == "join":
+        if g["phase"] != "lobby":
+            return [], "already started"
+        if any(p["user_id"] == user_id for p in g["players"]):
+            return ev, None
+        if len(g["players"]) >= PS.MAX_PLAYERS:
+            return [], "Point Salad is 2-6 players (full)"
+        iu_name = (init_user(body.get("init_data", "")) or (None, "Player"))[1]
+        g["players"].append(PS.new_player(user_id, iu_name)); ev.append("joined")
+    elif action in ("npc", "join_npc"):
+        if g["phase"] != "lobby":
+            return [], "already started"
+        err = add_npc("pointsalad", g)
+        if err:
+            return [], err
+        ev.append("npc joined")
+    elif action == "start":
+        if g["phase"] != "lobby":
+            return [], "already started"
+        err = PS.start_game(g)
+        if err:
+            return [], err
+        ev.append("started")
+    elif action in ("act", "move"):
+        actor = pointsalad_actor_idx(g, user_id)
+        if actor is None:
+            return [], "not your turn"
+        choice = str(body.get("choice") or body.get("action_id") or "")
+        err = PS.apply_action(g, actor, choice)
+        if err:
+            return [], err
+    elif action == "rematch":
+        return rematch_game(state, "pointsalad", chat_id, user_id)
+    else:
+        return [], "unknown action"
+    pointsalad_render(g, ev, replay=replay, viewer_id=user_id); return ev, None
+
+
 FUGU_RULES = FG.RULES
 FG_LEN = 4
 # FB-0191: same tutorial Annalisa linked for the Mini App lobby button
@@ -9136,7 +9547,9 @@ RENDERERS = {"games": render, "regicide": rg_render, "odin": odin_render,
                    "rivervalleyglassworks": rvg_render,
                    "knarr": knarr_render,
                    "agentavenue": agentavenue_render,
-                   "solstis": solstis_render}
+                   "solstis": solstis_render,
+                   "coffeerush": coffeerush_render,
+                   "pointsalad": pointsalad_render}
 
 RULES_BY_KEY = {"games": RULES + "\n\n" + REVENGE_RULES, "regicide": REGICIDE_RULES, "odin": ODIN_RULES,
                 "leaves": LEAVES_MODULE.rules(), "lsd": LSD_RULES, "spots": SPOTS_RULES,
@@ -9153,7 +9566,9 @@ RULES_BY_KEY = {"games": RULES + "\n\n" + REVENGE_RULES, "regicide": REGICIDE_RU
                     "rivervalleyglassworks": RVG_RULES,
                     "knarr": KNARR_RULES,
                     "agentavenue": AGENTAVENUE_RULES,
-                    "solstis": SOLSTIS_RULES}
+                    "solstis": SOLSTIS_RULES,
+                    "coffeerush": COFFEERUSH_RULES,
+                    "pointsalad": POINTSALAD_RULES}
 
 
 def guide_payload(key):
@@ -9195,6 +9610,8 @@ PLAYER_MAKERS = {
     "knarr": lambda u, n: KN.new_player(u, n),
     "agentavenue": lambda u, n: AA.new_player(u, n),
     "solstis": lambda u, n: SO.new_player(u, n),
+    "coffeerush": lambda u, n: CR.new_player(u, n),
+    "pointsalad": lambda u, n: PS.new_player(u, n),
 }
 
 GAME_MAKERS = {"games": G.new_game, "regicide": R.new_game, "odin": O.new_game,
@@ -9213,7 +9630,9 @@ GAME_MAKERS = {"games": G.new_game, "regicide": R.new_game, "odin": O.new_game,
                    "rivervalleyglassworks": RV.new_game,
                    "knarr": KN.new_game,
                    "agentavenue": AA.new_game,
-                   "solstis": SO.new_game}
+                   "solstis": SO.new_game,
+                   "coffeerush": CR.new_game,
+                   "pointsalad": PS.new_game}
 
 
 def rematch_game(state, key, chat_id, uid):
@@ -9380,6 +9799,14 @@ def handle_command(state, msg):
         return
     if cmd.startswith("/solstis"):
         if handle_solstis(state, msg, cmd, text, uid, name):
+            return
+        return
+    if cmd.startswith("/coffeerush"):
+        if handle_coffeerush(state, msg, cmd, text, uid, name):
+            return
+        return
+    if cmd.startswith("/pointsalad"):
+        if handle_pointsalad(state, msg, cmd, text, uid, name):
             return
         return
     if cmd.startswith("/lodge"):
@@ -10423,6 +10850,86 @@ def handle_callback(state, cb):
         answer_cb(cb["id"], err or "Done")
         if not err:
             solstis_render(g)
+        return
+    if data.startswith("cr:"):
+        g = coffeerush_get(state, chat_id)
+        if not g:
+            return answer_cb(cb["id"], "No Coffee Rush game here.")
+        parts = data.split(":", 3)
+        action = parts[1] if len(parts) > 1 else ""
+        if action == "join":
+            if g["phase"] != "lobby": return answer_cb(cb["id"], "Already started.")
+            if any(p["user_id"] == uid for p in g["players"]): return answer_cb(cb["id"], "Already in.")
+            if len(g["players"]) >= CR.MAX_PLAYERS: return answer_cb(cb["id"], "Full.")
+            g["players"].append(CR.new_player(uid, cb["from"].get("first_name") or "Player"))
+            answer_cb(cb["id"], "Joined!"); coffeerush_render(g); return
+        if action == "npc":
+            err = add_npc("coffeerush", g)
+            answer_cb(cb["id"], err or "🤖 NPC joined")
+            if not err: coffeerush_render(g)
+            return
+        if action == "rm":
+            if handle_remove_player(cb, g, "cr", coffeerush_render):
+                return
+        if action == "start":
+            if g["phase"] != "lobby": return answer_cb(cb["id"], "Already started.")
+            err = CR.start_game(g)
+            if err: return answer_cb(cb["id"], err)
+            answer_cb(cb["id"], "Started!"); coffeerush_render(g); return
+        if action == "rematch":
+            ev, err = rematch_game(state, "coffeerush", chat_id, uid)
+            answer_cb(cb["id"], err or "Rematch!")
+            if not err: save_state(state)
+            return
+        actor = coffeerush_actor_idx(g, uid)
+        if actor is None: return answer_cb(cb["id"], "Not your turn.")
+        if action == "act":
+            err = CR.apply_action(g, actor, parts[3] if len(parts) > 3 else "")
+        else:
+            return answer_cb(cb["id"], "Unknown button.")
+        answer_cb(cb["id"], err or "Done")
+        if not err:
+            coffeerush_render(g)
+        return
+    if data.startswith("ps:"):
+        g = pointsalad_get(state, chat_id)
+        if not g:
+            return answer_cb(cb["id"], "No Point Salad game here.")
+        parts = data.split(":", 3)
+        action = parts[1] if len(parts) > 1 else ""
+        if action == "join":
+            if g["phase"] != "lobby": return answer_cb(cb["id"], "Already started.")
+            if any(p["user_id"] == uid for p in g["players"]): return answer_cb(cb["id"], "Already in.")
+            if len(g["players"]) >= PS.MAX_PLAYERS: return answer_cb(cb["id"], "Full.")
+            g["players"].append(PS.new_player(uid, cb["from"].get("first_name") or "Player"))
+            answer_cb(cb["id"], "Joined!"); pointsalad_render(g); return
+        if action == "npc":
+            err = add_npc("pointsalad", g)
+            answer_cb(cb["id"], err or "🤖 NPC joined")
+            if not err: pointsalad_render(g)
+            return
+        if action == "rm":
+            if handle_remove_player(cb, g, "ps", pointsalad_render):
+                return
+        if action == "start":
+            if g["phase"] != "lobby": return answer_cb(cb["id"], "Already started.")
+            err = PS.start_game(g)
+            if err: return answer_cb(cb["id"], err)
+            answer_cb(cb["id"], "Started!"); pointsalad_render(g); return
+        if action == "rematch":
+            ev, err = rematch_game(state, "pointsalad", chat_id, uid)
+            answer_cb(cb["id"], err or "Rematch!")
+            if not err: save_state(state)
+            return
+        actor = pointsalad_actor_idx(g, uid)
+        if actor is None: return answer_cb(cb["id"], "Not your turn.")
+        if action == "act":
+            err = PS.apply_action(g, actor, parts[3] if len(parts) > 3 else "")
+        else:
+            return answer_cb(cb["id"], "Unknown button.")
+        answer_cb(cb["id"], err or "Done")
+        if not err:
+            pointsalad_render(g)
         return
     if data.startswith("fg:"):
         g = fugu_get(state, chat_id)
@@ -12590,6 +13097,46 @@ def start_web_server(state):
                     board = solstis_board_json(g, uid) if g else None
                 return self._send(200 if board else 404, {"ok": bool(board), "game": board})
 
+            if u.path == "/api/coffeerush/mygames":
+                q = urllib.parse.parse_qs(u.query)
+                uid = verify_init_data(q.get("init_data", [""])[0])
+                if uid is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                with STATE_LOCK:
+                    games = [coffeerush_board_json(g, uid) for g in state.get("coffeerush", {}).values()
+                             if any(p["user_id"] == uid for p in g["players"])]
+                return self._send(200, {"ok": True, "games": games})
+            if u.path == "/api/coffeerush/game":
+                q = urllib.parse.parse_qs(u.query)
+                uid = verify_init_data(q.get("init_data", [""])[0])
+                if uid is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                chat_id = q.get("chat_id", [""])[0]
+                with STATE_LOCK:
+                    g = coffeerush_get(state, chat_id)
+                    board = coffeerush_board_json(g, uid) if g else None
+                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+
+            if u.path == "/api/pointsalad/mygames":
+                q = urllib.parse.parse_qs(u.query)
+                uid = verify_init_data(q.get("init_data", [""])[0])
+                if uid is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                with STATE_LOCK:
+                    games = [pointsalad_board_json(g, uid) for g in state.get("pointsalad", {}).values()
+                             if any(p["user_id"] == uid for p in g["players"])]
+                return self._send(200, {"ok": True, "games": games})
+            if u.path == "/api/pointsalad/game":
+                q = urllib.parse.parse_qs(u.query)
+                uid = verify_init_data(q.get("init_data", [""])[0])
+                if uid is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                chat_id = q.get("chat_id", [""])[0]
+                with STATE_LOCK:
+                    g = pointsalad_get(state, chat_id)
+                    board = pointsalad_board_json(g, uid) if g else None
+                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+
             if u.path == "/api/lodge/mygames":
                 q = urllib.parse.parse_qs(u.query)
                 uid = verify_init_data(q.get("init_data", [""])[0])
@@ -13744,6 +14291,108 @@ def start_web_server(state):
                 return self._send(200 if not err else 400,
                                   _attach_replay({"ok": not err, "error": err,
                                                    "events": events, "game": board},
+                                                 replay, board))
+
+            if path in ("/api/coffeerush/create", "/api/coffeerush/move"):
+                try:
+                    body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+                except Exception:
+                    return self._send(400, {"ok": False, "error": "bad json"})
+                iu = init_user(body.get("init_data", ""))
+                if iu is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                uid, name, start_param, chat_instance = iu
+                if path == "/api/coffeerush/create":
+                    chat_id = None
+                    for cand in (start_param, str(body.get("chat_id") or ""), chat_instance):
+                        cand = str(cand)
+                        if cand.startswith("coffeerush"):
+                            cand = cand[len("coffeerush"):]
+                        try:
+                            chat_id = int(cand)
+                            break
+                        except (TypeError, ValueError):
+                            continue
+                    if not chat_id:
+                        return self._send(400, {"ok": False, "error": "open the Mini App from a chat (startapp link)"})
+                    with STATE_LOCK:
+                        g = coffeerush_get(state, chat_id)
+                        if g and g["phase"] != "game_end":
+                            return self._send(200, {"ok": True, "game": coffeerush_board_json(g, uid), "created": False})
+                        g = CR.new_game(chat_id, uid, name)
+                        g["chat_type"] = "supergroup" if chat_id < 0 else "private"
+                        state.setdefault("coffeerush", {})[str(chat_id)] = g
+                        coffeerush_render(g, [f"☕ Coffee Rush game created by {html.escape(name)} via Mini App!"])
+                        save_state(state)
+                        board = coffeerush_board_json(g, uid)
+                    return self._send(200, {"ok": True, "game": board, "created": True})
+                chat_id = body.get("chat_id")
+                if not chat_id and str(start_param).startswith("coffeerush"):
+                    try:
+                        chat_id = int(str(start_param)[len("coffeerush"):])
+                    except ValueError:
+                        pass
+                replay = []
+                with STATE_LOCK:
+                    events, err = coffeerush_api_move(state, chat_id, uid, body,
+                                                      replay=replay)
+                    g = coffeerush_get(state, chat_id)
+                    board = coffeerush_board_json(g, uid) if g else None
+                    save_state(state)
+                return self._send(200 if not err else 400,
+                                  _attach_replay({"ok": not err, "error": err,
+                                                  "events": events, "game": board},
+                                                 replay, board))
+
+            if path in ("/api/pointsalad/create", "/api/pointsalad/move"):
+                try:
+                    body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+                except Exception:
+                    return self._send(400, {"ok": False, "error": "bad json"})
+                iu = init_user(body.get("init_data", ""))
+                if iu is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                uid, name, start_param, chat_instance = iu
+                if path == "/api/pointsalad/create":
+                    chat_id = None
+                    for cand in (start_param, str(body.get("chat_id") or ""), chat_instance):
+                        cand = str(cand)
+                        if cand.startswith("pointsalad"):
+                            cand = cand[len("pointsalad"):]
+                        try:
+                            chat_id = int(cand)
+                            break
+                        except (TypeError, ValueError):
+                            continue
+                    if not chat_id:
+                        return self._send(400, {"ok": False, "error": "open the Mini App from a chat (startapp link)"})
+                    with STATE_LOCK:
+                        g = pointsalad_get(state, chat_id)
+                        if g and g["phase"] != "game_end":
+                            return self._send(200, {"ok": True, "game": pointsalad_board_json(g, uid), "created": False})
+                        g = PS.new_game(chat_id, uid, name)
+                        g["chat_type"] = "supergroup" if chat_id < 0 else "private"
+                        state.setdefault("pointsalad", {})[str(chat_id)] = g
+                        pointsalad_render(g, [f"🥗 Point Salad game created by {html.escape(name)} via Mini App!"])
+                        save_state(state)
+                        board = pointsalad_board_json(g, uid)
+                    return self._send(200, {"ok": True, "game": board, "created": True})
+                chat_id = body.get("chat_id")
+                if not chat_id and str(start_param).startswith("pointsalad"):
+                    try:
+                        chat_id = int(str(start_param)[len("pointsalad"):])
+                    except ValueError:
+                        pass
+                replay = []
+                with STATE_LOCK:
+                    events, err = pointsalad_api_move(state, chat_id, uid, body,
+                                                      replay=replay)
+                    g = pointsalad_get(state, chat_id)
+                    board = pointsalad_board_json(g, uid) if g else None
+                    save_state(state)
+                return self._send(200 if not err else 400,
+                                  _attach_replay({"ok": not err, "error": err,
+                                                  "events": events, "game": board},
                                                  replay, board))
 
             if path in ("/api/lodge/create", "/api/lodge/move"):

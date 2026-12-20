@@ -811,6 +811,72 @@ App: board button = `?startapp=solstis<chat>` (private chats use
 `?app=solstis`). Engine: `solstis.py`; tests in
 `tests/solstis/test_solstis.py`.
 
+## Coffee Rush (2-4 players)
+
+A digital adaptation of *Coffee Rush* (Euijin Han, Korea
+Boardgames, 2023) — move your meeple on the 4x4 ingredient board
+collecting ingredients, pour them into your 3 cups and complete
+orders whose recipe exactly matches a cup before they slide off
+tabs 1-4 into penalties. Completing orders makes the next two
+players draw new ones (Too Many Orders); Specialty Menu orders and
+penalties give Rush tokens, which buy extra steps. Discard 3
+completed orders to activate an upgrade (Double Meeples, Diagonal
+Movement, Double Corners, Double Specialties; effects stack). The
+café closes when the 80-card order deck runs out or someone reaches
+5 penalties; finish the round, then score completed +1, upgrade
++2, penalty -1. Card/board art was extracted from the BGA table
+(966087061) into `assets/coffeerush/`, the cover at
+`assets/shared/images/covers/coffeerush.jpg`, BGA sources at
+`sources/coffeerush/bga/`, and the rulebook is saved at
+`assets/coffeerush/rulebook.pdf`.
+
+Rules notes: the 2-player rules are implemented (2 meeples each,
+placed alternately from the non-starter, move one per turn, Double
+Meeples counts your own meeple, Too Many Orders only hits the other
+player, Flow of Time also draws 1 onto tab 1). The optional
+Ristretto/Espresso starting-card variant is not used. Completed
+cards discarded to activate an upgrade no longer count at scoring.
+
+Text commands: `/coffeerush`, `/coffeerush_join`,
+`/coffeerush_join_npc`, `/coffeerush_start`,
+`/coffeerush_act <action_id>`, `/coffeerush_rules`,
+`/coffeerush_cancel` (creator) and `/coffeerush_rematch`. Mini App:
+board button = `?startapp=coffeerush<chat>` (private chats use
+`?app=coffeerush`). Engine: `coffeerush.py`; tests in
+`tests/coffeerush/test_coffeerush.py`.
+
+## Point Salad (2-6 players)
+
+A digital adaptation of *Point Salad* (Molly Johnson, Robert
+Melvin & Shawn Stankewich, Flatout Games / AEG, 2019) — draft
+1 point card or 2 veggies each turn, flip point cards into veggies,
+and score every point card against your whole salad. The 108
+double-sided cards (18 each of cabbage, carrot, lettuce, onion,
+pepper, tomato, each with a unique scoring condition) and the
+card/icon art were extracted from the BGA table (966123179) into
+`assets/pointsalad/`, the cover at
+`assets/shared/images/covers/pointsalad.jpg`, BGA sources at
+`sources/pointsalad/bga/`, and the AEG rulebook is saved at
+`assets/pointsalad/rulebook.pdf`.
+
+Rules notes: setup uses 6/9/12/15/18 cards per veggie for
+2/3/4/5/6 players in 3 equal piles with a 2x3 market; an empty
+pile is replaced by the bottom half of the largest pile; the
+optional flip happens after drafting (as on BGA, but always offered
+when you hold a point card — BGA's "ask to flip" preference is not
+implemented); most/fewest ties score, fewest includes 0, even/odd
+totals score 7/3 (0 for none); score ties go to the player later
+in turn order. Live scores are shown (BGA's default visible
+scoring).
+
+Text commands: `/pointsalad`, `/pointsalad_join`,
+`/pointsalad_join_npc`, `/pointsalad_start`,
+`/pointsalad_act <action_id>`, `/pointsalad_rules`,
+`/pointsalad_cancel` (creator) and `/pointsalad_rematch`. Mini App:
+board button = `?startapp=pointsalad<chat>` (private chats use
+`?app=pointsalad`). Engine: `pointsalad.py`; tests in
+`tests/pointsalad/test_pointsalad.py`.
+
 ## Files
 
 - `game.py` – pure engine: deck, scoring, bust/Flip 7, actions, rounds.
@@ -828,6 +894,8 @@ App: board button = `?startapp=solstis<chat>` (private chats use
 - `knarr.py` – pure engine: Viking recruiting columns, destination exploration, bracelet trading, reputation and the 40 VP end.
 - `agentavenue.py` – pure engine: offer/recruit agent cards, meeple chase on the 14-space street, Codebreaker/Daredevil ends.
 - `solstis.py` – pure engine: tile capture, panorama, rainbows, spirits, fires and scoring.
+- `coffeerush.py` – pure engine: ingredient board, cups, order tabs, upgrades, Rush tokens and scoring.
+- `pointsalad.py` – pure engine: 108 double-sided cards, 3 piles + veggie market, flipping and scoring.
 - `yahtzee.py` – pure engine: dice, scorecard, turns, scoring.
 - `fliptoons.py` – pure engine: deck, grid, abilities, market, final flip.
 - `tornado.py` – pure engine: boats, decks, courses, ranks, movement, Grand Prix.
@@ -870,6 +938,8 @@ App: board button = `?startapp=solstis<chat>` (private chats use
 - `tests/knarr/test_knarr.py` – Knarr engine tests: `python3 -m pytest tests/knarr/test_knarr.py`
 - `tests/agentavenue/test_agentavenue.py` – Agent Avenue engine tests: `python3 -m pytest tests/agentavenue/test_agentavenue.py`
 - `tests/solstis/test_solstis.py` – Solstis engine tests: `python3 -m pytest tests/solstis/test_solstis.py`
+- `tests/coffeerush/test_coffeerush.py` – Coffee Rush engine tests: `python3 -m pytest tests/coffeerush/test_coffeerush.py`
+- `tests/pointsalad/test_pointsalad.py` – Point Salad engine tests: `python3 -m pytest tests/pointsalad/test_pointsalad.py`
 - `assets/shared/flip7.html` – Mini App shell for all games (synced; one page, per-game view scripts)
 - `assets/yahtzee/scripts/yahtzee.js` – Yahtzee Mini App view (synced)
 - `assets/regicide/scripts/regicide.js` – Regicide Mini App view (synced, viewer-filtered hands)

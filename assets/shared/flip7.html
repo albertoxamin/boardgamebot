@@ -1070,6 +1070,108 @@ h1.azmyturn{color:#4ade80}
 @keyframes sospiritin{0%{opacity:0;transform:translate(-50%,-90%) scale(.4)}60%{opacity:1;transform:translate(-50%,-42%) scale(1.15)}100%{opacity:1;transform:translate(-50%,-50%) scale(1)}}
 @media (prefers-reduced-motion:reduce){.so-tile,.so-spirit,.so-cell,.so-square-target,.so-ghost,.so-spirit-on{animation:none!important;transition:none!important}}
 @media (max-width:600px){.so-tile{width:50px}.so-stack{width:50px}.so-spirit{width:46px}}
+.crboard.hidden,.soboard.hidden{display:none}
+.crboard{background:linear-gradient(rgba(43,26,16,.88),rgba(43,26,16,.88)),url(/assets/coffeerush/images/coffeerush-bg.webp) center/cover;border:1px solid #8a6a4a;border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px}
+.crturn{font-size:18px;font-weight:700}
+.crturn:empty{display:none}
+.cr-end{background:#92400e;border:1px solid #fbbf24;border-radius:10px;padding:10px 12px;text-align:center}
+.cr-end b{font-size:20px}
+.cr-end-line{font-size:13px;font-weight:700;margin-top:3px}
+.crmain,.crplayers,.cractions{width:100%}
+.cr-boardwrap{position:relative;width:min(430px,100%);margin:0 auto}
+.cr-board{position:relative;width:100%;aspect-ratio:1;background-image:url(/assets/coffeerush/images/coffeerush-board.webp);background-size:cover;border-radius:16px;border:1px solid #8a6a4a;overflow:hidden}
+.cr-cell{position:absolute;border-radius:14%;box-sizing:border-box}
+.cr-cell.cr-target{box-shadow:inset 0 0 0 3px #fbbf24;background:#fbbf2433;animation:crcellpulse 1.1s ease-in-out infinite}
+.cr-cell.cr-rushstep{box-shadow:inset 0 0 0 3px #f97316;background:#f9731633}
+@keyframes crcellpulse{0%,100%{box-shadow:inset 0 0 0 3px #fbbf24}50%{box-shadow:inset 0 0 0 5px #fbbf24,inset 0 0 16px #fbbf2488}}
+.cr-meeple{position:absolute;width:9%;aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;border:2px solid #fff;box-shadow:0 2px 5px #000a;display:flex;align-items:center;justify-content:center;color:#fff;font-size:clamp(14px,4.5vw,22px);text-shadow:0 1px 2px #000;z-index:3;transition:left .35s,top .35s}
+.cr-meeple-sel{box-shadow:0 0 0 3px #fbbf24,0 2px 5px #000a}
+.cr-deck{position:absolute;right:1.5%;bottom:1.5%;width:11%;aspect-ratio:142/209;background-image:url(/assets/coffeerush/images/coffeerush-cardback.webp);background-size:cover;border-radius:8%;border:2px solid #fff;box-shadow:0 2px 6px #000a;display:flex;align-items:center;justify-content:center;z-index:2}
+.cr-deck span{color:#fff;font-weight:800;font-size:clamp(13px,4vw,20px);text-shadow:0 1px 3px #000}
+.cr-token{position:absolute;left:1.5%;bottom:1.5%;width:13%;aspect-ratio:1;background-image:url(/assets/coffeerush/images/coffeerush-round.webp);background-size:300% 100%;background-repeat:no-repeat;z-index:2;filter:drop-shadow(0 2px 4px #000a)}
+.cr-open{background-position:50% 0}
+.cr-closed{background-position:0 0}
+.cr-supply{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:6px}
+.cr-supplyitem{display:inline-flex;align-items:center;gap:3px;background:#1e293bcc;border:1px solid #475569;border-radius:999px;padding:2px 8px 2px 3px;font-size:12px;font-weight:700}
+.cr-ing{display:inline-block;width:22px;height:22px;background-image:url(/assets/coffeerush/images/coffeerush-ingredients.webp);background-size:300% 300%;background-repeat:no-repeat;border-radius:50%;vertical-align:middle;flex:none}
+.cr-rushtok{display:inline-block;width:22px;height:22px;background-image:url(/assets/coffeerush/images/coffeerush-round.webp);background-size:300% 100%;background-position:100% 0;background-repeat:no-repeat;vertical-align:middle;flex:none}
+.cr-rushtok-sm{width:16px;height:16px}
+.cr-players,.crplayers{display:flex;flex-direction:column;gap:8px}
+.cr-player{background:#2b1a10cc;border:1px solid #8a6a4a;border-radius:8px;padding:8px;font-size:12px}
+.cr-player.cr-current{border-color:#fbbf24;box-shadow:0 0 0 1px #fbbf24 inset}
+.cr-phead{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px}
+.cr-dot{display:inline-block;width:12px;height:12px;border-radius:50%;border:1px solid #fff}
+.cr-pill{background:#1e293b;border:1px solid #475569;border-radius:999px;padding:2px 8px;display:inline-flex;align-items:center;gap:3px}
+.cr-upgrades{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:6px}
+.cr-upgrade{background:#3a3a3a;border:1px solid #666;border-radius:6px;padding:3px 7px;font-size:11px;color:#cbd5e1;filter:grayscale(70%)}
+.cr-upgrade-on{background:#7c2d12;border-color:#fbbf24;color:#fde68a;filter:none;font-weight:700}
+.cr-upgrade.cr-target{box-shadow:0 0 0 2px #fbbf24;filter:none}
+.cr-cups{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:6px}
+.cr-cupwrap{display:flex;flex-direction:column;align-items:center;gap:3px}
+.cr-cup{width:86px;min-height:64px;background-image:url(/assets/coffeerush/images/coffeerush-cup.webp);background-size:64px;background-repeat:no-repeat;background-position:center bottom;background-color:#f8f0e3;border:1px solid #c9b896;border-radius:10px;display:flex;align-items:flex-start;justify-content:center;padding:4px;box-sizing:border-box}
+.cr-cup.cr-target{box-shadow:0 0 0 3px #fbbf24}
+.cr-cupings{display:flex;flex-wrap:wrap;gap:2px;justify-content:center;max-width:78px}
+.cr-emptybtn{font-size:11px;padding:2px 8px}
+.cr-orders{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.cr-tablabel{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:#e7c9a9;text-align:center}
+.cr-tabrow{display:flex;flex-wrap:wrap;gap:4px;justify-content:center;min-height:20px}
+.cr-notab{color:#a8a29e;text-align:center}
+.cr-card{width:58px;aspect-ratio:295/437;background-image:url(/assets/coffeerush/images/coffeerush-cards.webp);background-size:1200% 700%;background-repeat:no-repeat;border-radius:6px;border:1px solid #8a6a4a;flex:none;position:relative;transition:transform .15s}
+.cr-card:hover,.cr-card:active{transform:scale(2);transform-origin:50% 100%;z-index:30;box-shadow:0 8px 24px #000c}
+.cr-card.cr-target{box-shadow:0 0 0 3px #fbbf24}
+.cr-clickable{cursor:pointer}
+.cr-clickable:hover{filter:brightness(1.14) drop-shadow(0 0 4px #fbbf24)}
+.cr-line{margin-top:5px;color:#e7e5e4}
+.cractions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.cr-actbtn{max-width:100%}
+.cr-hint{font-size:12px;color:#e7e5e4;width:100%;margin:2px 0 6px;display:flex;align-items:center;gap:3px;flex-wrap:wrap}
+.cr-gained{display:flex;gap:6px;flex-wrap:wrap}
+.cr-ingbtn{display:inline-flex;align-items:center;gap:4px}
+.cr-ingbtn.cr-sel{box-shadow:0 0 0 3px #fbbf24}
+@media (prefers-reduced-motion:reduce){.cr-cell.cr-target{animation:none!important}.cr-meeple{transition:none!important}}
+@media (max-width:600px){.cr-card{width:48px}.cr-cup{width:74px}.cr-ing{width:19px;height:19px}}
+.psboard.hidden{display:none}
+.psboard{background:linear-gradient(rgba(213,244,146,.92),rgba(213,244,146,.92)),url(/assets/pointsalad/images/pointsalad-bg.webp);border:1px solid #5b8c2a;border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px;color:#23400a}
+.psturn{font-size:18px;font-weight:700}
+.psturn:empty{display:none}
+.ps-end{background:#3f6212;border:1px solid #a3e635;border-radius:10px;padding:10px 12px;text-align:center;color:#f7fee7}
+.ps-end b{font-size:20px}
+.ps-end-line{font-size:13px;font-weight:700;margin-top:3px}
+.psmain,.psplayers,.psactions{width:100%}
+.ps-market{display:flex;gap:10px;justify-content:center}
+.ps-column{display:flex;flex-direction:column;gap:8px;align-items:center}
+.ps-card{width:96px;aspect-ratio:100/140;background-size:100% 600%;background-repeat:no-repeat;border-radius:9px;border:1px solid #0006;box-shadow:1px 2px 5px #0007;position:relative;flex:none;box-sizing:border-box;transition:transform .15s}
+.ps-point{background-image:url(/assets/pointsalad/images/pointsalad-point.webp)}
+.ps-veggie{background-image:url(/assets/pointsalad/images/pointsalad-veggie.webp)}
+.ps-empty{background:#ffffff55;border:2px dashed #5b8c2a88;box-shadow:none}
+.ps-card-sm{width:62px}
+.ps-card.ps-target{box-shadow:0 0 0 3px #f59e0b,1px 2px 5px #0007}
+.ps-card.ps-selected{transform:translateY(-8px) scale(1.06);box-shadow:0 0 0 4px #16a34a,0 8px 14px #0008;z-index:2}
+.ps-clickable{cursor:pointer}
+.ps-clickable:hover{filter:brightness(1.1)}
+.ps-score{position:absolute;inset:19% 9% 15%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;text-align:center;color:#4d7c0f;font-weight:800;font-size:11px;line-height:1.15;text-shadow:-1px 1px 1px #fff;text-transform:uppercase;pointer-events:none}
+.ps-card-sm .ps-score{font-size:7px;inset:18% 3% 13%}
+.ps-score>span{display:flex;align-items:center;justify-content:center;gap:2px;flex-wrap:wrap}
+.ps-icons{display:flex;align-items:center;gap:1px}
+.ps-plus{font-size:10px}
+.ps-icon{display:inline-block;width:20px;height:20px;background-image:url(/assets/pointsalad/images/pointsalad-icons.webp);background-size:700% 100%;background-repeat:no-repeat;vertical-align:middle;flex:none}
+.ps-card-sm .ps-icon{width:14px;height:14px}
+.ps-vegname{position:absolute;left:0;right:0;top:4px;text-align:center;color:#fff;font-weight:800;font-size:11px;text-transform:uppercase;text-shadow:1px 1px 2px #0009;pointer-events:none}
+.ps-card-sm .ps-vegname{font-size:7px;padding-right:16px;box-sizing:border-box}
+.ps-badge{position:absolute;right:-6px;top:-8px;background:#23400a;color:#fff;border:2px solid #fff;border-radius:999px;min-width:20px;height:20px;padding:0 4px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;box-shadow:0 2px 5px #0008;z-index:3}
+.ps-players,.psplayers{display:flex;flex-direction:column;gap:8px}
+.ps-player{background:#ffffffb8;border:1px solid #5b8c2a;border-radius:8px;padding:8px;font-size:12px}
+.ps-player.ps-current{border-color:#f59e0b;box-shadow:0 0 0 2px #f59e0b inset}
+.ps-phead{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px}
+.ps-pill{background:#ecfccb;border:1px solid #84cc16;border-radius:999px;padding:2px 8px;display:inline-flex;align-items:center;gap:3px;font-weight:700}
+.ps-veggies,.ps-points{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}
+.ps-none{color:#3f6212}
+.psactions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.ps-actbtn{max-width:100%}
+.ps-hint{font-size:13px;font-weight:600;width:100%;margin:2px 0 6px}
+.ps-left{opacity:.75;font-weight:400}
+@media (prefers-reduced-motion:reduce){.ps-card{transition:none!important}}
+@media (max-width:600px){.ps-card{width:82px}.ps-card-sm{width:54px}.ps-market{gap:7px}}
 </style></head><body>
 <h1>🎴 Flip 7</h1>
 <button id="guideBtn" class="guide-btn hidden" type="button" aria-label="How to play">?</button>
@@ -1396,6 +1498,31 @@ h1.azmyturn{color:#4ade80}
   <button class="primary hidden" id="soFireflyRulebook">📖 Firefly expansion rulebook</button>
   <div class="log" id="soLog"></div>
 </div>
+<div id="coffeerush" class="hidden crboard">
+  <div id="crTurn" class="crturn"></div>
+  <div id="crMain" class="crmain"></div>
+  <div id="crPlayers" class="crplayers"></div>
+  <div id="crActions" class="cractions"></div>
+  <button class="primary hidden" id="crJoin">🙋 Join Coffee Rush</button>
+  <button class="primary hidden" id="crNpc">🤖 Add NPC</button>
+  <button class="primary hidden" id="crStart">🎮 Start game</button>
+  <button class="primary hidden" id="crRematch">🔄 Rematch!</button>
+  <button class="primary hidden" id="crHowTo">🎥 How to play</button>
+  <button class="primary hidden" id="crRulebook">📖 Rulebook</button>
+  <div class="log" id="crLog"></div>
+</div>
+<div id="pointsalad" class="hidden psboard">
+  <div id="psTurn" class="psturn"></div>
+  <div id="psMain" class="psmain"></div>
+  <div id="psPlayers" class="psplayers"></div>
+  <div id="psActions" class="psactions"></div>
+  <button class="primary hidden" id="psJoin">🙋 Join Point Salad</button>
+  <button class="primary hidden" id="psNpc">🤖 Add NPC</button>
+  <button class="primary hidden" id="psStart">🎮 Start game</button>
+  <button class="primary hidden" id="psRematch">🔄 Rematch!</button>
+  <button class="primary hidden" id="psRulebook">📖 Rulebook</button>
+  <div class="log" id="psLog"></div>
+</div>
 <div id="lodge" class="hidden ldboard">
   <div id="ldTurn" class="ldturn"></div>
   <div id="ldDisplay" class="lddisplay"></div>
@@ -1481,7 +1608,7 @@ window.PXSCROLL={
  }
 };
 </script>
-  <script data-cfasync="false" src="/assets/shared/scripts/flip7.js?v=39"></script>
+  <script data-cfasync="false" src="/assets/shared/scripts/flip7.js?v=41"></script>
   <script data-cfasync="false" src="/assets/shared/scripts/npc-replay.js?v=2"></script>
   <script data-cfasync="false" src="/assets/regicide/scripts/regicide.js?v=21"></script>
 
@@ -1512,4 +1639,6 @@ window.PXSCROLL={
 <script data-cfasync="false" src="/assets/knarr/scripts/knarr.js?v=4"></script>
 <script data-cfasync="false" src="/assets/agentavenue/scripts/agentavenue.js?v=3"></script>
 <script data-cfasync="false" src="/assets/solstis/scripts/solstis.js?v=11"></script>
+<script data-cfasync="false" src="/assets/coffeerush/scripts/coffeerush.js?v=1"></script>
+<script data-cfasync="false" src="/assets/pointsalad/scripts/pointsalad.js?v=1"></script>
 </body></html>

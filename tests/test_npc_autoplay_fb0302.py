@@ -50,6 +50,8 @@ RENDER_AUTOPLAY = {
     "knarr": "KN.autoplay_npcs(g)",
     "agentavenue": "AA.autoplay_npcs(g)",
     "solstis": "SO.autoplay_npcs(g)",
+    "coffeerush": "CR.autoplay_npcs(g)",
+    "pointsalad": "PS.autoplay_npcs(g)",
 }
 
 

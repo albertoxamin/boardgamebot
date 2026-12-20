@@ -3,10 +3,14 @@ const YZ_HOW_TO_PLAY_URL = 'https://www.youtube.com/watch?v=XeJdf0E3YTE';
 const YZ={user_id:0,chat_id:null,board:null,timer:null,init:'',reroll:[false,false,false,false,false],prevDice:[],prevAll:null,replaying:false};
 function yzCounts(b){let c={};(b.players||[]).forEach((p,i)=>{c['y:'+i+':total']=p.total;c['y:'+i+':filled']=p.filled;});return c;}
 const YZ_UPPER=['ones','twos','threes','fours','fives','sixes'];
+// Skeuomorphism theme: pip layouts on a 3x3 grid (cell indexes).
+const YZ_PIPS={1:[4],2:[0,8],3:[0,4,8],4:[0,2,6,8],5:[0,2,4,6,8],6:[0,2,3,5,6,8]};
+function yzPips(d){let on=YZ_PIPS[d]||[];let s='';for(let i=0;i<9;i++)s+=on.includes(i)?'<i></i>':'<span></span>';return s;}
 function yzLog(s){let e=document.getElementById('yzLog');if(e)e.textContent+=s+'\n';}
 function yzApi(path,opts){return fetch(path,opts).then(r=>r.json());}
 function yzNew(prev,keys){let pool=[...prev],out=new Set();keys.forEach((k,i)=>{let j=pool.indexOf(k);if(j>=0)pool.splice(j,1);else out.add(i);});return out;}
 async function yzLoad(){
+ document.body.classList.add('yz-skeuo'); // theme scope: Yahtzee only
  let tg=tgInit();
  if(!tg.id){document.getElementById('yzBoard').innerHTML='<div class="table lobby-note">Open as Telegram Mini App via the bot\'s Yahtzee link.</div>';return;}
  YZ.user_id=tg.id; YZ.init=tg.init;
@@ -56,12 +60,15 @@ function yzRender(){
  let myTurn=myTurnRaw&&!YZ.replaying; // replay locks input, title still reads true
  let spect=b.is_player===false&&!myTurnRaw;
  let diceKeys=(t&&t.dice?t.dice:[]).map(String), newDice=yzNew(YZ.prevDice,diceKeys); YZ.prevDice=diceKeys;
- let showKeep=YZ.replaying||(cur&&cur.npc); // NPC hold selection, green dice
+ let showKeep=YZ.replaying||(cur&&cur.npc); // NPC hold selection, gold-ringed dice
  let diceHtml='';
  if(t&&t.dice&&t.dice.length){
+  // Gold ring = kept: NPC holds during replay, and on your turn every
+  // die you have not marked for reroll.
+  let kept=i=>!YZ.reroll[i]&&((showKeep&&t.keep&&t.keep[i])||(myTurn&&t.rolls>=1));
   diceHtml='<div class="ydice">'+t.dice.map((d,i)=>
-    '<div class="ydie'+(YZ.reroll[i]?' reroll':'')+((showKeep&&t.keep&&t.keep[i])?' kept':'')+(newDice.has(i)?' card-in':'')+'" data-i="'+i+'">'+d+'</div>').join('')+'</div>'
-    +'<div class="small">'+(YZ.replaying?'🤖 NPC is playing… tap to skip':(t.rolls>=3?'No rolls left — score a box.':'Tap dice to reroll · the rest are kept'))+'</div>';
+    '<div class="ydie'+(YZ.reroll[i]?' reroll':'')+(kept(i)?' kept':'')+(newDice.has(i)?' card-in':'')+'" data-i="'+i+'" aria-label="die '+d+'">'+yzPips(d)+'</div>').join('')+'</div>'
+    +'<div class="small">'+(YZ.replaying?'🤖 NPC is playing… tap to skip':(t.rolls>=3?'No rolls left — score a box.':'Tap dice to reroll · gold ring = kept'))+'</div>';
  } else if(YZ.replaying){ diceHtml='<div class="small">🤖 NPC is playing… tap to skip</div>'; }
  else if(myTurn){ diceHtml='<div class="small">Tap Roll to start your turn.</div>'; }
  let cards=b.players.map((p,i)=>yzScorecard(p,i,b)).join('');

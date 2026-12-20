@@ -158,6 +158,92 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .yzbar{position:sticky;top:0;z-index:30;background:rgba(15,23,42,.97);border:1px solid #334155;border-radius:12px;padding:8px;margin-bottom:8px;box-shadow:0 4px 14px #000a}
 #yzRoll:not(.hidden){display:block;width:100%;margin:8px 0 0}
 #yzRoll:disabled{opacity:.5}
+/* Yahtzee modern-skeuomorphism theme (prototype). Everything is scoped
+   under body.yz-skeuo, a class only yahtzee.js adds (in yzLoad) when
+   Yahtzee is the selected game, so other games render exactly as
+   before. Rollout pattern for another game: it adds its own
+   body.<game>-skeuo class and scopes its theme the same way.
+   Materials are pure CSS gradients/shadows — no image assets. */
+body.yz-skeuo{background:
+ repeating-linear-gradient(0deg,rgba(255,255,255,.025) 0 1px,transparent 1px 3px),
+ repeating-linear-gradient(90deg,rgba(0,0,0,.05) 0 1px,transparent 1px 3px),
+ radial-gradient(ellipse at 50% 18%,#2e7d4f 0%,#1d5c38 55%,#123d24 100%);
+ box-shadow:inset 0 0 120px rgba(0,0,0,.65);color:#f5ecd7;min-height:100vh}
+body.yz-skeuo h1{font-family:Georgia,'Times New Roman',serif;font-size:21px;letter-spacing:.5px;text-align:center;
+ background:linear-gradient(180deg,#8a5a2b,#6e451e 45%,#7d5025);border:1px solid #4a2f12;border-radius:10px;
+ box-shadow:0 3px 8px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,220,160,.5),inset 0 -2px 4px rgba(0,0,0,.4);
+ padding:10px 44px;color:#ffe9bd;text-shadow:0 -1px 1px rgba(0,0,0,.7),0 1px 0 rgba(255,230,180,.35)}
+body.yz-skeuo .guide-btn,body.yz-skeuo .rulebook-btn{background:radial-gradient(circle at 35% 30%,#f3d27a,#b8862e 65%,#7d5a16);
+ color:#3a2a08;border:2px solid #5e430f;box-shadow:0 3px 6px rgba(0,0,0,.55),inset 0 1px 2px rgba(255,240,200,.8)}
+body.yz-skeuo #yahtzee{font-family:Georgia,'Times New Roman',serif}
+/* Leather dice tray (the sticky bar) with a felt inset */
+body.yz-skeuo .yzbar{background:linear-gradient(180deg,#5a3a1c,#402812);border:1px solid #2e1c0a;border-radius:16px;
+ padding:12px;box-shadow:0 8px 18px rgba(0,0,0,.6),inset 0 2px 0 rgba(255,210,150,.35),inset 0 0 30px rgba(0,0,0,.55)}
+body.yz-skeuo #yzTurn{color:#ffe9bd;text-align:center;font-style:italic;text-shadow:0 -1px 1px rgba(0,0,0,.7)}
+body.yz-skeuo .ydice{background:radial-gradient(ellipse at 50% 40%,#2a6e45,#17452a);border-radius:10px;
+ padding:16px 8px;margin:0;box-shadow:inset 0 4px 14px rgba(0,0,0,.7);gap:8px}
+body.yz-skeuo #yzDice .small{text-align:center;font-style:italic;color:#cfe6d2;margin-top:10px;
+ text-shadow:0 1px 2px rgba(0,0,0,.8)}
+/* Ivory dice with engraved pips; gold ring = kept, red ring = reroll */
+body.yz-skeuo .ydie{box-sizing:border-box;width:56px;height:56px;border-radius:12px;border:0;
+ background:linear-gradient(145deg,#fffdf4,#e8e0c8 70%,#d8cdaa);
+ box-shadow:0 6px 10px rgba(0,0,0,.55),inset 0 2px 3px #fff,inset 0 -3px 5px rgba(120,100,50,.45);
+ display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);padding:8px;
+ transition:transform .15s ease}
+body.yz-skeuo .ydie i{width:11px;height:11px;border-radius:50%;place-self:center;
+ background:radial-gradient(circle at 35% 30%,#555,#111 70%);box-shadow:inset 0 2px 3px #000}
+body.yz-skeuo .ydie.kept{outline:3px solid #ffd24d;outline-offset:2px;background:linear-gradient(145deg,#fffdf4,#e8e0c8 70%,#d8cdaa)}
+body.yz-skeuo .ydie.reroll{outline:3px solid #e04a38;outline-offset:2px;opacity:.92;
+ background:linear-gradient(145deg,#fff4ec,#ecd9c4 70%,#dcc3a4);transform:translateY(-4px) rotate(-3deg)}
+/* Bakelite Roll button with brass rim */
+body.yz-skeuo #yzRoll:not(.hidden){display:block;width:min(300px,100%);margin:14px auto 2px;padding:14px 0;
+ font-family:Georgia,serif;font-size:19px;font-weight:bold;letter-spacing:2px;color:#ffe9bd;
+ background:linear-gradient(180deg,#a33b2e,#7c2418 55%,#8f2d20);border:2px solid #d8a84e;border-radius:999px;
+ box-shadow:0 6px 0 #4d130b,0 12px 18px rgba(0,0,0,.6),inset 0 2px 2px rgba(255,200,160,.6),inset 0 -3px 6px rgba(0,0,0,.45);
+ text-shadow:0 -1px 1px rgba(0,0,0,.8)}
+body.yz-skeuo #yzRoll:active:not(:disabled){transform:translateY(4px);box-shadow:0 2px 0 #4d130b,0 6px 10px rgba(0,0,0,.6),inset 0 2px 2px rgba(255,200,160,.6)}
+body.yz-skeuo #yzRoll:disabled{opacity:.55;filter:grayscale(.35)}
+/* Scorecards as pinned paper sheets on the felt */
+body.yz-skeuo #yahtzee .table{background:radial-gradient(ellipse at 50% 30%,rgba(20,70,42,.55),rgba(8,38,22,.75));
+ border:2px solid rgba(216,168,78,.35);box-shadow:inset 0 0 0 2px rgba(0,0,0,.35),inset 0 6px 18px rgba(0,0,0,.55)}
+body.yz-skeuo .yscard{position:relative;background:linear-gradient(180deg,#fdf6e0,#f3e8c8);color:#3a2f1a;border:0;
+ border-radius:6px;padding:14px 12px 10px;margin:14px 2px 8px;
+ box-shadow:0 6px 14px rgba(0,0,0,.5),inset 0 0 40px rgba(180,140,60,.18)}
+body.yz-skeuo .yscard:before{content:"";position:absolute;top:-9px;left:50%;width:18px;height:18px;margin-left:-9px;
+ border-radius:50%;background:radial-gradient(circle at 35% 30%,#ff8a7a,#c0392b 60%,#7b1d12);
+ box-shadow:0 3px 5px rgba(0,0,0,.5)}
+body.yz-skeuo .yscard.current{outline:3px solid #ffd24d;outline-offset:1px;transform:rotate(-.4deg)}
+body.yz-skeuo .yshead{font-size:16px;color:#5a4315;border-bottom:2px solid #c9a959;padding-bottom:6px;align-items:center}
+body.yz-skeuo .yshead .score{background:radial-gradient(circle at 35% 30%,#f3d27a,#b8862e 70%,#8a641c);color:#3a2a08;
+ border:1px solid #5e430f;box-shadow:0 2px 4px rgba(0,0,0,.4),inset 0 1px 1px rgba(255,240,200,.8);
+ font-family:'Segoe Print','Bradley Hand','Comic Sans MS',cursive}
+body.yz-skeuo .ysgrid{gap:0 14px}
+body.yz-skeuo .yscore{background:transparent;border:0;border-bottom:1px solid rgba(160,120,50,.35);border-radius:0;
+ padding:6px 4px;font-size:13px;color:#6b5a38}
+body.yz-skeuo .yscore b{color:#274b8f;font-size:15px;
+ font-family:'Segoe Print','Bradley Hand','Comic Sans MS',cursive}
+body.yz-skeuo .yscore.used{opacity:.75}
+body.yz-skeuo .yscore.free{color:#3a2f1a}
+body.yz-skeuo .yscore.free:active{background:rgba(255,205,80,.45)}
+body.yz-skeuo .yscore .pts{color:#a33b2e;font-family:'Segoe Print','Bradley Hand','Comic Sans MS',cursive}
+body.yz-skeuo .yscard .small{color:#7a5a22;font-style:italic;margin-top:6px}
+body.yz-skeuo #yahtzee .lobby-note{background:linear-gradient(180deg,#fdf6e0,#eadfbc);color:#3a2f1a;border-radius:8px;
+ box-shadow:0 4px 8px rgba(0,0,0,.5),inset 0 1px 0 #fff;margin-bottom:8px}
+/* Lobby / game-end buttons: bakelite + brass, readable disabled */
+body.yz-skeuo #yahtzee button.primary:not(.hidden){display:block;width:min(320px,100%);margin:10px auto;
+ padding:13px 0;font-family:Georgia,serif;font-size:17px;font-weight:bold;letter-spacing:1px;color:#ffe9bd;
+ background:linear-gradient(180deg,#2e6e45,#1d4d2e 55%,#265c39);border:2px solid #d8a84e;border-radius:999px;
+ box-shadow:0 5px 0 #0f2c1a,0 10px 16px rgba(0,0,0,.55),inset 0 2px 2px rgba(200,255,215,.45);
+ text-shadow:0 -1px 1px rgba(0,0,0,.8)}
+body.yz-skeuo #yahtzee button.primary:active:not(:disabled){transform:translateY(3px);box-shadow:0 2px 0 #0f2c1a,0 5px 8px rgba(0,0,0,.55)}
+body.yz-skeuo #yahtzee button.primary:disabled{opacity:.55;filter:grayscale(.35)}
+body.yz-skeuo .yz-end{background:linear-gradient(180deg,#fdf6e0,#f3e8c8);color:#3a2f1a;border:2px solid #d8a84e;
+ box-shadow:0 6px 14px rgba(0,0,0,.5),inset 0 0 40px rgba(180,140,60,.18);font-style:normal}
+body.yz-skeuo .yz-end b{color:#7a5a22}
+body.yz-skeuo .yz-end-line{color:#274b8f;font-family:'Segoe Print','Bradley Hand','Comic Sans MS',cursive;font-size:15px}
+body.yz-skeuo #yzLog{background:rgba(6,30,18,.55);color:#cfe6d2;border-radius:10px;padding:8px 10px;margin-top:10px;
+ box-shadow:inset 0 3px 10px rgba(0,0,0,.55);font-size:13px}
+body.yz-skeuo #yzLog:empty{display:none}
 .ftmarket{display:flex;gap:4px;flex-wrap:nowrap;justify-content:center;margin:6px 0}
 .ftmcard{background:rgba(15,23,42,.85);border:2px solid #334155;border-radius:10px;padding:4px;flex:1;min-width:0;max-width:96px;text-align:center}
 .ftmcard .price{color:#f59e0b;font-weight:900}
@@ -1616,7 +1702,7 @@ window.PXSCROLL={
   <script data-cfasync="false" src="/assets/leaves/scripts/leaves.js?v=8"></script>
   <script data-cfasync="false" src="/assets/lsd/scripts/lsd.js?v=7"></script>
   <script data-cfasync="false" src="/assets/spots/scripts/spots.js?v=18"></script>
-  <script data-cfasync="false" src="/assets/yahtzee/scripts/yahtzee.js?v=8"></script>
+  <script data-cfasync="false" src="/assets/yahtzee/scripts/yahtzee.js?v=9"></script>
   <script data-cfasync="false" src="/assets/fliptoons/scripts/fliptoons.js?v=14"></script>
 <script data-cfasync="false" src="/assets/castlecombo/scripts/castlecombo-faces.js?v=2"></script>
 <script data-cfasync="false" src="/assets/castlecombo/scripts/castlecombo.js?v=9"></script>

@@ -156,7 +156,25 @@ def test_turn_rides_on_title_no_turn_row():
     assert "yz-end" in js
     html = open(os.path.join(ROOT, "assets", "shared", "flip7.html")).read()
     assert "#yzTurn:empty{display:none}" in html
-    assert "yahtzee.js?v=8" in html
+    assert "yahtzee.js?v=9" in html
+
+
+def test_skeuo_theme_scoped_to_yahtzee():
+    # Modern-skeuomorphism prototype: every theme rule is scoped under
+    # body.yz-skeuo, a class only yahtzee.js adds, so other games on
+    # the shared page render exactly as before.
+    js = open(os.path.join(ROOT, "assets", "yahtzee", "scripts",
+                           "yahtzee.js")).read()
+    assert "classList.add('yz-skeuo')" in js
+    assert "yzPips" in js and "YZ_PIPS" in js
+    html = open(os.path.join(ROOT, "assets", "shared",
+                             "flip7.html")).read()
+    theme = html.split("Yahtzee modern-skeuomorphism theme")[1]
+    theme = theme.split(".ftmarket")[0]
+    for line in theme.splitlines():
+        line = line.strip()
+        if "{" in line and not line.startswith(("/*", "*", "@")):
+            assert line.startswith("body.yz-skeuo"), line
 
 
 # ---------- NPC autoplay (FB-0302) ----------

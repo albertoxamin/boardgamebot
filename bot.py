@@ -6,7 +6,7 @@ Add the bot to a group, make it admin (or disable privacy via @BotFather
 /setprivacy) so it reads commands, then: /games.
 State file: state.json next to this script (override with FLIP7_STATE).
 """
-import hashlib, hmac, html, json, os, re, sys, threading, time, urllib.parse, urllib.request, urllib.error
+import copy, hashlib, hmac, html, json, os, re, sys, threading, time, urllib.parse, urllib.request, urllib.error
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import game as G
@@ -51,7 +51,7 @@ STATE_FILE = os.environ.get("FLIP7_STATE") or os.path.join(
 #                     -> legacy Telegram HTML5 Game; currently unused (no
 #                     /play command sends a game message)
 WEB_URL = os.environ.get("FLIP7_WEB_URL", "")
-WEB_VER = 178
+WEB_VER = 179
 GAME_URL = os.environ.get("FLIP7_GAME_URL", "")
 GAME_SHORT_NAME = os.environ.get("FLIP7_GAME_SHORT_NAME", "")
 # Mini App assets: per-game scripts in assets/<game>/scripts/, per-game
@@ -428,6 +428,23 @@ def _npc_player(user_id=NPC_ID, name="🤖 NPC"):
 
 def _is_npc(player):
     return bool(player.get("npc") or player.get("user_id") == NPC_ID)
+
+
+def _replay_snapshotter(replay, board_fn, viewer_id):
+    """on_step callback for NPC replay ticks: append a board snapshot
+    after each NPC action so the Mini App can tick through the turn
+    (Yahtzee prototype, 50ce78c). board_fn must be the game's PURE
+    board_json (no NPC unstick - frames are taken mid-autoplay, when
+    the actor IS the NPC, so the unstick would re-enter autoplay).
+    Frames are deepcopied: board_json dicts may reference live game
+    structures (pending, log, market cards) that later actions mutate,
+    and an earlier frame must not change under the client. Exact
+    duplicates are dropped so no tick is a dead frame."""
+    def _snap(gg):
+        frame = copy.deepcopy(board_fn(gg, viewer_id))
+        if not replay or replay[-1] != frame:
+            replay.append(frame)
+    return _snap
 
 
 NPC_MAX = dict(GR.NPC_MAX)
@@ -4363,10 +4380,16 @@ def artichokes_keyboard(g):
     return kb or None
 
 
-def artichokes_render(g, events=None):
+def artichokes_render(g, events=None, replay=None, viewer_id=None):
     chat_id = g["chat_id"]
     ev = events if events is not None else []
-    AT.autoplay_npcs(g, ev)  # FB-0302: the NPC plays by itself
+    if replay is None:
+        AT.autoplay_npcs(g, ev)  # FB-0302: the NPC plays by itself
+    else:
+        # Replay ticks: snapshot the board after each NPC action so the
+        # Mini App can tick through the turn (see autoplay_npcs).
+        AT.autoplay_npcs(g, ev, on_step=_replay_snapshotter(
+            replay, _artichokes_board_json, viewer_id))
     lines = [html.escape(e) for e in ev]
     idx = artichokes_actor(g)
     if idx is not None:
@@ -4508,6 +4531,13 @@ def artichokes_board_json(g, viewer_id=None):
     _actor = artichokes_actor(g)
     if _actor is not None and g["players"][_actor].get("npc"):
         artichokes_render(g, [])  # FB-0302: unstick an NPC turn on poll
+    return _artichokes_board_json(g, viewer_id)
+
+
+def _artichokes_board_json(g, viewer_id=None):
+    """Pure board snapshot, no NPC unstick - replay frames are taken
+    mid-autoplay, when the actor IS the NPC, so the unstick in
+    artichokes_board_json would re-enter autoplay."""
     me = next((p for p in g["players"] if p["user_id"] == viewer_id), None)
     actor = artichokes_actor(g)
     can_act = bool(actor is not None and me is not None and
@@ -4542,7 +4572,7 @@ def artichokes_board_json(g, viewer_id=None):
             "playable": AT.playable(g, actor) if can_act else [], "players": players}
 
 
-def artichokes_api_move(state, chat_id, user_id, body):
+def artichokes_api_move(state, chat_id, user_id, body, replay=None):
     g = artichokes_get(state, chat_id)
     if not g:
         return [], "no artichokes game in that chat"
@@ -4602,7 +4632,7 @@ def artichokes_api_move(state, chat_id, user_id, body):
             return [], "unknown action"
         if err:
             return [], err
-    artichokes_render(g, ev)
+    artichokes_render(g, ev, replay=replay, viewer_id=user_id)
     return ev, None
 
 
@@ -5852,9 +5882,15 @@ def popcorn_keyboard(g):
     return kb + (wk or [])
 
 
-def popcorn_render(g, events=None):
+def popcorn_render(g, events=None, replay=None, viewer_id=None):
     ev = events if events is not None else []
-    PC.autoplay_npcs(g, ev)  # FB-0302: the NPC plays by itself
+    if replay is None:
+        PC.autoplay_npcs(g, ev)  # FB-0302: the NPC plays by itself
+    else:
+        # Replay ticks: snapshot the board after each NPC action so the
+        # Mini App can tick through the turn (see autoplay_npcs).
+        PC.autoplay_npcs(g, ev, on_step=_replay_snapshotter(
+            replay, _popcorn_board_json, viewer_id))
     lines = [html.escape(e) for e in ev]
     actor = PC.current_index(g)
     if actor is not None:
@@ -5956,6 +5992,13 @@ def popcorn_board_json(g, viewer_id=None):
     _actor = PC.current_index(g)
     if _actor is not None and g["players"][_actor].get("npc"):
         popcorn_render(g, [])  # FB-0302: unstick an NPC turn on poll
+    return _popcorn_board_json(g, viewer_id)
+
+
+def _popcorn_board_json(g, viewer_id=None):
+    """Pure board snapshot, no NPC unstick - replay frames are taken
+    mid-autoplay, when the actor IS the NPC, so the unstick in
+    popcorn_board_json would re-enter autoplay."""
     board = PC.board_json(g, viewer_id)
     actor = board["actor"]
     board["is_player"] = any(p["user_id"] == viewer_id for p in g["players"])
@@ -5964,7 +6007,7 @@ def popcorn_board_json(g, viewer_id=None):
     return board
 
 
-def popcorn_api_move(state, chat_id, user_id, body):
+def popcorn_api_move(state, chat_id, user_id, body, replay=None):
     g = popcorn_get(state, chat_id)
     if not g:
         return [], "no Popcorn game in that chat"
@@ -6009,7 +6052,7 @@ def popcorn_api_move(state, chat_id, user_id, body):
         err = PC.act(g, actor, action, params, ev)
         if err:
             return [], err
-    popcorn_render(g, ev)
+    popcorn_render(g, ev, replay=replay, viewer_id=user_id)
     return ev, None
 
 
@@ -12694,13 +12737,21 @@ def start_web_server(state):
                         chat_id = int(str(start_param)[len("artichokes"):])
                     except ValueError:
                         pass
+                replay = []
                 with STATE_LOCK:
-                    events, err = artichokes_api_move(state, chat_id, uid, body)
+                    events, err = artichokes_api_move(state, chat_id, uid, body,
+                                                      replay=replay)
                     g = artichokes_get(state, chat_id)
                     board = artichokes_board_json(g, uid) if g else None
                     save_state(state)
-                return self._send(200 if not err else 400,
-                                  {"ok": not err, "error": err, "events": events, "game": board})
+                resp = {"ok": not err, "error": err, "events": events,
+                        "game": board}
+                if len(replay) > 2:
+                    # NPC replay ticks: board snapshots after each NPC
+                    # action; the last one equals "game". Two frames or
+                    # fewer is a single action - no pause worth ticking.
+                    resp["npc_replay"] = replay
+                return self._send(200 if not err else 400, resp)
             if path in ("/api/azul/create", "/api/azul/move"):
                 try:
                     body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
@@ -13016,13 +13067,21 @@ def start_web_server(state):
                         chat_id = int(str(start_param)[len("popcorn"):])
                     except ValueError:
                         pass
+                replay = []
                 with STATE_LOCK:
-                    events, err = popcorn_api_move(state, chat_id, uid, body)
+                    events, err = popcorn_api_move(state, chat_id, uid, body,
+                                                   replay=replay)
                     g = popcorn_get(state, chat_id)
                     board = popcorn_board_json(g, uid) if g else None
                     save_state(state)
-                return self._send(200 if not err else 400,
-                                  {"ok": not err, "error": err, "events": events, "game": board})
+                resp = {"ok": not err, "error": err, "events": events,
+                        "game": board}
+                if len(replay) > 2:
+                    # NPC replay ticks: board snapshots after each NPC
+                    # action; the last one equals "game". Two frames or
+                    # fewer is a single action - no pause worth ticking.
+                    resp["npc_replay"] = replay
+                return self._send(200 if not err else 400, resp)
             if path in ("/api/fugu/create", "/api/fugu/move"):
                 try:
                     body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))

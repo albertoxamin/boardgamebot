@@ -1,4 +1,4 @@
-const PC={chat_id:null,init:'',board:null,timer:null};
+const PC={chat_id:null,init:'',board:null,timer:null,replaying:false};
 const PC_HOW_TO_PLAY_URL='https://www.youtube.com/watch?v=XxEKn0NgP8E';
 
 function pcLog(s){const e=document.getElementById('pcLog');if(e)e.textContent+=s+'\n';}
@@ -47,7 +47,7 @@ async function pcSelect(chat_id){
  await pcRefresh();
 }
 async function pcRefresh(){
- if(!PC.chat_id)return;
+ if(!PC.chat_id||PC.replaying)return; // poll must not stomp a replay
  const q='?chat_id='+encodeURIComponent(PC.chat_id)+'&init_data='+encodeURIComponent(PC.init);
  let r;
  try{r=await pcApi('/api/popcorn/game'+q);}
@@ -56,13 +56,25 @@ async function pcRefresh(){
  else pcLoadFail('game');
 }
 async function pcMove(action,extra){
+ if(PC.replaying)return; // input locked while the NPC turn ticks through
  const body=Object.assign({chat_id:PC.chat_id,action:action,init_data:PC.init},extra||{});
  let r;
  try{r=await pcApi('/api/popcorn/move',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});}
  catch(e){pcLog('⛔ move failed — check your connection and try again');return;}
  if(r.events)r.events.forEach(e=>pcLog(e));
  if(r.error)pcLog('⛔ '+r.error);
- if(r.game){PC.board=r.game;pcRender();}
+ if(r.game&&r.npc_replay&&r.npc_replay.length>2)pcReplay(r.npc_replay,r.game);
+ else if(r.game){PC.board=r.game;pcRender();}
+}
+// NPC replay ticks: shared stepper (assets/shared/scripts/
+// npc-replay.js) ticks through the server's board snapshots of the
+// NPC turn; PC.replaying locks input and suppresses the poll.
+function pcReplay(frames,finalBoard){
+ window.NPC_REPLAY.play(frames,finalBoard,{
+  setBoard:b=>{PC.board=b;},
+  render:pcRender,
+  onStart:()=>{PC.replaying=true;},
+  onDone:()=>{PC.replaying=false;}});
 }
 function pcColor(c){return ({red:'🔴',blue:'🔵',yellow:'🟡',green:'🟢',white:'⚪'}[c]||'·');}
 // FB-0173: BGA sprite-sheet positions. background-size is cols*100% x
@@ -128,7 +140,12 @@ function pcRender(){
  document.getElementById('pcLog').textContent=(g.log||[]).join('\n');
  const names=g.players.map((p,i)=>escapeHtml(p.name)+' <b>'+p.popcorn+'🍿</b> $'+p.money+
   ' 📈'+p.audience+(i===g.actor?' · <b>turn</b>':'')).join(' · ');
- if(g.phase==='lobby')turn.innerHTML='🍿 Popcorn lobby — '+g.players.length+'/4 · '+names;
+ if(PC.replaying){
+  const cur=(g.actor!==null&&g.players[g.actor])?g.players[g.actor]:null;
+  const npc=(cur&&cur.npc)?cur.name:'🤖 NPC'; // final frame's actor is the human
+  turn.innerHTML=escapeHtml(npc)+' is playing… tap to skip · 🍿 Round '+g.round+(g.final?' (FINAL)':'')+' · '+g.phase+' · '+names;
+ }
+ else if(g.phase==='lobby')turn.innerHTML='🍿 Popcorn lobby — '+g.players.length+'/4 · '+names;
  else if(g.phase==='game_end')turn.innerHTML='🏆 '+escapeHtml((g.players[g.winner]||{}).name||'Winner')+' wins! · '+names;
  else turn.innerHTML='🍿 Round '+g.round+(g.final?' (FINAL)':'')+' · '+g.phase+' · '+names+(g.can_act?' · <b>your move</b>':'');
  market.innerHTML=g.phase==='lobby'?'':'<div class="pclabel">🎞️ Features</div>'+
@@ -153,8 +170,8 @@ function pcRender(){
   if(!g.is_player)join.classList.remove('hidden');
   npc.classList.remove('hidden');start.classList.remove('hidden');howto.classList.remove('hidden');return;
  }
- if(g.phase==='game_end'){rematch.classList.remove('hidden');return;}
- if(!g.can_act)return;
+ if(g.phase==='game_end'){if(!PC.replaying)rematch.classList.remove('hidden');return;}
+ if(!g.can_act||PC.replaying)return; // no buttons while the NPC ticks
  (g.options||[]).forEach(o=>actions.appendChild(pcButton(o.label,()=>pcMove('move',{code:o.code}))));
 }
 document.getElementById('pcJoin').addEventListener('click',()=>pcMove('join'));

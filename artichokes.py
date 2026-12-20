@@ -693,14 +693,23 @@ def _npc_one_action(g, idx, events, rng):
     return False
 
 
-def autoplay_npcs(g, events=None, rng=None):
+def autoplay_npcs(g, events=None, rng=None, on_step=None):
     """Play every consecutive NPC decision until a human must act or the
     game ends. Covers harvest, playing vegetables, ending the turn, and
     every pending choice — including Eggplant, where the actor rotates
-    through all players (an NPC passes its Artichokes left by itself)."""
+    through all players (an NPC passes its Artichokes left by itself).
+
+    Replay ticks (as Yahtzee, 50ce78c): when on_step is given it is
+    called with the game once before the first NPC action (the
+    NPC-to-move frame), then after each distinct action - harvest,
+    every vegetable played, every pending choice answered, end of
+    turn - so the caller can snapshot the board and the Mini App can
+    tick through the turn instead of seeing it land instantly. The
+    last call sees the final state. on_step must not mutate the game."""
     rng = rng or random
     ev = events if events is not None else []
     guard = 0
+    started = False
     while True:
         idx = _npc_actor(g)
         if idx is None or not (0 <= idx < len(g["players"])) \
@@ -709,6 +718,11 @@ def autoplay_npcs(g, events=None, rng=None):
         guard += 1
         if guard > 5000:
             break
+        if on_step is not None and not started:
+            started = True
+            on_step(g)  # opening frame: NPC to move, nothing done yet
         if not _npc_one_action(g, idx, ev, rng):
             break
+        if on_step is not None:
+            on_step(g)
     return g

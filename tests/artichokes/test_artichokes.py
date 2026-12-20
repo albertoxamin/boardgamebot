@@ -542,7 +542,7 @@ def test_artichokes_cards_not_crushed_by_altay_css():
     js = open(os.path.join(ROOT, "assets", "artichokes", "scripts", "artichokes.js")).read()
     assert "artichokes_cards/'" in js
     import bot as BOT
-    assert BOT.WEB_VER == 178
+    assert BOT.WEB_VER == 179
 
 
 def test_no_shared_js_globals_between_games():
@@ -600,6 +600,89 @@ def test_npc_turn_auto_resolves_to_human():
     A.autoplay_npcs(g, ev, rng=random.Random(3))
     assert len(ev) > before, "NPC moves should be visible in events"
     assert g["phase"] == "game_end" or not _npc_actor_is_npc(g)
+
+
+def test_npc_replay_frames_tick_through_turn():
+    # Replay ticks: on_step fires before the first NPC action and
+    # after each harvest/play/choice/end, never on a human turn.
+    g, ev = mk(2, seed=3)
+    g["players"][1]["npc"] = True
+    frames = []
+
+    def snap(gg):
+        frames.append((gg["phase"], A._npc_actor(gg),
+                       tuple(len(p["hand"]) for p in gg["players"]),
+                       len(gg["garden_row"])))
+
+    g["current_index"] = 0
+    g["phase"] = "harvest"
+    g["pending"] = None
+    A.autoplay_npcs(g, ev, rng=random.Random(3), on_step=snap)
+    assert frames == []  # human to act: nothing to tick
+    g["current_index"] = 1
+    A.autoplay_npcs(g, ev, rng=random.Random(3), on_step=snap)
+    # Opening frame: NPC to harvest, garden untouched.
+    assert frames[0][0] == "harvest" and frames[0][1] == 1
+    assert frames[0][3] == len(g["garden_row"]) + 1 or frames[0][3] == 5
+    # Second frame: the harvest landed (NPC hand grew by one).
+    assert frames[1][2][1] == frames[0][2][1] + 1
+    # Final frame is the settled state.
+    assert frames[-1] == (g["phase"], A._npc_actor(g),
+                          tuple(len(p["hand"]) for p in g["players"]),
+                          len(g["garden_row"]))
+    assert g["phase"] == "game_end" or not _npc_actor_is_npc(g)
+    assert len(frames) >= 3  # open, harvest, play(s)/end
+
+
+def test_npc_replay_frames_are_snapshots_not_views():
+    # Bot-level: frames from artichokes_api_move are board_json
+    # snapshots; later actions must not rewrite earlier frames, and
+    # the last frame equals the final board. Seed 0: the NPC goes
+    # first, harvests Eggplant and composts, leaving the human an
+    # Eggplant pass - the replay rides the Start response.
+    import copy
+    from unittest.mock import patch
+    import bot as BOT
+
+    random.seed(0)
+    state = {"artichokes": {}}
+    g = A.new_game(7, 42, "Ada")
+    state["artichokes"]["7"] = g
+    assert BOT.add_npc("artichokes", g) is None
+    with patch.object(BOT, "send_board", return_value={"ok": False}):
+        replay = []
+        _, err = BOT.artichokes_api_move(state, 7, 42,
+                                         {"action": "start"},
+                                         replay=replay)
+        assert err is None
+    assert len(replay) > 2
+    assert replay[0]["actor"] == 1 and replay[0]["phase"] == "harvest"
+    assert replay[-1] == BOT.artichokes_board_json(g, 42)
+    assert replay[-1]["pending"]["kind"] == "eggplant"
+    frozen = copy.deepcopy(replay)
+    # Play on: Ada passes two cards left; earlier frames must not
+    # mutate with the live game (pending/descriptions are live
+    # references in board_json, hence the deepcopy snapshotter).
+    ids = [o["v"] for o in g["pending"]["options"][:2]]
+    with patch.object(BOT, "send_board", return_value={"ok": False}):
+        _, err = BOT.artichokes_api_move(state, 7, 42,
+                                         {"action": "pass", "ids": ids})
+        assert err is None
+    assert replay == frozen
+
+
+def test_npc_replay_shared_stepper_wired():
+    # The stepper lives in assets/shared/scripts/npc-replay.js, loaded
+    # before every game script; Yahtzee/Popcorn/Artichokes all drive
+    # it through window.NPC_REPLAY with per-game hooks.
+    html = open(os.path.join(ROOT, "assets", "shared", "flip7.html")).read()
+    shared = html.index("shared/scripts/npc-replay.js")
+    for game in ("yahtzee", "artichokes", "popcorn"):
+        assert shared < html.index(f"{game}/scripts/{game}.js"), game
+        js = open(os.path.join(ROOT, "assets", game, "scripts",
+                               f"{game}.js")).read()
+        assert "window.NPC_REPLAY.play" in js, game
+        assert "npc_replay" in js, game
 
 
 def test_npc_eggplant_passes_artichokes_left():

@@ -1,4 +1,4 @@
-const ATAPP={user_id:0,chat_id:null,board:null,timer:null,init:'',err:'',sel:[],pass:new Set(),popupTimer:null,sig:''};
+const ATAPP={user_id:0,chat_id:null,board:null,timer:null,init:'',err:'',sel:[],pass:new Set(),popupTimer:null,sig:'',replaying:false};
 const AT_HOW_TO_PLAY_URL = 'https://youtu.be/WP1hqBnqAiY';
 const AT_VER=4;
 const AT_SPRITE={beet:0,broccoli:1,carrot:2,corn:3,eggplant:4,leek:5,onion:6,peas:7,
@@ -72,7 +72,7 @@ async function atLoad(){
 }
 async function atSelect(chat_id){ATAPP.chat_id=chat_id;ATAPP.err='';ATAPP.sel=[];ATAPP.pass.clear();ATAPP.sig='';await atRefresh();
  if(ATAPP.timer)clearInterval(ATAPP.timer);ATAPP.timer=setInterval(atRefresh,3000);}
-async function atRefresh(){if(!ATAPP.chat_id)return;
+async function atRefresh(){if(!ATAPP.chat_id||ATAPP.replaying)return; // poll must not stomp a replay
  let r;
  try{r=await atApi('/api/artichokes/game?chat_id='+encodeURIComponent(ATAPP.chat_id)+'&init_data='+encodeURIComponent(ATAPP.init));}
  catch(e){if(!ATAPP.board)atLoadFail();return;}
@@ -83,13 +83,30 @@ async function atRefresh(){if(!ATAPP.chat_id)return;
  else if(ATAPP.board){ATAPP.err=r.error||'game not found';atRender();}}
 function atAutoLog(){let b=ATAPP.board;if(!b||!b.events)return;b.events.forEach(e=>atLog(e));delete b.events;}
 async function atMove(action,extra){
+ if(ATAPP.replaying)return; // input locked while the NPC turn ticks through
  let body=Object.assign({chat_id:ATAPP.chat_id,action:action,init_data:ATAPP.init},extra||{});
  let r=await atApi('/api/artichokes/move',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
- if(r.events)r.events.forEach(e=>atLog(e));
   ATAPP.err=r.error||'';if(r.error)atLog('⛔ '+r.error);
   if(!r.error){ATAPP.sel=[];ATAPP.pass.clear();}
+  if(r.game&&r.npc_replay&&r.npc_replay.length>2){
+   // Events log after the replay: a reveal popup mid-tick would
+   // cover the very actions the ticks are showing.
+   atReplay(r.npc_replay,r.game,r.events||[]);return;}
+  if(r.events)r.events.forEach(e=>atLog(e));
   if(r.game){ATAPP.board=r.game;delete ATAPP.board.events;ATAPP.sig=JSON.stringify(ATAPP.board);}
   if(ATAPP.board)atRender();}
+// NPC replay ticks: shared stepper (assets/shared/scripts/
+// npc-replay.js) ticks through the server's board snapshots of the
+// NPC turn; ATAPP.replaying locks input and suppresses the poll.
+function atReplay(frames,finalBoard,events){
+ delete finalBoard.events;
+ ATAPP.sig=JSON.stringify(finalBoard);
+ window.NPC_REPLAY.play(frames,finalBoard,{
+  setBoard:b=>{ATAPP.board=b;},
+  render:atRender,
+  onStart:()=>{ATAPP.replaying=true;},
+  onDone:()=>{ATAPP.replaying=false;events.forEach(e=>atLog(e));}});
+}
 
 function atCard(c,cls,extra){
  let num=AT_SPRITE[c.v];if(num===undefined)num=AT_SPRITE.back;
@@ -158,7 +175,10 @@ function atRender(){
   actions=document.getElementById('atActions'),hand=document.getElementById('atHand'),
   choice=document.getElementById('atChoice');
  let winner=b.players.find(p=>p.user_id===b.winner_id);
- if(b.phase==='lobby')turn.textContent='🥬 Lobby — '+b.players.length+'/4 players';
+ let canAct=b.can_act&&!ATAPP.replaying; // frames say can_act (NPC actor); replay locks input
+ if(ATAPP.replaying){let cur=b.players[b.actor];
+  turn.textContent=((cur&&cur.npc)?cur.name:'🤖 NPC')+' is playing… tap to skip';}
+ else if(b.phase==='lobby')turn.textContent='🥬 Lobby — '+b.players.length+'/4 players';
  else if(b.phase==='game_end')turn.textContent='🏆 '+(winner?escapeHtml(winner.name):'Someone')+' abandoned all artichokes!';
  else if(b.phase==='harvest')turn.textContent='🌱 '+(b.can_act?'Your turn':'Waiting for '+escapeHtml((b.players[b.actor]||{}).name||'player'))+' — harvest one card';
  else if(b.pending)turn.textContent='⚡ '+(b.can_act?'Choose':'Waiting for '+escapeHtml((b.players[b.pending.by]||{}).name||'player'))+' — '+b.pending.prompt;
@@ -166,7 +186,7 @@ function atRender(){
  let h='<div class="table"><div class="small">Round '+b.round+' · 🌳 Stack '+b.garden_stack+' · ♻️ Compost '+b.compost+'</div>'+
   '<div class="atrow"><b>Garden Row</b><div class="atrowcards">';
  b.garden_row.forEach(c=>{
-  let click=b.can_act&&b.phase==='harvest'&&!b.pending;
+  let click=canAct&&b.phase==='harvest'&&!b.pending;
   h+=atCard(c,'atrowcard clickable',click?' data-at-h="'+c.pos+'"':'');
  });
  h+='</div></div><div class="atseats">'+b.players.map((p,i)=>atPlayer(p,i,b)).join('')+'</div></div>';
@@ -178,12 +198,16 @@ function atRender(){
    me.my_hand.map(c=>{
     let playable=b.playable.indexOf(c.id)>=0;
     let sel=ATAPP.sel.indexOf(c.id)>=0;
-    return atCard(c,'athandcard'+(sel?' atsel':'')+(playable&&b.can_act&&!b.pending?' clickable':''),
-     playable&&b.can_act&&!b.pending?' data-at-p="'+c.id+'"':'');
+    return atCard(c,'athandcard'+(sel?' atsel':'')+(playable&&canAct&&!b.pending?' clickable':''),
+     playable&&canAct&&!b.pending?' data-at-p="'+c.id+'"':'');
    }).join('')+'</div></div>';
  }
  choice.innerHTML='';
- if(b.pending){
+ if(b.pending&&ATAPP.replaying){
+  // The NPC is answering its own choice; show the prompt, no buttons.
+  choice.innerHTML='<div class="table"><b>'+escapeHtml(b.pending.prompt)+'</b>'+
+   '<div class="small">🤖 NPC is playing… tap to skip</div></div>';
+ }else if(b.pending){
   let pend=b.pending,opts=pend.options||[];
   if(pend.kind==='eggplant'){
    let need=Math.min(2,opts.length),n=ATAPP.pass.size;
@@ -192,7 +216,7 @@ function atRender(){
     opts.map(o=>{
      let on=ATAPP.pass.has(String(o.v));
       return '<button class="atchoice'+(on?' atsel':'')+'" data-at-pass="'+escapeHtml(String(o.v))+'">'+atChoiceCard(o.label)+'<span>'+escapeHtml(o.label)+'</span></button>';
-    }).join('')+'</div>'+(b.can_act?'<button class="hit" id="atPassGo"'+(n!==need?' disabled':'')+'>✅ Pass selected ('+n+'/'+need+')</button>':'')+'</div>';
+    }).join('')+'</div>'+(canAct?'<button class="hit" id="atPassGo"'+(n!==need?' disabled':'')+'>✅ Pass selected ('+n+'/'+need+')</button>':'')+'</div>';
   }else{
    // FB-0088: show the cards revealed by Peas (name + description) above
    // the choice, so the chooser can see both cards while picking who
@@ -217,8 +241,8 @@ function atRender(){
   if(b.players.length>=2)a+='<button class="primary" id="atStart">🎮 Start game</button>';
   a+='<button class="primary" id="atHowTo">🎥 How to play</button>';
  }else if(b.phase==='game_end'){
-  a+='<button class="primary" id="atRematch">🔄 Rematch!</button>';
- }else if(b.can_act&&!b.pending){
+  if(!ATAPP.replaying)a+='<button class="primary" id="atRematch">🔄 Rematch!</button>';
+ }else if(canAct&&!b.pending){
   if(b.phase==='harvest')a+='<button class="stay" id="atSkip">⏭ Skip harvest</button>';
   else{a+='<button class="hit" id="atPlay">🃏 Play selected ('+ATAPP.sel.length+')</button>'+
         '<button class="stay" id="atEnd">🏁 End turn</button>';}
@@ -239,6 +263,7 @@ function atRender(){
 }
 (function atEvents(){
  document.addEventListener('click',e=>{
+  if(ATAPP.replaying)return; // tap skips the replay, nothing else
   let t=e.target.closest('[data-at-h],[data-at-p],[data-at-ch],[data-at-pass]');
   if(!t)return;
   if(t.hasAttribute('data-at-h'))return atMove('harvest',{pos:parseInt(t.dataset.atH,10)});
@@ -252,6 +277,7 @@ function atRender(){
    atRender();return;}
  });
  document.addEventListener('click',e=>{
+   if(ATAPP.replaying)return;
    let id=e.target.id;
    if(id==='atRetry')return atLoad();
   if(id==='atJoin')return atMove('join');

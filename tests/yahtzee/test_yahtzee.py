@@ -156,7 +156,7 @@ def test_turn_rides_on_title_no_turn_row():
     assert "yz-end" in js
     html = open(os.path.join(ROOT, "assets", "shared", "flip7.html")).read()
     assert "#yzTurn:empty{display:none}" in html
-    assert "yahtzee.js?v=7" in html
+    assert "yahtzee.js?v=8" in html
 
 
 # ---------- NPC autoplay (FB-0302) ----------

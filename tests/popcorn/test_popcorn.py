@@ -407,6 +407,78 @@ class AutoplayTests(unittest.TestCase):
             self.assertEqual(g["phase"], "game_end", f"seed {seed}")
             self.assertIn(g["winner"], (0, 1))
 
+    def test_npc_replay_frames_tick_through_turn(self):
+        # Replay ticks: on_step fires before the first NPC action and
+        # after each buy/Done/seating, never on a human turn.
+        g, ev = self.npc_game()
+        frames = []
+
+        def snap(gg):
+            frames.append((gg["phase"], PC.current_index(gg),
+                           len(gg["log"]),
+                           gg["players"][1]["money"]))
+
+        PC.autoplay_npcs(g, ev, rng=random.Random(1), on_step=snap)
+        self.assertEqual(frames, [])  # Alice to act: nothing to tick
+        self.assertIsNone(PC.act(g, 0, "done", {}, ev))
+        PC.autoplay_npcs(g, ev, rng=random.Random(1), on_step=snap)
+        # Opening frame: NPC to buy, nothing bought yet.
+        self.assertEqual(frames[0][0], "buy")
+        self.assertEqual(frames[0][1], 1)
+        # Log only grows frame to frame; money only leaves the NPC.
+        for prev, cur in zip(frames, frames[1:]):
+            self.assertGreaterEqual(cur[2], prev[2])
+            self.assertLessEqual(cur[3], prev[3])
+        # Final frame is the settled state: Alice seats Guests next.
+        self.assertEqual(frames[-1][0], "show")
+        self.assertEqual(frames[-1][1], 0)
+        self.assertEqual(frames[-1][2], len(g["log"]))
+        self.assertGreaterEqual(len(frames), 3)  # open, buy(s), done
+
+    def test_npc_replay_frames_are_snapshots_not_views(self):
+        # Bot-level: frames from popcorn_api_move are board_json
+        # snapshots; later actions must not rewrite earlier frames,
+        # and the last frame equals the final board.
+        import copy
+        from unittest.mock import patch
+        import bot as BOT
+
+        random.seed(4)
+        state = {"popcorn": {}}
+        g = PC.new_game(7, 42, "Ada")
+        state["popcorn"]["7"] = g
+        self.assertIsNone(BOT.add_npc("popcorn", g))
+        with patch.object(BOT, "send_board", return_value={"ok": False}):
+            replay = []
+            _, err = BOT.popcorn_api_move(state, 7, 42,
+                                          {"action": "start"},
+                                          replay=replay)
+            self.assertIsNone(err)
+            self.assertEqual(replay, [])  # human first: nothing to tick
+            _, err = BOT.popcorn_api_move(state, 7, 42,
+                                          {"action": "done"},
+                                          replay=replay)
+            self.assertIsNone(err)
+        self.assertGreater(len(replay), 2)
+        self.assertEqual(replay[0]["actor"], 1)
+        self.assertEqual(replay[0]["phase"], "buy")
+        self.assertEqual(replay[-1], BOT.popcorn_board_json(g, 42))
+        frozen = copy.deepcopy(replay)
+        # Play on: Ada seats her Guests; earlier frames must not
+        # mutate with the live game (pending/log are live references
+        # in board_json, hence the deepcopy in the snapshotter).
+        with patch.object(BOT, "send_board", return_value={"ok": False}):
+            for _ in range(10):
+                if g["phase"] != "show" or PC.current_index(g) != 0:
+                    break
+                opts = PC.action_options(g, 42)
+                self.assertTrue(opts)
+                _, err = BOT.popcorn_api_move(
+                    state, 7, 42,
+                    {"action": "move", "code": opts[0]["code"]})
+                self.assertIsNone(err)
+        self.assertEqual(replay, frozen)
+
     def test_npc_vs_npc_full_games_finish(self):
         for seed in range(4):
             g = PC.new_game(7, -1, "NPC A")

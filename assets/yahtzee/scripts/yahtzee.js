@@ -1,7 +1,6 @@
 // Yahtzee Mini App (synced, initData auto-login). Loaded by flip7.html router.
 const YZ_HOW_TO_PLAY_URL = 'https://www.youtube.com/watch?v=XeJdf0E3YTE';
-const YZ={user_id:0,chat_id:null,board:null,timer:null,init:'',reroll:[false,false,false,false,false],prevDice:[],prevAll:null,replaying:false,replayTimer:null};
-const YZ_TICK_MS=700; // NPC replay tick pacing
+const YZ={user_id:0,chat_id:null,board:null,timer:null,init:'',reroll:[false,false,false,false,false],prevDice:[],prevAll:null,replaying:false};
 function yzCounts(b){let c={};(b.players||[]).forEach((p,i)=>{c['y:'+i+':total']=p.total;c['y:'+i+':filled']=p.filled;});return c;}
 const YZ_UPPER=['ones','twos','threes','fours','fives','sixes'];
 function yzLog(s){let e=document.getElementById('yzLog');if(e)e.textContent+=s+'\n';}
@@ -39,25 +38,15 @@ async function yzMove(action,extra){
  if(r.events)r.events.forEach(e=>yzLog(e)); if(r.error)yzLog('⛔ '+r.error);
  if(r.game&&r.npc_replay&&r.npc_replay.length>1) yzReplay(r.npc_replay,r.game);
  else if(r.game){YZ.board=r.game; YZ.reroll=[false,false,false,false,false]; yzRender();}}
-// NPC replay ticks: the server already played the NPC turn; step
-// through its board snapshots so it reads as a turn, not a jump cut.
-// A tap anywhere skips to the final state.
+// NPC replay ticks: shared stepper (assets/shared/scripts/
+// npc-replay.js) ticks through the server's board snapshots of the
+// NPC turn; YZ.replaying locks input and suppresses the poll.
 function yzReplay(frames,finalBoard){
- YZ.replaying=true; YZ.reroll=[false,false,false,false,false];
- let i=0;
- let finish=()=>{
-  if(YZ.replayTimer)clearInterval(YZ.replayTimer);
-  YZ.replayTimer=null; YZ.replaying=false;
-  document.removeEventListener('click',finish,true);
-  YZ.board=finalBoard; YZ.reroll=[false,false,false,false,false]; yzRender();
- };
- document.addEventListener('click',finish,true);
- YZ.board=frames[0]; yzRender();
- YZ.replayTimer=setInterval(()=>{
-  i++;
-  if(i>=frames.length){finish();return;}
-  YZ.board=frames[i]; yzRender();
- },YZ_TICK_MS);
+ window.NPC_REPLAY.play(frames,finalBoard,{
+  setBoard:b=>{YZ.board=b;},
+  render:yzRender,
+  onStart:()=>{YZ.replaying=true; YZ.reroll=[false,false,false,false,false];},
+  onDone:()=>{YZ.replaying=false; YZ.reroll=[false,false,false,false,false];}});
 }
 function yzRender(){
  let b=YZ.board; if(!b)return;

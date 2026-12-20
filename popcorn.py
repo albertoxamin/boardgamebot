@@ -1444,13 +1444,22 @@ def _npc_place_move(g, idx, rng):
     return "place", {"color": opt["color"], "slot": opt["slot"]}
 
 
-def autoplay_npcs(g, events=None, rng=None):
+def autoplay_npcs(g, events=None, rng=None, on_step=None):
     """Play every consecutive NPC decision (buying turn and/or Guest
     seating) until a human must act or the game ends. Events go to the
-    passed list and, via act(), into g["log"] like any human move."""
+    passed list and, via act(), into g["log"] like any human move.
+
+    Replay ticks (as Yahtzee, 50ce78c): when on_step is given it is
+    called with the game once before the first NPC action (the
+    NPC-to-move frame), then after each distinct action - every buy
+    (movie, theater, Advertising), Done, and every Guest seating - so
+    the caller can snapshot the board and the Mini App can tick
+    through the turn instead of seeing it land instantly. The last
+    call sees the final state. on_step must not mutate the game."""
     rng = rng or random
     ev = events if events is not None else []
     guard = 0
+    started = False
     while g["phase"] in ("buy", "show"):
         idx = current_index(g)
         if idx is None or not g["players"][idx].get("npc"):
@@ -1458,15 +1467,22 @@ def autoplay_npcs(g, events=None, rng=None):
         guard += 1
         if guard > 1000:
             break
+        if on_step is not None and not started:
+            started = True
+            on_step(g)  # opening frame: NPC to move, nothing done yet
         if g["phase"] == "buy":
             action, params = _npc_buy_move(g, idx, rng)
         else:
             action, params = _npc_place_move(g, idx, rng)
         if act(g, idx, action, params, ev) is None:
+            if on_step is not None:
+                on_step(g)
             continue
         # Chosen move was rejected: fall back to the always-legal move
         # for the phase (Done / auto-seat), else stop rather than loop.
         fallback = "done" if g["phase"] == "buy" else "auto"
         if action == fallback or act(g, idx, fallback, {}, ev) is not None:
             break
+        if on_step is not None:
+            on_step(g)
     return g

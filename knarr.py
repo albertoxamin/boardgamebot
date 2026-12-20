@@ -196,25 +196,36 @@ def _crew_cards(p):
     return [c for col in p["crew"].values() for c in col]
 
 
+def _take_deck_card(g, events, rng=None):
+    """Take the top Viking off the deck, or None if none exists.
+
+    Empty deck: shuffle the discard into a new deck.  Deck and
+    discard both empty: the player with the most Vikings discards
+    one, which becomes the taken card (BGA ruling).  Shared by the
+    blind draw and the board refill - the refill used to write None
+    into the slot instead, which could soft-lock recruit_pick
+    (free space empty, no recruit tokens, no enabled option)."""
+    if not g["deck"] and g["discard"]:
+        (rng or random).shuffle(g["discard"])
+        g["deck"], g["discard"] = g["discard"], []
+        events.append("♻️ Viking discard shuffled into a new deck.")
+    if g["deck"]:
+        return g["deck"].pop()
+    richest = max(g["players"], key=lambda q: len(_crew_cards(q)))
+    cols = [c for c in richest["crew"].values() if c]
+    if not cols:
+        return None
+    card = max(cols, key=len).pop()
+    events.append(f"🃏 {richest['name']} gives up a Viking "
+                  f"(deck and discard empty).")
+    return card
+
+
 def _draw_card(g, p, events):
     """Blind Viking into the crew (no assets)."""
-    if not g["deck"]:
-        if g["discard"]:
-            random.shuffle(g["discard"])
-            g["deck"], g["discard"] = g["discard"], []
-            events.append("♻️ Viking discard shuffled into a new deck.")
-    if g["deck"]:
-        card = g["deck"].pop()
-    else:
-        # Deck and discard empty: the player with the most Vikings
-        # discards one, which becomes the drawn card (BGA ruling).
-        richest = max(g["players"], key=lambda q: len(_crew_cards(q)))
-        cols = [c for c in richest["crew"].values() if c]
-        if not cols:
-            return
-        card = max(cols, key=len).pop()
-        events.append(f"🃏 {richest['name']} gives up a Viking "
-                      f"(deck and discard empty).")
+    card = _take_deck_card(g, events)
+    if card is None:
+        return
     p["crew"][str(card["color"])].append(card)
     events.append(f"🃏 {p['name']} draws a blind "
                   f"{COLORS[card['color']]} Viking into the crew.")
@@ -478,7 +489,14 @@ def apply_action(g, player_index, action_id, rng=None):
         _gain_many(g, p, assets, events,
                    f"{COLORS[card['color']]} column")
         g["recruit_color"] = card["color"]
-        if any(c is not None for c in g["board"]):
+        # Only offer the pick if some space is actually takeable:
+        # the free space filled, or a recruit token to spend on
+        # another.  Otherwise (empty board, or free space empty
+        # with no recruits) the pick would have no enabled option
+        # and soft-lock the game - skip straight past it.
+        free_filled = g["board"][card["color"] - 1] is not None
+        any_filled = any(c is not None for c in g["board"])
+        if free_filled or (any_filled and p["recruits"] > 0):
             g["step"] = "recruit_pick"
         else:
             g["recruit_color"] = None
@@ -502,10 +520,11 @@ def apply_action(g, player_index, action_id, rng=None):
         events.append(f"🖐 {p['name']} takes the "
                       f"{COLORS[card['color']]} Viking from the "
                       f"{COLORS[slot + 1]} space into hand.")
-        if not g["deck"] and g["discard"]:
-            rng.shuffle(g["discard"])
-            g["deck"], g["discard"] = g["discard"], []
-        g["board"][slot] = g["deck"].pop() if g["deck"] else None
+        # Refill through the shared helper so an empty deck+discard
+        # falls back to the richest player discarding a Viking
+        # instead of leaving a None slot that can soft-lock a
+        # later recruit_pick.
+        g["board"][slot] = _take_deck_card(g, events, rng=rng)
         g["recruit_color"] = None
         _after_action(g, events)
         return None
@@ -576,6 +595,38 @@ def apply_action(g, player_index, action_id, rng=None):
     return "Unknown action."
 
 
+def rescue_stuck(g, rng=None):
+    """Heal a saved game stuck by the old board-refill bug.
+
+    Games saved before the fix can carry None board slots (deck and
+    discard were empty at refill time), and can even be sitting in
+    recruit_pick with no enabled option.  Refill empty slots
+    through the shared helper (richest-player-discard fallback);
+    if recruit_pick still has no enabled option afterwards, skip
+    the pick and move on as if the action had finished.  Safe to
+    call on every render/poll: a healthy game is untouched, and a
+    slot that genuinely cannot refill (no Vikings in any crew)
+    stays empty without side effects.  Returns True if it changed
+    anything."""
+    if g["phase"] != "play":
+        return False
+    events = g["events"]
+    changed = False
+    for slot, card in enumerate(g["board"]):
+        if card is None:
+            refill = _take_deck_card(g, events, rng=rng)
+            if refill is not None:
+                g["board"][slot] = refill
+                changed = True
+    if g["step"] == "recruit_pick" and not any(
+            o["enabled"] for o in pending_options(g)):
+        events.append("🖐 No Viking can be taken — pick skipped.")
+        g["recruit_color"] = None
+        _after_action(g, events)
+        changed = True
+    return changed
+
+
 def render_text(g):
     if g["phase"] == "lobby":
         names = ", ".join(p["name"] for p in g["players"]) or "—"
@@ -584,9 +635,11 @@ def render_text(g):
                 "Tap 🙋 Join Knarr, add an NPC if you like, then ▶️ Start "
                 "game — or open the Mini App below.")
     lines = []
-    board = " ".join(f"{COLOR_EMOJI[i + 1]}:{COLOR_EMOJI[c['color']]}"
-                     f"{GAIN_LABEL[GAINS[c['gain']]][:2]}"
-                     for i, c in enumerate(g["board"]))
+    board = " ".join(
+        f"{COLOR_EMOJI[i + 1]}:{COLOR_EMOJI[c['color']]}"
+        f"{GAIN_LABEL[GAINS[c['gain']]][:2]}" if c is not None
+        else f"{COLOR_EMOJI[i + 1]}:—"
+        for i, c in enumerate(g["board"]))
     lines.append(f"⛵ <b>Knarr</b> — deck {len(g['deck'])}, "
                  f"board Vikings {board}")
     for type_, label in (("1", "Trading"), ("2", "Influence")):

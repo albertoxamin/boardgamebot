@@ -223,3 +223,106 @@ def test_npc_replay_frames():
     assert "r.npc_replay" in js and "KN_.replaying" in js
     assert "window.NPC_REPLAY.play" in js
     assert "KN_REPLAY_MAX_MS" in js
+
+
+def _empty_deck_game():
+    """Current player to act, deck and discard both empty."""
+    g = make_game()
+    g["deck"] = []
+    g["discard"] = []
+    g["current"] = 0
+    g["step"] = "main"
+    g["traded"] = False
+    return g
+
+
+def test_board_refill_falls_back_to_richest_player():
+    # Regression: refill used to write None when deck+discard were
+    # empty, and the empty slot could soft-lock a later recruit_pick.
+    g = _empty_deck_game()
+    p, other = g["players"]
+    p["hand"] = [{"color": 1, "gain": 1}]
+    p["crew"] = {str(c): [] for c in KN.COLORS}
+    p["bracelets"] = 0
+    other["crew"] = {str(c): [] for c in KN.COLORS}
+    other["crew"]["3"] = [{"color": 3, "gain": 1}] * 4
+    g["board"] = [{"color": 2, "gain": 1}] * 5
+    assert KN.apply_action(g, 0, "recruit0") is None
+    assert g["step"] == "recruit_pick"
+    assert KN.apply_action(g, 0, "pick0") is None
+    # Slot refilled from the richest player's crew, not left None.
+    assert g["board"][0] == {"color": 3, "gain": 1}
+    assert len(other["crew"]["3"]) == 3
+    assert any("gives up a Viking" in e for e in g["events"])
+
+
+def test_recruit_pick_never_entered_without_enabled_option():
+    # Free space empty + no recruit tokens: skip the pick entirely
+    # instead of entering recruit_pick with every option disabled.
+    g = _empty_deck_game()
+    p = g["players"][0]
+    p["hand"] = [{"color": 1, "gain": 1}]
+    p["crew"] = {str(c): [] for c in KN.COLORS}
+    p["recruits"] = 0
+    p["bracelets"] = 0
+    g["board"] = [None] + [{"color": 2, "gain": 1}] * 4
+    assert KN.apply_action(g, 0, "recruit0") is None
+    assert g["step"] != "recruit_pick"
+    assert g["current"] == 1  # turn moved on (no bracelets to trade)
+
+
+def test_rescue_stuck_saved_game_refills_and_unsticks():
+    # Pre-fix saved game: sitting in recruit_pick, free space None,
+    # no recruits, deck+discard empty - zero enabled options.
+    g = _empty_deck_game()
+    p, other = g["players"]
+    p["recruits"] = 0
+    other["crew"] = {str(c): [] for c in KN.COLORS}
+    other["crew"]["4"] = [{"color": 4, "gain": 2}] * 3
+    g["board"] = [None] + [{"color": 2, "gain": 1}] * 4
+    g["step"] = "recruit_pick"
+    g["recruit_color"] = 1
+    assert not any(o["enabled"] for o in KN.pending_options(g))
+    assert KN.rescue_stuck(g) is True
+    assert g["board"][0] == {"color": 4, "gain": 2}
+    assert any(o["enabled"] for o in KN.pending_options(g))
+    assert KN.apply_action(g, 0, "pick0") is None
+    # Healthy game: rescue is a no-op.
+    assert KN.rescue_stuck(g) is False
+
+
+def test_rescue_skips_pick_when_no_viking_anywhere():
+    # Nothing to refill from (every crew empty): skip the pick so
+    # the game moves on instead of soft-locking.
+    g = _empty_deck_game()
+    for p in g["players"]:
+        p["crew"] = {str(c): [] for c in KN.COLORS}
+        p["recruits"] = 0
+        p["bracelets"] = 0
+    g["board"] = [None] + [{"color": 2, "gain": 1}] * 4
+    g["step"] = "recruit_pick"
+    g["recruit_color"] = 1
+    assert KN.rescue_stuck(g) is True
+    assert g["step"] != "recruit_pick"
+    assert g["current"] == 1
+
+
+def test_render_text_tolerates_empty_board_slots():
+    g = _empty_deck_game()
+    g["board"] = [None, {"color": 2, "gain": 1}, None,
+                  {"color": 4, "gain": 3}, None]
+    text = KN.render_text(g)  # used to crash on None slots
+    assert "🟥:—" in text and "🟦" in text
+
+
+def test_npc_games_never_soft_lock():
+    # Seed 213 was the reported stall repro; sweep well past it.
+    for n, seeds in ((2, range(250)), (4, range(60))):
+        for seed in seeds:
+            g = make_game(n=n, seed=seed)
+            for p in g["players"]:
+                p["npc"] = True
+            KN.autoplay_npcs(g, rng=random.Random(seed + 1000))
+            assert g["phase"] == "game_end", (n, seed, g["step"])
+            assert all(c is not None for c in g["board"]) or \
+                not g["deck"] and not g["discard"]

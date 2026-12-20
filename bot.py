@@ -6740,6 +6740,7 @@ def knarr_keyboard(g):
 
 def knarr_render(g, events=None, replay=None, viewer_id=None):
     ev = events if events is not None else []
+    KN.rescue_stuck(g)  # heal pre-fix saved games (None board slots)
     if replay is None:
         KN.autoplay_npcs(g)
     else:
@@ -6751,6 +6752,7 @@ def knarr_render(g, events=None, replay=None, viewer_id=None):
     _send_game_board(g, "knarr", text, knarr_keyboard(g))
 
 def knarr_board_json(g, viewer_id=None):
+    KN.rescue_stuck(g)  # heal pre-fix saved games (None board slots)
     cur0 = KN.current_player(g)
     if cur0 is not None and _is_npc(cur0):
         knarr_render(g, [])

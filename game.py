@@ -1,6 +1,6 @@
 """Flip 7 engine - pure logic, no Telegram, no I/O. Tested by test_game.py.
 
-Rules (The Op / Asmodee, 2024):
+Classic rules (The Op / Asmodee, 2024):
 Deck 94: numbers 0x1,1x1,2x2..12x12 (79); modifiers +2,+4,+6,+8,+10,x2 (6);
 actions 3x(Freeze, Flip Three, Second Chance) (9).
 Round: dealer deals 1 face-up to each (actions resolved as dealt), then
@@ -16,6 +16,23 @@ Action cards: chooser picks any ACTIVE (not stayed/busted/frozen) player.
  Freeze/Flip Three deferred until after the 3 (if not busted).
  Second Chance: keep 1 max; on a later duplicate discard dup+SC, stay in.
 Modifiers never bust, never count toward 7.
+
+Revenge mode (FB-0303, "Flip 7: With a Vengeance", The Op 2026; BGA
+flipsevenwithavengeance): deck 108 = numbers 1x1..13x13 with The Zero
+(0), Unlucky 7 and Lucky 13 as Special Numbers replacing one copy each
+(92); modifiers -2,-4,-6,-8,-10,÷2 (6); actions 2x(Just One More!,
+Flip Four!, Steal, Swap, Discard) (10). Stayed players are still
+targetable by actions/modifiers. The drawer assigns Just One More /
+Flip Four / Steal / a modifier to any non-busted player (themselves
+included); a Steal assignee chooses the card they take. Swap/Discard
+cards are chosen by the drawer. Swap/Steal can bust (both sides of a
+Swap). The Zero scores 0 unless Flip 7 and forces its active holder to
+Hit. Unlucky 7 discards all your other number/modifier cards when you
+receive it (never busts you itself). Lucky 13 lets you hold a second
+13 (both count toward Flip 7); a third busts. Flip Four defers
+action/modifier cards until after the 4 (lost on bust/Flip 7).
+Score: sum numbers, ÷2 halves (floor), subtract modifiers (floor 0),
++15 Flip 7. Brutal Mode is not implemented.
 """
 import html
 import random
@@ -24,9 +41,34 @@ from copy import deepcopy
 WIN_SCORE = 200
 FLIP7_BONUS = 15
 DECK_SIZE = 94
+REVENGE_DECK_SIZE = 108
+REVENGE_ACTIONS = ("Just One More!", "Flip Four!", "Steal", "Swap", "Discard")
+REVENGE_MODIFIERS = ("-2", "-4", "-6", "-8", "-10", "÷2")
+SPECIAL_VALUES = {"zero": 0, "unlucky7": 7, "lucky13": 13}
+SPECIAL_NAMES = {"zero": "The Zero", "unlucky7": "Unlucky 7",
+                 "lucky13": "Lucky 13"}
 
 
-def build_deck():
+def is_revenge(g):
+    return isinstance(g, dict) and g.get("mode") == "revenge"
+
+
+def build_deck(mode="classic"):
+    if mode == "revenge":
+        deck = [{"kind": "number", "value": 0, "special": "zero"}]
+        for n in range(1, 14):
+            copies = n - (1 if n in (7, 13) else 0)
+            for _ in range(copies):
+                deck.append({"kind": "number", "value": n})
+        deck.append({"kind": "number", "value": 7, "special": "unlucky7"})
+        deck.append({"kind": "number", "value": 13, "special": "lucky13"})
+        for m in REVENGE_MODIFIERS:
+            deck.append({"kind": "modifier", "value": m})
+        for a in REVENGE_ACTIONS:
+            for _ in range(2):
+                deck.append({"kind": "action", "value": a})
+        assert len(deck) == REVENGE_DECK_SIZE, len(deck)
+        return deck
     deck = []
     deck.append({"kind": "number", "value": 0})
     for n in range(1, 13):
@@ -41,18 +83,23 @@ def build_deck():
     return deck
 
 
-def new_deck(rng=None):
-    d = build_deck()
+def new_deck(rng=None, mode="classic"):
+    d = build_deck(mode)
     (rng or random).shuffle(d)
     return d
 
 
 def card_str(c):
     if c["kind"] == "number":
+        if c.get("special"):
+            return SPECIAL_NAMES[c["special"]]
         return str(c["value"])
-    if c["kind"] == "modifier":
-        return c["value"]
     return c["value"]
+
+
+def _is_revenge_player(p):
+    return bool(p.get("specials")) or any(
+        m.startswith("-") or m == "÷2" for m in p.get("modifiers", []))
 
 
 def score_player(p):
@@ -61,9 +108,17 @@ def score_player(p):
         return 0
     total = sum(p["numbers"])
     mods = p["modifiers"]
-    if "x2" in mods:
-        total *= 2
-    total += sum(int(m[1:]) for m in mods if m.startswith("+"))
+    if _is_revenge_player(p) or any(m.startswith("-") for m in mods):
+        if "zero" in p.get("specials", []) and len(p["numbers"]) != 7:
+            return 0
+        if "÷2" in mods:
+            total //= 2
+        total -= sum(-int(m) for m in mods if m.startswith("-"))
+        total = max(0, total)
+    else:
+        if "x2" in mods:
+            total *= 2
+        total += sum(int(m[1:]) for m in mods if m.startswith("+"))
     if len(p["numbers"]) == 7:
         total += FLIP7_BONUS
     return total
@@ -73,9 +128,10 @@ def new_player(user_id, name):
     return {
         "user_id": int(user_id), "name": name, "total": 0,
         "numbers": [], "modifiers": [], "second_chance": False,
+        "specials": [],  # revenge: subset of zero/unlucky7/lucky13 held
         "status": "active",  # active | stayed | busted | frozen
         "last_round": None,
-        "flip3_cards": [],  # card keys flipped under Flip Three this round (for UI marking)
+        "flip3_cards": [],  # card keys flipped under Flip Three/Four (UI)
     }
 
 
@@ -83,29 +139,50 @@ def reset_round_player(p):
     p["numbers"] = []
     p["modifiers"] = []
     p["second_chance"] = False
+    p["specials"] = []
     p["status"] = "active"
     p["flip3_cards"] = []
     # last_round kept from the round just scored (shown during next round)
 
 
-def new_game(chat_id, creator_id, creator_name, deck=None):
+def new_game(chat_id, creator_id, creator_name, deck=None, mode="classic"):
     return {
         "chat_id": int(chat_id), "created_by": int(creator_id),
+        "mode": mode,
         "players": [new_player(creator_id, creator_name)],
         "dealer_index": 0, "round": 1,
-        "deck": deck if deck is not None else new_deck(),
+        "deck": deck if deck is not None else new_deck(mode=mode),
         "aside": [],  # cards from finished rounds, reshuffled when deck empties
         "phase": "lobby",  # lobby|dealing|playing|action|round_end|game_end
         "current_index": 0, "deal_queue": [],
-        "pending_action": None,  # {action, chooser_id, context}
+        "pending_action": None,  # {action, chooser_id, context, step, ...}
         "action_queue": [],  # deferred actions waiting for a chooser
-        "flip3": None,  # {target_index, remaining, deferred:[action,...]}
+        "flip3": None,  # {target_index, remaining, deferred:[...]}
         "board_message_id": None, "winner_id": None, "log": [],
     }
 
 
+def set_mode(g, mode):
+    """Lobby-only mode switch: fresh deck for the chosen mode."""
+    g["mode"] = mode
+    g["deck"] = new_deck(mode=mode)
+    g["aside"] = []
+    for p in g["players"]:
+        reset_round_player(p)
+        p["total"] = 0
+        p["last_round"] = None
+    g["round"] = 1
+    g["pending_action"] = None
+    g["action_queue"] = []
+    g["flip3"] = None
+
+
 def active_indices(g):
     return [i for i, p in enumerate(g["players"]) if p["status"] == "active"]
+
+
+def non_busted_indices(g):
+    return [i for i, p in enumerate(g["players"]) if p["status"] != "busted"]
 
 
 def draw(g):
@@ -129,12 +206,151 @@ def is_flip7(p):
     return len(p["numbers"]) == 7
 
 
+# ---------- Revenge card tokens (face-up cards that can move) ----------
+# Token codes are callback/API-safe: n12, zero, unlucky7, lucky13, m-4, mdiv2.
+def card_token(card):
+    if card["kind"] == "number":
+        return card.get("special") or f"n{card['value']}"
+    if card["kind"] == "modifier":
+        return "mdiv2" if card["value"] == "÷2" else f"m{card['value']}"
+    return card["value"]
+
+
+def token_card(token):
+    if token in SPECIAL_VALUES:
+        return {"kind": "number", "value": SPECIAL_VALUES[token],
+                "special": token}
+    if token.startswith("n"):
+        return {"kind": "number", "value": int(token[1:])}
+    if token == "mdiv2":
+        return {"kind": "modifier", "value": "÷2"}
+    if token.startswith("m"):
+        return {"kind": "modifier", "value": token[1:]}
+    return {"kind": "action", "value": token}
+
+
+def token_label(token):
+    return card_str(token_card(token))
+
+
+def player_cards(p):
+    """Face-up card tokens in a player's line (numbers, specials, mods)."""
+    specials = list(p.get("specials", []))
+    tokens = []
+    for v in p["numbers"]:
+        sp = next((s for s in specials if SPECIAL_VALUES[s] == v), None)
+        if sp:
+            specials.remove(sp)
+            tokens.append(sp)
+        else:
+            tokens.append(f"n{v}")
+    for m in p["modifiers"]:
+        tokens.append(card_token({"kind": "modifier", "value": m}))
+    return tokens
+
+
+def _remove_token(g, idx, token):
+    p = g["players"][idx]
+    card = token_card(token)
+    if card["kind"] == "number":
+        p["numbers"].remove(card["value"])
+        if card.get("special") in p.get("specials", []):
+            p["specials"].remove(card["special"])
+    elif card["kind"] == "modifier":
+        p["modifiers"].remove(card["value"])
+    return card
+
+
+def _discard_token(g, idx, token):
+    card = _remove_token(g, idx, token)
+    g["aside"].append(card)
+    return card
+
+
+def _bust(g, idx, value, events, why=""):
+    p = g["players"][idx]
+    p["status"] = "busted"
+    events.append(f"💥 {p['name']} BUSTED{why} on a second {value}! "
+                  f"Scores 0 this round.")
+    return "bust"
+
+
+def _receive_number(g, idx, card, events, in_flip=False, verb="flips"):
+    """Add a number card to a line, applying specials/bust/Flip 7.
+    Returns 'ok'|'bust'|'flip7'."""
+    p = g["players"][idx]
+    v = card["value"]
+    special = card.get("special")
+    if special == "unlucky7":
+        # Discard everything else first: never busts on receipt.
+        for token in player_cards(p):
+            _discard_token(g, idx, token)
+        p["numbers"] = [7]
+        p["specials"] = ["unlucky7"]
+        if in_flip:
+            p.setdefault("flip3_cards", []).append("unlucky7")
+        events.append(f"🍀 {p['name']} {verb} Unlucky 7 - all their other "
+                      f"cards are discarded!")
+        return "ok"
+    count = p["numbers"].count(v)
+    lucky_ok = (v == 13 and count == 1
+                and ("lucky13" in p.get("specials", [])
+                     or special == "lucky13"))
+    if count and not lucky_ok:
+        p["numbers"].append(v)  # keep both copies visible
+        if special:
+            p.setdefault("specials", []).append(special)
+        if in_flip:
+            p.setdefault("flip3_cards", []).append(card_token(card))
+        return _bust(g, idx, v, events)
+    p["numbers"].append(v)
+    if special:
+        p.setdefault("specials", []).append(special)
+    if in_flip:
+        p.setdefault("flip3_cards", []).append(card_token(card))
+    label = SPECIAL_NAMES[special] if special else str(v)
+    events.append(f"🎴 {p['name']} {verb} {label}")
+    if special == "zero":
+        events.append(f"0️⃣ {p['name']} holds The Zero - scores 0 unless "
+                      f"they Flip 7, and must keep hitting!")
+    if is_flip7(p):
+        events.append(f"🃏 FLIP 7! {p['name']} got 7 number cards "
+                      f"(+{FLIP7_BONUS} bonus) - round ends now!")
+        return "flip7"
+    return "ok"
+
+
+def _check_line_bust(g, idx, events):
+    """After a Swap: bust if the line now holds an illegal duplicate."""
+    p = g["players"][idx]
+    if p["status"] == "busted":
+        return None
+    for v in set(p["numbers"]):
+        count = p["numbers"].count(v)
+        if count > 1 and not (v == 13 and count == 2
+                              and "lucky13" in p.get("specials", [])):
+            return _bust(g, idx, v, events, why=" by the Swap")
+    return None
+
+
+def _pending(g, action, chooser_idx, step="target", **extra):
+    pa = {"action": action,
+          "chooser_id": g["players"][chooser_idx]["user_id"],
+          "context": "normal", "step": step}
+    pa.update(extra)
+    g["last_chooser_id"] = pa["chooser_id"]
+    g["pending_action"] = pa
+    return pa
+
+
 def apply_card(g, idx, card, events, in_flip3=False):
     """Apply a drawn card to player idx. Returns outcome string.
     Outcomes: 'ok','bust','flip7','action','saved' (Second Chance save).
     For 'action', g['pending_action'] or (in_flip3) g['flip3']['deferred']
     is set and caller must pause for the chooser."""
     p = g["players"][idx]
+    if is_revenge(g):
+        return _apply_card_revenge(g, idx, card, events, in_flip3)
     if card["kind"] == "number":
         v = card["value"]
         if has_duplicate(p, v):
@@ -185,8 +401,70 @@ def apply_card(g, idx, card, events, in_flip3=False):
     return "action"
 
 
+def _apply_card_revenge(g, idx, card, events, in_flip=False):
+    p = g["players"][idx]
+    if card["kind"] == "number":
+        return _receive_number(g, idx, card, events, in_flip=in_flip)
+    # Modifier / action: deferred inside Flip Four, else chooser decides.
+    label = card["value"]
+    if in_flip:
+        g["flip3"]["deferred"].append(
+            {"action": label, "chooser_id": p["user_id"],
+             "kind": card["kind"]})
+        events.append(f"🎴 {p['name']} flips {label} - deferred until "
+                      f"Flip Four finishes")
+        return "ok"
+    events.append(f"🎴 {p['name']} flips {label}")
+    _start_pending(g, label, card["kind"], idx, events)
+    return "action" if g["pending_action"] else "ok"
+
+
+def _start_pending(g, action, kind, chooser_idx, events):
+    """Open the choice for a revenge action/modifier, or discard it if
+    it has no legal use (Swap/Steal/Discard with nothing to target)."""
+    chooser = g["players"][chooser_idx]
+    if action in ("Swap", "Discard"):
+        options = card_options(g, action)
+        if not options:
+            events.append(f"🗑 {action} discarded - no card to target.")
+            g["pending_action"] = None
+            return None
+        events.append(f"❓ {chooser['name']}, tap a card to "
+                      f"{'swap' if action == 'Swap' else 'discard'}:")
+        return _pending(g, action, chooser_idx, step="card", kind=kind)
+    if action == "Steal" and not card_options(g, action):
+        events.append("🗑 Steal discarded - no card to steal.")
+        g["pending_action"] = None
+        return None
+    # Just One More / Flip Four / Steal / modifier: assign to a player.
+    what = {"Just One More!": "who must flip one more",
+            "Flip Four!": "who must Flip Four",
+            "Steal": "who gets to Steal"}.get(
+                action, f"who gets the {action} modifier")
+    events.append(f"❓ {chooser['name']}, choose {what}:")
+    return _pending(g, action, chooser_idx, step="target", kind=kind)
+
+
+def card_options(g, action, first=None):
+    """Legal (player_index, token) face-up cards for Steal/Swap/Discard.
+    Only non-busted players' cards; Swap's second card must belong to a
+    different player than the first."""
+    options = []
+    for i in non_busted_indices(g):
+        if first is not None and i == first[0]:
+            continue
+        for token in player_cards(g["players"][i]):
+            if first is not None and (i, token) == tuple(first):
+                continue
+            options.append((i, token))
+    return options
+
+
 def eligible_targets(g, action):
-    """Indices the chooser may pick. Second Chance: active players without one."""
+    """Indices the chooser may pick. Classic Second Chance: active
+    players without one. Revenge: any non-busted player."""
+    if is_revenge(g):
+        return non_busted_indices(g)
     return [i for i in active_indices(g)
             if not (action == "Second Chance" and g["players"][i]["second_chance"])]
 
@@ -215,8 +493,133 @@ def resolve_action(g, target_idx, events):
     return "ok"
 
 
+def resolve_pending(g, choice, events):
+    """Revenge: resolve one pending choice. `choice` is a player index
+    (target step) or 'player:token' (card step). Returns one of
+    'ok' (chain finished), 'pending' (another choice opened),
+    'flip3' (Flip Four started), 'flip7' (round must end)."""
+    pa = g["pending_action"]
+    action = pa["action"]
+    chooser_idx = next(i for i, p in enumerate(g["players"])
+                       if p["user_id"] == pa["chooser_id"])
+    if pa.get("step") == "target":
+        target_idx = int(choice)
+        target = g["players"][target_idx]
+        g["pending_action"] = None
+        if pa.get("kind") == "modifier" or action in REVENGE_MODIFIERS:
+            target["modifiers"].append(action)
+            events.append(f"➖ {action} modifier goes to {target['name']}.")
+            return "ok"
+        if action == "Steal":
+            if not card_options(g, action):
+                events.append("🗑 Steal discarded - no card to steal.")
+                return "ok"
+            events.append(f"🥷 {target['name']} steals - tap a card to take:")
+            _pending(g, action, target_idx, step="card", kind="action",
+                     assignee_index=target_idx)
+            return "pending"
+        if action == "Flip Four!":
+            events.append(f"🎲 {target['name']} must Flip Four!")
+            g["flip3"] = {"target_index": target_idx, "remaining": 4,
+                          "deferred": [], "count": 4}
+            return "flip3"
+        if action == "Just One More!":
+            return _just_one_more(g, target_idx, events)
+        return "ok"
+    # Card step.
+    owner_idx, token = int(str(choice).split(":", 1)[0]), \
+        str(choice).split(":", 1)[1]
+    if action == "Discard":
+        g["pending_action"] = None
+        _discard_token(g, owner_idx, token)
+        events.append(f"🗑 {g['players'][owner_idx]['name']}'s "
+                      f"{token_label(token)} is discarded.")
+        return "ok"
+    if action == "Steal":
+        g["pending_action"] = None
+        thief_idx = pa.get("assignee_index", chooser_idx)
+        card = _remove_token(g, owner_idx, token)
+        events.append(f"🥷 {g['players'][thief_idx]['name']} steals "
+                      f"{token_label(token)} from "
+                      f"{g['players'][owner_idx]['name']}.")
+        if card["kind"] == "modifier":
+            g["players"][thief_idx]["modifiers"].append(card["value"])
+            return "ok"
+        outcome = _receive_number(g, thief_idx, card, events,
+                                  verb="takes")
+        return "flip7" if outcome == "flip7" else "ok"
+    if action == "Swap":
+        first = pa.get("first")
+        if not first:
+            pa["first"] = [owner_idx, token]
+            events.append(f"🔀 {token_label(token)} "
+                          f"({g['players'][owner_idx]['name']}) selected - "
+                          f"tap a card from another player to swap with:")
+            return "pending"
+        g["pending_action"] = None
+        first_idx, first_token = first
+        card_a = _remove_token(g, first_idx, first_token)
+        card_b = _remove_token(g, owner_idx, token)
+        events.append(f"🔀 Swap: {g['players'][first_idx]['name']}'s "
+                      f"{token_label(first_token)} ↔ "
+                      f"{g['players'][owner_idx]['name']}'s "
+                      f"{token_label(token)}.")
+        outcomes = []
+        for idx, card in ((first_idx, card_b), (owner_idx, card_a)):
+            if card["kind"] == "modifier":
+                g["players"][idx]["modifiers"].append(card["value"])
+            elif card.get("special") == "unlucky7":
+                outcomes.append(_receive_number(g, idx, card, events,
+                                                verb="takes"))
+            else:
+                # Place without the draw-time bust check so both sides
+                # land first, then check both lines (double bust).
+                p = g["players"][idx]
+                p["numbers"].append(card["value"])
+                if card.get("special"):
+                    p.setdefault("specials", []).append(card["special"])
+                events.append(f"🎴 {p['name']} takes {card_str(card)}")
+        for idx in (first_idx, owner_idx):
+            _check_line_bust(g, idx, events)
+        if "flip7" in outcomes or any(
+                is_flip7(g["players"][i]) and
+                g["players"][i]["status"] != "busted"
+                for i in (first_idx, owner_idx)):
+            for i in (first_idx, owner_idx):
+                if is_flip7(g["players"][i]) and \
+                        g["players"][i]["status"] != "busted":
+                    events.append(f"🃏 FLIP 7! {g['players'][i]['name']} "
+                                  f"has 7 number cards (+{FLIP7_BONUS}) - "
+                                  f"round ends now!")
+            return "flip7"
+        return "ok"
+    g["pending_action"] = None
+    return "ok"
+
+
+def _just_one_more(g, target_idx, events):
+    """Target flips one card (resolving it), then must stay."""
+    target = g["players"][target_idx]
+    events.append(f"☝️ {target['name']} must flip Just One More, then stay!")
+    card = draw(g)
+    if card is None:
+        if target["status"] == "active":
+            target["status"] = "stayed"
+        return "ok"
+    outcome = _apply_card_revenge(g, target_idx, card, events)
+    if target["status"] == "active":
+        # Marked stayed now; a pending choice from the flipped card
+        # still resolves (stayed players stay targetable in Revenge).
+        target["status"] = "stayed"
+        events.append(f"🔒 {target['name']} is frozen/stayed for the round.")
+    if outcome == "flip7":
+        return "flip7"
+    return "pending" if g["pending_action"] else "ok"
+
+
 def run_flip3_step(g, events):
-    """Deal one of the three Flip-Three cards. Returns 'continue'|'done'|'bust'|'flip7'."""
+    """Deal one Flip-Three/Four card. Returns
+    'continue'|'done'|'bust'|'flip7'."""
     f = g["flip3"]
     idx = f["target_index"]
     card = draw(g)
@@ -235,7 +638,21 @@ def pop_next_action(g, events):
     """Pop next deferred action into pending_action. Returns 'action'|'ok'."""
     if not g.get("action_queue"):
         return "ok"
-    action = g["action_queue"].pop(0)
+    entry = g["action_queue"].pop(0)
+    if isinstance(entry, dict):  # revenge deferred action/modifier
+        chooser_idx = next(
+            (i for i, p in enumerate(g["players"])
+             if p["user_id"] == entry["chooser_id"]), None)
+        if chooser_idx is None or \
+                g["players"][chooser_idx]["status"] == "busted":
+            events.append(f"🗑 Deferred {entry['action']} discarded.")
+            return pop_next_action(g, events)
+        events.append(f"⏳ Deferred {entry['action']} - "
+                      f"{g['players'][chooser_idx]['name']} resolves it:")
+        _start_pending(g, entry["action"], entry.get("kind", "action"),
+                       chooser_idx, events)
+        return "action" if g["pending_action"] else pop_next_action(g, events)
+    action = entry
     chooser_id = g.get("last_chooser_id")
     events.append(f"⏳ Deferred {action} - {name_of(g, chooser_id)}, choose who gets it:")
     g["pending_action"] = {"action": action, "chooser_id": chooser_id,
@@ -251,8 +668,8 @@ def name_of(g, user_id):
 
 
 def finish_flip3(g, events):
-    """After 3 cards (no bust/flip7): queue deferred actions for chooser.
-    Returns 'action' if a deferred action now needs a target, else 'ok'."""
+    """After the forced flips (no bust/flip7): queue deferred actions.
+    Returns 'action' if a deferred action now needs a choice, else 'ok'."""
     f = g["flip3"]
     g["last_chooser_id"] = g["players"][f["target_index"]]["user_id"]
     g["action_queue"].extend(f["deferred"])
@@ -306,10 +723,8 @@ def end_round(g, events):
 def start_next_round(g, events):
     for p in g["players"]:
         # collect in-front cards into aside (not reshuffled until deck empties)
-        for v in p["numbers"]:
-            g["aside"].append({"kind": "number", "value": v})
-        for m in p["modifiers"]:
-            g["aside"].append({"kind": "modifier", "value": m})
+        for token in player_cards(p):
+            g["aside"].append(token_card(token))
         if p["second_chance"]:
             g["aside"].append({"kind": "action", "value": "Second Chance"})
         reset_round_player(p)
@@ -322,13 +737,20 @@ def start_next_round(g, events):
 
 
 def board_lines(g):
-    lines = [f"🎴 <b>Flip 7</b> - Round {g['round']} | Dealer: {html.escape(g['players'][g['dealer_index']]['name'])} | Deck: {len(g['deck'])} | First to {WIN_SCORE}"]
+    title = "😈 <b>Flip 7 Revenge</b>" if is_revenge(g) else "🎴 <b>Flip 7</b>"
+    lines = [f"{title} - Round {g['round']} | Dealer: {html.escape(g['players'][g['dealer_index']]['name'])} | Deck: {len(g['deck'])} | First to {WIN_SCORE}"]
     for i, p in enumerate(g["players"]):
         st = {"active": "▶️", "stayed": "✅ stayed", "busted": "💥 bust", "frozen": "❄️ frozen"}[p["status"]]
-        nums = " ".join(map(str, sorted(p["numbers"]))) or "—"
-        mods = " ".join(sorted(p["modifiers"], key=lambda m: 999 if m == "x2" else int(m[1:]))) or ""
+        if is_revenge(g):
+            labels = [token_label(t) for t in player_cards(p)
+                      if not t.startswith("m")]
+            nums = " ".join(labels) or "—"
+            mods = " ".join(p["modifiers"])
+        else:
+            nums = " ".join(map(str, sorted(p["numbers"]))) or "—"
+            mods = " ".join(sorted(p["modifiers"], key=lambda m: 999 if m == "x2" else int(m[1:]))) or ""
         sc = " 💛SC" if p["second_chance"] else ""
         turn = " 👈" if g["phase"] in ("playing",) and i == g["current_index"] else ""
-        f3 = f" 🎲 Flip Three ×{len(p['flip3_cards'])}" if p.get("flip3_cards") else ""
+        f3 = f" 🎲 Flip {'Four' if is_revenge(g) else 'Three'} ×{len(p['flip3_cards'])}" if p.get("flip3_cards") else ""
         lines.append(f"{st} <b>{html.escape(p['name'])}</b>{f3} [{nums}]{(' (' + mods + ')') if mods else ''}{sc} = <b>{p['total']}</b> pts{turn}")
     return "\n".join(lines)

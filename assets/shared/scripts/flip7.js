@@ -184,10 +184,7 @@ if(saved){try{G=JSON.parse(saved);document.getElementById('setup').classList.add
 // ---------- Synced mode: live Telegram games via /api (Mini App auto-login) ----------
 const SYNC={user_id:0,chat_id:null,board:null,timer:null,name:'',init:'',prevPiles:{},prevDeck:-1,prevAll:null};
 function f7Counts(b){let c={'f:deck':b.deck_count};(b.players||[]).forEach((p,i)=>{
- let hs=0;if(p.status!=='busted'){hs=(p.numbers||[]).reduce((a,x)=>a+x,0);
-  if((p.modifiers||[]).includes('x2'))hs*=2;
-  hs+=(p.modifiers||[]).filter(m=>m[0]==='+').reduce((a,m)=>a+parseInt(m.slice(1)),0);
-  if((p.numbers||[]).length===7)hs+=15;}
+ let hs=handScore(p);
  c['f:'+i+':total']=p.total;c['f:'+i+':hand']=hs;c['f:'+i+':handtotal']=p.total+hs;});return c;}
 function syncLog(s){document.getElementById('syncLog').textContent+=s+'\n';}
 function tgInit(){try{let id=Telegram.WebApp.initData||'';
@@ -223,36 +220,77 @@ const F7_POS={'0':[0,0],'1':[1,0],'10':[2,0],'11':[3,0],'12':[4,0],'2':[5,0],'+8
  '9':[0,2],'back':[1,2],'+10':[2,2],'+2':[3,2],'+4':[4,2],'+6':[5,2],'Freeze':[6,2],
  'Flip Three':[0,3],'x2':[1,3]};
 function newIdx(prev,keys){let pool=[...prev],out=new Set();keys.forEach((k,i)=>{let j=pool.indexOf(k);if(j>=0)pool.splice(j,1);else out.add(i);});return out;}
-function cardImg(kind,v,extra){let pos=F7_POS[String(v)]||[1,2];
- return '<div class="fcard'+(extra?' '+extra:'')+'" title="'+escapeHtml(String(v))+'" style="background-position:-'+(pos[0]*44)+'px -'+(pos[1]*69)+'px"></div>';}
+// Revenge sprite (BGA flipsevenwithavengeance): 7x4, cell 130x204.
+// row0: 0(Zero) 1 10 11 12 13 Lucky13; row1: 2 3 4 5 6 7 Unlucky7;
+// row2: 8 9 back -10 -2 -4 -6; row3: -8 ÷2 Discard FlipFour JustOneMore Steal Swap
+const F7V_POS={'zero':[0,0],'1':[1,0],'10':[2,0],'11':[3,0],'12':[4,0],'13':[5,0],'lucky13':[6,0],
+ '2':[0,1],'3':[1,1],'4':[2,1],'5':[3,1],'6':[4,1],'7':[5,1],'unlucky7':[6,1],
+ '8':[0,2],'9':[1,2],'back':[2,2],'-10':[3,2],'-2':[4,2],'-4':[5,2],'-6':[6,2],
+ '-8':[0,3],'÷2':[1,3],'Discard':[2,3],'Flip Four!':[3,3],'Just One More!':[4,3],'Steal':[5,3],'Swap':[6,3]};
+const F7V_LABEL={'zero':'The Zero','unlucky7':'Unlucky 7','lucky13':'Lucky 13'};
+function cardImg(kind,v,extra,mode,choice){let revenge=mode==='revenge';
+ let pos=(revenge?F7V_POS:F7_POS)[String(v)]||(revenge?[2,2]:[1,2]);
+ let label=F7V_LABEL[String(v)]||String(v);
+ return '<div class="fcard'+(revenge?' revenge':'')+(extra?' '+extra:'')+'" title="'+escapeHtml(label)+'"'
+  +(choice?' data-choice="'+escapeHtml(choice)+'"':'')
+  +' style="background-position:-'+(pos[0]*44)+'px -'+(pos[1]*69)+'px"></div>';}
+function f7Tokens(p){ // face-up card tokens, mirroring game.py player_cards
+ let specials=[...(p.specials||[])],tokens=[];
+ [...p.numbers].sort((a,b)=>a-b).forEach(v=>{
+  let sp=specials.find(x=>({zero:0,unlucky7:7,lucky13:13})[x]===v);
+  if(sp){specials.splice(specials.indexOf(sp),1);tokens.push(sp);}
+  else tokens.push('n'+v);});
+ [...p.modifiers].sort((a,b)=>{
+   let rank=m=>m==='x2'||m==='÷2'?999:parseInt(m);
+   return rank(a)-rank(b);})
+  .forEach(m=>tokens.push(m==='÷2'?'mdiv2':'m'+m));
+ return tokens;}
+function f7TokenFace(token){
+ if(F7V_LABEL[token])return token;
+ if(token[0]==='n')return token.slice(1);
+ if(token==='mdiv2')return '÷2';
+ if(token[0]==='m')return token.slice(1);
+ return token;}
 function handScore(p){ // hypothetical hand if stayed now; bust = 0
  if(p.status==='busted') return 0;
- let t=p.numbers.reduce((a,b)=>a+b,0);
- if(p.modifiers.includes('x2')) t*=2;
- t+=p.modifiers.filter(m=>m[0]==='+').reduce((a,b)=>a+parseInt(b.slice(1)),0);
+ let t=(p.numbers||[]).reduce((a,b)=>a+b,0),mods=p.modifiers||[];
+ if((p.specials||[]).length||mods.some(m=>m[0]==='-'||m==='÷2')){
+  if((p.specials||[]).includes('zero')&&p.numbers.length!==7)return 0;
+  if(mods.includes('÷2'))t=Math.floor(t/2);
+  t-=mods.filter(m=>m[0]==='-').reduce((a,m)=>a-parseInt(m),0);
+  t=Math.max(0,t);
+ }else{
+  if(mods.includes('x2')) t*=2;
+  t+=mods.filter(m=>m[0]==='+').reduce((a,b)=>a+parseInt(b.slice(1)),0);
+ }
  if(p.numbers.length===7) t+=15;
  return t;}
 function seatHtml(p,i,b){
  let isDealer=b.dealer===p.name, isTurn=b.phase==='playing'&&i===b.current_index;
  let isFlipping=!!(b.flip3&&b.flip3.target_index===i), f3cards=p.flip3_cards||[], isFlip3=isFlipping||f3cards.length>0;
- let nums=[...p.numbers].sort((a,b)=>a-b);
- let mods=[...p.modifiers].sort((a,b)=>(a==='x2'?Infinity:parseInt(a.slice(1)))-(b==='x2'?Infinity:parseInt(b.slice(1))));
- let cards=[...nums.map(v=>({k:'n',v})),...mods.map(m=>({k:'m',v:m}))];
- if(p.second_chance)cards.push({k:'a',v:'Second Chance'});
- let pileKeys=cards.map(c=>String(c.v)), newCards=newIdx(SYNC.prevPiles[p.name]||[],pileKeys); SYNC.prevPiles[p.name]=pileKeys;
+ let tokens=f7Tokens(p);
+ let cards=tokens.map(t=>({v:f7TokenFace(t),token:t}));
+ if(p.second_chance)cards.push({v:'Second Chance',token:'sc'});
+ let pileKeys=cards.map(c=>c.token), newCards=newIdx(SYNC.prevPiles[p.name]||[],pileKeys); SYNC.prevPiles[p.name]=pileKeys;
  let f3pool=[...f3cards];
- let pile=cards.map((c,i)=>{let cls=[]; if(newCards.has(i))cls.push('card-in');
-   let j=f3pool.indexOf(String(c.v)); if(j>=0){cls.push('f3card'); f3pool.splice(j,1);}
-   return cardImg(c.k,c.v,cls.join(' '));}).join('')
+ let pa=b.pending_action, iAmChooser=pa&&(pa.chooser_id===SYNC.user_id||((b.players.find(q=>q.user_id===pa.chooser_id)||{}).npc));
+ let options=(pa&&pa.step==='card'&&iAmChooser)?(pa.options||[]):[];
+ let pile=cards.map((c,ci)=>{let cls=[]; if(newCards.has(ci))cls.push('card-in');
+   let j=f3pool.indexOf(c.token); if(j<0)j=f3pool.indexOf(String(c.v));
+   if(j>=0){cls.push('f3card'); f3pool.splice(j,1);}
+   let choice=i+':'+c.token, clickable=options.some(o=>o[0]===i&&o[1]===c.token);
+   if(clickable)cls.push('clickable');
+   if(pa&&pa.first&&pa.first[0]===i&&pa.first[1]===c.token)cls.push('selected');
+   return cardImg('n',c.v,cls.join(' '),b.mode,clickable?choice:null);}).join('')
   ||'<span class="small">'+(b.phase==='lobby'?'waiting…':'no cards')+'</span>';
  let statusBadge=p.status==='active'?'': '<span class="badge">'+p.status+'</span>';
  return '<div class="seat '+(isFlip3?'flip3 ':'')+(isTurn?'current ':'')+p.status+'">'
   +'<div class="seat-head"><span><span class="avatar">'+escapeHtml(p.name.slice(0,1).toUpperCase())+'</span>'+escapeHtml(p.name)
   +(isDealer?'<span class="badge dealer">🎩 Dealer</span>':'')+(isTurn?'<span class="badge turn">▶ Turn</span>':'')
-  +(isFlip3?'<span class="badge flip3">🎲 '+(isFlipping?'Flipping '+b.flip3.remaining+'…':'Flip Three')+'</span>':'')+statusBadge+'</span>'
+  +(isFlip3?'<span class="badge flip3">🎲 '+(isFlipping?'Flipping '+b.flip3.remaining+'…':(b.mode==='revenge'?'Flip Four':'Flip Three'))+'</span>':'')+statusBadge+'</span>'
    +'<span class="score"><span data-fx-count="f:'+i+':total">'+p.total+'</span></span></div>'
   +'<div class="pile">'+pile+'</div>'
-  +(isFlip3&&!isFlipping?'<div class="small">🎲 Subjected to Flip Three this round — forced card(s) have a dashed outline</div>':'')
+  +(isFlip3&&!isFlipping?'<div class="small">🎲 Subjected to Flip '+(b.mode==='revenge'?'Four':'Three')+' this round — forced card(s) have a dashed outline</div>':'')
    +'<div class="small">Hand <b><span data-fx-count="f:'+i+':hand">'+handScore(p)+'</span></b> → total <b><span data-fx-count="f:'+i+':handtotal">'+(p.total+handScore(p))+'</span></b>'+(p.status==='busted'?' (bust: hand 0)':'')+'</div>'
   +(p.last_round!==null&&p.last_round!==undefined?'<div class="small">last round: +'+p.last_round+'</div>':'')
   +'</div>';}
@@ -263,24 +301,38 @@ function renderSync(){let b=SYNC.board; if(!b)return;
  let deckAnim=(SYNC.prevDeck>=0&&b.deck_count<SYNC.prevDeck)?'card-in':''; SYNC.prevDeck=b.deck_count;
  let seats='<div class="seats">'+b.players.map((p,i)=>seatHtml(p,i,b)).join('')+'</div>';
  let specBar=SYNC.spectating?'<div class="lobby-note">👁 Spectating — view only (join in Telegram to play)</div>':'';
+ let revenge=b.mode==='revenge';
+ document.querySelector('h1').textContent=revenge?'😈 Flip 7 Revenge':'🎴 Flip 7';
  if(b.phase==='lobby'){
-  document.getElementById('syncBoard').innerHTML='<div class="table">'+specBar+'<div class="lobby-note"><b>🎴 Lobby</b> — '+b.players.length+' player(s) seated<br><span class="small">Anyone can tap Start (or send <b>/flip7_start</b> in Telegram).</span></div>'+seats+'</div>';
+  document.getElementById('syncBoard').innerHTML='<div class="table">'+specBar+'<div class="lobby-note"><b>'+(revenge?'😈 Revenge lobby':'🎴 Lobby')+'</b> — '+b.players.length+' player(s) seated<br><span class="small">Anyone can tap Start (or send <b>/flip7_start</b> in Telegram).'+(revenge?' With a Vengeance: stayed players are not safe!':'')+'</span></div>'+seats+'</div>';
  } else {
-  document.getElementById('syncBoard').innerHTML='<div class="table">'+specBar+'<div class="deckpile"><div class="fcard" title="deck" style="background-position:-44px -138px"></div><div><b>Deck</b> ×<span data-fx-count="f:deck">'+b.deck_count+'</span><br><span class="small">Round '+b.round+' · Dealer '+escapeHtml(b.dealer)+'</span></div></div>'+seats+'</div>';
+  document.getElementById('syncBoard').innerHTML='<div class="table">'+specBar+'<div class="deckpile"><div class="fcard'+(revenge?' revenge':'')+'" title="deck" style="background-position:'+(revenge?'-88px':'-44px')+' -138px"></div><div><b>Deck</b> ×<span data-fx-count="f:deck">'+b.deck_count+'</span><br><span class="small">Round '+b.round+' · Dealer '+escapeHtml(b.dealer)+'</span></div></div>'+seats+'</div>';
  }
+ document.querySelectorAll('#syncBoard .fcard.clickable').forEach(el=>{
+  el.addEventListener('click',()=>move('action',el.dataset.choice));});
  let me=b.players.find(p=>p.user_id===SYNC.user_id); let cur=b.players[b.current_index]; let myTurn=b.phase==='playing'&&!b.pending_action&&cur&&(cur.user_id===SYNC.user_id||cur.npc);
  document.getElementById('syncHit').classList.toggle('hidden',!myTurn);
- document.getElementById('syncStay').classList.toggle('hidden',!myTurn);
+ let zeroForced=cur&&(cur.specials||[]).includes('zero');
+ document.getElementById('syncStay').classList.toggle('hidden',!myTurn||zeroForced);
+ document.getElementById('syncHit').textContent=zeroForced?'🎴 Hit (The Zero forces it)':'🎴 Hit';
  document.getElementById('syncStart').classList.toggle('hidden',!(b.phase==='lobby'&&me));
+ let revBtn=document.getElementById('syncRevenge');
+ if(revBtn){revBtn.classList.toggle('hidden',!(b.phase==='lobby'&&me));
+  revBtn.textContent=revenge?'😈 Revenge: ON (tap for classic)':'😈 Revenge: off (tap for With a Vengeance)';}
  document.getElementById('syncHowTo').classList.toggle('hidden', b.phase !== 'lobby');
- document.getElementById('syncJoin').classList.toggle('hidden',!(b.phase==='lobby'&&me&&!b.is_player));
+ document.getElementById('syncJoin').classList.toggle('hidden',!(b.phase==='lobby'&&!me));
  document.getElementById('syncRematch').classList.toggle('hidden',!(b.phase==='game_end'));
  let t=document.getElementById('syncTurn'),ab=document.getElementById('syncActions'); ab.innerHTML='';
  if(b.flip3){let tgt=b.players[b.flip3.target_index];
-  t.textContent='🎲 '+tgt.name+' is flipping three ('+b.flip3.remaining+' left)';}
+  t.textContent='🎲 '+tgt.name+' is flipping '+(b.flip3.count===4?'four':'three')+' ('+b.flip3.remaining+' left)';}
  else if(b.pending_action){let iAmChooser=b.pending_action.chooser_id===SYNC.user_id||(_ch&&_ch.npc);
-  t.textContent=iAmChooser? '❓ You choose who gets '+b.pending_action.action : '⏳ Waiting for action choice ('+b.pending_action.action+')';
-  if(iAmChooser) b.pending_action.targets.forEach(i=>{let btn=document.createElement('button');btn.className='targetbtn';btn.textContent=(b.pending_action.action==='Flip Three'?'🎲 ':'➡️ ')+b.players[i].name;btn.addEventListener('click',()=>move('action',i));ab.appendChild(btn);});}
+  let act=b.pending_action.action;
+  if(b.pending_action.step==='card'){
+   t.textContent=iAmChooser? '❓ '+act+': tap a card on the board'+(b.pending_action.first?' to swap with the selected one':'') : '⏳ Waiting for '+act+' card choice';
+  }else{
+   t.textContent=iAmChooser? '❓ You choose who gets '+act : '⏳ Waiting for action choice ('+act+')';
+   if(iAmChooser) b.pending_action.targets.forEach(i=>{let btn=document.createElement('button');btn.className='targetbtn';btn.textContent=((act==='Flip Three'||act==='Flip Four!')?'🎲 ':'➡️ ')+b.players[i].name;btn.addEventListener('click',()=>move('action',i));ab.appendChild(btn);});
+  }}
  else if(b.phase==='playing') t.textContent=myTurn? '👉 Your turn - Hit or Stay?' : '👉 '+b.players[b.current_index].name+"'s turn";
  else if(b.phase==='lobby') t.textContent='🪑 Lobby - tap Start';
  else if(b.phase==='round_end') t.textContent='Round scored!';
@@ -298,6 +350,8 @@ document.getElementById('syncHit').addEventListener('click',()=>move('hit'));
 document.getElementById('syncStay').addEventListener('click',()=>move('stay'));
 document.getElementById('syncJoin').addEventListener('click',()=>move('join'));
 document.getElementById('syncStart').addEventListener('click',()=>move('start'));
+let _revBtn=document.getElementById('syncRevenge');
+if(_revBtn)_revBtn.addEventListener('click',()=>move('revenge'));
 document.getElementById('syncHowTo').addEventListener('click', () => {
   try {
     if (window.Telegram && Telegram.WebApp && Telegram.WebApp.openLink)

@@ -51,7 +51,7 @@ STATE_FILE = os.environ.get("FLIP7_STATE") or os.path.join(
 #                     -> legacy Telegram HTML5 Game; currently unused (no
 #                     /play command sends a game message)
 WEB_URL = os.environ.get("FLIP7_WEB_URL", "")
-WEB_VER = 175
+WEB_VER = 176
 GAME_URL = os.environ.get("FLIP7_GAME_URL", "")
 GAME_SHORT_NAME = os.environ.get("FLIP7_GAME_SHORT_NAME", "")
 # Mini App assets: per-game scripts in assets/<game>/scripts/, per-game
@@ -94,7 +94,16 @@ RULES = """<b>Flip 7 rules</b> (deck 94: numbers 0×1,1×1,2×2…12×12; +2/+4/
 • Score: sum numbers → x2 doubles numbers only → add +modifiers → +15 Flip 7. Bust = 0.
 • <b>Freeze</b>: chosen active player banks &amp; leaves. <b>Flip Three</b>: chosen player flips next 3 (stops on bust/Flip 7; Second Chance usable, Freeze/Flip Three deferred). <b>Second Chance</b>: keep 1; saves you from one duplicate.
 • Round ends when all stayed/busted/frozen or someone Flip 7s. Round cards are set aside, dealer rotates; reshuffle discards only when deck empties.
-• First to <b>200</b> (unique highest; tie = extra rounds) wins."""
+• First to <b>200</b> (unique highest; tie = extra rounds) wins.
+• 😈 <b>Revenge mode</b> (/flip7revenge, or toggle in the lobby): Flip 7: With a Vengeance - see /flip7_rules in a Revenge lobby."""
+
+REVENGE_RULES = """😈 <b>Flip 7 Revenge rules</b> (With a Vengeance; deck 108: numbers 1×1…13×13 + The Zero, Unlucky 7, Lucky 13; modifiers -2/-4/-6/-8/-10/÷2; 2× Just One More!, Flip Four!, Steal, Swap, Discard)
+• Hit or Stay as usual, but <b>stayed players are not safe</b>: actions and modifiers can still target anyone who hasn't busted.
+• <b>The Zero</b>: score 0 unless you Flip 7; you must keep hitting. <b>Unlucky 7</b>: discard all your other cards when you get it (never busts you itself). <b>Lucky 13</b>: you may hold a second 13 (both count toward Flip 7); a third busts.
+• <b>Just One More!</b>: chosen player flips 1 card, then must stay. <b>Flip Four!</b>: chosen player flips 4 (stops on bust/Flip 7; actions/modifiers among them resolve afterwards, in order, if they survive).
+• <b>Steal</b>: give it to a player (usually yourself) - they take any face-up card. <b>Swap</b>: exchange any two face-up cards from different players. <b>Discard</b>: choose a face-up card to discard. Swap/Steal can bust you (a Swap can bust both sides); stealing a 7th number is a Flip 7.
+• <b>Modifiers</b> are played on any non-busted player: score = sum numbers → ÷2 halves (round down) → subtract -2…-10 (never below 0) → +15 Flip 7.
+• First to <b>200</b> (unique highest; tie = extra rounds) wins. Start one with /flip7revenge or toggle 😈 in a Flip 7 lobby."""
 
 
 # ---------- Telegram API (stdlib) ----------
@@ -624,7 +633,11 @@ def advance(g, events):
     while True:
         if g["pending_action"]:
             # No eligible target (e.g. Second Chance, everyone has one): discard.
-            if not G.eligible_targets(g, g["pending_action"]["action"]):
+            _pa = g["pending_action"]
+            _no_choice = (not G.card_options(g, _pa["action"], _pa.get("first"))
+                          if _pa.get("step") == "card"
+                          else not G.eligible_targets(g, _pa["action"]))
+            if _no_choice:
                 events.append(f"🗑 {g['pending_action']['action']} discarded - nobody can take it.")
                 g["pending_action"] = None
                 after_action_resolved(g, events)
@@ -704,6 +717,9 @@ def do_hit(g, idx, events):
 
 def do_stay(g, idx, events):
     p = g["players"][idx]
+    if "zero" in p.get("specials", []):
+        events.append(f"0️⃣ {p['name']} holds The Zero - must Hit!")
+        return False
     if not (p["numbers"] or p["modifiers"] or p["second_chance"]):
         events.append(f"⛔ {p['name']} has no cards yet - must Hit.")
         return False
@@ -716,11 +732,30 @@ def do_stay(g, idx, events):
     return True
 
 
-def do_action_choice(g, target_idx, events):
+def do_action_choice(g, choice, events):
+    """choice: player index (target step) or 'player:token' (card step)."""
     pa = g["pending_action"]
     resume = pa.get("resume") or g.get("resume_phase") or "playing"
     g["resume_phase"] = resume
-    result = G.resolve_action(g, target_idx, events)
+    if G.is_revenge(g):
+        result = G.resolve_pending(g, choice, events)
+        if result == "flip7":
+            G.end_round(g, events)
+            advance(g, events)
+            return
+        if result == "flip3":
+            g["flip3"]["resume"] = resume
+            advance(g, events)
+            return
+        if result == "pending":
+            if g["pending_action"] and g["pending_action"].get("resume") is None:
+                g["pending_action"]["resume"] = resume
+            return
+        after_action_resolved(g, events)
+        if g["pending_action"] and g["pending_action"].get("resume") is None:
+            g["pending_action"]["resume"] = resume
+        return
+    result = G.resolve_action(g, choice, events)
     if result == "flip3":
         g["flip3"]["resume"] = resume
         advance(g, events)
@@ -734,10 +769,25 @@ def do_action_choice(g, target_idx, events):
 
 
 def _flip7_npc_target(g, chooser_idx, action):
-    """Who an NPC gives an action card to (FB-0302)."""
+    """Who an NPC gives an action card to (FB-0302; Revenge FB-0303)."""
     targets = G.eligible_targets(g, action)
     if not targets:
         return None
+    if G.is_revenge(g):
+        others = [i for i in targets if i != chooser_idx] or targets
+        if action == "Steal":
+            return chooser_idx  # steal for itself
+        if action in G.REVENGE_MODIFIERS:
+            # Hurt the biggest current hand (÷2 hurts most there too).
+            return max(others, key=lambda i: G.score_player(g["players"][i]))
+        # Just One More / Flip Four: force the player likeliest to bust,
+        # unless the NPC itself has almost nothing (Flip Four is free cards).
+        me = g["players"][chooser_idx]
+        if action == "Flip Four!" and len(me["numbers"]) <= 1 and \
+                "zero" not in me.get("specials", []):
+            return chooser_idx
+        return max(others, key=lambda i: (len(g["players"][i]["numbers"]),
+                                          G.score_player(g["players"][i])))
     if action == "Second Chance":
         # Keep it if possible; otherwise protect the biggest pile.
         if chooser_idx in targets:
@@ -752,9 +802,93 @@ def _flip7_npc_target(g, chooser_idx, action):
                                       G.score_player(g["players"][i])))
 
 
+def _flip7_npc_card_choice(g, chooser_idx):
+    """Revenge card-step choice for an NPC: 'player:token' (FB-0303)."""
+    pa = g["pending_action"]
+    action = pa["action"]
+    options = G.card_options(g, action, pa.get("first"))
+    if not options:
+        return None
+    me = g["players"][chooser_idx]
+
+    def card_value(token):
+        card = G.token_card(token)
+        if card["kind"] == "modifier":
+            return -20 if card["value"] == "÷2" else int(card["value"])
+        if token == "zero":
+            return -15
+        if token == "unlucky7":
+            return -10
+        return card["value"]
+
+    if action == "Steal":
+        thief = pa.get("assignee_index", chooser_idx)
+        thief_p = g["players"][thief]
+
+        def steal_score(opt):
+            owner, token = opt
+            card = G.token_card(token)
+            if card["kind"] == "number" and card["value"] in thief_p["numbers"] \
+                    and not (card["value"] == 13
+                             and thief_p["numbers"].count(13) == 1
+                             and ("lucky13" in thief_p.get("specials", [])
+                                  or token == "lucky13")):
+                return -100  # would bust the thief
+            if token == "unlucky7" and len(thief_p["numbers"]) > 1:
+                return -50
+            # Taking a bad modifier off yourself is a win too.
+            return card_value(token) + (30 if owner == thief
+                                        and card_value(token) < 0 else 0)
+        owner, token = max(options, key=steal_score)
+        return f"{owner}:{token}"
+    if action == "Discard":
+        def discard_score(opt):
+            owner, token = opt
+            # Discard own bad cards, else an opponent's best card.
+            return -card_value(token) if owner == chooser_idx \
+                else card_value(token)
+        owner, token = max(options, key=discard_score)
+        return f"{owner}:{token}"
+    if action == "Swap":
+        first = pa.get("first")
+        if not first:
+            # Offer up our worst card (Zero / negative modifier / low).
+            own = [o for o in options if o[0] == chooser_idx]
+            if own:
+                owner, token = min(own, key=lambda o: card_value(o[1]))
+                return f"{owner}:{token}"
+            owner, token = options[0]
+            return f"{owner}:{token}"
+        # Second card: best card from another player that won't bust us
+        # (or, failing that, one that busts its owner with our card).
+        first_token = first[1]
+        first_card = G.token_card(first_token)
+
+        def swap_score(opt):
+            owner, token = opt
+            card = G.token_card(token)
+            score = card_value(token)
+            if card["kind"] == "number" and first[0] == chooser_idx:
+                mine = [v for v in me["numbers"]
+                        if not (first_card["kind"] == "number"
+                                and v == first_card["value"])]
+                if card["value"] in mine:
+                    score -= 100
+            if first_card["kind"] == "number" and \
+                    first_card["value"] in g["players"][owner]["numbers"]:
+                score += 40  # our card busts them
+            return score
+        owner, token = max(options, key=swap_score)
+        return f"{owner}:{token}"
+    owner, token = options[0]
+    return f"{owner}:{token}"
+
+
 def _flip7_npc_hits(g, idx):
     """Hit/Stay heuristic for an NPC (FB-0302)."""
     p = g["players"][idx]
+    if "zero" in p.get("specials", []):
+        return True  # The Zero forces Hit
     if not (p["numbers"] or p["modifiers"] or p["second_chance"]):
         return True  # must Hit with no cards
     score = G.score_player(p)
@@ -797,8 +931,11 @@ def flip7_autoplay_npcs(g, events):
                            None)
             if chooser is None or not _is_npc(g["players"][chooser]):
                 return
-            target = _flip7_npc_target(g, chooser,
-                                       g["pending_action"]["action"])
+            if g["pending_action"].get("step") == "card":
+                target = _flip7_npc_card_choice(g, chooser)
+            else:
+                target = _flip7_npc_target(g, chooser,
+                                           g["pending_action"]["action"])
             if target is None:
                 advance(g, events)  # discards it (nobody eligible)
                 continue
@@ -846,9 +983,17 @@ def turn_ping(g):
     if g["pending_action"]:
         uid = g["pending_action"]["chooser_id"]
         cp = next((p for p in g["players"] if p["user_id"] == uid), None)
+        act = g["pending_action"]["action"]
+        if g["pending_action"].get("step") == "card":
+            what = {"Steal": "tap a card to steal",
+                    "Discard": "tap a card to discard",
+                    "Swap": "tap a card to swap"}.get(act, "tap a card")
+            if cp and cp.get("npc"):
+                return f"❓ 🤖 NPC resolves <b>{act}</b> - it plays by itself!"
+            return f"❓ {mention(g, uid)} - <b>{act}</b>: {what} (on the board, or buttons below)"
         if cp and cp.get("npc"):
-            return f"❓ 🤖 NPC chooses who gets <b>{g['pending_action']['action']}</b> - it plays by itself!"
-        return f"❓ {mention(g, uid)} - choose who gets <b>{g['pending_action']['action']}</b>"
+            return f"❓ 🤖 NPC chooses who gets <b>{act}</b> - it plays by itself!"
+        return f"❓ {mention(g, uid)} - choose who gets <b>{act}</b>"
     if g["phase"] == "playing":
         p = g["players"][g["current_index"]]
         if p.get("npc"):
@@ -862,7 +1007,11 @@ F7_HOW_TO_PLAY_URL = "https://youtu.be/PZcjfZJwx4w?si=-CAUqXc0peWOL5x1"
 
 def keyboard(g):
     if g["phase"] == "lobby":
-        kb = [[{"text": "🙋 Join game", "callback_data": "f7:join"}]]
+        kb = [[{"text": "🙋 Join game", "callback_data": "f7:join"}],
+              [{"text": ("😈 Revenge: ON (tap for classic)"
+                         if G.is_revenge(g) else
+                         "😈 Revenge: off (tap for With a Vengeance)"),
+                "callback_data": "f7:revenge"}]]
         if can_add_npc("games", g):
             kb.append([{"text": "🤖 Add NPC", "callback_data": "f7:npc"}])
         if can_remove_player(g):
@@ -875,18 +1024,30 @@ def keyboard(g):
         return kb
     ct = g.get("chat_type") or ("supergroup" if int(g["chat_id"]) < 0 else "private")
     if g["phase"] == "playing" and not g["pending_action"]:
-        cur = g["players"][g["current_index"]]["name"]
-        kb = [[{"text": f"🎴 Hit ({cur})", "callback_data": "f7:hit"},
-               {"text": "✅ Stay", "callback_data": "f7:stay"}]]
+        cur_p = g["players"][g["current_index"]]
+        cur = cur_p["name"]
+        if "zero" in cur_p.get("specials", []):
+            kb = [[{"text": f"🎴 Hit ({cur}) - The Zero forces it",
+                    "callback_data": "f7:hit"}]]
+        else:
+            kb = [[{"text": f"🎴 Hit ({cur})", "callback_data": "f7:hit"},
+                   {"text": "✅ Stay", "callback_data": "f7:stay"}]]
         wk = web_keyboard(ct, g["chat_id"])  # HTML button to do actions there
         if wk:
             kb.extend(wk)
         return kb
     if g["pending_action"]:
         kb = []
-        for i in G.eligible_targets(g, g["pending_action"]["action"]):
-            kb.append([{"text": f"➡️ {g['players'][i]['name']}",
-                        "callback_data": f"f7:act:{i}"}])
+        pa = g["pending_action"]
+        if pa.get("step") == "card":
+            for i, token in G.card_options(g, pa["action"], pa.get("first")):
+                kb.append([{"text": f"🃏 {g['players'][i]['name']}: "
+                                    f"{G.token_label(token)}",
+                            "callback_data": f"f7:act:{i}:{token}"}])
+        else:
+            for i in G.eligible_targets(g, pa["action"]):
+                kb.append([{"text": f"➡️ {g['players'][i]['name']}",
+                            "callback_data": f"f7:act:{i}"}])
         wk = web_keyboard(ct, g["chat_id"])
         if wk:
             kb.extend(wk)
@@ -900,7 +1061,9 @@ def keyboard(g):
 
 def prompt_text(g):
     if g["phase"] == "lobby":
-        return (f"🎴 <b>Flip 7 lobby</b> - {len(g['players'])} player(s). "
+        title = "😈 <b>Flip 7 Revenge lobby</b>" if G.is_revenge(g) \
+            else "🎴 <b>Flip 7 lobby</b>"
+        return (f"{title} - {len(g['players'])} player(s). "
                 f"Friends: /flip7_join, anyone: /flip7_start "
                 f"(or use the Mini App). (Official game: 3+ players, first to 200.)")
     if g["pending_action"]:
@@ -8655,7 +8818,7 @@ RENDERERS = {"games": render, "regicide": rg_render, "odin": odin_render,
                    "agentavenue": agentavenue_render,
                    "solstis": solstis_render}
 
-RULES_BY_KEY = {"games": RULES, "regicide": REGICIDE_RULES, "odin": ODIN_RULES,
+RULES_BY_KEY = {"games": RULES + "\n\n" + REVENGE_RULES, "regicide": REGICIDE_RULES, "odin": ODIN_RULES,
                 "leaves": LEAVES_MODULE.rules(), "lsd": LSD_RULES, "spots": SPOTS_RULES,
                 "yahtzee": YAHTZEE_RULES, "fliptoons": FLIPTOONS_RULES,
                 "tornado": TORNADO_RULES, "castlecombo": CASTLECOMBO_RULES,
@@ -8751,9 +8914,12 @@ def rematch_game(state, key, chat_id, uid):
     board_id = g.get("board_message_id")
     so_opts = {k: g.get(k) for k in ("firefly", "evil_spirit")} \
         if key == "solstis" else {}
+    f7_mode = g.get("mode", "classic") if key == "games" else None
     g.clear()
     g.update(news[key](chat_id, creator[0], creator[1]))
     g.update(so_opts)
+    if f7_mode == "revenge":
+        G.set_mode(g, "revenge")
     g["chat_type"] = chat_type
     g["board_message_id"] = board_id
     g["players"] = []
@@ -8924,7 +9090,28 @@ def handle_command(state, msg):
         send(chat_id, "\n\n".join(_present) if _present else RULES)
         return
     if cmd == "/flip7_rules":
-        send(chat_id, RULES)
+        send(chat_id, REVENGE_RULES if g and G.is_revenge(g) else RULES)
+        return
+    if cmd in ("/flip7revenge", "/flip7_vengeance"):
+        if not g:
+            _name = user.get("first_name") or "Player"
+            g = G.new_game(chat_id, uid, _name, mode="revenge")
+            g["chat_type"] = msg.get("chat", {}).get("type", "private")
+            state["games"][str(chat_id)] = g
+            render(g, [f"😈 Flip 7 Revenge game created by {_name}!"])
+        elif g["phase"] == "game_end":
+            ev, err = rematch_game(state, "games", chat_id, uid)
+            if err:
+                render(g)
+            elif not G.is_revenge(g):
+                G.set_mode(g, "revenge")
+                render(g, ["😈 Revenge mode on for the rematch!"])
+        elif g["phase"] == "lobby":
+            if not G.is_revenge(g):
+                G.set_mode(g, "revenge")
+            render(g, ["😈 Revenge mode on - With a Vengeance!"])
+        else:
+            render(g)
         return
     if cmd == "/flip7":
         if not g:
@@ -8945,7 +9132,7 @@ def handle_command(state, msg):
             render(g)
         return
     if not g:
-        if cmd in ("/flip7_join", "/flip7_start", "/flip7_cancel", "/join_npc", "/npc_join", "/cancel"):
+        if cmd in ("/flip7_join", "/flip7_start", "/flip7_cancel", "/flip7_revenge", "/flip7_classic", "/join_npc", "/npc_join", "/cancel"):
             # Recognised Flip 7 command, used when no game exists: point at /flip7.
             send(chat_id, "No Flip 7 game here yet - send /flip7 to create one, or open the Mini App via /games. /rules for how to play.")
         # Unknown command (e.g. meant for another bot in a shared group):
@@ -8963,13 +9150,23 @@ def handle_command(state, msg):
             send(chat_id, f"🙋 <b>{name}</b> joined Flip 7 ({len(g['players'])} players).")
             render(g)
         return
+    if cmd in ("/flip7_revenge", "/flip7_classic"):
+        if g["phase"] != "lobby":
+            send(chat_id, "⛔ Mode can only change in the lobby.")
+        else:
+            mode = "revenge" if cmd == "/flip7_revenge" else "classic"
+            if g.get("mode", "classic") != mode:
+                G.set_mode(g, mode)
+            render(g, ["😈 Revenge mode on - With a Vengeance!"
+                       if mode == "revenge" else "🎴 Classic Flip 7 mode."])
+        return
     if cmd == "/flip7_start":
         if g["phase"] != "lobby":
             send(chat_id, "⛔ Already started.")
         elif len(g["players"]) < 2:
             send(chat_id, "⛔ Need at least 2 players.")
         else:
-            _ev = [f"🎮 Flip 7 started with {len(g['players'])} players! First to {G.WIN_SCORE}."]
+            _ev = [f"🎮 {'Flip 7 Revenge' if G.is_revenge(g) else 'Flip 7'} started with {len(g['players'])} players! First to {G.WIN_SCORE}."]
             _order = [(g["dealer_index"] + k) % len(g["players"])
                       for k in range(len(g["players"]))]
             g["deal_queue"] = list(_order)
@@ -10595,7 +10792,15 @@ def handle_callback(state, cb):
     def deny(t):
         answer_cb(cb["id"], t)
 
-    if parts == ["f7", "join"]:
+    if parts == ["f7", "revenge"]:
+        if g["phase"] != "lobby":
+            return deny("Mode can only change in the lobby.")
+        mode = "classic" if G.is_revenge(g) else "revenge"
+        G.set_mode(g, mode)
+        events.append("😈 Revenge mode on - With a Vengeance!"
+                      if mode == "revenge" else "🎴 Classic Flip 7 mode.")
+        answer_cb(cb["id"], "Revenge on" if mode == "revenge" else "Classic")
+    elif parts == ["f7", "join"]:
         if g["phase"] != "lobby":
             return deny("Game already started.")
         if any(p["user_id"] == uid for p in g["players"]):
@@ -10615,17 +10820,28 @@ def handle_callback(state, cb):
         else:
             if not do_stay(g, g["current_index"], events):
                 return deny(events[0] if events else "Must Hit.")
-    elif len(parts) == 3 and parts[0] == "f7" and parts[1] == "act":
+    elif len(parts) in (3, 4) and parts[0] == "f7" and parts[1] == "act":
         if not g["pending_action"]:
             return deny("No action pending.")
         _ch = next((p for p in g["players"] if p["user_id"] == g["pending_action"]["chooser_id"]), None)
         if g["pending_action"]["chooser_id"] != uid and not (_ch and _ch.get("npc")):
             return deny(f"⛔ {G.name_of(g, g['pending_action']['chooser_id'])} chooses.")
-        target = int(parts[2])
-        if target not in G.eligible_targets(g, g["pending_action"]["action"]):
-            return deny("Invalid target.")
+        pa = g["pending_action"]
+        if pa.get("step") == "card":
+            if len(parts) != 4:
+                return deny("Tap a card.")
+            choice = f"{parts[2]}:{parts[3]}"
+            valid = [f"{i}:{t}" for i, t in
+                     G.card_options(g, pa["action"], pa.get("first"))]
+            if choice not in valid:
+                return deny("Invalid card.")
+        else:
+            target = int(parts[2])
+            if target not in G.eligible_targets(g, pa["action"]):
+                return deny("Invalid target.")
+            choice = target
         answer_cb(cb["id"], "")
-        do_action_choice(g, target, events)
+        do_action_choice(g, choice, events)
     elif parts == ["f7", "next"]:
         if g["phase"] != "round_end":
             return deny("Round not over.")
@@ -10637,8 +10853,15 @@ def handle_callback(state, cb):
             return deny("Game not over.")
         answer_cb(cb["id"], "")
         keep = g["players"]
+        mode = g.get("mode", "classic")
         g.clear()
-        g.update(G.new_game(chat_id, keep[0]["user_id"], keep[0]["name"]))
+        g.update(G.new_game(chat_id, keep[0]["user_id"], keep[0]["name"],
+                            mode=mode))
+        g["players"] = []
+        for _p in keep:
+            _np = G.new_player(_p["user_id"], _p["name"])
+            _np["npc"] = bool(_p.get("npc"))
+            g["players"].append(_np)
         events.append("🔄 New game - same players! Anyone taps Start in the Mini App.")
     else:
         return deny("Unknown button.")
@@ -10654,8 +10877,10 @@ def board_json(g, viewer_id=None):
     # FB-0302: a game left on an NPC turn unsticks on Mini App poll.
     if _flip7_npc_must_act(g):
         render(g, [])
+    pa = g.get("pending_action")
     return {
         "chat_id": g["chat_id"], "phase": g["phase"], "round": g["round"],
+        "mode": g.get("mode", "classic"),
         "created_by": g["created_by"],
         "is_player": viewer_id is not None and any(p["user_id"] == viewer_id for p in g["players"]),
         "dealer": g["players"][g["dealer_index"]]["name"],
@@ -10665,16 +10890,25 @@ def board_json(g, viewer_id=None):
                      "total": p["total"], "numbers": p["numbers"],
                      "modifiers": p["modifiers"],
                      "second_chance": p["second_chance"],
+                     "specials": p.get("specials", []),
                      "status": p["status"],
                      "last_round": p["last_round"],
                      "flip3_cards": p.get("flip3_cards", [])} for p in g["players"]],
         "flip3": ({"target_index": g["flip3"]["target_index"],
-                   "remaining": g["flip3"]["remaining"]}
+                   "remaining": g["flip3"]["remaining"],
+                   "count": g["flip3"].get("count", 3)}
                   if g.get("flip3") else None),
-        "pending_action": ({"action": g["pending_action"]["action"],
-                            "chooser_id": g["pending_action"]["chooser_id"],
-                            "targets": G.eligible_targets(g, g["pending_action"]["action"])}
-                           if g["pending_action"] else None),
+        "pending_action": ({"action": pa["action"],
+                            "chooser_id": pa["chooser_id"],
+                            "step": pa.get("step", "target"),
+                            "first": pa.get("first"),
+                            "assignee_index": pa.get("assignee_index"),
+                            "targets": G.eligible_targets(g, pa["action"]),
+                            "options": [[i, t] for i, t in
+                                        G.card_options(g, pa["action"],
+                                                       pa.get("first"))]
+                            if pa.get("step") == "card" else []}
+                           if pa else None),
     }
 
 
@@ -10717,6 +10951,15 @@ def api_move(state, chat_id, user_id, action, target_index=None, name=""):
     if not g:
         return [], "no game in that chat"
     events = []
+    if action == "revenge":
+        if g["phase"] != "lobby":
+            return [], "mode can only change in the lobby"
+        mode = "classic" if G.is_revenge(g) else "revenge"
+        G.set_mode(g, mode)
+        events.append("😈 Revenge mode on - With a Vengeance!"
+                      if mode == "revenge" else "🎴 Classic Flip 7 mode.")
+        render(g, events)
+        return events, None
     if action == "join":
         if g["phase"] != "lobby":
             return [], "game already started"
@@ -10746,9 +10989,17 @@ def api_move(state, chat_id, user_id, action, target_index=None, name=""):
         _ch = next((p for p in g["players"] if p["user_id"] == g["pending_action"]["chooser_id"]), None)
         if g["pending_action"]["chooser_id"] != user_id and not (_ch and _ch.get("npc")):
             return [], "only the chooser picks the target"
-        if target_index not in G.eligible_targets(g, g["pending_action"]["action"]):
-            return [], "invalid target"
-        do_action_choice(g, int(target_index), events)
+        pa = g["pending_action"]
+        if pa.get("step") == "card":
+            valid = [f"{i}:{t}" for i, t in
+                     G.card_options(g, pa["action"], pa.get("first"))]
+            if str(target_index) not in valid:
+                return [], "invalid card"
+            do_action_choice(g, str(target_index), events)
+        else:
+            if target_index not in G.eligible_targets(g, pa["action"]):
+                return [], "invalid target"
+            do_action_choice(g, int(target_index), events)
     elif action == "rematch":
         ev, err = rematch_game(state, "games", chat_id, user_id)
         return ev, err
@@ -10757,7 +11008,7 @@ def api_move(state, chat_id, user_id, action, target_index=None, name=""):
             return [], "already started"
         if len(g["players"]) < 2:
             return [], "need at least 2 players"
-        events.append(f"🎮 Game started with {len(g['players'])} players! First to {G.WIN_SCORE}.")
+        events.append(f"🎮 {'Flip 7 Revenge' if G.is_revenge(g) else 'Flip 7'} started with {len(g['players'])} players! First to {G.WIN_SCORE}.")
         order = [(g["dealer_index"] + k) % len(g["players"]) for k in range(len(g["players"]))]
         g["deal_queue"] = list(order)
         g["phase"] = "dealing"
@@ -11508,6 +11759,10 @@ def start_web_server(state):
                 if os.path.exists(p):
                     return self._send(200, open(p, "rb").read(), "image/jpeg", cache="public, max-age=86400")
                 return self._send(404, {"ok": False})
+            if u.path == "/assets/flip7/images/flip7-revenge-cards.webp":
+                p = os.path.join(ASSETS_DIR, "flip7", "images",
+                                 "flip7-revenge-cards.webp")
+                return self._send(200, open(p, "rb").read(), "image/webp", cache="public, max-age=86400")
             if u.path == "/assets/flip7/images/flip7-cards.webp":
                 p = os.path.join(ASSETS_DIR, "flip7", "images", "flip7-cards.webp")
                 return self._send(200, open(p, "rb").read(), "image/webp", cache="public, max-age=86400")

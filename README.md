@@ -182,6 +182,25 @@ from the rest of the initial deal.
 
 Text commands: `/flip7` (create), `/flip7_join`, `/flip7_join_npc`,
 `/flip7_start`, `/flip7_rules`, `/cancel` (reply to the board, creator).
+
+### 😈 Flip 7 Revenge (With a Vengeance, FB-0303)
+
+`/flip7revenge` creates a Revenge lobby (or toggle 😈 in a Flip 7 lobby /
+Mini App; `/flip7_revenge` / `/flip7_classic`). Deck 108: numbers
+`1×1 … 13×13` with **The Zero** (score 0 unless Flip 7, must keep hitting),
+**Unlucky 7** (discard all your other cards when you receive it) and
+**Lucky 13** (may hold a second 13, both count toward Flip 7) replacing one
+copy each; modifiers `-2 -4 -6 -8 -10 ÷2` played on any non-busted player
+(stayed players are not safe); actions `2× Just One More!, Flip Four!,
+Steal, Swap, Discard`. The drawer assigns Just One More / Flip Four /
+Steal / a modifier to a player (a Steal assignee taps the card they take);
+Swap/Discard cards are tapped on the board by the drawer. Swap/Steal can
+bust (both sides of a Swap); Flip Four defers actions/modifiers until
+after the 4. Scoring: sum → `÷2` halves (floor) → subtract modifiers
+(floor 0) → +15 Flip 7. Card art: BGA `flipsevenwithavengeance` sprite
+sheet (`assets/flip7/images/flip7-revenge-cards.webp`, 7×4). Brutal Mode
+is not implemented. Engine: `game.py` (`mode="revenge"`) +
+`tests/test_flip7_revenge_fb0303.py`.
 Mini App: board button = `?startapp=<chat_id>` (same Main Mini App).
 Engine: `game.py` + `tests/test_game.py`.
 

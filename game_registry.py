@@ -47,12 +47,12 @@ class GameSpec:
 GAME_SPECS = (
     GameSpec(
         key="games", name="🎴 Flip 7", command="/flip7", join_command="/flip7_join",
-        description="press-your-luck Flip 7",
-        help_commands=("/flip7_join", "/flip7_start", "/flip7_cancel", "/flip7_rules", "/join_npc"),
+        description="press-your-luck Flip 7 (+ 😈 Revenge mode)",
+        help_commands=("/flip7_join", "/flip7_start", "/flip7_cancel", "/flip7_rules", "/flip7revenge", "/flip7_revenge", "/join_npc"),
         web_label="🎮 Play Flip 7 (HTML)", callback_prefix="f7",
         min_players=2, max_players=6, npc_full="⛔ Game is full.",
         rematch_phases=("game_end",), cover="flip7.jpg",
-        module="game", web_module="flip7", static_assets=("flip7.js", "flip7-cards.webp"),
+        module="game", web_module="flip7", static_assets=("flip7.js", "flip7-cards.webp", "flip7-revenge-cards.webp"),
         supports_app_param=False,
     ),
     GameSpec(

@@ -820,6 +820,27 @@ class NpcTests(unittest.TestCase):
         self.assertEqual([p["user_id"] for p in rematch["players"]], [42, -1, -2])
         self.assertTrue(all(p["npc"] for p in rematch["players"][1:]))
 
+    def test_js_api_paths_have_bot_routes(self):
+        # Fliptoons (fixed e366c10): the asset refactor mangled its fetch
+        # paths to /api/assets/fliptoons/images/fliptoons/... and the Mini
+        # App 404ed for ~25 days. The browser guard caught it; this static
+        # check catches the same class in the normal suite, no browser.
+        with open(os.path.join(ROOT, "bot.py"), encoding="utf-8") as handle:
+            routes = set(re.findall(r'["\'](/api/[A-Za-z0-9_/-]+)["\']',
+                                    handle.read()))
+        missing = []
+        for root, _dirs, files in os.walk(web_assets.ASSETS_DIR):
+            for name in files:
+                if not name.endswith(".js"):
+                    continue
+                path = os.path.join(root, name)
+                with open(path, encoding="utf-8", errors="ignore") as handle:
+                    for api in re.findall(
+                            r'["\'`](/api/[A-Za-z0-9_/-]+)', handle.read()):
+                        if api.rstrip("/") not in routes:
+                            missing.append(f"{api} in {os.path.relpath(path, ROOT)}")
+        self.assertEqual(sorted(set(missing)), [])
+
 
 
 if __name__ == "__main__":

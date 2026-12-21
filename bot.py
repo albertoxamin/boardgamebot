@@ -40,6 +40,11 @@ import coffeerush as CR
 import pointsalad as PS
 import forestshuffle as FS
 import potionexplosion as PE
+import thecrew as TC
+import biomos as BI
+import carnuta as CA
+import wanderingtowers as WT
+import resarcana as RA
 import game_registry as GR
 import web_assets
 from game_modules.leaves import LEAVES_MODULE
@@ -55,7 +60,7 @@ STATE_FILE = os.environ.get("FLIP7_STATE") or os.path.join(
 #                     -> legacy Telegram HTML5 Game; currently unused (no
 #                     /play command sends a game message)
 WEB_URL = os.environ.get("FLIP7_WEB_URL", "")
-WEB_VER = 188
+WEB_VER = 193
 GAME_URL = os.environ.get("FLIP7_GAME_URL", "")
 GAME_SHORT_NAME = os.environ.get("FLIP7_GAME_SHORT_NAME", "")
 # Mini App assets: per-game scripts in assets/<game>/scripts/, per-game
@@ -550,6 +555,11 @@ NPC_PLAYERS = {
     "pointsalad": lambda uid=NPC_ID, name="🤖 NPC": {**PS.new_player(uid, name), **_npc_player(uid, name)},
     "forestshuffle": lambda uid=NPC_ID, name="🤖 NPC": {**FS.new_player(uid, name), **_npc_player(uid, name)},
     "potionexplosion": lambda uid=NPC_ID, name="🤖 NPC": {**PE.new_player(uid, name), **_npc_player(uid, name)},
+    "thecrew": lambda uid=NPC_ID, name="🤖 NPC": {**TC.new_player(uid, name), **_npc_player(uid, name)},
+    "biomos": lambda uid=NPC_ID, name="🤖 NPC": {**BI.new_player(uid, name), **_npc_player(uid, name)},
+    "carnuta": lambda uid=NPC_ID, name="🤖 NPC": {**CA.new_player(uid, name), **_npc_player(uid, name)},
+    "wanderingtowers": lambda uid=NPC_ID, name="🤖 NPC": {**WT.new_player(uid, name), **_npc_player(uid, name)},
+    "resarcana": lambda uid=NPC_ID, name="🤖 NPC": {**RA.new_player(uid, name), **_npc_player(uid, name)},
 }
 
 
@@ -7959,6 +7969,229 @@ def forestshuffle_api_move(state, chat_id, user_id, body, replay=None):
     forestshuffle_render(g, ev, replay=replay, viewer_id=user_id); return ev, None
 
 
+# ============================================================ The Crew
+THECREW_RULES = TC.RULES
+# FB-0319: tutorial Annalisa linked for the 🎥 How to play button.
+TC_HOW_TO_PLAY_URL = "https://www.youtube.com/watch?v=AaVok8IfM_s"
+# FB-0326: rulebook Annalisa attached, saved in assets (Mission
+# Deep Sea rulebook; core rules shared with Planet Nine).
+TC_RULEBOOK_URL = \
+    "https://github.com/albertoxamin/boardgamebot/blob/main/assets/thecrew/rulebook.pdf"
+
+def thecrew_get(state, chat_id):
+    return state.setdefault("thecrew", {}).get(str(chat_id))
+
+def thecrew_actor_idx(g, uid):
+    cur = TC.current_player(g)
+    if cur is None:
+        return None
+    idx = g["players"].index(cur)
+    if cur.get("jarvis"):
+        # The commander decides for JARVIS.
+        cmd = g["players"][g["commander"]]
+        return g["commander"] if cmd["user_id"] == uid or _is_npc(cmd) else None
+    return idx if cur["user_id"] == uid or _is_npc(cur) else None
+
+def _thecrew_sender_idx(g, uid, choice):
+    """comm<card> and lobby mission<N>/mode_* come from the sender's
+    own seat, not the current actor."""
+    if str(choice).startswith(("comm", "mission", "mode_")):
+        return next((i for i, p in enumerate(g["players"])
+                     if p["user_id"] == uid), None)
+    return thecrew_actor_idx(g, uid)
+
+def thecrew_board_text(g):
+    return TC.render_text(g)
+
+def thecrew_keyboard(g):
+    chat_id = g["chat_id"]
+    ct = g.get("chat_type") or ("supergroup" if int(chat_id) < 0 else "private")
+    wk = web_keyboard(ct, chat_id, game="thecrew") or []
+    rulebook = [[{"text": "📖 Rulebook", "url": TC_RULEBOOK_URL}]]
+    if g["phase"] == "lobby":
+        kb = [[{"text": "🙋 Join The Crew",
+                "callback_data": f"tc:join:{chat_id}"}]]
+        if can_add_npc("thecrew", g):
+            kb.append([{"text": "🤖 Add NPC",
+                        "callback_data": f"tc:npc:{chat_id}"}])
+        if can_remove_player(g):
+            kb.extend(remove_player_rows("tc", g))
+        kb.append([{"text": "▶️ Start game",
+                    "callback_data": f"tc:start:{chat_id}"}])
+        kb.append([{"text": "🎥 How to play",
+                    "url": TC_HOW_TO_PLAY_URL}])
+        return kb + rulebook + wk
+    if g["phase"] == "game_end":
+        return [[{"text": "🔄 Rematch!",
+                  "callback_data": f"tc:rematch:{chat_id}"}]] \
+            + rulebook + wk
+    kb = []
+    for opt in TC.pending_options(g)[:24]:
+        if not opt.get("enabled", True):
+            continue
+        kb.append([{"text": opt["label"][:56],
+                    "callback_data": f"tc:act:{chat_id}:{opt['id']}"}])
+    return kb + rulebook + wk
+
+def thecrew_render(g, events=None, replay=None, viewer_id=None):
+    ev = events if events is not None else []
+    if replay is None:
+        TC.autoplay_npcs(g)
+    else:
+        TC.autoplay_npcs(g, on_step=_replay_snapshotter(
+            replay, _thecrew_board_json, viewer_id))
+    lines = [html.escape(e) for e in ev[-8:] if e]
+    lines += _turn_ping_lines(g, TC.current_player(g))
+    text = "\n".join(lines + [thecrew_board_text(g)])
+    _send_game_board(g, "thecrew", text, thecrew_keyboard(g))
+
+def thecrew_board_json(g, viewer_id=None):
+    cur0 = TC.current_player(g)
+    if cur0 is not None and (_is_npc(cur0) or (
+            cur0.get("jarvis")
+            and _is_npc(g["players"][g["commander"]]))):
+        thecrew_render(g, [])
+    return _thecrew_board_json(g, viewer_id)
+
+
+def _thecrew_board_json(g, viewer_id=None):
+    """Pure board snapshot, no NPC unstick (replay frames)."""
+    me = next((i for i, p in enumerate(g["players"])
+               if p["user_id"] == viewer_id), None)
+    cur = TC.current_player(g)
+    actor = g["players"].index(cur) if cur is not None else None
+    npc_turn = cur is not None and (_is_npc(cur) or (
+        cur.get("jarvis") and _is_npc(g["players"][g["commander"]])))
+    jarvis_mine = cur is not None and cur.get("jarvis") \
+        and me == g["commander"]
+    view = me if me is not None else -1
+    if g["players"]:
+        board = TC.state_for_player(g, view)
+    else:
+        board = {"phase": g.get("phase"), "players": []}
+    can_act = (board.get("phase") == "play"
+               and (me == actor or npc_turn or jarvis_mine))
+    board.update({"chat_id": g.get("chat_id"), "actor": actor,
+                  "can_act": can_act, "is_player": me is not None,
+                  "me": me if me is not None else 0,
+                  "max_players": TC.MAX_PLAYERS, "rules": TC.RULES,
+                  "log": board.get("events", [])})
+    return board
+
+def handle_thecrew(state, msg, cmd, text, uid, name):
+    chat_id = msg["chat"]["id"]
+    games = state.setdefault("thecrew", {})
+    g = games.get(str(chat_id))
+    parts = text.split()
+    if cmd == "/thecrew_rules":
+        send(chat_id, TC.RULES); return True
+    if cmd == "/thecrew":
+        if not g:
+            g = TC.new_game(chat_id, uid, name)
+            g["chat_type"] = msg.get("chat", {}).get("type", "private")
+            games[str(chat_id)] = g
+            thecrew_render(g, [f"🚀 The Crew game created by {name}!"])
+        else:
+            g["chat_type"] = g.get("chat_type") or msg.get("chat", {}).get("type", "private")
+            thecrew_render(g)
+        return True
+    if not g:
+        send(chat_id, "No The Crew game here yet - send /thecrew to create one.")
+        return True
+    g["chat_type"] = g.get("chat_type") or msg.get("chat", {}).get("type", "private")
+    if cmd == "/thecrew_join":
+        if g["phase"] != "lobby":
+            send(chat_id, "⛔ Game already started.")
+        elif any(p["user_id"] == uid for p in g["players"]):
+            send(chat_id, "You're already in!")
+        elif len(g["players"]) >= TC.MAX_PLAYERS:
+            send(chat_id, "⛔ The Crew is 2-5 players (full).")
+        else:
+            g["players"].append(TC.new_player(uid, name))
+            send(chat_id, f"🙋 <b>{name}</b> joined The Crew.")
+            thecrew_render(g)
+        return True
+    if cmd == "/thecrew_join_npc":
+        err = add_npc("thecrew", g)
+        send(chat_id, err or "🤖 NPC joined - it plays by itself!")
+        if not err:
+            thecrew_render(g)
+        return True
+    if cmd == "/thecrew_start":
+        if g["phase"] != "lobby":
+            send(chat_id, "Already started.")
+        else:
+            err = TC.start_game(g)
+            send(chat_id, f"⛔ {err}" if err else "🚀 The Crew started!")
+            if not err:
+                thecrew_render(g)
+        return True
+    if cmd == "/thecrew_rematch":
+        ev, err = rematch_game(state, "thecrew", chat_id, uid)
+        send(chat_id, f"⛔ {err}" if err else "🔄 Rematch!")
+        return True
+    if cmd == "/thecrew_cancel":
+        if uid != g.get("created_by"):
+            send(chat_id, "⛔ Only the creator can cancel.")
+        else:
+            games.pop(str(chat_id), None)
+            send(chat_id, "🗑 The Crew game cancelled.")
+        return True
+    if cmd == "/thecrew_act":
+        if len(parts) < 2:
+            send(chat_id, "Usage: /thecrew_act <action_id>"); return True
+        actor = _thecrew_sender_idx(g, uid, parts[1])
+        if actor is None:
+            send(chat_id, "⛔ Not your turn."); return True
+        err = TC.apply_action(g, actor, parts[1])
+        if err:
+            send(chat_id, f"⛔ {err}"); return True
+        thecrew_render(g); return True
+    return False
+
+def thecrew_api_move(state, chat_id, user_id, body, replay=None):
+    g = thecrew_get(state, chat_id)
+    if not g:
+        return [], "no The Crew game in that chat"
+    action = body.get("action"); ev = []
+    if action == "join":
+        if g["phase"] != "lobby":
+            return [], "already started"
+        if any(p["user_id"] == user_id for p in g["players"]):
+            return ev, None
+        if len(g["players"]) >= TC.MAX_PLAYERS:
+            return [], "The Crew is 2-5 players (full)"
+        iu_name = (init_user(body.get("init_data", "")) or (None, "Player"))[1]
+        g["players"].append(TC.new_player(user_id, iu_name)); ev.append("joined")
+    elif action in ("npc", "join_npc"):
+        if g["phase"] != "lobby":
+            return [], "already started"
+        err = add_npc("thecrew", g)
+        if err:
+            return [], err
+        ev.append("npc joined")
+    elif action == "start":
+        if g["phase"] != "lobby":
+            return [], "already started"
+        err = TC.start_game(g)
+        if err:
+            return [], err
+        ev.append("started")
+    elif action in ("act", "move"):
+        choice = str(body.get("choice") or body.get("action_id") or "")
+        actor = _thecrew_sender_idx(g, user_id, choice)
+        if actor is None:
+            return [], "not your turn"
+        err = TC.apply_action(g, actor, choice)
+        if err:
+            return [], err
+    elif action == "rematch":
+        return rematch_game(state, "thecrew", chat_id, user_id)
+    else:
+        return [], "unknown action"
+    thecrew_render(g, ev, replay=replay, viewer_id=user_id); return ev, None
+
+
 # ============================================================ Potion Explosion
 POTIONEXPLOSION_RULES = PE.RULES
 # FB-0318: tutorial Annalisa linked for the 🎥 How to play button.
@@ -9949,6 +10182,865 @@ def blackflag_api_move(state, chat_id, user_id, body, replay=None):
     return ev, None
 
 
+# ============================================================ Biomos
+BIOMOS_RULES = BI.RULES
+# FB-0322: tutorial Annalisa linked for the 🎥 How to play button.
+BI_HOW_TO_PLAY_URL = "https://www.youtube.com/watch?v=8qznTUd4ONQ"
+# FB-0322: rulebook Annalisa attached, saved in assets.
+BI_RULEBOOK_URL = \
+    "https://github.com/albertoxamin/boardgamebot/blob/main/assets/biomos/rulebook.pdf"
+
+def biomos_get(state, chat_id):
+    return state.setdefault("biomos", {}).get(str(chat_id))
+
+def biomos_actor_idx(g, uid):
+    cur = BI.current_player(g)
+    if cur is None:
+        return None
+    idx = g["players"].index(cur)
+    return idx if cur["user_id"] == uid or _is_npc(cur) else None
+
+def biomos_board_text(g):
+    return BI.render_text(g)
+
+def biomos_keyboard(g):
+    chat_id = g["chat_id"]
+    ct = g.get("chat_type") or ("supergroup" if int(chat_id) < 0 else "private")
+    wk = web_keyboard(ct, chat_id, game="biomos") or []
+    rulebook = [[{"text": "📖 Rulebook", "url": BI_RULEBOOK_URL}]]
+    if g["phase"] == "lobby":
+        kb = [[{"text": "🙋 Join Biomos",
+                "callback_data": f"bi:join:{chat_id}"}]]
+        if can_add_npc("biomos", g):
+            kb.append([{"text": "🤖 Add NPC",
+                        "callback_data": f"bi:npc:{chat_id}"}])
+        if can_remove_player(g):
+            kb.extend(remove_player_rows("bi", g))
+        kb.append([{"text": "▶️ Start game",
+                    "callback_data": f"bi:start:{chat_id}"}])
+        kb.append([{"text": "🎥 How to play",
+                    "url": BI_HOW_TO_PLAY_URL}])
+        return kb + rulebook + wk
+    if g["phase"] == "game_end":
+        return [[{"text": "🔄 Rematch!",
+                  "callback_data": f"bi:rematch:{chat_id}"}]] \
+            + rulebook + wk
+    kb = []
+    for opt in BI.pending_options(g)[:20]:
+        if not opt.get("enabled", True):
+            continue
+        kb.append([{"text": opt["label"][:56],
+                    "callback_data": f"bi:act:{chat_id}:{opt['id']}"}])
+    return kb + rulebook + wk
+
+def biomos_render(g, events=None, replay=None, viewer_id=None):
+    ev = events if events is not None else []
+    if replay is None:
+        BI.autoplay_npcs(g)
+    else:
+        BI.autoplay_npcs(g, on_step=_replay_snapshotter(
+            replay, _biomos_board_json, viewer_id))
+    lines = [html.escape(e) for e in ev[-8:] if e]
+    lines += _turn_ping_lines(g, BI.current_player(g))
+    text = "\n".join(lines + [biomos_board_text(g)])
+    _send_game_board(g, "biomos", text, biomos_keyboard(g))
+
+def biomos_board_json(g, viewer_id=None):
+    cur0 = BI.current_player(g)
+    if cur0 is not None and _is_npc(cur0):
+        biomos_render(g, [])
+    return _biomos_board_json(g, viewer_id)
+
+
+def _biomos_board_json(g, viewer_id=None):
+    """Pure board snapshot, no NPC unstick (replay frames)."""
+    me = next((i for i, p in enumerate(g["players"])
+               if p["user_id"] == viewer_id), None)
+    cur = BI.current_player(g)
+    actor = g["players"].index(cur) if cur is not None else None
+    npc_turn = cur is not None and _is_npc(cur)
+    view = me if me is not None else -1
+    if g["players"]:
+        board = BI.state_for_player(g, view)
+    else:
+        board = {"phase": g.get("phase"), "players": []}
+    can_act = (board.get("phase") == "play"
+               and (me == actor or npc_turn))
+    board.update({"chat_id": g.get("chat_id"), "actor": actor,
+                  "can_act": can_act, "is_player": me is not None,
+                  "me": me if me is not None else 0,
+                  "max_players": BI.MAX_PLAYERS, "rules": BI.RULES,
+                  "log": board.get("events", [])})
+    return board
+
+def handle_biomos(state, msg, cmd, text, uid, name):
+    chat_id = msg["chat"]["id"]
+    games = state.setdefault("biomos", {})
+    g = games.get(str(chat_id))
+    parts = text.split()
+    if cmd == "/biomos_rules":
+        send(chat_id, BI.RULES); return True
+    if cmd == "/biomos":
+        if not g:
+            g = BI.new_game(chat_id, uid, name)
+            g["chat_type"] = msg.get("chat", {}).get("type", "private")
+            games[str(chat_id)] = g
+            biomos_render(g, [f"🌍 Biomos game created by {name}!"])
+        else:
+            g["chat_type"] = g.get("chat_type") or msg.get("chat", {}).get("type", "private")
+            biomos_render(g)
+        return True
+    if not g:
+        send(chat_id, "No Biomos game here yet - send /biomos to create one.")
+        return True
+    g["chat_type"] = g.get("chat_type") or msg.get("chat", {}).get("type", "private")
+    if cmd == "/biomos_join":
+        if g["phase"] != "lobby":
+            send(chat_id, "⛔ Game already started.")
+        elif any(p["user_id"] == uid for p in g["players"]):
+            send(chat_id, "You're already in!")
+        elif len(g["players"]) >= BI.MAX_PLAYERS:
+            send(chat_id, "⛔ Biomos is 2-4 players (full).")
+        else:
+            g["players"].append(BI.new_player(uid, name))
+            send(chat_id, f"🙋 <b>{name}</b> joined Biomos.")
+            biomos_render(g)
+        return True
+    if cmd == "/biomos_join_npc":
+        err = add_npc("biomos", g)
+        send(chat_id, err or "🤖 NPC joined - it plays by itself!")
+        if not err:
+            biomos_render(g)
+        return True
+    if cmd == "/biomos_start":
+        if g["phase"] != "lobby":
+            send(chat_id, "Already started.")
+        else:
+            err = BI.start_game(g)
+            send(chat_id, f"⛔ {err}" if err else "🌍 Biomos started!")
+            if not err:
+                biomos_render(g)
+        return True
+    if cmd == "/biomos_rematch":
+        ev, err = rematch_game(state, "biomos", chat_id, uid)
+        send(chat_id, f"⛔ {err}" if err else "🔄 Rematch!")
+        return True
+    if cmd == "/biomos_cancel":
+        if uid != g.get("created_by"):
+            send(chat_id, "⛔ Only the creator can cancel.")
+        else:
+            games.pop(str(chat_id), None)
+            send(chat_id, "🗑 Biomos game cancelled.")
+        return True
+    if cmd == "/biomos_act":
+        actor = biomos_actor_idx(g, uid)
+        if actor is None:
+            send(chat_id, "⛔ Not your turn."); return True
+        if len(parts) < 2:
+            send(chat_id, "Usage: /biomos_act <action_id>"); return True
+        err = BI.apply_action(g, actor, parts[1])
+        if err:
+            send(chat_id, f"⛔ {err}"); return True
+        biomos_render(g); return True
+    return False
+
+def biomos_api_move(state, chat_id, user_id, body, replay=None):
+    g = biomos_get(state, chat_id)
+    if not g:
+        return [], "no Biomos game in that chat"
+    action = body.get("action"); ev = []
+    if action == "join":
+        if g["phase"] != "lobby":
+            return [], "already started"
+        if any(p["user_id"] == user_id for p in g["players"]):
+            return ev, None
+        if len(g["players"]) >= BI.MAX_PLAYERS:
+            return [], "Biomos is 2-4 players (full)"
+        iu_name = (init_user(body.get("init_data", "")) or (None, "Player"))[1]
+        g["players"].append(BI.new_player(user_id, iu_name)); ev.append("joined")
+    elif action in ("npc", "join_npc"):
+        if g["phase"] != "lobby":
+            return [], "already started"
+        err = add_npc("biomos", g)
+        if err:
+            return [], err
+        ev.append("npc joined")
+    elif action == "start":
+        if g["phase"] != "lobby":
+            return [], "already started"
+        err = BI.start_game(g)
+        if err:
+            return [], err
+        ev.append("started")
+    elif action in ("act", "move"):
+        actor = biomos_actor_idx(g, user_id)
+        if actor is None:
+            return [], "not your turn"
+        choice = str(body.get("choice") or body.get("action_id") or "")
+        err = BI.apply_action(g, actor, choice)
+        if err:
+            return [], err
+    elif action == "rematch":
+        return rematch_game(state, "biomos", chat_id, user_id)
+    else:
+        return [], "unknown action"
+    biomos_render(g, ev, replay=replay, viewer_id=user_id); return ev, None
+
+
+
+# ============================================================ Carnuta
+CARNUTA_RULES = CA.RULES
+# FB-0320: tutorial Annalisa linked for the 🎥 How to play button.
+CA_HOW_TO_PLAY_URL = "https://www.youtube.com/watch?v=RmPbgdqa9yA"
+# FB-0311 + FB-0320: rulebook saved in assets.
+CA_RULEBOOK_URL = \
+    "https://github.com/albertoxamin/boardgamebot/blob/main/assets/carnuta/rulebook.pdf"
+
+def carnuta_get(state, chat_id):
+    return state.setdefault("carnuta", {}).get(str(chat_id))
+
+def carnuta_actor_idx(g, uid):
+    cur = CA.current_player(g)
+    if cur is None:
+        return None
+    idx = g["players"].index(cur)
+    return idx if cur["user_id"] == uid or _is_npc(cur) else None
+
+def carnuta_board_text(g):
+    return CA.render_text(g)
+
+def carnuta_keyboard(g):
+    chat_id = g["chat_id"]
+    ct = g.get("chat_type") or ("supergroup" if int(chat_id) < 0 else "private")
+    wk = web_keyboard(ct, chat_id, game="carnuta") or []
+    rulebook = [[{"text": "📖 Rulebook", "url": CA_RULEBOOK_URL}]]
+    if g["phase"] == "lobby":
+        kb = [[{"text": "🙋 Join Carnuta",
+                "callback_data": f"ca:join:{chat_id}"}]]
+        if can_add_npc("carnuta", g):
+            kb.append([{"text": "🤖 Add NPC",
+                        "callback_data": f"ca:npc:{chat_id}"}])
+        if can_remove_player(g):
+            kb.extend(remove_player_rows("ca", g))
+        kb.append([{"text": "▶️ Start game",
+                    "callback_data": f"ca:start:{chat_id}"}])
+        kb.append([{"text": "🎥 How to play",
+                    "url": CA_HOW_TO_PLAY_URL}])
+        return kb + rulebook + wk
+    if g["phase"] == "game_end":
+        return [[{"text": "🔄 Rematch!",
+                  "callback_data": f"ca:rematch:{chat_id}"}]] \
+            + rulebook + wk
+    kb = []
+    for opt in CA.pending_options(g)[:24]:
+        if not opt.get("enabled", True):
+            continue
+        kb.append([{"text": opt["label"][:56],
+                    "callback_data": f"ca:act:{chat_id}:{opt['id']}"}])
+    return kb + rulebook + wk
+
+def carnuta_render(g, events=None, replay=None, viewer_id=None):
+    ev = events if events is not None else []
+    if replay is None:
+        CA.autoplay_npcs(g)
+    else:
+        CA.autoplay_npcs(g, on_step=_replay_snapshotter(
+            replay, _carnuta_board_json, viewer_id))
+    lines = [html.escape(e) for e in ev[-8:] if e]
+    lines += _turn_ping_lines(g, CA.current_player(g))
+    text = "\n".join(lines + [carnuta_board_text(g)])
+    _send_game_board(g, "carnuta", text, carnuta_keyboard(g))
+
+def carnuta_board_json(g, viewer_id=None):
+    cur0 = CA.current_player(g)
+    if cur0 is not None and _is_npc(cur0):
+        carnuta_render(g, [])
+    return _carnuta_board_json(g, viewer_id)
+
+
+def _carnuta_board_json(g, viewer_id=None):
+    """Pure board snapshot, no NPC unstick (replay frames)."""
+    me = next((i for i, p in enumerate(g["players"])
+               if p["user_id"] == viewer_id), None)
+    cur = CA.current_player(g)
+    actor = g["players"].index(cur) if cur is not None else None
+    npc_turn = cur is not None and _is_npc(cur)
+    view = me if me is not None else -1
+    if g["players"]:
+        board = CA.state_for_player(g, view)
+    else:
+        board = {"phase": g.get("phase"), "players": []}
+    can_act = (board.get("phase") in ("play", "draft")
+               and (me == actor or npc_turn))
+    board.update({"chat_id": g.get("chat_id"), "actor": actor,
+                  "can_act": can_act, "is_player": me is not None,
+                  "me": me if me is not None else 0,
+                  "max_players": CA.MAX_PLAYERS, "rules": CA.RULES,
+                  "log": board.get("events", [])})
+    return board
+
+def handle_carnuta(state, msg, cmd, text, uid, name):
+    chat_id = msg["chat"]["id"]
+    games = state.setdefault("carnuta", {})
+    g = games.get(str(chat_id))
+    parts = text.split()
+    if cmd == "/carnuta_rules":
+        send(chat_id, CA.RULES); return True
+    if cmd == "/carnuta":
+        if not g:
+            g = CA.new_game(chat_id, uid, name)
+            g["chat_type"] = msg.get("chat", {}).get("type", "private")
+            games[str(chat_id)] = g
+            carnuta_render(g, [f"🧙 Carnuta game created by {name}!"])
+        else:
+            g["chat_type"] = g.get("chat_type") or msg.get("chat", {}).get("type", "private")
+            carnuta_render(g)
+        return True
+    if not g:
+        send(chat_id, "No Carnuta game here yet - send /carnuta to create one.")
+        return True
+    g["chat_type"] = g.get("chat_type") or msg.get("chat", {}).get("type", "private")
+    if cmd == "/carnuta_join":
+        if g["phase"] != "lobby":
+            send(chat_id, "⛔ Game already started.")
+        elif any(p["user_id"] == uid for p in g["players"]):
+            send(chat_id, "You're already in!")
+        elif len(g["players"]) >= CA.MAX_PLAYERS:
+            send(chat_id, "⛔ Carnuta is 2-4 players (full).")
+        else:
+            g["players"].append(CA.new_player(uid, name))
+            send(chat_id, f"🙋 <b>{name}</b> joined Carnuta.")
+            carnuta_render(g)
+        return True
+    if cmd == "/carnuta_join_npc":
+        err = add_npc("carnuta", g)
+        send(chat_id, err or "🤖 NPC joined - it plays by itself!")
+        if not err:
+            carnuta_render(g)
+        return True
+    if cmd == "/carnuta_start":
+        if g["phase"] != "lobby":
+            send(chat_id, "Already started.")
+        else:
+            err = CA.start_game(g)
+            send(chat_id, f"⛔ {err}" if err else "🧙 Carnuta started!")
+            if not err:
+                carnuta_render(g)
+        return True
+    if cmd == "/carnuta_rematch":
+        ev, err = rematch_game(state, "carnuta", chat_id, uid)
+        send(chat_id, f"⛔ {err}" if err else "🔄 Rematch!")
+        return True
+    if cmd == "/carnuta_cancel":
+        if uid != g.get("created_by"):
+            send(chat_id, "⛔ Only the creator can cancel.")
+        else:
+            games.pop(str(chat_id), None)
+            send(chat_id, "🗑 Carnuta game cancelled.")
+        return True
+    if cmd == "/carnuta_act":
+        actor = carnuta_actor_idx(g, uid)
+        if actor is None:
+            send(chat_id, "⛔ Not your turn."); return True
+        if len(parts) < 2:
+            send(chat_id, "Usage: /carnuta_act <action_id>"); return True
+        err = CA.apply_action(g, actor, parts[1])
+        if err:
+            send(chat_id, f"⛔ {err}"); return True
+        carnuta_render(g); return True
+    return False
+
+def carnuta_api_move(state, chat_id, user_id, body, replay=None):
+    g = carnuta_get(state, chat_id)
+    if not g:
+        return [], "no Carnuta game in that chat"
+    action = body.get("action"); ev = []
+    if action == "join":
+        if g["phase"] != "lobby":
+            return [], "already started"
+        if any(p["user_id"] == user_id for p in g["players"]):
+            return ev, None
+        if len(g["players"]) >= CA.MAX_PLAYERS:
+            return [], "Carnuta is 2-4 players (full)"
+        iu_name = (init_user(body.get("init_data", "")) or (None, "Player"))[1]
+        g["players"].append(CA.new_player(user_id, iu_name)); ev.append("joined")
+    elif action in ("npc", "join_npc"):
+        if g["phase"] != "lobby":
+            return [], "already started"
+        err = add_npc("carnuta", g)
+        if err:
+            return [], err
+        ev.append("npc joined")
+    elif action == "start":
+        if g["phase"] != "lobby":
+            return [], "already started"
+        err = CA.start_game(g)
+        if err:
+            return [], err
+        ev.append("started")
+    elif action in ("act", "move"):
+        actor = carnuta_actor_idx(g, user_id)
+        if actor is None:
+            return [], "not your turn"
+        choice = str(body.get("choice") or body.get("action_id") or "")
+        err = CA.apply_action(g, actor, choice)
+        if err:
+            return [], err
+    elif action == "rematch":
+        return rematch_game(state, "carnuta", chat_id, user_id)
+    else:
+        return [], "unknown action"
+    carnuta_render(g, ev, replay=replay, viewer_id=user_id); return ev, None
+
+
+# ============================================================ Wandering Towers
+WANDERINGTOWERS_RULES = WT.RULES
+# FB-0321: tutorial Annalisa linked for the 🎥 How to play button.
+WT_HOW_TO_PLAY_URL = "https://www.youtube.com/watch?v=4sy4BIMQkok"
+# FB-0321: rulebook Annalisa attached, saved in assets.
+WT_RULEBOOK_URL = \
+    "https://github.com/albertoxamin/boardgamebot/blob/main/assets/wanderingtowers/rulebook.pdf"
+
+def wanderingtowers_get(state, chat_id):
+    return state.setdefault("wanderingtowers", {}).get(str(chat_id))
+
+def wanderingtowers_actor_idx(g, uid):
+    cur = WT.current_player(g)
+    if cur is None:
+        return None
+    idx = g["players"].index(cur)
+    return idx if cur["user_id"] == uid or _is_npc(cur) else None
+
+def wanderingtowers_board_text(g):
+    return WT.render_text(g)
+
+def wanderingtowers_keyboard(g):
+    chat_id = g["chat_id"]
+    ct = g.get("chat_type") or ("supergroup" if int(chat_id) < 0 else "private")
+    wk = web_keyboard(ct, chat_id, game="wanderingtowers") or []
+    rulebook = [[{"text": "📖 Rulebook", "url": WT_RULEBOOK_URL},
+                 {"text": "🎥 How to play",
+                  "url": WT_HOW_TO_PLAY_URL}]]
+    if g["phase"] == "lobby":
+        kb = [[{"text": "🙋 Join Wandering Towers",
+                "callback_data": f"wt:join:{chat_id}"}]]
+        if can_add_npc("wanderingtowers", g):
+            kb.append([{"text": "🤖 Add NPC",
+                        "callback_data": f"wt:npc:{chat_id}"}])
+        if can_remove_player(g):
+            kb.extend(remove_player_rows("wt", g))
+        kb.append([{"text": "▶️ Start game",
+                    "callback_data": f"wt:start:{chat_id}"}])
+        return kb + rulebook + wk
+    if g["phase"] == "game_end":
+        return [[{"text": "🔄 Rematch!",
+                  "callback_data": f"wt:rematch:{chat_id}"}]] \
+            + rulebook + wk
+    kb = []
+    for opt in WT.pending_options(g)[:20]:
+        if not opt.get("enabled", True):
+            continue
+        kb.append([{"text": opt["label"][:56],
+                    "callback_data": f"wt:act:{chat_id}:{opt['id']}"}])
+    return kb + rulebook + wk
+
+def wanderingtowers_render(g, events=None, replay=None, viewer_id=None):
+    ev = events if events is not None else []
+    if replay is None:
+        WT.autoplay_npcs(g)
+    else:
+        WT.autoplay_npcs(g, on_step=_replay_snapshotter(
+            replay, _wanderingtowers_board_json, viewer_id))
+    lines = [html.escape(e) for e in ev[-8:] if e]
+    lines += _turn_ping_lines(g, WT.current_player(g))
+    text = "\n".join(lines + [wanderingtowers_board_text(g)])
+    _send_game_board(g, "wanderingtowers", text, wanderingtowers_keyboard(g))
+
+def wanderingtowers_board_json(g, viewer_id=None):
+    cur0 = WT.current_player(g)
+    if cur0 is not None and _is_npc(cur0):
+        wanderingtowers_render(g, [])
+    return _wanderingtowers_board_json(g, viewer_id)
+
+
+def _wanderingtowers_board_json(g, viewer_id=None):
+    """Pure board snapshot, no NPC unstick (replay frames)."""
+    me = next((i for i, p in enumerate(g["players"])
+               if p["user_id"] == viewer_id), None)
+    cur = WT.current_player(g)
+    actor = g["players"].index(cur) if cur is not None else None
+    npc_turn = cur is not None and _is_npc(cur)
+    view = me if me is not None else -1
+    if g["players"]:
+        board = WT.state_for_player(g, view)
+    else:
+        board = {"phase": g.get("phase"), "players": []}
+    can_act = (board.get("phase") == "play"
+               and (me == actor or npc_turn))
+    board.update({"chat_id": g.get("chat_id"), "actor": actor,
+                  "can_act": can_act, "is_player": me is not None,
+                  "me": me if me is not None else 0,
+                  "max_players": WT.MAX_PLAYERS, "rules": WT.RULES,
+                  "log": board.get("events", [])})
+    return board
+
+def handle_wanderingtowers(state, msg, cmd, text, uid, name):
+    chat_id = msg["chat"]["id"]
+    games = state.setdefault("wanderingtowers", {})
+    g = games.get(str(chat_id))
+    parts = text.split()
+    if cmd == "/wanderingtowers_rules":
+        send(chat_id, WT.RULES); return True
+    if cmd == "/wanderingtowers":
+        if not g:
+            g = WT.new_game(chat_id, uid, name)
+            g["chat_type"] = msg.get("chat", {}).get("type", "private")
+            games[str(chat_id)] = g
+            wanderingtowers_render(g, [f"🏰 Wandering Towers game created by {name}!"])
+        else:
+            g["chat_type"] = g.get("chat_type") or msg.get("chat", {}).get("type", "private")
+            wanderingtowers_render(g)
+        return True
+    if not g:
+        send(chat_id, "No Wandering Towers game here yet - send /wanderingtowers to create one.")
+        return True
+    g["chat_type"] = g.get("chat_type") or msg.get("chat", {}).get("type", "private")
+    if cmd == "/wanderingtowers_join":
+        if g["phase"] != "lobby":
+            send(chat_id, "⛔ Game already started.")
+        elif any(p["user_id"] == uid for p in g["players"]):
+            send(chat_id, "You're already in!")
+        elif len(g["players"]) >= WT.MAX_PLAYERS:
+            send(chat_id, "⛔ Wandering Towers is 2-6 players (full).")
+        else:
+            g["players"].append(WT.new_player(uid, name))
+            send(chat_id, f"🙋 <b>{name}</b> joined Wandering Towers.")
+            wanderingtowers_render(g)
+        return True
+    if cmd == "/wanderingtowers_join_npc":
+        err = add_npc("wanderingtowers", g)
+        send(chat_id, err or "🤖 NPC joined - it plays by itself!")
+        if not err:
+            wanderingtowers_render(g)
+        return True
+    if cmd == "/wanderingtowers_start":
+        if g["phase"] != "lobby":
+            send(chat_id, "Already started.")
+        else:
+            err = WT.start_game(g)
+            send(chat_id, f"⛔ {err}" if err else "🏰 Wandering Towers started!")
+            if not err:
+                wanderingtowers_render(g)
+        return True
+    if cmd == "/wanderingtowers_rematch":
+        ev, err = rematch_game(state, "wanderingtowers", chat_id, uid)
+        send(chat_id, f"⛔ {err}" if err else "🔄 Rematch!")
+        return True
+    if cmd == "/wanderingtowers_cancel":
+        if uid != g.get("created_by"):
+            send(chat_id, "⛔ Only the creator can cancel.")
+        else:
+            games.pop(str(chat_id), None)
+            send(chat_id, "🗑 Wandering Towers game cancelled.")
+        return True
+    if cmd == "/wanderingtowers_act":
+        actor = wanderingtowers_actor_idx(g, uid)
+        if actor is None:
+            send(chat_id, "⛔ Not your turn."); return True
+        if len(parts) < 2:
+            send(chat_id, "Usage: /wanderingtowers_act <action_id>"); return True
+        err = WT.apply_action(g, actor, parts[1])
+        if err:
+            send(chat_id, f"⛔ {err}"); return True
+        wanderingtowers_render(g); return True
+    return False
+
+def wanderingtowers_api_move(state, chat_id, user_id, body, replay=None):
+    g = wanderingtowers_get(state, chat_id)
+    if not g:
+        return [], "no Wandering Towers game in that chat"
+    action = body.get("action"); ev = []
+    if action == "join":
+        if g["phase"] != "lobby":
+            return [], "already started"
+        if any(p["user_id"] == user_id for p in g["players"]):
+            return ev, None
+        if len(g["players"]) >= WT.MAX_PLAYERS:
+            return [], "Wandering Towers is 2-6 players (full)"
+        iu_name = (init_user(body.get("init_data", "")) or (None, "Player"))[1]
+        g["players"].append(WT.new_player(user_id, iu_name)); ev.append("joined")
+    elif action in ("npc", "join_npc"):
+        if g["phase"] != "lobby":
+            return [], "already started"
+        err = add_npc("wanderingtowers", g)
+        if err:
+            return [], err
+        ev.append("npc joined")
+    elif action == "start":
+        if g["phase"] != "lobby":
+            return [], "already started"
+        err = WT.start_game(g)
+        if err:
+            return [], err
+        ev.append("started")
+    elif action in ("act", "move"):
+        actor = wanderingtowers_actor_idx(g, user_id)
+        if actor is None:
+            return [], "not your turn"
+        choice = str(body.get("choice") or body.get("action_id") or "")
+        err = WT.apply_action(g, actor, choice)
+        if err:
+            return [], err
+    elif action == "rematch":
+        return rematch_game(state, "wanderingtowers", chat_id, user_id)
+    else:
+        return [], "unknown action"
+    wanderingtowers_render(g, ev, replay=replay, viewer_id=user_id); return ev, None
+
+
+# ============================================================ Res Arcana
+RESARCANA_RULES = RA.RULES
+# FB-0314: rulebooks Annalisa attached (base + both expansions).
+RA_RULEBOOK_URL = \
+    "https://github.com/albertoxamin/boardgamebot/blob/main/assets/resarcana/rulebook.pdf"
+RA_RULEBOOK_LUX_URL = \
+    "https://github.com/albertoxamin/boardgamebot/blob/main/assets/resarcana/rulebook-lux.pdf"
+RA_RULEBOOK_PEA_URL = \
+    "https://github.com/albertoxamin/boardgamebot/blob/main/assets/resarcana/rulebook-perlae.pdf"
+
+def resarcana_get(state, chat_id):
+    return state.setdefault("resarcana", {}).get(str(chat_id))
+
+def resarcana_actor_idx(g, uid):
+    cur = RA.current_player(g)
+    if cur is None:
+        return None
+    idx = g["players"].index(cur)
+    return idx if cur["user_id"] == uid or _is_npc(cur) else None
+
+def resarcana_board_text(g):
+    return RA.render_text(g)
+
+def resarcana_keyboard(g):
+    chat_id = g["chat_id"]
+    ct = g.get("chat_type") or ("supergroup" if int(chat_id) < 0 else "private")
+    wk = web_keyboard(ct, chat_id, game="resarcana") or []
+    rulebooks = [[{"text": "📖 Rulebook", "url": RA_RULEBOOK_URL},
+                  {"text": "📖 Lux et Tenebrae", "url": RA_RULEBOOK_LUX_URL},
+                  {"text": "📖 Perlae Imperii", "url": RA_RULEBOOK_PEA_URL}]]
+    if g["phase"] == "lobby":
+        exp = g.get("expansions", {})
+        kb = [[{"text": "🙋 Join Res Arcana",
+                "callback_data": f"ra:join:{chat_id}"}]]
+        if can_add_npc("resarcana", g):
+            kb.append([{"text": "🤖 Add NPC",
+                        "callback_data": f"ra:npc:{chat_id}"}])
+        if can_remove_player(g):
+            kb.extend(remove_player_rows("ra", g))
+        # FB-0314: lobby toggles for the two expansions.
+        kb.append([{"text": "🌗 Lux et Tenebrae: "
+                            + ("on" if exp.get("lux") else "off"),
+                    "callback_data": f"ra:lux:{chat_id}"},
+                   {"text": "⚪ Perlae Imperii: "
+                            + ("on" if exp.get("pea") else "off"),
+                    "callback_data": f"ra:pea:{chat_id}"}])
+        kb.append([{"text": "▶️ Start game",
+                    "callback_data": f"ra:start:{chat_id}"}])
+        return kb + rulebooks + wk
+    if g["phase"] == "game_end":
+        return [[{"text": "🔄 Rematch!",
+                  "callback_data": f"ra:rematch:{chat_id}"}]] \
+            + rulebooks + wk
+    # Chat fallback buttons: pass first, then the useful options
+    # (discard variants other than Gold live in the Mini App).
+    opts = [o for o in RA.pending_options(g)
+            if o.get("enabled", True)
+            and not (o["id"].startswith("discard_")
+                     and not o["id"].endswith("_gold"))]
+    opts.sort(key=lambda o: o["id"] != "pass")
+    kb = [[{"text": o["label"][:56],
+            "callback_data": f"ra:act:{chat_id}:{o['id']}"}]
+          for o in opts[:20]]
+    return kb + rulebooks + wk
+
+def resarcana_render(g, events=None, replay=None, viewer_id=None):
+    ev = events if events is not None else []
+    if replay is None:
+        RA.autoplay_npcs(g)
+    else:
+        RA.autoplay_npcs(g, on_step=_replay_snapshotter(
+            replay, _resarcana_board_json, viewer_id))
+    lines = [html.escape(e) for e in ev[-8:] if e]
+    lines += _turn_ping_lines(g, RA.current_player(g))
+    text = "\n".join(lines + [resarcana_board_text(g)])
+    _send_game_board(g, "resarcana", text, resarcana_keyboard(g))
+
+def resarcana_board_json(g, viewer_id=None):
+    cur0 = RA.current_player(g)
+    if cur0 is not None and _is_npc(cur0):
+        resarcana_render(g, [])
+    return _resarcana_board_json(g, viewer_id)
+
+
+def _resarcana_board_json(g, viewer_id=None):
+    """Pure board snapshot, no NPC unstick (replay frames)."""
+    me = next((i for i, p in enumerate(g["players"])
+               if p["user_id"] == viewer_id), None)
+    cur = RA.current_player(g)
+    actor = g["players"].index(cur) if cur is not None else None
+    npc_turn = cur is not None and _is_npc(cur)
+    view = me if me is not None else -1
+    if g["players"]:
+        board = RA.state_for_player(g, view)
+    else:
+        board = {"phase": g.get("phase"), "players": []}
+    can_act = (board.get("phase") == "play"
+               and (me == actor or npc_turn))
+    board.update({"chat_id": g.get("chat_id"), "actor": actor,
+                  "can_act": can_act, "is_player": me is not None,
+                  "me": me if me is not None else 0,
+                  "max_players": RA.MAX_PLAYERS, "rules": RA.RULES,
+                  "log": board.get("events", [])})
+    return board
+
+def handle_resarcana(state, msg, cmd, text, uid, name):
+    chat_id = msg["chat"]["id"]
+    games = state.setdefault("resarcana", {})
+    g = games.get(str(chat_id))
+    parts = text.split()
+    if cmd == "/resarcana_rules":
+        send(chat_id, RA.RULES); return True
+    if cmd == "/resarcana":
+        if not g:
+            g = RA.new_game(chat_id, uid, name)
+            g["chat_type"] = msg.get("chat", {}).get("type", "private")
+            games[str(chat_id)] = g
+            resarcana_render(g, [f"🔮 Res Arcana game created by {name}!"])
+        else:
+            g["chat_type"] = g.get("chat_type") or msg.get("chat", {}).get("type", "private")
+            resarcana_render(g)
+        return True
+    if not g:
+        send(chat_id, "No Res Arcana game here yet - send /resarcana to create one.")
+        return True
+    g["chat_type"] = g.get("chat_type") or msg.get("chat", {}).get("type", "private")
+    if cmd == "/resarcana_join":
+        if g["phase"] != "lobby":
+            send(chat_id, "⛔ Game already started.")
+        elif any(p["user_id"] == uid for p in g["players"]):
+            send(chat_id, "You're already in!")
+        elif len(g["players"]) >= RA.MAX_PLAYERS:
+            send(chat_id, "⛔ Res Arcana is 2-5 players (full).")
+        else:
+            g["players"].append(RA.new_player(uid, name))
+            send(chat_id, f"🙋 <b>{name}</b> joined Res Arcana.")
+            resarcana_render(g)
+        return True
+    if cmd == "/resarcana_join_npc":
+        err = add_npc("resarcana", g)
+        send(chat_id, err or "🤖 NPC joined - it plays by itself!")
+        if not err:
+            resarcana_render(g)
+        return True
+    if cmd in ("/resarcana_lux", "/resarcana_perlae"):
+        opt = "lux" if cmd == "/resarcana_lux" else "pea"
+        label = "🌗 Lux et Tenebrae" if opt == "lux" \
+            else "⚪ Perlae Imperii"
+        arg = parts[1].lower() if len(parts) > 1 else ""
+        value = (arg in ("on", "yes", "true", "1") if arg
+                 else not g.get("expansions", {}).get(opt))
+        err = RA.set_option(g, opt, value)
+        send(chat_id, f"⛔ {err}" if err else
+             f"{label} {'enabled' if g['expansions'].get(opt) else 'disabled'}.")
+        if not err:
+            resarcana_render(g)
+        return True
+    if cmd == "/resarcana_start":
+        if g["phase"] != "lobby":
+            send(chat_id, "Already started.")
+        else:
+            err = RA.start_game(g)
+            send(chat_id, f"⛔ {err}" if err else "🔮 Res Arcana started!")
+            if not err:
+                resarcana_render(g)
+        return True
+    if cmd == "/resarcana_rematch":
+        ev, err = rematch_game(state, "resarcana", chat_id, uid)
+        send(chat_id, f"⛔ {err}" if err else "🔄 Rematch!")
+        return True
+    if cmd == "/resarcana_cancel":
+        if uid != g.get("created_by"):
+            send(chat_id, "⛔ Only the creator can cancel.")
+        else:
+            games.pop(str(chat_id), None)
+            send(chat_id, "🗑 Res Arcana game cancelled.")
+        return True
+    if cmd == "/resarcana_act":
+        actor = resarcana_actor_idx(g, uid)
+        if actor is None:
+            send(chat_id, "⛔ Not your turn."); return True
+        if len(parts) < 2:
+            send(chat_id, "Usage: /resarcana_act <action_id>"); return True
+        err = RA.apply_action(g, actor, parts[1])
+        if err:
+            send(chat_id, f"⛔ {err}"); return True
+        resarcana_render(g); return True
+    return False
+
+def resarcana_api_move(state, chat_id, user_id, body, replay=None):
+    g = resarcana_get(state, chat_id)
+    if not g:
+        return [], "no Res Arcana game in that chat"
+    action = body.get("action"); ev = []
+    if action == "join":
+        if g["phase"] != "lobby":
+            return [], "already started"
+        if any(p["user_id"] == user_id for p in g["players"]):
+            return ev, None
+        if len(g["players"]) >= RA.MAX_PLAYERS:
+            return [], "Res Arcana is 2-5 players (full)"
+        iu_name = (init_user(body.get("init_data", "")) or (None, "Player"))[1]
+        g["players"].append(RA.new_player(user_id, iu_name)); ev.append("joined")
+    elif action in ("npc", "join_npc"):
+        if g["phase"] != "lobby":
+            return [], "already started"
+        err = add_npc("resarcana", g)
+        if err:
+            return [], err
+        ev.append("npc joined")
+    elif action in ("lux", "pea"):
+        value = body.get("enabled")
+        err = RA.set_option(g, action,
+                            not g.get("expansions", {}).get(action)
+                            if value is None else bool(value))
+        if err:
+            return [], err
+        ev.append(("🌗 Lux et Tenebrae " if action == "lux"
+                   else "⚪ Perlae Imperii ")
+                  + ("enabled" if g["expansions"].get(action)
+                     else "disabled"))
+    elif action == "start":
+        if g["phase"] != "lobby":
+            return [], "already started"
+        err = RA.start_game(g)
+        if err:
+            return [], err
+        ev.append("started")
+    elif action in ("act", "move"):
+        actor = resarcana_actor_idx(g, user_id)
+        if actor is None:
+            return [], "not your turn"
+        choice = str(body.get("choice") or body.get("action_id") or "")
+        err = RA.apply_action(g, actor, choice)
+        if err:
+            return [], err
+    elif action == "rematch":
+        return rematch_game(state, "resarcana", chat_id, user_id)
+    else:
+        return [], "unknown action"
+    resarcana_render(g, ev, replay=replay, viewer_id=user_id); return ev, None
+
+
 REMATCH_END_PHASES = dict(GR.REMATCH_END_PHASES)
 
 RENDERERS = {"games": render, "regicide": rg_render, "odin": odin_render,
@@ -9971,7 +11063,12 @@ RENDERERS = {"games": render, "regicide": rg_render, "odin": odin_render,
                    "coffeerush": coffeerush_render,
                    "pointsalad": pointsalad_render,
                    "forestshuffle": forestshuffle_render,
-                   "potionexplosion": potionexplosion_render}
+                   "potionexplosion": potionexplosion_render,
+                   "thecrew": thecrew_render,
+                   "biomos": biomos_render,
+                   "carnuta": carnuta_render,
+                   "wanderingtowers": wanderingtowers_render,
+                   "resarcana": resarcana_render}
 
 RULES_BY_KEY = {"games": RULES + "\n\n" + REVENGE_RULES, "regicide": REGICIDE_RULES, "odin": ODIN_RULES,
                 "leaves": LEAVES_MODULE.rules(), "lsd": LSD_RULES, "spots": SPOTS_RULES,
@@ -9992,7 +11089,12 @@ RULES_BY_KEY = {"games": RULES + "\n\n" + REVENGE_RULES, "regicide": REGICIDE_RU
                     "coffeerush": COFFEERUSH_RULES,
                     "pointsalad": POINTSALAD_RULES,
                     "forestshuffle": FORESTSHUFFLE_RULES,
-                    "potionexplosion": POTIONEXPLOSION_RULES}
+                    "potionexplosion": POTIONEXPLOSION_RULES,
+                    "thecrew": THECREW_RULES,
+                    "biomos": BIOMOS_RULES,
+                    "carnuta": CARNUTA_RULES,
+                    "wanderingtowers": WANDERINGTOWERS_RULES,
+                    "resarcana": RESARCANA_RULES}
 
 
 def guide_payload(key):
@@ -10038,6 +11140,11 @@ PLAYER_MAKERS = {
     "pointsalad": lambda u, n: PS.new_player(u, n),
     "forestshuffle": lambda u, n: FS.new_player(u, n),
     "potionexplosion": lambda u, n: PE.new_player(u, n),
+    "thecrew": lambda u, n: TC.new_player(u, n),
+    "biomos": lambda u, n: BI.new_player(u, n),
+    "carnuta": lambda u, n: CA.new_player(u, n),
+    "wanderingtowers": lambda u, n: WT.new_player(u, n),
+    "resarcana": lambda u, n: RA.new_player(u, n),
 }
 
 GAME_MAKERS = {"games": G.new_game, "regicide": R.new_game, "odin": O.new_game,
@@ -10060,7 +11167,12 @@ GAME_MAKERS = {"games": G.new_game, "regicide": R.new_game, "odin": O.new_game,
                    "coffeerush": CR.new_game,
                    "pointsalad": PS.new_game,
                  "forestshuffle": FS.new_game,
-                 "potionexplosion": PE.new_game}
+                 "potionexplosion": PE.new_game,
+                 "thecrew": TC.new_game,
+                 "biomos": BI.new_game,
+                 "carnuta": CA.new_game,
+                 "wanderingtowers": WT.new_game,
+                 "resarcana": RA.new_game}
 
 
 def rematch_game(state, key, chat_id, uid):
@@ -10074,6 +11186,8 @@ def rematch_game(state, key, chat_id, uid):
     if g["phase"] not in REMATCH_END_PHASES[key]:
         return [], "game is not over yet"
     keep = [(p["user_id"], p["name"], _is_npc(p)) for p in g["players"]]
+    # The Crew 2p: JARVIS is an engine seat, not a player (FB-0310).
+    keep = [k for k in keep if k[0] != TC.JARVIS_ID]
     creator = next((k for k in keep if not k[2]), keep[0])
     makers = PLAYER_MAKERS
     news = GAME_MAKERS
@@ -10081,10 +11195,13 @@ def rematch_game(state, key, chat_id, uid):
     board_id = g.get("board_message_id")
     so_opts = {k: g.get(k) for k in ("firefly", "evil_spirit")} \
         if key == "solstis" else {}
+    ra_opts = {"expansions": dict(g.get("expansions", {}))} \
+        if key == "resarcana" else {}
     f7_mode = g.get("mode", "classic") if key == "games" else None
     g.clear()
     g.update(news[key](chat_id, creator[0], creator[1]))
     g.update(so_opts)
+    g.update(ra_opts)
     if f7_mode == "revenge":
         G.set_mode(g, "revenge")
     g["chat_type"] = chat_type
@@ -10245,6 +11362,24 @@ def handle_command(state, msg):
         if handle_potionexplosion(state, msg, cmd, text, uid, name):
             return
         return
+    if cmd.startswith("/thecrew"):
+        if handle_thecrew(state, msg, cmd, text, uid, name):
+            return
+        return
+    if cmd.startswith("/biomos"):
+            if handle_biomos(state, msg, cmd, text, uid, name):
+                return
+            return
+    if cmd.startswith("/carnuta"):
+        if handle_carnuta(state, msg, cmd, text, uid, name):
+            return
+        return
+    if cmd.startswith("/wanderingtowers"):
+        if handle_wanderingtowers(state, msg, cmd, text, uid, name):
+            return
+    if cmd.startswith("/resarcana"):
+        if handle_resarcana(state, msg, cmd, text, uid, name):
+            return
     if cmd.startswith("/lodge"):
         handle_lodge(state, msg, cmd, text, uid, name)
         return
@@ -11406,6 +12541,216 @@ def handle_callback(state, cb):
         answer_cb(cb["id"], err or "Done")
         if not err:
             forestshuffle_render(g)
+        return
+    if data.startswith("tc:"):
+        g = thecrew_get(state, chat_id)
+        if not g:
+            return answer_cb(cb["id"], "No The Crew game here.")
+        parts = data.split(":", 3)
+        action = parts[1] if len(parts) > 1 else ""
+        if action == "join":
+            if g["phase"] != "lobby": return answer_cb(cb["id"], "Already started.")
+            if any(p["user_id"] == uid for p in g["players"]): return answer_cb(cb["id"], "Already in.")
+            if len(g["players"]) >= TC.MAX_PLAYERS: return answer_cb(cb["id"], "Full.")
+            g["players"].append(TC.new_player(uid, cb["from"].get("first_name") or "Player"))
+            answer_cb(cb["id"], "Joined!"); thecrew_render(g); return
+        if action == "npc":
+            err = add_npc("thecrew", g)
+            answer_cb(cb["id"], err or "🤖 NPC joined")
+            if not err: thecrew_render(g)
+            return
+        if action == "rm":
+            if handle_remove_player(cb, g, "tc", thecrew_render):
+                return
+        if action == "start":
+            if g["phase"] != "lobby": return answer_cb(cb["id"], "Already started.")
+            err = TC.start_game(g)
+            if err: return answer_cb(cb["id"], err)
+            answer_cb(cb["id"], "Started!"); thecrew_render(g); return
+        if action == "rematch":
+            ev, err = rematch_game(state, "thecrew", chat_id, uid)
+            answer_cb(cb["id"], err or "Rematch!")
+            if not err: save_state(state)
+            return
+        actor = _thecrew_sender_idx(g, uid, parts[3] if len(parts) > 3 else "")
+        if actor is None: return answer_cb(cb["id"], "Not your turn.")
+        if action == "act":
+            err = TC.apply_action(g, actor, parts[3] if len(parts) > 3 else "")
+        else:
+            return answer_cb(cb["id"], "Unknown button.")
+        answer_cb(cb["id"], err or "Done")
+        if not err:
+            thecrew_render(g)
+        return
+    if data.startswith("bi:"):
+            g = biomos_get(state, chat_id)
+            if not g:
+                return answer_cb(cb["id"], "No Biomos game here.")
+            parts = data.split(":", 3)
+            action = parts[1] if len(parts) > 1 else ""
+            if action == "join":
+                if g["phase"] != "lobby": return answer_cb(cb["id"], "Already started.")
+                if any(p["user_id"] == uid for p in g["players"]): return answer_cb(cb["id"], "Already in.")
+                if len(g["players"]) >= BI.MAX_PLAYERS: return answer_cb(cb["id"], "Full.")
+                g["players"].append(BI.new_player(uid, cb["from"].get("first_name") or "Player"))
+                answer_cb(cb["id"], "Joined!"); biomos_render(g); return
+            if action == "npc":
+                err = add_npc("biomos", g)
+                answer_cb(cb["id"], err or "🤖 NPC joined")
+                if not err: biomos_render(g)
+                return
+            if action == "rm":
+                if handle_remove_player(cb, g, "bi", biomos_render):
+                    return
+            if action == "start":
+                if g["phase"] != "lobby": return answer_cb(cb["id"], "Already started.")
+                err = BI.start_game(g)
+                if err: return answer_cb(cb["id"], err)
+                answer_cb(cb["id"], "Started!"); biomos_render(g); return
+            if action == "rematch":
+                ev, err = rematch_game(state, "biomos", chat_id, uid)
+                answer_cb(cb["id"], err or "Rematch!")
+                if not err: save_state(state)
+                return
+            actor = biomos_actor_idx(g, uid)
+            if actor is None: return answer_cb(cb["id"], "Not your turn.")
+            if action == "act":
+                err = BI.apply_action(g, actor, parts[3] if len(parts) > 3 else "")
+            else:
+                return answer_cb(cb["id"], "Unknown button.")
+            answer_cb(cb["id"], err or "Done")
+            if not err:
+                biomos_render(g)
+            return
+    if data.startswith("ca:"):
+        g = carnuta_get(state, chat_id)
+        if not g:
+            return answer_cb(cb["id"], "No Carnuta game here.")
+        parts = data.split(":", 3)
+        action = parts[1] if len(parts) > 1 else ""
+        if action == "join":
+            if g["phase"] != "lobby": return answer_cb(cb["id"], "Already started.")
+            if any(p["user_id"] == uid for p in g["players"]): return answer_cb(cb["id"], "Already in.")
+            if len(g["players"]) >= CA.MAX_PLAYERS: return answer_cb(cb["id"], "Full.")
+            g["players"].append(CA.new_player(uid, cb["from"].get("first_name") or "Player"))
+            answer_cb(cb["id"], "Joined!"); carnuta_render(g); return
+        if action == "npc":
+            err = add_npc("carnuta", g)
+            answer_cb(cb["id"], err or "🤖 NPC joined")
+            if not err: carnuta_render(g)
+            return
+        if action == "rm":
+            if handle_remove_player(cb, g, "ca", carnuta_render):
+                return
+        if action == "start":
+            if g["phase"] != "lobby": return answer_cb(cb["id"], "Already started.")
+            err = CA.start_game(g)
+            if err: return answer_cb(cb["id"], err)
+            answer_cb(cb["id"], "Started!"); carnuta_render(g); return
+        if action == "rematch":
+            ev, err = rematch_game(state, "carnuta", chat_id, uid)
+            answer_cb(cb["id"], err or "Rematch!")
+            if not err: save_state(state)
+            return
+        actor = carnuta_actor_idx(g, uid)
+        if actor is None: return answer_cb(cb["id"], "Not your turn.")
+        if action == "act":
+            err = CA.apply_action(g, actor, parts[3] if len(parts) > 3 else "")
+        else:
+            return answer_cb(cb["id"], "Unknown button.")
+        answer_cb(cb["id"], err or "Done")
+        if not err:
+            carnuta_render(g)
+        return
+    if data.startswith("wt:"):
+        g = wanderingtowers_get(state, chat_id)
+        if not g:
+            return answer_cb(cb["id"], "No Wandering Towers game here.")
+        parts = data.split(":", 3)
+        action = parts[1] if len(parts) > 1 else ""
+        if action == "join":
+            if g["phase"] != "lobby": return answer_cb(cb["id"], "Already started.")
+            if any(p["user_id"] == uid for p in g["players"]): return answer_cb(cb["id"], "Already in.")
+            if len(g["players"]) >= WT.MAX_PLAYERS: return answer_cb(cb["id"], "Full.")
+            g["players"].append(WT.new_player(uid, cb["from"].get("first_name") or "Player"))
+            answer_cb(cb["id"], "Joined!"); wanderingtowers_render(g); return
+        if action == "npc":
+            err = add_npc("wanderingtowers", g)
+            answer_cb(cb["id"], err or "🤖 NPC joined")
+            if not err: wanderingtowers_render(g)
+            return
+        if action == "rm":
+            if handle_remove_player(cb, g, "wt", wanderingtowers_render):
+                return
+        if action == "start":
+            if g["phase"] != "lobby": return answer_cb(cb["id"], "Already started.")
+            err = WT.start_game(g)
+            answer_cb(cb["id"], err or "Started!")
+            if not err: wanderingtowers_render(g)
+            return
+        if action == "rematch":
+            ev, err = rematch_game(state, "wanderingtowers", chat_id, uid)
+            answer_cb(cb["id"], err or "Rematch!")
+            if not err: save_state(state)
+            return
+        actor = wanderingtowers_actor_idx(g, uid)
+        if actor is None: return answer_cb(cb["id"], "Not your turn.")
+        if action == "act":
+            err = WT.apply_action(g, actor, parts[3] if len(parts) > 3 else "")
+        else:
+            return answer_cb(cb["id"], "Unknown button.")
+        answer_cb(cb["id"], err or "Done")
+        if not err:
+            wanderingtowers_render(g)
+        return
+    if data.startswith("ra:"):
+        g = resarcana_get(state, chat_id)
+        if not g:
+            return answer_cb(cb["id"], "No Res Arcana game here.")
+        parts = data.split(":", 3)
+        action = parts[1] if len(parts) > 1 else ""
+        if action == "join":
+            if g["phase"] != "lobby": return answer_cb(cb["id"], "Already started.")
+            if any(p["user_id"] == uid for p in g["players"]): return answer_cb(cb["id"], "Already in.")
+            if len(g["players"]) >= RA.MAX_PLAYERS: return answer_cb(cb["id"], "Full.")
+            g["players"].append(RA.new_player(uid, cb["from"].get("first_name") or "Player"))
+            answer_cb(cb["id"], "Joined!"); resarcana_render(g); return
+        if action == "npc":
+            err = add_npc("resarcana", g)
+            answer_cb(cb["id"], err or "🤖 NPC joined")
+            if not err: resarcana_render(g)
+            return
+        if action == "rm":
+            if handle_remove_player(cb, g, "ra", resarcana_render):
+                return
+        if action in ("lux", "pea"):
+            err = RA.set_option(g, action,
+                                not g.get("expansions", {}).get(action))
+            answer_cb(cb["id"], err or
+                      ("🌗 Lux et Tenebrae " if action == "lux"
+                       else "⚪ Perlae Imperii ")
+                      + ("on" if g["expansions"].get(action) else "off"))
+            if not err: resarcana_render(g)
+            return
+        if action == "start":
+            if g["phase"] != "lobby": return answer_cb(cb["id"], "Already started.")
+            err = RA.start_game(g)
+            if err: return answer_cb(cb["id"], err)
+            answer_cb(cb["id"], "Started!"); resarcana_render(g); return
+        if action == "rematch":
+            ev, err = rematch_game(state, "resarcana", chat_id, uid)
+            answer_cb(cb["id"], err or "Rematch!")
+            if not err: save_state(state)
+            return
+        actor = resarcana_actor_idx(g, uid)
+        if actor is None: return answer_cb(cb["id"], "Not your turn.")
+        if action == "act":
+            err = RA.apply_action(g, actor, parts[3] if len(parts) > 3 else "")
+        else:
+            return answer_cb(cb["id"], "Unknown button.")
+        answer_cb(cb["id"], err or "Done")
+        if not err:
+            resarcana_render(g)
         return
     if data.startswith("pe:"):
         g = potionexplosion_get(state, chat_id)
@@ -13673,6 +15018,106 @@ def start_web_server(state):
                     board = forestshuffle_board_json(g, uid) if g else None
                 return self._send(200 if board else 404, {"ok": bool(board), "game": board})
 
+            if u.path == "/api/thecrew/mygames":
+                q = urllib.parse.parse_qs(u.query)
+                uid = verify_init_data(q.get("init_data", [""])[0])
+                if uid is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                with STATE_LOCK:
+                    games = [thecrew_board_json(g, uid) for g in state.get("thecrew", {}).values()
+                             if any(p["user_id"] == uid for p in g["players"])]
+                return self._send(200, {"ok": True, "games": games})
+            if u.path == "/api/thecrew/game":
+                q = urllib.parse.parse_qs(u.query)
+                uid = verify_init_data(q.get("init_data", [""])[0])
+                if uid is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                chat_id = q.get("chat_id", [""])[0]
+                with STATE_LOCK:
+                    g = thecrew_get(state, chat_id)
+                    board = thecrew_board_json(g, uid) if g else None
+                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+
+            if u.path == "/api/biomos/mygames":
+                q = urllib.parse.parse_qs(u.query)
+                uid = verify_init_data(q.get("init_data", [""])[0])
+                if uid is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                with STATE_LOCK:
+                    games = [biomos_board_json(g, uid) for g in state.get("biomos", {}).values()
+                             if any(p["user_id"] == uid for p in g["players"])]
+                return self._send(200, {"ok": True, "games": games})
+            if u.path == "/api/biomos/game":
+                q = urllib.parse.parse_qs(u.query)
+                uid = verify_init_data(q.get("init_data", [""])[0])
+                if uid is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                chat_id = q.get("chat_id", [""])[0]
+                with STATE_LOCK:
+                    g = biomos_get(state, chat_id)
+                    board = biomos_board_json(g, uid) if g else None
+                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+
+            if u.path == "/api/carnuta/mygames":
+                q = urllib.parse.parse_qs(u.query)
+                uid = verify_init_data(q.get("init_data", [""])[0])
+                if uid is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                with STATE_LOCK:
+                    games = [carnuta_board_json(g, uid) for g in state.get("carnuta", {}).values()
+                             if any(p["user_id"] == uid for p in g["players"])]
+                return self._send(200, {"ok": True, "games": games})
+            if u.path == "/api/carnuta/game":
+                q = urllib.parse.parse_qs(u.query)
+                uid = verify_init_data(q.get("init_data", [""])[0])
+                if uid is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                chat_id = q.get("chat_id", [""])[0]
+                with STATE_LOCK:
+                    g = carnuta_get(state, chat_id)
+                    board = carnuta_board_json(g, uid) if g else None
+                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+
+            if u.path == "/api/wanderingtowers/mygames":
+                q = urllib.parse.parse_qs(u.query)
+                uid = verify_init_data(q.get("init_data", [""])[0])
+                if uid is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                with STATE_LOCK:
+                    games = [wanderingtowers_board_json(g, uid) for g in state.get("wanderingtowers", {}).values()
+                             if any(p["user_id"] == uid for p in g["players"])]
+                return self._send(200, {"ok": True, "games": games})
+            if u.path == "/api/wanderingtowers/game":
+                q = urllib.parse.parse_qs(u.query)
+                uid = verify_init_data(q.get("init_data", [""])[0])
+                if uid is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                chat_id = q.get("chat_id", [""])[0]
+                with STATE_LOCK:
+                    g = wanderingtowers_get(state, chat_id)
+                    board = wanderingtowers_board_json(g, uid) if g else None
+                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+
+            if u.path == "/api/resarcana/mygames":
+                q = urllib.parse.parse_qs(u.query)
+                uid = verify_init_data(q.get("init_data", [""])[0])
+                if uid is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                with STATE_LOCK:
+                    games = [resarcana_board_json(g, uid) for g in state.get("resarcana", {}).values()
+                             if any(p["user_id"] == uid for p in g["players"])]
+                return self._send(200, {"ok": True, "games": games})
+            if u.path == "/api/resarcana/game":
+                q = urllib.parse.parse_qs(u.query)
+                uid = verify_init_data(q.get("init_data", [""])[0])
+                if uid is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                chat_id = q.get("chat_id", [""])[0]
+                with STATE_LOCK:
+                    g = resarcana_get(state, chat_id)
+                    board = resarcana_board_json(g, uid) if g else None
+                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+
             if u.path == "/api/potionexplosion/mygames":
                 q = urllib.parse.parse_qs(u.query)
                 uid = verify_init_data(q.get("init_data", [""])[0])
@@ -15002,6 +16447,57 @@ def start_web_server(state):
                                                   "events": events, "game": board},
                                                  replay, board))
 
+            if path in ("/api/thecrew/create", "/api/thecrew/move"):
+                try:
+                    body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+                except Exception:
+                    return self._send(400, {"ok": False, "error": "bad json"})
+                iu = init_user(body.get("init_data", ""))
+                if iu is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                uid, name, start_param, chat_instance = iu
+                if path == "/api/thecrew/create":
+                    chat_id = None
+                    for cand in (start_param, str(body.get("chat_id") or ""), chat_instance):
+                        cand = str(cand)
+                        if cand.startswith("thecrew"):
+                            cand = cand[len("thecrew"):]
+                        try:
+                            chat_id = int(cand)
+                            break
+                        except (TypeError, ValueError):
+                            continue
+                    if not chat_id:
+                        return self._send(400, {"ok": False, "error": "open the Mini App from a chat (startapp link)"})
+                    with STATE_LOCK:
+                        g = thecrew_get(state, chat_id)
+                        if g and g["phase"] != "game_end":
+                            return self._send(200, {"ok": True, "game": thecrew_board_json(g, uid), "created": False})
+                        g = TC.new_game(chat_id, uid, name)
+                        g["chat_type"] = "supergroup" if chat_id < 0 else "private"
+                        state.setdefault("thecrew", {})[str(chat_id)] = g
+                        thecrew_render(g, [f"🚀 The Crew game created by {html.escape(name)} via Mini App!"])
+                        save_state(state)
+                        board = thecrew_board_json(g, uid)
+                    return self._send(200, {"ok": True, "game": board, "created": True})
+                chat_id = body.get("chat_id")
+                if not chat_id and str(start_param).startswith("thecrew"):
+                    try:
+                        chat_id = int(str(start_param)[len("thecrew"):])
+                    except ValueError:
+                        pass
+                replay = []
+                with STATE_LOCK:
+                    events, err = thecrew_api_move(state, chat_id, uid, body,
+                                                      replay=replay)
+                    g = thecrew_get(state, chat_id)
+                    board = thecrew_board_json(g, uid) if g else None
+                    save_state(state)
+                return self._send(200 if not err else 400,
+                                  _attach_replay({"ok": not err, "error": err,
+                                                  "events": events, "game": board},
+                                                 replay, board))
+
             if path in ("/api/potionexplosion/create", "/api/potionexplosion/move"):
                 try:
                     body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
@@ -15053,6 +16549,208 @@ def start_web_server(state):
                                                   "events": events, "game": board},
                                                  replay, board))
 
+            if path in ("/api/biomos/create", "/api/biomos/move"):
+                try:
+                    body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+                except Exception:
+                    return self._send(400, {"ok": False, "error": "bad json"})
+                iu = init_user(body.get("init_data", ""))
+                if iu is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                uid, name, start_param, chat_instance = iu
+                if path == "/api/biomos/create":
+                    chat_id = None
+                    for cand in (start_param, str(body.get("chat_id") or ""), chat_instance):
+                        cand = str(cand)
+                        if cand.startswith("biomos"):
+                            cand = cand[len("biomos"):]
+                        try:
+                            chat_id = int(cand)
+                            break
+                        except (TypeError, ValueError):
+                            continue
+                    if not chat_id:
+                        return self._send(400, {"ok": False, "error": "open the Mini App from a chat (startapp link)"})
+                    with STATE_LOCK:
+                        g = biomos_get(state, chat_id)
+                        if g and g["phase"] != "game_end":
+                            return self._send(200, {"ok": True, "game": biomos_board_json(g, uid), "created": False})
+                        g = BI.new_game(chat_id, uid, name)
+                        g["chat_type"] = "supergroup" if chat_id < 0 else "private"
+                        state.setdefault("biomos", {})[str(chat_id)] = g
+                        biomos_render(g, [f"🌍 Biomos game created by {html.escape(name)} via Mini App!"])
+                        save_state(state)
+                        board = biomos_board_json(g, uid)
+                    return self._send(200, {"ok": True, "game": board, "created": True})
+                chat_id = body.get("chat_id")
+                if not chat_id and str(start_param).startswith("biomos"):
+                    try:
+                        chat_id = int(str(start_param)[len("biomos"):])
+                    except ValueError:
+                        pass
+                replay = []
+                with STATE_LOCK:
+                    events, err = biomos_api_move(state, chat_id, uid, body,
+                                                      replay=replay)
+                    g = biomos_get(state, chat_id)
+                    board = biomos_board_json(g, uid) if g else None
+                    save_state(state)
+                return self._send(200 if not err else 400,
+                                  _attach_replay({"ok": not err, "error": err,
+                                                  "events": events, "game": board},
+                                                 replay, board))
+
+            if path in ("/api/carnuta/create", "/api/carnuta/move"):
+                try:
+                    body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+                except Exception:
+                    return self._send(400, {"ok": False, "error": "bad json"})
+                iu = init_user(body.get("init_data", ""))
+                if iu is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                uid, name, start_param, chat_instance = iu
+                if path == "/api/carnuta/create":
+                    chat_id = None
+                    for cand in (start_param, str(body.get("chat_id") or ""), chat_instance):
+                        cand = str(cand)
+                        if cand.startswith("carnuta"):
+                            cand = cand[len("carnuta"):]
+                        try:
+                            chat_id = int(cand)
+                            break
+                        except (TypeError, ValueError):
+                            continue
+                    if not chat_id:
+                        return self._send(400, {"ok": False, "error": "open the Mini App from a chat (startapp link)"})
+                    with STATE_LOCK:
+                        g = carnuta_get(state, chat_id)
+                        if g and g["phase"] != "game_end":
+                            return self._send(200, {"ok": True, "game": carnuta_board_json(g, uid), "created": False})
+                        g = CA.new_game(chat_id, uid, name)
+                        g["chat_type"] = "supergroup" if chat_id < 0 else "private"
+                        state.setdefault("carnuta", {})[str(chat_id)] = g
+                        carnuta_render(g, [f"🧙 Carnuta game created by {html.escape(name)} via Mini App!"])
+                        save_state(state)
+                        board = carnuta_board_json(g, uid)
+                    return self._send(200, {"ok": True, "game": board, "created": True})
+                chat_id = body.get("chat_id")
+                if not chat_id and str(start_param).startswith("carnuta"):
+                    try:
+                        chat_id = int(str(start_param)[len("carnuta"):])
+                    except ValueError:
+                        pass
+                replay = []
+                with STATE_LOCK:
+                    events, err = carnuta_api_move(state, chat_id, uid, body,
+                                                      replay=replay)
+                    g = carnuta_get(state, chat_id)
+                    board = carnuta_board_json(g, uid) if g else None
+                    save_state(state)
+                return self._send(200 if not err else 400,
+                                  _attach_replay({"ok": not err, "error": err,
+                                                  "events": events, "game": board},
+                                                 replay, board))
+
+            if path in ("/api/wanderingtowers/create", "/api/wanderingtowers/move"):
+                try:
+                    body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+                except Exception:
+                    return self._send(400, {"ok": False, "error": "bad json"})
+                iu = init_user(body.get("init_data", ""))
+                if iu is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                uid, name, start_param, chat_instance = iu
+                if path == "/api/wanderingtowers/create":
+                    chat_id = None
+                    for cand in (start_param, str(body.get("chat_id") or ""), chat_instance):
+                        cand = str(cand)
+                        if cand.startswith("wanderingtowers"):
+                            cand = cand[len("wanderingtowers"):]
+                        try:
+                            chat_id = int(cand)
+                            break
+                        except (TypeError, ValueError):
+                            continue
+                    if not chat_id:
+                        return self._send(400, {"ok": False, "error": "open the Mini App from a chat (startapp link)"})
+                    with STATE_LOCK:
+                        g = wanderingtowers_get(state, chat_id)
+                        if g and g["phase"] != "game_end":
+                            return self._send(200, {"ok": True, "game": wanderingtowers_board_json(g, uid), "created": False})
+                        g = WT.new_game(chat_id, uid, name)
+                        g["chat_type"] = "supergroup" if chat_id < 0 else "private"
+                        state.setdefault("wanderingtowers", {})[str(chat_id)] = g
+                        wanderingtowers_render(g, [f"🏰 Wandering Towers game created by {html.escape(name)} via Mini App!"])
+                        save_state(state)
+                        board = wanderingtowers_board_json(g, uid)
+                    return self._send(200, {"ok": True, "game": board, "created": True})
+                chat_id = body.get("chat_id")
+                if not chat_id and str(start_param).startswith("wanderingtowers"):
+                    try:
+                        chat_id = int(str(start_param)[len("wanderingtowers"):])
+                    except ValueError:
+                        pass
+                replay = []
+                with STATE_LOCK:
+                    events, err = wanderingtowers_api_move(state, chat_id, uid, body,
+                                                      replay=replay)
+                    g = wanderingtowers_get(state, chat_id)
+                    board = wanderingtowers_board_json(g, uid) if g else None
+                    save_state(state)
+                return self._send(200 if not err else 400,
+                                  _attach_replay({"ok": not err, "error": err,
+                                                  "events": events, "game": board},
+                                                 replay, board))
+            if path in ("/api/resarcana/create", "/api/resarcana/move"):
+                try:
+                    body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+                except Exception:
+                    return self._send(400, {"ok": False, "error": "bad json"})
+                iu = init_user(body.get("init_data", ""))
+                if iu is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                uid, name, start_param, chat_instance = iu
+                if path == "/api/resarcana/create":
+                    chat_id = None
+                    for cand in (start_param, str(body.get("chat_id") or ""), chat_instance):
+                        cand = str(cand)
+                        if cand.startswith("resarcana"):
+                            cand = cand[len("resarcana"):]
+                        try:
+                            chat_id = int(cand)
+                            break
+                        except (TypeError, ValueError):
+                            continue
+                    if not chat_id:
+                        return self._send(400, {"ok": False, "error": "open the Mini App from a chat (startapp link)"})
+                    with STATE_LOCK:
+                        g = resarcana_get(state, chat_id)
+                        if g and g["phase"] != "game_end":
+                            return self._send(200, {"ok": True, "game": resarcana_board_json(g, uid), "created": False})
+                        g = RA.new_game(chat_id, uid, name)
+                        g["chat_type"] = "supergroup" if chat_id < 0 else "private"
+                        state.setdefault("resarcana", {})[str(chat_id)] = g
+                        resarcana_render(g, [f"🔮 Res Arcana game created by {html.escape(name)} via Mini App!"])
+                        save_state(state)
+                        board = resarcana_board_json(g, uid)
+                    return self._send(200, {"ok": True, "game": board, "created": True})
+                chat_id = body.get("chat_id")
+                if not chat_id and str(start_param).startswith("resarcana"):
+                    try:
+                        chat_id = int(str(start_param)[len("resarcana"):])
+                    except ValueError:
+                        pass
+                replay = []
+                with STATE_LOCK:
+                    events, err = resarcana_api_move(state, chat_id, uid, body,
+                                                      replay=replay)
+                    g = resarcana_get(state, chat_id)
+                    board = resarcana_board_json(g, uid) if g else None
+                    save_state(state)
+                return self._send(200 if not err else 400,
+                                  _attach_replay({"ok": not err, "error": err,
+                                                  "events": events, "game": board},
+                                                 replay, board))
             if path in ("/api/lodge/create", "/api/lodge/move"):
                 try:
                     body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))

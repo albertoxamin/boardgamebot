@@ -1472,6 +1472,230 @@ h1.azmyturn{color:#4ade80}
 @media (prefers-reduced-motion:reduce){.pe-potion{transition:none!important}}
 @media (max-width:600px){.pe-marble{width:30px;height:30px}.pe-marble-sm{width:20px;height:20px}.pe-potion{width:88px}.pe-potion-sm{width:48px}.pe-dispenser{gap:3px}}
 
+/* The Crew (FB-0310). Root div thecrew.tcboard with tcTurn,
+   tcMain, tcPlayers, tcActions, tcLog and tcJoin/tcNpc/tcStart/
+   tcRematch/tcHowTo/tcRulebook buttons. All classes tc* only.
+   BGA sheets 11x4 (cards/tasks), sprites 11x3. */
+.tcboard{background:linear-gradient(rgba(5,10,30,.88),rgba(5,10,30,.88)),url(/assets/thecrew/images/thecrew-bg.webp) center/cover;border:1px solid #35507a;border-radius:12px;padding:8px;color:#eaf2ff;display:flex;flex-direction:column;gap:6px}
+.tc-end{background:#1d4d2e;border:1px solid #7fb069;border-radius:10px;padding:8px;text-align:center}
+.tc-end-fail{background:#5d1d1d;border-color:#b06969}
+.tc-mission{font-weight:700;font-size:14px}
+.tc-zone{background:rgba(255,255,255,.06);border-radius:10px;padding:5px 6px}
+.tc-zlabel{font-size:12px;opacity:.85;margin-bottom:3px}
+.tc-row{display:flex;flex-wrap:wrap;gap:4px;align-items:flex-start}
+.tc-card{width:52px;aspect-ratio:100/157;background-image:url(/assets/thecrew/images/thecrew-cards.webp);background-size:1100% 400%;background-repeat:no-repeat;border-radius:5px;flex:none;position:relative;box-shadow:0 1px 4px #0009}
+.tc-card-lg{width:64px}
+.tc-card-sm{width:34px}
+.tc-task{width:52px;aspect-ratio:170/264;background-image:url(/assets/thecrew/images/thecrew-tasks.webp);background-size:1100% 400%;background-repeat:no-repeat;border-radius:5px;flex:none;position:relative;box-shadow:0 1px 4px #0009}
+.tc-token{position:absolute;left:50%;top:2px;transform:translateX(-50%);width:26px;height:26px;background-image:url(/assets/thecrew/images/thecrew-sprites.webp);background-size:1100% 300%;background-repeat:no-repeat;filter:drop-shadow(0 1px 2px #000)}
+.tc-check{position:absolute;right:2px;bottom:0;color:#7CFC00;font-weight:900;font-size:20px;text-shadow:0 1px 2px #000}
+.tc-done{filter:grayscale(60%);opacity:.75}
+.tc-clickable{cursor:pointer}
+.tc-clickable:active{transform:scale(.96)}
+.tc-target{outline:2px solid #ffd166;outline-offset:1px}
+.tc-dim{filter:grayscale(70%);opacity:.5}
+.tc-player{background:rgba(255,255,255,.06);border-radius:10px;padding:5px 6px}
+.tc-current{outline:2px solid #ffd166}
+.tc-phead{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:14px;margin-bottom:3px}
+.tc-pill{background:rgba(0,0,0,.35);border-radius:9px;padding:1px 7px;font-size:12px}
+.tc-commrow{display:flex;gap:6px;align-items:center;margin:3px 0}
+.tc-trickcard{text-align:center}
+.tc-tname{font-size:11px;opacity:.9;max-width:70px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tc-none{opacity:.65;font-size:13px}
+.tc-hint{font-size:13px;font-weight:600;margin:2px 0 6px}
+.tc-actbtn{margin:2px 4px 2px 0}
+.tc-missions{display:flex;flex-wrap:wrap;gap:4px}
+.tc-chip{width:36px;height:36px;border-radius:50%}
+.tc-chip-on{background:#ffd166;color:#000;font-weight:800}
+@media (prefers-reduced-motion:reduce){.tc-card,.tc-task{transition:none!important}}
+
+/* Biomos (FB-0313) - paste into flip7.html <style>. Root div
+   biomos.biboard with biTurn, biMain, biPlayers, biActions, biLog
+   and biJoin/biNpc/biStart/biRematch/biHowTo/biRulebook buttons.
+   All classes bi-* only. */
+.biboard.hidden{display:none}
+.biboard{background:linear-gradient(180deg,#0b2239,#071627);border:1px solid #1d4e6b;border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px;color:#e8f4ff}
+.biturn{font-size:18px;font-weight:700}
+.biturn:empty{display:none}
+.bi-end{background:#14532d;border:1px solid #4ade80;border-radius:10px;padding:10px 12px;text-align:center;color:#f0fdf4}
+.bi-end b{font-size:20px}
+.bi-end-line{font-size:13px;font-weight:700;margin-top:3px}
+.bimain,.biplayers,.biactions{width:100%}
+.bi-poolrow,.bi-cardrow{display:flex;gap:6px;align-items:center;justify-content:center;flex-wrap:wrap;margin-bottom:6px}
+.bi-rowlabel{font-size:16px;width:22px;text-align:center}
+.bi-pouch{font-size:13px;opacity:.85}
+.bi-token{width:44px;height:44px;border-radius:50%;background-image:url(/assets/biomos/images/biomos-terrain.webp);background-size:500% 100%;background-repeat:no-repeat;border:2px solid #ffffffcc;box-shadow:1px 2px 5px #0008;flex:none;box-sizing:border-box;transition:transform .15s}
+.bi-pooltok{width:52px;height:52px}
+.bi-card{width:118px;aspect-ratio:167/120;background-repeat:no-repeat;border-radius:8px;border:1px solid #0006;box-shadow:1px 2px 5px #0007;flex:none;box-sizing:border-box;transition:transform .15s}
+.bi-card-sm{width:74px}
+.bi-empty{background:#ffffff22;border:2px dashed #7dd3fc66;box-shadow:none}
+.bi-clickable{cursor:pointer}
+.bi-clickable:hover{filter:brightness(1.12)}
+.bi-target{box-shadow:0 0 0 3px #f59e0b,1px 2px 5px #0007}
+.bi-claimable{box-shadow:0 0 0 3px #4ade80,1px 2px 5px #0007}
+.bi-picked{transform:scale(1.18);box-shadow:0 0 0 4px #38bdf8,0 8px 14px #0008}
+.bi-player{background:#ffffff14;border:1px solid #2b6a8f;border-radius:8px;padding:8px;font-size:12px;margin-bottom:8px}
+.bi-player.bi-current{border-color:#f59e0b;box-shadow:0 0 0 2px #f59e0b inset}
+.bi-phead{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px}
+.bi-pill{background:#0e3a56;border:1px solid #2b6a8f;border-radius:999px;padding:2px 8px;display:inline-flex;align-items:center;gap:3px;font-weight:700}
+.bi-planet{position:relative;width:100%;max-width:460px;margin:0 auto;aspect-ratio:567/397;background-image:url(/assets/biomos/images/biomos-boards.webp);background-size:400% 100%;background-repeat:no-repeat;border-radius:10px;overflow:hidden}
+.bi-slotwrap{position:absolute;transform:translate(-50%,-50%)}
+.bi-slotwrap .bi-token,.bi-moonwrap .bi-token{width:34px;height:34px}
+.bi-moonwrap{position:absolute}
+.bi-slot{width:34px;height:34px;border-radius:50%;border:2px dashed #ffffff88;background:#00000033;display:flex;align-items:center;justify-content:center;font-size:14px;box-sizing:border-box}
+.bi-fixedslot{border-color:#fbbf24aa}
+.bi-ghost{border-color:#4ade80;background:#4ade8033}
+.bi-ghosttok{opacity:.55;border-color:#4ade80;box-shadow:0 0 0 3px #4ade80}
+.bi-fixedtok{border-color:#fbbf24}
+.bi-claimed{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;justify-content:center}
+.biactions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.bi-actbtn{max-width:100%}
+.bi-hint{font-size:13px;font-weight:600;width:100%;margin:2px 0 6px}
+.bi-none{opacity:.7;font-size:13px}
+@media (prefers-reduced-motion:reduce){.bi-token,.bi-card{transition:none!important}}
+@media (max-width:600px){.bi-card{width:82px}.bi-card-sm{width:56px}.bi-token{width:38px;height:38px}.bi-pooltok{width:46px;height:46px}.bi-slotwrap .bi-token,.bi-moonwrap .bi-token,.bi-slot{width:27px;height:27px;font-size:11px}}
+
+/* Carnuta (FB-0311) - paste into flip7.html <style>.
+   Root div carnuta.caboard with caTurn, caMain, caPlayers,
+   caActions, caLog and caJoin/caNpc/caStart/caRematch/
+   caHowTo/caRulebook buttons.  All classes ca* only. */
+.caboard{background:linear-gradient(180deg,#20382a,#152619);border-radius:12px;padding:6px;color:#eef5e9}
+.ca-end{background:#2e5d33;border:1px solid #7fb069;border-radius:10px;padding:8px;text-align:center;margin-bottom:6px}
+.ca-end-line{font-size:14px}
+.ca-final{background:rgba(255,209,102,.18);border:1px solid #ffd166;border-radius:10px;padding:6px;text-align:center;margin-bottom:6px;font-size:13.5px}
+.ca-market{background:url(/assets/carnuta/images/carnuta-back.webp) center/cover;border-radius:10px;padding:6px}
+.ca-row{display:flex;gap:4px;align-items:flex-start;margin-bottom:4px}
+.ca-reserve{display:flex;gap:6px;align-items:center;flex-wrap:wrap;background:rgba(0,0,0,.35);border-radius:8px;padding:4px 6px}
+.ca-reserve-pile{position:relative;display:inline-flex;gap:1px;padding:2px 14px 2px 2px;border-radius:8px}
+.ca-token{position:relative;width:32px;height:32px;display:inline-block}
+.ca-token>.ca-icon{width:32px;height:32px}
+.ca-card{position:relative;background-repeat:no-repeat;border-radius:6px;box-shadow:0 1px 4px rgba(0,0,0,.55);flex:none;overflow:hidden}
+.ca-sz-market{width:58px;height:86px}
+.ca-sz-hand{width:66px;height:98px}
+.ca-sz-tableau{width:52px;height:77px}
+.ca-stacked{margin-top:-52px}
+.ca-empty{background:rgba(255,255,255,.12);box-shadow:none}
+.ca-badge{position:absolute;right:2px;bottom:2px;background:rgba(0,0,0,.72);color:#fff;border-radius:8px;padding:0 5px;font-size:11px;line-height:16px;pointer-events:none;z-index:3}
+.ca-cost{position:absolute;top:3%;left:0;width:100%;display:flex;justify-content:center;z-index:2}
+.ca-reminders{position:absolute;left:3%;bottom:3%;display:flex;z-index:2}
+.ca-reminder{position:relative;width:20px;height:20px;display:inline-block}
+.ca-points{position:absolute;right:2%;bottom:3%;display:flex;flex-direction:column;align-items:flex-end;z-index:2}
+.ca-pts{position:relative;display:inline-flex;align-items:center}
+.ca-pts b{position:absolute;right:0;width:18px;text-align:center;color:#fff;font-size:11px;text-shadow:0 1px 2px #000}
+.ca-icon{display:inline-block;width:20px;height:20px;background-repeat:no-repeat;flex:none}
+.ca-icon-cost{width:22px;height:22px;margin:0 -2px}
+.ca-icon-in{position:absolute;left:15%;top:15%;width:70%;height:70%}
+.ca-icon-pt{width:16px;height:16px}
+.ca-pts .ca-icon{width:18px;height:18px}
+.ca-clickable{cursor:pointer}
+.ca-clickable:active{transform:scale(.96)}
+.ca-target{outline:2px solid #ffd166;outline-offset:1px}
+.ca-selected{outline:3px solid #7fb069;outline-offset:1px;transform:translateY(-4px)}
+.ca-dim{filter:grayscale(70%);opacity:.55}
+.ca-player{background:rgba(255,255,255,.06);border-radius:10px;padding:5px 6px;margin-top:6px}
+.ca-current{outline:2px solid #ffd166}
+.ca-phead{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:14px}
+.ca-boardart{width:52px;height:38px;background-repeat:no-repeat;border-radius:6px;flex:none}
+.ca-pill{background:rgba(0,0,0,.35);border-radius:9px;padding:1px 7px;font-size:12px;display:inline-flex;align-items:center;gap:2px}
+.ca-runes{display:flex;gap:3px;align-items:center;margin-top:4px}
+.ca-rune{display:inline-block;width:26px;height:36px;background-repeat:no-repeat;flex:none}
+.ca-slot{width:26px;height:36px;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;background:rgba(0,0,0,.25)}
+.ca-empty-slot{border:1px dashed rgba(255,255,255,.35);background:none}
+.ca-tableau{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px;align-items:flex-start}
+.ca-column{display:flex;flex-direction:column;border-radius:8px;padding:1px}
+.ca-colcount{font-size:11.5px;display:flex;align-items:center;gap:1px;justify-content:center;margin-top:2px}
+.ca-hand{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+.ca-hint{font-size:13.5px;margin:6px 2px 4px}
+.ca-actbtn{background:#2e5d33;color:#fff;border:1px solid #7fb069;border-radius:9px;padding:7px 10px;margin:3px 4px 3px 0;font-size:13.5px;cursor:pointer}
+.ca-actbtn:disabled{opacity:.45;cursor:default}
+#caLog{font-size:12px;opacity:.85;white-space:pre-wrap;margin-top:4px}
+@media (max-width:600px){.ca-sz-market{width:52px;height:77px}.ca-sz-hand{width:60px;height:89px}}
+@media (prefers-reduced-motion:reduce){.ca-card{transition:none!important}}
+
+/* Wandering Towers (FB-0312) - paste into flip7.html <style>.
+   Root div wanderingtowers.wtboard with wtTurn, wtMain,
+   wtPlayers, wtActions, wtLog and wtJoin/wtNpc/wtStart/
+   wtRematch/wtHowTo/wtRulebook buttons.  All classes wt* only. */
+.wtboard{background:linear-gradient(180deg,#173a4d,#102a38);border-radius:12px;padding:6px;color:#eef7ee}
+.wt-end{background:#14532d;border:1px solid #4ade80;border-radius:10px;padding:8px;text-align:center;margin-bottom:6px}
+.wt-end-line{font-size:14px}
+.wt-board{position:relative;aspect-ratio:1;max-width:430px;margin:0 auto;background:url(/assets/wanderingtowers/images/wanderingtowers-board.webp) center/cover;border-radius:12px;overflow:hidden}
+.wt-centre{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:48%;z-index:6;display:flex;flex-direction:column;align-items:center;gap:4px}
+.wt-spells{display:flex;gap:5px;justify-content:center}
+.wt-spell{width:52px;aspect-ratio:1;border-radius:50%;background-repeat:no-repeat;position:relative;box-shadow:0 2px 6px #0009;flex:none}
+.wt-piles{display:flex;gap:6px;align-items:center}
+.wt-final{background:#7c2d12;color:#fff;border-radius:8px;padding:2px 8px;font-size:12px;font-weight:700}
+.wt-space{position:absolute;width:17%;aspect-ratio:1;z-index:2}
+.wt-tower{position:absolute;left:4%;bottom:0;width:92%;aspect-ratio:1;background-repeat:no-repeat;border-radius:50%;filter:drop-shadow(0 2px 3px #0009)}
+.wt-keep{border-radius:0;pointer-events:none}
+.wt-shield{position:absolute;left:38%;top:1%;width:24%;aspect-ratio:1;background-size:cover;background-repeat:no-repeat;opacity:.95;z-index:1;pointer-events:none}
+.wt-lights{position:absolute;left:1px;top:0;font-size:7px;z-index:2;pointer-events:none}
+.wt-wizards{position:absolute;left:17%;top:15%;width:66%;display:flex;flex-wrap:wrap;justify-content:center;z-index:3}
+.wt-wizard{width:33%;aspect-ratio:140/200;background-repeat:no-repeat;background-size:600% 100%;filter:drop-shadow(1px 1px 1px #000a);flex:none}
+.wt-wizard-sm{width:22px;height:31px}
+.wt-hidden{position:absolute;right:-2px;bottom:0;background:#111827e6;color:#fff;border-radius:999px;padding:0 5px;font-size:10px;font-weight:800;z-index:5;pointer-events:none}
+.wt-ghost{position:absolute;inset:1%;border:3px dashed #f59e0b;border-radius:50%;z-index:4;pointer-events:none;animation:wtPulse 1s infinite alternate}
+@keyframes wtPulse{from{opacity:.45}to{opacity:1}}
+.wt-spacenum{position:absolute;left:2px;bottom:0;font-size:9px;font-weight:800;color:#0f2a1a;text-shadow:0 1px 1px #fff;z-index:5;pointer-events:none}
+.wt-card{width:96px;aspect-ratio:447/300;background-repeat:no-repeat;border-radius:7px;position:relative;box-shadow:1px 2px 5px #0008;flex:none}
+.wt-card-sm{width:54px}
+.wt-die{width:34px;aspect-ratio:1;background-repeat:no-repeat;flex:none}
+.wt-badge{position:absolute;right:-5px;top:-7px;background:#123524;color:#fff;border:2px solid #fff;border-radius:999px;min-width:20px;height:20px;padding:0 4px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:800;z-index:3;pointer-events:none}
+.wt-clickable{cursor:pointer}
+.wt-clickable:active{transform:scale(.96)}
+.wt-target{outline:3px solid #fbbf24;outline-offset:1px}
+.wt-selected{transform:translateY(-6px);outline:3px solid #4ade80;outline-offset:1px}
+.wt-player{background:rgba(255,255,255,.08);border-radius:10px;padding:5px 6px;margin-top:6px}
+.wt-current{outline:2px solid #fbbf24}
+.wt-phead{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:14px}
+.wt-pill{background:rgba(0,0,0,.35);border-radius:9px;padding:1px 7px;font-size:12px}
+.wt-flasks{display:flex;gap:2px;margin-top:3px}
+.wt-flask{width:22px;height:29px;background-repeat:no-repeat;flex:none}
+.wt-hand{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.wt-hint{font-size:13.5px;margin:6px 2px 4px}
+.wt-actbtn{background:#14532d;color:#fff;border:1px solid #4ade80;border-radius:9px;padding:7px 10px;margin:3px 4px 3px 0;font-size:13.5px;cursor:pointer}
+.wt-actbtn:disabled{opacity:.45;cursor:default}
+#wtLog{font-size:12px;opacity:.85;white-space:pre-wrap;margin-top:4px}
+@media (prefers-reduced-motion:reduce){.wt-ghost{animation:none!important}}
+@media (max-width:600px){.wt-spell{width:44px}.wt-card{width:82px}.wt-card-sm{width:48px}}
+/* Res Arcana (FB-0314) */
+.raboard.hidden{display:none}
+.raboard{background:linear-gradient(rgba(43,32,64,.92),rgba(43,32,64,.92)),url(/assets/resarcana/images/resarcana-parchment.webp);border:1px solid #7c5cbf;border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px;color:#f3efff}
+.raturn{font-size:18px;font-weight:700}
+.raturn:empty{display:none}
+.ra-end{background:#3b2a63;border:1px solid #a78bfa;border-radius:10px;padding:10px 12px;text-align:center;color:#f5f0ff}
+.ra-end b{font-size:20px}
+.ra-end-line{font-size:13px;font-weight:700;margin-top:3px}
+.ramain,.raplayers,.raactions{width:100%}
+.ra-centre,.ra-comps,.ra-hand{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
+.ra-card{width:72px;aspect-ratio:350/489;background-repeat:no-repeat;border-radius:7px;border:1px solid #0006;box-shadow:1px 2px 5px #0007;position:relative;flex:none;box-sizing:border-box;transition:transform .15s}
+.ra-sz-place{width:92px;aspect-ratio:400/560}
+.ra-sz-mage{width:64px}
+.ra-sz-hand{width:84px}
+.ra-sz-scroll{width:110px;aspect-ratio:300/193}
+.ra-back{background:#2b2040}
+.ra-card.ra-target{box-shadow:0 0 0 3px #f59e0b,1px 2px 5px #0007}
+.ra-card.ra-selected{transform:translateY(-8px) scale(1.06);box-shadow:0 0 0 4px #a78bfa,0 8px 14px #0008;z-index:2}
+.ra-card.ra-turned{transform:rotate(90deg) scale(.82);filter:grayscale(.35)}
+.ra-clickable{cursor:pointer}
+.ra-clickable:hover{filter:brightness(1.1)}
+.ra-badge{position:absolute;right:-6px;top:-8px;background:#2b2040;color:#fff;border:2px solid #fff;border-radius:999px;min-height:20px;padding:0 5px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;box-shadow:0 2px 5px #0008;z-index:3}
+.ra-players,.raplayers{display:flex;flex-direction:column;gap:8px}
+.ra-player{background:#ffffff22;border:1px solid #7c5cbf;border-radius:8px;padding:8px;font-size:12px}
+.ra-player.ra-current{border-color:#f59e0b;box-shadow:0 0 0 2px #f59e0b inset}
+.ra-phead{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px}
+.ra-pill{background:#3b2a63;border:1px solid #a78bfa;border-radius:999px;padding:2px 8px;display:inline-flex;align-items:center;gap:3px;font-weight:700}
+.ra-pool{display:inline-flex;gap:4px;flex-wrap:wrap}
+.ra-ess{background:#ffffff2b;border-radius:999px;padding:2px 7px;font-weight:700}
+.ra-ess.ra-target{box-shadow:0 0 0 2px #f59e0b}
+.ra-powers{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:6px}
+.ra-chip,.ra-actbtn{max-width:100%}
+.ra-lobby{text-align:center}
+.ra-toggle{display:block;width:100%;margin:6px 0;padding:12px;font-size:16px;font-weight:700;border-radius:10px;border:2px solid #7c5cbf;background:#ffffff22;color:inherit}
+.ra-toggle.ra-on{background:#5b21b6;border-color:#a78bfa;color:#fff}
+.ra-note,.ra-hint{font-size:13px;font-weight:600}
+.ra-scrolls{text-align:center;font-size:12px;margin-top:4px}
+.raactions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 </style></head><body>
 <h1>🎴 Flip 7</h1>
 <button id="guideBtn" class="guide-btn hidden" type="button" aria-label="How to play">?</button>
@@ -1850,6 +2074,72 @@ h1.azmyturn{color:#4ade80}
   <button class="primary hidden" id="peRulebook">📖 Rulebook</button>
   <div class="log" id="peLog"></div>
 </div>
+<div id="thecrew" class="hidden tcboard">
+  <div id="tcTurn" class="tcturn"></div>
+  <div id="tcMain" class="tcmain"></div>
+  <div id="tcPlayers" class="tcplayers"></div>
+  <div id="tcActions" class="tcactions"></div>
+  <button class="primary hidden" id="tcJoin">🙋 Join The Crew</button>
+  <button class="primary hidden" id="tcNpc">🤖 Add NPC</button>
+  <button class="primary hidden" id="tcStart">🎮 Start game</button>
+  <button class="primary hidden" id="tcRematch">🔄 Rematch!</button>
+  <button class="primary hidden" id="tcHowTo">🎥 How to play</button>
+  <button class="primary hidden" id="tcRulebook">📖 Rulebook</button>
+  <div class="log" id="tcLog"></div>
+</div>
+<div id="biomos" class="hidden biboard">
+  <div id="biTurn" class="biturn"></div>
+  <div id="biMain" class="bimain"></div>
+  <div id="biPlayers" class="biplayers"></div>
+  <div id="biActions" class="biactions"></div>
+  <button class="primary hidden" id="biJoin">🙋 Join Biomos</button>
+  <button class="primary hidden" id="biNpc">🤖 Add NPC</button>
+  <button class="primary hidden" id="biStart">🎮 Start game</button>
+  <button class="primary hidden" id="biRematch">🔄 Rematch!</button>
+  <button class="primary hidden" id="biHowTo">🎥 How to play</button>
+  <button class="primary hidden" id="biRulebook">📖 Rulebook</button>
+  <div class="log" id="biLog"></div>
+</div>
+<div id="carnuta" class="hidden caboard">
+  <div id="caTurn" class="caturn"></div>
+  <div id="caMain" class="camain"></div>
+  <div id="caPlayers" class="caplayers"></div>
+  <div id="caActions" class="caactions"></div>
+  <button class="primary hidden" id="caJoin">🙋 Join Carnuta</button>
+  <button class="primary hidden" id="caNpc">🤖 Add NPC</button>
+  <button class="primary hidden" id="caStart">🎮 Start game</button>
+  <button class="primary hidden" id="caRematch">🔄 Rematch!</button>
+  <button class="primary hidden" id="caHowTo">🎥 How to play</button>
+  <button class="primary hidden" id="caRulebook">📖 Rulebook</button>
+  <div class="log" id="caLog"></div>
+</div>
+<div id="wanderingtowers" class="hidden wtboard">
+  <div id="wtTurn" class="wtturn"></div>
+  <div id="wtMain" class="wtmain"></div>
+  <div id="wtPlayers" class="wtplayers"></div>
+  <div id="wtActions" class="wtactions"></div>
+  <button class="primary hidden" id="wtJoin">🙋 Join Wandering Towers</button>
+  <button class="primary hidden" id="wtNpc">🤖 Add NPC</button>
+  <button class="primary hidden" id="wtStart">🎮 Start game</button>
+  <button class="primary hidden" id="wtRematch">🔄 Rematch!</button>
+  <button class="primary hidden" id="wtHowTo">🎥 How to play</button>
+  <button class="primary hidden" id="wtRulebook">📖 Rulebook</button>
+  <div class="log" id="wtLog"></div>
+</div>
+<div id="resarcana" class="hidden raboard">
+  <div id="raTurn" class="raturn"></div>
+  <div id="raMain" class="ramain"></div>
+  <div id="raPlayers" class="raplayers"></div>
+  <div id="raActions" class="raactions"></div>
+  <button class="primary hidden" id="raJoin">🙋 Join Res Arcana</button>
+  <button class="primary hidden" id="raNpc">🤖 Add NPC</button>
+  <button class="primary hidden" id="raStart">🎮 Start game</button>
+  <button class="primary hidden" id="raRematch">🔄 Rematch!</button>
+  <button class="primary hidden" id="raRulebook">📖 Rulebook</button>
+  <button class="primary hidden" id="raRulebookLux">📖 Lux et Tenebrae rulebook</button>
+  <button class="primary hidden" id="raRulebookPea">📖 Perlae Imperii rulebook</button>
+  <div class="log" id="raLog"></div>
+</div>
 <div id="lodge" class="hidden ldboard">
   <div id="ldTurn" class="ldturn"></div>
   <div id="ldDisplay" class="lddisplay"></div>
@@ -1935,7 +2225,7 @@ window.PXSCROLL={
  }
 };
 </script>
-  <script data-cfasync="false" src="/assets/shared/scripts/flip7.js?v=42"></script>
+  <script data-cfasync="false" src="/assets/shared/scripts/flip7.js?v=47"></script>
   <script data-cfasync="false" src="/assets/shared/scripts/npc-replay.js?v=2"></script>
   <script data-cfasync="false" src="/assets/regicide/scripts/regicide.js?v=21"></script>
 
@@ -1970,4 +2260,9 @@ window.PXSCROLL={
 <script data-cfasync="false" src="/assets/pointsalad/scripts/pointsalad.js?v=2"></script>
 <script data-cfasync="false" src="/assets/forestshuffle/scripts/forestshuffle.js?v=2"></script>
 <script data-cfasync="false" src="/assets/potionexplosion/scripts/potionexplosion.js?v=2"></script>
+<script data-cfasync="false" src="/assets/thecrew/scripts/thecrew.js?v=1"></script>
+<script data-cfasync="false" src="/assets/biomos/scripts/biomos.js?v=1"></script>
+<script data-cfasync="false" src="/assets/carnuta/scripts/carnuta.js?v=1"></script>
+<script data-cfasync="false" src="/assets/wanderingtowers/scripts/wanderingtowers.js?v=1"></script>
+<script data-cfasync="false" src="/assets/resarcana/scripts/resarcana.js?v=1"></script>
 </body></html>

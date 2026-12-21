@@ -54,6 +54,11 @@ RENDER_AUTOPLAY = {
     "pointsalad": "PS.autoplay_npcs(g)",
     "forestshuffle": "FS.autoplay_npcs(g)",
     "potionexplosion": "PE.autoplay_npcs(g)",
+    "thecrew": "TC.autoplay_npcs(g)",
+    "biomos": "BI.autoplay_npcs(g)",
+    "carnuta": "CA.autoplay_npcs(g)",
+    "wanderingtowers": "WT.autoplay_npcs(g)",
+    "resarcana": "RA.autoplay_npcs(g)",
 }
 
 

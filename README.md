@@ -940,6 +940,152 @@ Mini App: board button = `?startapp=potionexplosion<chat>`
 `tests/potionexplosion/test_potionexplosion.py`.
 
 
+## The Crew (2-5 players)
+
+A digital adaptation of *The Crew: The Quest for Planet Nine*
+(Thomas Sing, Kosmos, 2019) — co-operative trick-taking missions
+with limited communication: win tricks to complete your task
+cards in the order the tokens demand, signal one card per mission
+(highest/lowest/only of its suit), and use the distress signal
+when a mission looks impossible. 2 players get JARVIS, a third
+open hand the commander plays. Missions 1-15 of the logbook are
+implemented. Card/task art was extracted from the BGA table
+(966413368) into `assets/thecrew/`, the cover at
+`assets/shared/images/covers/thecrew.jpg`, BGA sources at
+`sources/thecrew/bga/`, and the rulebook is saved at
+`assets/thecrew/rulebook.pdf`.
+
+Rules notes: missions 1-15 only (the campaign ends after mission
+15); order tokens, communication and the distress signal follow
+the logbook. Note the attached rulebook PDF is the *Mission Deep
+Sea* rulebook (the successor game Annalisa linked) — core rules
+are shared with Planet Nine, but its missions differ.
+
+Text commands: `/thecrew`, `/thecrew_join`, `/thecrew_join_npc`,
+`/thecrew_start`, `/thecrew_act <action_id>`, `/thecrew_rules`,
+`/thecrew_cancel` (creator) and `/thecrew_rematch`. Mini App:
+board button = `?startapp=thecrew<chat>` (private chats use
+`?app=thecrew`). Engine: `thecrew.py`; tests in
+`tests/thecrew/test_thecrew.py`.
+
+## Biomos (2-4 players)
+
+A digital adaptation of *Biomos* (Gricha German, Subverti / North
+Star Games, 2023) — draft terrain tokens from a shared pool of 5,
+slide them into your planet's ring (12-token track + 2 fixed
+spaces + Moon), trigger Planetary Events, and claim basic/giant
+biome cards whose exact terrain sequence appears around your ring.
+Card patterns/points and art were extracted from the BGA table
+(966466495) into `assets/biomos/`, the cover at
+`assets/shared/images/covers/biomos.jpg`, BGA sources at
+`sources/biomos/bga/`, and the North Star rulebook is saved at
+`assets/biomos/rulebook.pdf`.
+
+Rules notes: Standard mode only (Family mode and solo Black Hole
+not implemented); planet boards dealt at random; claimed biomes
+stay face up; the BGA giant deck has 10 cards (the North Star
+rulebook says 9 + Black Hole) and the BGA 10 are used. Scoring:
+biome points + 3 per ring token matching your Moon + planet bonus
+(1 per forest, plus 1 per planet-type token; forest planet 2 per
+forest); ties go to the most different terrain types. Live score
+breakdowns are shown.
+
+Text commands: `/biomos`, `/biomos_join`, `/biomos_join_npc`,
+`/biomos_start`, `/biomos_act <action_id>`, `/biomos_rules`,
+`/biomos_cancel` (creator) and `/biomos_rematch`. Mini App:
+board button = `?startapp=biomos<chat>` (private chats use
+`?app=biomos`). Engine: `biomos.py`; tests in
+`tests/biomos/test_biomos.py`.
+
+## Carnuta (2-4 players)
+
+A digital adaptation of *Carnuta* (Yohan Goh, Hope S. Hwang &
+Gary Kim, Repos Production, 2026) — two actions a turn (take a
+card, play a card paying Sun/Moon runes, take runes, flip
+runes), Padlocks unlock at 4/8 cards, bonus ingredients at
+6/10, and an 11th card triggers the final round. Card/board
+art was extracted from the BGA table (966567122) into
+`assets/carnuta/`, the cover at
+`assets/shared/images/covers/carnuta.jpg`, BGA sources at
+`sources/carnuta/bga/`, and the rulebook is saved at
+`assets/carnuta/rulebook.pdf`.
+
+Rules notes: BGA keeps the exact card library server-side, so
+the 72-card deck is rebuilt from the rulebook (each ingredient
+has the 7 scoring patterns listed for Mushroom plus a double;
+4 Salt per Day/Night deck; starting cards score 1 per each of
+two ingredients). Sickles refresh a row for free; hand limit 3
+at end of turn; ties go to the best single ingredient.
+
+Text commands: `/carnuta`, `/carnuta_join`,
+`/carnuta_join_npc`, `/carnuta_start`,
+`/carnuta_act <action_id>`, `/carnuta_rules`,
+`/carnuta_cancel` (creator) and `/carnuta_rematch`.
+Mini App: board button = `?startapp=carnuta<chat>` (private
+chats use `?app=carnuta`). Engine: `carnuta.py`;
+tests in `tests/carnuta/test_carnuta.py`.
+
+## Wandering Towers (2-6 players)
+
+A digital adaptation of *Wandering Towers* (Wolfgang Kramer &
+Michael Kiesling, Abacusspiele / Capstone, 2022) — play 2 movement
+cards a turn to move your visible wizards or any tower around the
+16-space ring, imprison wizards under landing towers to fill your
+potion bottles, cast spells, and get every wizard into Ravenskeep.
+Card/tower/spell/wizard/potion art and the landscape tiles were
+extracted from the BGA table (965755357) into
+`assets/wanderingtowers/`, the cover at
+`assets/shared/images/covers/wanderingtowers.jpg`, BGA sources at
+`sources/wanderingtowers/bga/`, and the Capstone rulebook is saved
+at `assets/wanderingtowers/rulebook.pdf`.
+
+Rules notes: wizards/potions 5/6, 4/5, 4/5, 3/4, 3/4 for 2-6
+players; covered wizards are hidden (memory element — the board
+JSON sends only visible wizards and per-space hidden counts);
+3 random spells of the 7 implemented (Piggyback, a reaction spell
+also absent on BGA, is omitted; solo/co-op/team variants are not
+implemented); the 90-card deck composition is a balanced
+approximation over BGA's 23 card faces, as neither the rulebook
+nor the BGA client publishes it.
+
+Text commands: `/wanderingtowers`, `/wanderingtowers_join`,
+`/wanderingtowers_join_npc`, `/wanderingtowers_start`,
+`/wanderingtowers_act <action_id>`, `/wanderingtowers_rules`,
+`/wanderingtowers_cancel` (creator) and `/wanderingtowers_rematch`.
+Mini App: board button = `?startapp=wanderingtowers<chat>` (private
+chats use `?app=wanderingtowers`). Engine: `wanderingtowers.py`;
+tests in `tests/wanderingtowers/test_wanderingtowers.py`.
+
+## Res Arcana (2-4 players, 2-5 with an expansion)
+
+A digital adaptation of *Res Arcana* (Thomas Lehmann, Sand Castle
+Games, 2019) with the *Lux et Tenebrae* and *Perlae Imperii*
+expansions as lobby toggles — draft 8 artifacts, choose a mage,
+collect essences each round and take one action per turn (play an
+artifact, claim a monument or Place of Power, discard, use a
+power, pass) racing to 10 VP (13 with Perlae; pearls are worth
+1 VP each). Card data and art were extracted from the BGA table
+(966579704) into `assets/resarcana/`, the cover at
+`assets/shared/images/covers/resarcana.jpg`, BGA sources at
+`sources/resarcana/bga/`, and the three rulebooks are saved at
+`assets/resarcana/rulebook.pdf`, `rulebook-lux.pdf` and
+`rulebook-perlae.pdf`.
+
+Rules notes: the draft is sequentialised one picker at a time;
+"any essence" payments, choice collects and React powers resolve
+automatically; a Pearl pays as any 1 essence (or convert it for
+1 Gold / 2 essences); stored essences collect automatically.
+See the `resarcana.py` docstring for the full simplification list.
+
+Text commands: `/resarcana`, `/resarcana_join`,
+`/resarcana_join_npc`, `/resarcana_lux`, `/resarcana_perlae`,
+`/resarcana_start`, `/resarcana_act <action_id>`,
+`/resarcana_rules`, `/resarcana_cancel` (creator) and
+`/resarcana_rematch`. Mini App: board button =
+`?startapp=resarcana<chat>` (private chats use `?app=resarcana`).
+Engine: `resarcana.py`; tests in
+`tests/resarcana/test_resarcana.py`.
+
 ## Files
 
 - `game.py` – pure engine: deck, scoring, bust/Flip 7, actions, rounds.
@@ -961,6 +1107,10 @@ Mini App: board button = `?startapp=potionexplosion<chat>`
 - `pointsalad.py` – pure engine: 108 double-sided cards, 3 piles + veggie market, flipping and scoring.
 - `forestshuffle.py` – pure engine: 161-card deck, trees/dwellers, effects/bonuses, appendix scoring.
 - `potionexplosion.py` – pure engine: marble dispenser/explosions, 64 potion tiles, powers, Skill tokens.
+- `thecrew.py` – pure engine: co-op trick-taking, missions 1-15, tasks/order tokens, communication, JARVIS.
+- `biomos.py` – pure engine: terrain-token draft, sliding ring, Planetary Events, biome claims, scoring.
+- `carnuta.py` – pure engine: 72-card Day/Night decks, Sun/Moon runes, Padlock/bonus track, ingredient scoring.
+- `resarcana.py` – pure engine: Res Arcana + Lux/Perlae toggles, draft, essences, powers, scrolls, pearls.
 - `yahtzee.py` – pure engine: dice, scorecard, turns, scoring.
 - `fliptoons.py` – pure engine: deck, grid, abilities, market, final flip.
 - `tornado.py` – pure engine: boats, decks, courses, ranks, movement, Grand Prix.
@@ -1007,6 +1157,11 @@ Mini App: board button = `?startapp=potionexplosion<chat>`
 - `tests/pointsalad/test_pointsalad.py` – Point Salad engine tests: `python3 -m pytest tests/pointsalad/test_pointsalad.py`
 - `tests/forestshuffle/test_forestshuffle.py` – Forest Shuffle engine tests: `python3 -m pytest tests/forestshuffle/test_forestshuffle.py`
 - `tests/potionexplosion/test_potionexplosion.py` – Potion Explosion engine tests: `python3 -m pytest tests/potionexplosion/test_potionexplosion.py`
+- `tests/thecrew/test_thecrew.py` – The Crew engine tests: `python3 -m pytest tests/thecrew/test_thecrew.py`
+- `tests/biomos/test_biomos.py` – Biomos engine tests: `python3 -m pytest tests/biomos/test_biomos.py`
+- `tests/carnuta/test_carnuta.py` – Carnuta engine tests: `python3 -m unittest discover -s tests/carnuta`
+- `tests/wanderingtowers/test_wanderingtowers.py` – Wandering Towers engine tests: `python3 -m pytest tests/wanderingtowers/test_wanderingtowers.py`
+- `tests/resarcana/test_resarcana.py` – Res Arcana engine tests.
 - `assets/shared/flip7.html` – Mini App shell for all games (synced; one page, per-game view scripts)
 - `assets/yahtzee/scripts/yahtzee.js` – Yahtzee Mini App view (synced)
 - `assets/regicide/scripts/regicide.js` – Regicide Mini App view (synced, viewer-filtered hands)

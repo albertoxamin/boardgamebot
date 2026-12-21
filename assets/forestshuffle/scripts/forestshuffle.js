@@ -26,7 +26,19 @@ function foLog(s) {
   const e = document.getElementById('foLog');
   if (e) e.textContent += s + '\n';
 }
-function foApi(path, opts) { return fetch(path, opts).then(r => r.json()); }
+function foApi(path, opts) {
+  // FB-0340: never hang silently on a dead tunnel/deploy restart.
+  const ctl = window.AbortController ? new AbortController() : null;
+  const timer = ctl ? setTimeout(() => ctl.abort(), 10000) : null;
+  const o = Object.assign({}, opts || {},
+    ctl ? {signal: ctl.signal} : {});
+  return fetch(path, o).then(r => r.json())
+    .finally(() => { if (timer) clearTimeout(timer); });
+}
+function foStatus(msg) {
+  const e = document.getElementById('foTurn');
+  if (e && !FO_.board) e.textContent = msg;
+}
 function foChatId(raw) {
   let s = String(raw || '');
   if (s.startsWith('forestshuffle')) s = s.slice('forestshuffle'.length);
@@ -382,9 +394,15 @@ async function foRefresh() {
     '&init_data=' + encodeURIComponent(FO_.init);
   let r;
   try { r = await foApi('/api/forestshuffle/game' + q); }
-  catch (e) { foSchedule(); return; }
+  catch (e) {
+    foStatus('⛔ Could not load the game — retrying…');
+    foSchedule(); return;
+  }
   if (r.game) { FO_.board = r.game; foRender(); }
-  else foSchedule();
+  else {
+    foStatus('⛔ Could not load the game — retrying…');
+    foSchedule();
+  }
 }
 function foSchedule() {
   if (FO_.retry) clearTimeout(FO_.retry);
@@ -410,6 +428,7 @@ async function foLoad() {
       document.getElementById('forestshuffle').classList.contains('hidden'))
     return;
   FO_.init = tg.init;
+  foStatus('🌲 Loading Forest Shuffle…');
   const qp = new URLSearchParams(location.search);
   const pref = foChatId(tg.start) || foChatId(qp.get('app')) ||
     parseInt(qp.get('chat_id'), 10) || foChatId(tg.chat_instance);
@@ -417,7 +436,10 @@ async function foLoad() {
   try {
     r = await foApi('/api/forestshuffle/mygames?init_data=' +
       encodeURIComponent(tg.init));
-  } catch (e) { foSchedule(); return; }
+  } catch (e) {
+    foStatus('⛔ Could not load the game — retrying…');
+    foSchedule(); return;
+  }
   const mine = r.games || [];
   const pick = mine.find(g => g.chat_id === pref) ||
     mine.find(g => g.phase !== 'game_end') || mine[0];

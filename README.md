@@ -991,6 +991,44 @@ Mini App: board button = `?startapp=loveletter<chat>` (private
 chats use `?app=loveletter`). Engine: `loveletter.py`;
 tests in `tests/loveletter/test_loveletter.py`.
 
+## 7 Wonders Duel (2 players)
+
+A digital adaptation of *7 Wonders Duel* (Antoine Bauza &
+Bruno Cathala, Repos Production, 2015) with lobby toggles for
+the **Pantheon** and **Agora** expansions: Wonder draft, three
+Age structures, trading, chains, Progress tokens, military /
+scientific supremacy or civilian victory — plus Divinities and
+Grand Temples (Pantheon) and Senators, Conspiracies, Decrees
+and political supremacy (Agora). Material was extracted from
+the BGA table (966665112) into `assets/sevenwondersduel/` and
+`sources/sevenwondersduel/bga/`; the BGA client/card sprites
+need a login, so Mini App card faces are the real cards sliced
+from a Tabletop Simulator mod (FB-0341; provenance and build
+script in `sources/sevenwondersduel/tts/`). Cover
+at `assets/shared/images/covers/sevenwondersduel.jpg`, official
+rulebooks at `assets/sevenwondersduel/rulebook.pdf`,
+`rulebook-pantheon.pdf` and `rulebook-agora.pdf`, with 🎥 How to
+play tutorials for the base game and both expansions in the
+lobby (BGG: https://boardgamegeek.com/boardgame/173346/7-wonders-duel).
+
+Rules notes: card list/chains/guilds/progress/divinities/
+decrees/conspiracies follow the published rules. Printed-only
+numbers we could not reach (some Wonder costs, Pantheon space
+costs, Grand Temple cost, Senator/Decree composition, Chamber
+VP layout) are documented approximations in
+`sevenwondersduel.py`'s docstring.
+
+Text commands: `/sevenwondersduel`, `/sevenwondersduel_join`,
+`/sevenwondersduel_join_npc`, `/sevenwondersduel_pantheon`,
+`/sevenwondersduel_agora` (lobby toggles, creator only),
+`/sevenwondersduel_start`, `/sevenwondersduel_act <action_id>`,
+`/sevenwondersduel_rules`, `/sevenwondersduel_cancel` (creator)
+and `/sevenwondersduel_rematch`.
+Mini App: board button = `?startapp=sevenwondersduel<chat>`
+(private chats use `?app=sevenwondersduel`). Engine:
+`sevenwondersduel.py`; tests in
+`tests/sevenwondersduel/test_sevenwondersduel.py`.
+
 ## Pixies (2-5 players, 2-6 with an expansion)
 
 A digital adaptation of *Pixies* (Johannes Goupy, Bombyx, 2024)
@@ -1305,6 +1343,7 @@ use `?app=parks`). Engine: `parks.py`; tests in
 - `potionexplosion.py` – pure engine: marble dispenser/explosions, 64 potion tiles, powers, Skill tokens.
 - `citadelsduel.py` – pure engine: character draft, shared 4x4 city, council seats, King's Guard.
 - `loveletter.py` – pure engine: 21-card 2019 deck, favour tokens, private hands/peeks.
+- `sevenwondersduel.py` – pure engine: Wonder draft, Age structures, trading/chains, Pantheon Divinities, Agora Senate/Conspiracies.
 - `pixies.py` – pure engine: 70-card draft into a 3x3 grid, validated/spiral/zone scoring, Flower Power + Little Giants.
 - `thecrew.py` – pure engine: co-op trick-taking, missions 1-15, tasks/order tokens, communication, JARVIS.
 - `biomos.py` – pure engine: terrain-token draft, sliding ring, Planetary Events, biome claims, scoring.
@@ -1362,6 +1401,7 @@ use `?app=parks`). Engine: `parks.py`; tests in
 - `tests/potionexplosion/test_potionexplosion.py` – Potion Explosion engine tests: `python3 -m pytest tests/potionexplosion/test_potionexplosion.py`
 - `tests/citadelsduel/test_citadelsduel.py` – Citadels Duel engine tests: `python3 -m unittest discover -s tests/citadelsduel`
 - `tests/loveletter/test_loveletter.py` – Love Letter engine tests.
+- `tests/sevenwondersduel/test_sevenwondersduel.py` – 7 Wonders Duel engine tests: `python3 -m unittest discover -s tests/sevenwondersduel`
 - `tests/pixies/test_pixies.py` – Pixies engine tests: `python3 -m unittest discover -s tests/pixies`
 - `tests/thecrew/test_thecrew.py` – The Crew engine tests: `python3 -m pytest tests/thecrew/test_thecrew.py`
 - `tests/biomos/test_biomos.py` – Biomos engine tests: `python3 -m pytest tests/biomos/test_biomos.py`

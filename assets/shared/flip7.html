@@ -1906,6 +1906,78 @@ h1.azmyturn{color:#4ade80}
 #llLog{font-size:12px;opacity:.85;white-space:pre-wrap;margin-top:4px}
 @media (max-width:600px){.ll-sz-hand{width:72px;height:98px}.ll-sz-ref{width:30px;height:41px}}
 @media (prefers-reduced-motion:reduce){.ll-card{transition:none!important}}
+/* 7 Wonders Duel (FB-0336) - paste into flip7.html <style>.
+   Root div sevenwondersduel.swboard with swTurn, swMain,
+   swPlayers, swActions, swLog and swJoin/swNpc/swStart/
+   swRematch/swHowTo*/swRulebook* buttons.  All classes sw* only.
+   Card faces are the real printed cards (FB-0341), sprite
+   sheets in assets/sevenwondersduel/images/. */
+.swboard{background:linear-gradient(180deg,#3a2f22,#241c13);border-radius:12px;padding:6px;color:#f3ead8}
+.sw-end{background:#5d4a26;border:1px solid #d9b45b;border-radius:10px;padding:8px;text-align:center;margin-bottom:6px}
+.sw-track{display:flex;gap:1px;justify-content:center;margin:4px 0}
+.sw-cell{width:16px;height:20px;display:inline-flex;align-items:center;justify-content:center;border-radius:3px;background:rgba(255,255,255,.08);font-size:12px}
+.sw-z5{background:rgba(217,180,91,.25)}
+.sw-z10{background:rgba(178,58,47,.35)}
+.sw-cap{background:rgba(178,58,47,.6)}
+.sw-progress,.sw-prow{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0}
+.sw-token{background:rgba(0,0,0,.4);border:1px solid #d9b45b;border-radius:9px;padding:1px 7px;font-size:11.5px}
+.sw-pantheon{display:flex;gap:4px;margin:4px 0}
+.sw-div{flex:1;background:rgba(255,255,255,.08);border:1px solid #c8b280;border-radius:8px;padding:4px 2px;text-align:center;font-size:12px}
+.sw-divcost{font-size:11px;opacity:.85}
+.sw-empty{opacity:.35}
+.sw-structure{padding:2px 0}
+.sw-row{display:flex;justify-content:center;gap:3px;margin-top:-26px}
+.sw-row:first-child{margin-top:0}
+.sw-card{position:relative;width:52px;height:81px;background-repeat:no-repeat;background:#f6efdd;color:#2b2113;border-radius:6px;box-shadow:0 1px 4px rgba(0,0,0,.55);flex:none;overflow:hidden;font-size:10px}
+.sw-band{color:#fff;text-align:center;padding:2px 1px;font-size:11px;min-height:15px}
+.sw-cname{font-weight:700;text-align:center;padding:2px 1px;line-height:1.1}
+.sw-ccost{text-align:center;opacity:.8}
+.sw-back{background:linear-gradient(160deg,#6b543a,#43331f);color:#e8d9b0;display:flex;align-items:center;justify-content:center;font-size:20px}
+.sw-gone{background:none;box-shadow:none}
+.sw-covered{filter:brightness(.75)}
+.sw-accessible{outline:2px solid rgba(217,180,91,.55);outline-offset:1px}
+.sw-selected{outline:3px solid #d9b45b;outline-offset:1px;transform:translateY(-4px)}
+.sw-badge{position:absolute;right:2px;top:2px;background:rgba(0,0,0,.65);color:#fff;border-radius:8px;padding:0 5px;font-size:11px}
+.sw-mini{width:44px;height:68px;font-size:8.5px}
+.sw-draft{display:flex;flex-wrap:wrap;gap:5px;margin:4px 0}
+.sw-wonder{background:rgba(255,255,255,.08);border:1px solid #d9b45b;border-radius:9px;padding:6px 8px;font-size:12.5px}
+.sw-wname{font-weight:700}
+.sw-senate{display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;margin:5px 0}
+.sw-chamber{background:rgba(255,255,255,.07);border-radius:8px;padding:4px 6px;font-size:12px}
+.sw-chhead{font-weight:700;text-transform:capitalize}
+.sw-decree{font-size:10.5px;opacity:.85}
+.sw-mine{outline:2px solid #7fb069}
+.sw-theirs{outline:2px solid #b23a2f}
+.sw-player{background:rgba(255,255,255,.06);border-radius:10px;padding:5px 6px;margin-top:6px}
+.sw-current{outline:2px solid #d9b45b}
+.sw-phead{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:14px}
+.sw-pill{background:rgba(0,0,0,.35);border-radius:9px;padding:1px 7px;font-size:12px}
+.sw-wonders{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.sw-wchip{background:rgba(0,0,0,.3);border-radius:8px;padding:2px 7px;font-size:11.5px}
+.sw-built{opacity:.75}
+.sw-removed{opacity:.4;text-decoration:line-through}
+.sw-city{display:flex;flex-wrap:wrap;gap:3px;margin-top:5px}
+.sw-hint{font-size:13.5px;margin:6px 2px 4px}
+.sw-chip{background:#5d4a26;color:#fff;border:1px solid #d9b45b;border-radius:9px;padding:7px 10px;margin:3px 4px 3px 0;font-size:13px;cursor:pointer}
+.sw-chip:disabled{opacity:.45;cursor:default}
+.sw-on{background:#7a5f22}
+.sw-clickable{cursor:pointer}
+.sw-clickable:active{transform:scale(.96)}
+.sw-target{outline:2px solid #d9b45b;outline-offset:1px}
+.sw-tokenart{display:inline-block;width:20px;height:20px;border-radius:50%;background-repeat:no-repeat;vertical-align:-5px}
+.sw-progart{width:30px;height:30px;vertical-align:-10px;margin-right:3px}
+.sw-token{display:inline-flex;align-items:center}
+.sw-badge.sw-tokenart{width:22px;height:22px;padding:0;background-color:transparent;box-shadow:0 1px 3px rgba(0,0,0,.6)}
+.sw-divart{width:54px;height:100px;border-radius:5px;background-repeat:no-repeat;margin:0 auto 2px}
+.sw-divthumb{display:inline-block;width:40px;height:74px;border-radius:4px;background-repeat:no-repeat;box-shadow:0 1px 3px rgba(0,0,0,.55)}
+.sw-wart{width:168px;height:109px;border-radius:6px;background-repeat:no-repeat;margin-bottom:3px}
+.sw-wthumb{display:block;width:104px;height:68px;border-radius:5px;background-repeat:no-repeat;margin-bottom:2px}
+.sw-wchip{display:inline-block;text-align:center}
+.sw-decrees{display:flex;gap:3px;justify-content:center;margin:2px 0}
+.sw-decreeart{display:inline-block;width:46px;height:62px;background-repeat:no-repeat}
+#swLog{font-size:12px;opacity:.85;white-space:pre-wrap;margin-top:4px}
+@media (max-width:600px){.sw-card{width:46px;height:72px}.sw-cell{width:14px}}
+@media (prefers-reduced-motion:reduce){.sw-card{transition:none!important}}
 /* Pixies (FB-0338) - paste into flip7.html <style>.
    Root div pixies.pxboard with pxTurn, pxMain, pxPlayers,
    pxActions, pxLog and pxJoin/pxNpc/pxFlower/pxGiants/pxStart/
@@ -2468,6 +2540,23 @@ h1.azmyturn{color:#4ade80}
   <button class="primary hidden" id="llRulebook">📖 Rulebook</button>
   <div class="log" id="llLog"></div>
 </div>
+<div id="sevenwondersduel" class="hidden swboard">
+  <div id="swTurn" class="swturn"></div>
+  <div id="swMain" class="swmain"></div>
+  <div id="swPlayers" class="swplayers"></div>
+  <div id="swActions" class="swactions"></div>
+  <button class="primary hidden" id="swJoin">🙋 Join 7 Wonders Duel</button>
+  <button class="primary hidden" id="swNpc">🤖 Add NPC</button>
+  <button class="primary hidden" id="swStart">🎮 Start game</button>
+  <button class="primary hidden" id="swRematch">🔄 Rematch!</button>
+  <button class="primary hidden" id="swHowTo">🎥 How to play</button>
+  <button class="primary hidden" id="swHowToPantheon">🎥 How to play - Pantheon</button>
+  <button class="primary hidden" id="swHowToAgora">🎥 How to play - Agora</button>
+  <button class="primary hidden" id="swRulebook">📖 Rulebook</button>
+  <button class="primary hidden" id="swRulebookPantheon">📖 Pantheon rulebook</button>
+  <button class="primary hidden" id="swRulebookAgora">📖 Agora rulebook</button>
+  <div class="log" id="swLog"></div>
+</div>
 <div id="pixies" class="hidden pxboard">
   <div id="pxTurn" class="pxturn"></div>
   <div id="pxMain" class="pxmain"></div>
@@ -2614,5 +2703,6 @@ window.PXSCROLL={
 <script data-cfasync="false" src="/assets/parks/scripts/parks.js?v=1"></script>
 <script data-cfasync="false" src="/assets/citadelsduel/scripts/citadelsduel.js?v=1"></script>
 <script data-cfasync="false" src="/assets/loveletter/scripts/loveletter.js?v=1"></script>
+<script data-cfasync="false" src="/assets/sevenwondersduel/scripts/sevenwondersduel.js?v=2"></script>
 <script data-cfasync="false" src="/assets/pixies/scripts/pixies.js?v=1"></script>
 </body></html>

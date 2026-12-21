@@ -51,6 +51,7 @@ import harmonies as HM
 import parks as PK
 import citadelsduel as CD
 import loveletter as LL
+import sevenwondersduel as SW
 import pixies as PX
 import game_registry as GR
 import web_assets
@@ -67,7 +68,7 @@ STATE_FILE = os.environ.get("FLIP7_STATE") or os.path.join(
 #                     -> legacy Telegram HTML5 Game; currently unused (no
 #                     /play command sends a game message)
 WEB_URL = os.environ.get("FLIP7_WEB_URL", "")
-WEB_VER = 197
+WEB_VER = 198
 GAME_URL = os.environ.get("FLIP7_GAME_URL", "")
 GAME_SHORT_NAME = os.environ.get("FLIP7_GAME_SHORT_NAME", "")
 # Mini App assets: per-game scripts in assets/<game>/scripts/, per-game
@@ -573,6 +574,7 @@ NPC_PLAYERS = {
     "parks": lambda uid=NPC_ID, name="🤖 NPC": {**PK.new_player(uid, name), **_npc_player(uid, name)},
     "citadelsduel": lambda uid=NPC_ID, name="🤖 NPC": {**CD.new_player(uid, name), **_npc_player(uid, name)},
     "loveletter": lambda uid=NPC_ID, name="🤖 NPC": {**LL.new_player(uid, name), **_npc_player(uid, name)},
+    "sevenwondersduel": lambda uid=NPC_ID, name="🤖 NPC": {**SW.new_player(uid, name), **_npc_player(uid, name)},
     "pixies": lambda uid=NPC_ID, name="🤖 NPC": {**PX.new_player(uid, name), **_npc_player(uid, name)},
 }
 
@@ -12391,6 +12393,246 @@ def loveletter_api_move(state, chat_id, user_id, body, replay=None):
         return [], "unknown action"
     loveletter_render(g, ev, replay=replay, viewer_id=user_id); return ev, None
 
+# ============================================================ 7 Wonders Duel
+SEVENWONDERSDUEL_RULES = SW.RULES
+# FB-0336/FB-0337: rulebooks saved in assets; tutorial videos
+# linked by Annalisa.
+SW_RULEBOOK_URL = \
+    "https://github.com/albertoxamin/boardgamebot/blob/main/assets/sevenwondersduel/rulebook.pdf"
+SW_RULEBOOK_PANTHEON_URL = \
+    "https://github.com/albertoxamin/boardgamebot/blob/main/assets/sevenwondersduel/rulebook-pantheon.pdf"
+SW_RULEBOOK_AGORA_URL = \
+    "https://github.com/albertoxamin/boardgamebot/blob/main/assets/sevenwondersduel/rulebook-agora.pdf"
+SW_HOW_TO_PLAY_URL = "https://www.youtube.com/watch?v=v6CQFd4Enf0"
+SW_HOW_TO_AGORA_URL = "https://www.youtube.com/watch?v=6RGu0WhPhMA"
+SW_HOW_TO_PANTHEON_URL = "https://www.youtube.com/watch?v=1wG34BYnd1U"
+
+def sevenwondersduel_get(state, chat_id):
+    return state.setdefault("sevenwondersduel", {}).get(str(chat_id))
+
+def sevenwondersduel_actor_idx(g, uid):
+    cur = SW.current_player(g)
+    if cur is None:
+        return None
+    idx = g["players"].index(cur)
+    return idx if cur["user_id"] == uid or _is_npc(cur) else None
+
+def sevenwondersduel_board_text(g):
+    return SW.render_text(g)
+
+def sevenwondersduel_keyboard(g):
+    chat_id = g["chat_id"]
+    ct = g.get("chat_type") or ("supergroup" if int(chat_id) < 0 else "private")
+    wk = web_keyboard(ct, chat_id, game="sevenwondersduel") or []
+    rulebook = [[{"text": "🎥 How to play", "url": SW_HOW_TO_PLAY_URL},
+                 {"text": "📖 Rulebook", "url": SW_RULEBOOK_URL}]]
+    lobby_links = [
+        [{"text": "🎥 How to play - Pantheon",
+          "url": SW_HOW_TO_PANTHEON_URL},
+         {"text": "📖 Pantheon rulebook",
+          "url": SW_RULEBOOK_PANTHEON_URL}],
+        [{"text": "🎥 How to play - Agora",
+          "url": SW_HOW_TO_AGORA_URL},
+         {"text": "📖 Agora rulebook",
+          "url": SW_RULEBOOK_AGORA_URL}]]
+    if g["phase"] == "lobby":
+        kb = [[{"text": "🙋 Join 7 Wonders Duel",
+                "callback_data": f"sw:join:{chat_id}"}]]
+        if can_add_npc("sevenwondersduel", g):
+            kb.append([{"text": "🤖 Add NPC",
+                        "callback_data": f"sw:npc:{chat_id}"}])
+        if can_remove_player(g):
+            kb.extend(remove_player_rows("sw", g))
+        # FB-0336: expansion toggles (creator only, enforced in
+        # SW.toggle_option).
+        for key, label in (("pantheon", "🏛️ Pantheon"),
+                           ("agora", "🏛️ Agora")):
+            kb.append([{"text": f"{'✅' if g['options'][key] else '⬜'} {label} expansion",
+                        "callback_data": f"sw:toggle:{chat_id}:{key}"}])
+        kb.append([{"text": "▶️ Start game",
+                    "callback_data": f"sw:start:{chat_id}"}])
+        return kb + rulebook + lobby_links + wk
+    if g["phase"] == "game_end":
+        return [[{"text": "🔄 Rematch!",
+                  "callback_data": f"sw:rematch:{chat_id}"}]] \
+            + rulebook + wk
+    kb = []
+    for opt in SW.pending_options(g)[:24]:
+        if not opt.get("enabled", True):
+            continue
+        kb.append([{"text": opt["label"][:56],
+                    "callback_data": f"sw:act:{chat_id}:{opt['id']}"}])
+    return kb + rulebook + wk
+
+def sevenwondersduel_render(g, events=None, replay=None, viewer_id=None):
+    ev = events if events is not None else []
+    if replay is None:
+        SW.autoplay_npcs(g)
+    else:
+        SW.autoplay_npcs(g, on_step=_replay_snapshotter(
+            replay, _sevenwondersduel_board_json, viewer_id))
+    lines = [html.escape(e) for e in ev[-8:] if e]
+    lines += _turn_ping_lines(g, SW.current_player(g))
+    text = "\n".join(lines + [sevenwondersduel_board_text(g)])
+    _send_game_board(g, "sevenwondersduel", text, sevenwondersduel_keyboard(g))
+
+def sevenwondersduel_board_json(g, viewer_id=None):
+    cur0 = SW.current_player(g)
+    if cur0 is not None and _is_npc(cur0):
+        sevenwondersduel_render(g, [])
+    return _sevenwondersduel_board_json(g, viewer_id)
+
+
+def _sevenwondersduel_board_json(g, viewer_id=None):
+    """Pure board snapshot, no NPC unstick (replay frames)."""
+    me = next((i for i, p in enumerate(g["players"])
+               if p["user_id"] == viewer_id), None)
+    cur = SW.current_player(g)
+    actor = g["players"].index(cur) if cur is not None else None
+    npc_turn = cur is not None and _is_npc(cur)
+    view = me if me is not None else -1
+    if len(g["players"]) == 2:
+        board = SW.state_for_player(g, view)
+    else:
+        board = {"phase": g.get("phase"), "step": g.get("step"),
+                 "options": g.get("options", {}),
+                 "players": [{"name": p["name"],
+                              "user_id": p["user_id"],
+                              "npc": bool(p.get("npc"))}
+                             for p in g["players"]]}
+    can_act = (board.get("phase") == "play"
+               and (me == actor or npc_turn))
+    board.update({"chat_id": g.get("chat_id"), "actor": actor,
+                  "can_act": can_act, "is_player": me is not None,
+                  "me": me if me is not None else 0,
+                  "max_players": SW.MAX_PLAYERS, "rules": SW.RULES,
+                  "log": board.get("events", [])})
+    return board
+
+def handle_sevenwondersduel(state, msg, cmd, text, uid, name):
+    chat_id = msg["chat"]["id"]
+    games = state.setdefault("sevenwondersduel", {})
+    g = games.get(str(chat_id))
+    parts = text.split()
+    if cmd == "/sevenwondersduel_rules":
+        send(chat_id, SW.RULES); return True
+    if cmd == "/sevenwondersduel":
+        if not g:
+            g = SW.new_game(chat_id, uid, name)
+            g["chat_type"] = msg.get("chat", {}).get("type", "private")
+            games[str(chat_id)] = g
+            sevenwondersduel_render(g, [f"🏛️ 7 Wonders Duel game created by {name}!"])
+        else:
+            g["chat_type"] = g.get("chat_type") or msg.get("chat", {}).get("type", "private")
+            sevenwondersduel_render(g)
+        return True
+    if not g:
+        send(chat_id, "No 7 Wonders Duel game here yet - send /sevenwondersduel to create one.")
+        return True
+    g["chat_type"] = g.get("chat_type") or msg.get("chat", {}).get("type", "private")
+    if cmd == "/sevenwondersduel_join":
+        if g["phase"] != "lobby":
+            send(chat_id, "⛔ Game already started.")
+        elif any(p["user_id"] == uid for p in g["players"]):
+            send(chat_id, "You're already in!")
+        elif len(g["players"]) >= SW.MAX_PLAYERS:
+            send(chat_id, "⛔ 7 Wonders Duel is exactly 2 players (full).")
+        else:
+            g["players"].append(SW.new_player(uid, name))
+            send(chat_id, f"🙋 <b>{name}</b> joined 7 Wonders Duel.")
+            sevenwondersduel_render(g)
+        return True
+    if cmd == "/sevenwondersduel_join_npc":
+        err = add_npc("sevenwondersduel", g)
+        send(chat_id, err or "🤖 NPC joined - it plays by itself!")
+        if not err:
+            sevenwondersduel_render(g)
+        return True
+    if cmd in ("/sevenwondersduel_pantheon", "/sevenwondersduel_agora"):
+        err = SW.toggle_option(g, cmd.rsplit("_", 1)[1], uid)
+        send(chat_id, f"⛔ {err}" if err else "🏛️ Expansion toggled.")
+        if not err:
+            sevenwondersduel_render(g)
+        return True
+    if cmd == "/sevenwondersduel_start":
+        if g["phase"] != "lobby":
+            send(chat_id, "Already started.")
+        else:
+            err = SW.start_game(g)
+            send(chat_id, f"⛔ {err}" if err else "🏛️ 7 Wonders Duel started!")
+            if not err:
+                sevenwondersduel_render(g)
+        return True
+    if cmd == "/sevenwondersduel_rematch":
+        ev, err = rematch_game(state, "sevenwondersduel", chat_id, uid)
+        send(chat_id, f"⛔ {err}" if err else "🔄 Rematch!")
+        return True
+    if cmd == "/sevenwondersduel_cancel":
+        if uid != g.get("created_by"):
+            send(chat_id, "⛔ Only the creator can cancel.")
+        else:
+            games.pop(str(chat_id), None)
+            send(chat_id, "🗑 7 Wonders Duel game cancelled.")
+        return True
+    if cmd == "/sevenwondersduel_act":
+        actor = sevenwondersduel_actor_idx(g, uid)
+        if actor is None:
+            send(chat_id, "⛔ Not your turn."); return True
+        if len(parts) < 2:
+            send(chat_id, "Usage: /sevenwondersduel_act <action_id>"); return True
+        err = SW.apply_action(g, actor, parts[1])
+        if err:
+            send(chat_id, f"⛔ {err}"); return True
+        sevenwondersduel_render(g); return True
+    return False
+
+def sevenwondersduel_api_move(state, chat_id, user_id, body, replay=None):
+    g = sevenwondersduel_get(state, chat_id)
+    if not g:
+        return [], "no 7 Wonders Duel game in that chat"
+    action = body.get("action"); ev = []
+    if action == "join":
+        if g["phase"] != "lobby":
+            return [], "already started"
+        if any(p["user_id"] == user_id for p in g["players"]):
+            return ev, None
+        if len(g["players"]) >= SW.MAX_PLAYERS:
+            return [], "7 Wonders Duel is exactly 2 players (full)"
+        iu_name = (init_user(body.get("init_data", "")) or (None, "Player"))[1]
+        g["players"].append(SW.new_player(user_id, iu_name)); ev.append("joined")
+    elif action in ("npc", "join_npc"):
+        if g["phase"] != "lobby":
+            return [], "already started"
+        err = add_npc("sevenwondersduel", g)
+        if err:
+            return [], err
+        ev.append("npc joined")
+    elif action in ("toggle_pantheon", "toggle_agora"):
+        err = SW.toggle_option(g, action[len("toggle_"):], user_id)
+        if err:
+            return [], err
+        ev.append(action)
+    elif action == "start":
+        if g["phase"] != "lobby":
+            return [], "already started"
+        err = SW.start_game(g)
+        if err:
+            return [], err
+        ev.append("started")
+    elif action in ("act", "move"):
+        actor = sevenwondersduel_actor_idx(g, user_id)
+        if actor is None:
+            return [], "not your turn"
+        choice = str(body.get("choice") or body.get("action_id") or "")
+        err = SW.apply_action(g, actor, choice)
+        if err:
+            return [], err
+    elif action == "rematch":
+        return rematch_game(state, "sevenwondersduel", chat_id, user_id)
+    else:
+        return [], "unknown action"
+    sevenwondersduel_render(g, ev, replay=replay, viewer_id=user_id); return ev, None
+
 # ============================================================ Pixies
 PIXIES_RULES = PX.RULES
 # FB-0338: tutorial linked for the 🎥 How to play button.
@@ -12653,6 +12895,7 @@ RENDERERS = {"games": render, "regicide": rg_render, "odin": odin_render,
                    "parks": parks_render,
                    "citadelsduel": citadelsduel_render,
                    "loveletter": loveletter_render,
+                   "sevenwondersduel": sevenwondersduel_render,
                    "pixies": pixies_render}
 
 RULES_BY_KEY = {"games": RULES + "\n\n" + REVENGE_RULES, "regicide": REGICIDE_RULES, "odin": ODIN_RULES,
@@ -12686,6 +12929,7 @@ RULES_BY_KEY = {"games": RULES + "\n\n" + REVENGE_RULES, "regicide": REGICIDE_RU
                     "parks": PARKS_RULES,
                     "citadelsduel": CITADELSDUEL_RULES,
                     "loveletter": LOVELETTER_RULES,
+                    "sevenwondersduel": SEVENWONDERSDUEL_RULES,
                     "pixies": PIXIES_RULES}
 
 
@@ -12743,6 +12987,7 @@ PLAYER_MAKERS = {
     "parks": lambda u, n: PK.new_player(u, n),
     "citadelsduel": lambda u, n: CD.new_player(u, n),
     "loveletter": lambda u, n: LL.new_player(u, n),
+    "sevenwondersduel": lambda u, n: SW.new_player(u, n),
     "pixies": lambda u, n: PX.new_player(u, n),
 }
 
@@ -12778,6 +13023,7 @@ GAME_MAKERS = {"games": G.new_game, "regicide": R.new_game, "odin": O.new_game,
                  "parks": PK.new_game,
                  "citadelsduel": CD.new_game,
                  "loveletter": LL.new_game,
+                 "sevenwondersduel": SW.new_game,
                  "pixies": PX.new_game}
 
 
@@ -12810,6 +13056,8 @@ def rematch_game(state, key, chat_id, uid):
     pk_opts = dict(g.get("options", {})) if key == "parks" else {}
     px_opts = {k: g.get(k) for k in ("flower_power", "little_giants")} \
         if key == "pixies" else {}
+    sw_opts = {"options": dict(g.get("options", {}))} \
+        if key == "sevenwondersduel" else {}
     f7_mode = g.get("mode", "classic") if key == "games" else None
     g.clear()
     g.update(news[key](chat_id, creator[0], creator[1]))
@@ -12818,6 +13066,7 @@ def rematch_game(state, key, chat_id, uid):
     g.update(ss_opts)
     g.update(hm_opts)
     g.update(px_opts)
+    g.update(sw_opts)
     if pk_opts:
         g["options"].update(pk_opts)
     if f7_mode == "revenge":
@@ -13018,6 +13267,10 @@ def handle_command(state, msg):
         return
     if cmd.startswith("/loveletter"):
         if handle_loveletter(state, msg, cmd, text, uid, name):
+            return
+        return
+    if cmd.startswith("/sevenwondersduel"):
+        if handle_sevenwondersduel(state, msg, cmd, text, uid, name):
             return
         return
     if cmd.startswith("/pixies"):
@@ -14703,6 +14956,51 @@ def handle_callback(state, cb):
         answer_cb(cb["id"], err or "Done")
         if not err:
             loveletter_render(g)
+        return
+    if data.startswith("sw:"):
+        g = sevenwondersduel_get(state, chat_id)
+        if not g:
+            return answer_cb(cb["id"], "No 7 Wonders Duel game here.")
+        parts = data.split(":", 3)
+        action = parts[1] if len(parts) > 1 else ""
+        if action == "join":
+            if g["phase"] != "lobby": return answer_cb(cb["id"], "Already started.")
+            if any(p["user_id"] == uid for p in g["players"]): return answer_cb(cb["id"], "Already in.")
+            if len(g["players"]) >= SW.MAX_PLAYERS: return answer_cb(cb["id"], "Full.")
+            g["players"].append(SW.new_player(uid, cb["from"].get("first_name") or "Player"))
+            answer_cb(cb["id"], "Joined!"); sevenwondersduel_render(g); return
+        if action == "npc":
+            err = add_npc("sevenwondersduel", g)
+            answer_cb(cb["id"], err or "🤖 NPC joined")
+            if not err: sevenwondersduel_render(g)
+            return
+        if action == "rm":
+            if handle_remove_player(cb, g, "sw", sevenwondersduel_render):
+                return
+        if action == "toggle":
+            err = SW.toggle_option(g, parts[3] if len(parts) > 3 else "", uid)
+            answer_cb(cb["id"], err or "🏛️ Expansion toggled")
+            if not err: sevenwondersduel_render(g)
+            return
+        if action == "start":
+            if g["phase"] != "lobby": return answer_cb(cb["id"], "Already started.")
+            err = SW.start_game(g)
+            if err: return answer_cb(cb["id"], err)
+            answer_cb(cb["id"], "Started!"); sevenwondersduel_render(g); return
+        if action == "rematch":
+            ev, err = rematch_game(state, "sevenwondersduel", chat_id, uid)
+            answer_cb(cb["id"], err or "Rematch!")
+            if not err: save_state(state)
+            return
+        actor = sevenwondersduel_actor_idx(g, uid)
+        if actor is None: return answer_cb(cb["id"], "Not your turn.")
+        if action == "act":
+            err = SW.apply_action(g, actor, parts[3] if len(parts) > 3 else "")
+        else:
+            return answer_cb(cb["id"], "Unknown button.")
+        answer_cb(cb["id"], err or "Done")
+        if not err:
+            sevenwondersduel_render(g)
         return
     if data.startswith("px:"):
         g = pixies_get(state, chat_id)
@@ -17195,6 +17493,25 @@ def start_web_server(state):
                     g = loveletter_get(state, chat_id)
                     board = loveletter_board_json(g, uid) if g else None
                 return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+            if u.path == "/api/sevenwondersduel/mygames":
+                q = urllib.parse.parse_qs(u.query)
+                uid = verify_init_data(q.get("init_data", [""])[0])
+                if uid is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                with STATE_LOCK:
+                    games = [sevenwondersduel_board_json(g, uid) for g in state.get("sevenwondersduel", {}).values()
+                             if any(p["user_id"] == uid for p in g["players"])]
+                return self._send(200, {"ok": True, "games": games})
+            if u.path == "/api/sevenwondersduel/game":
+                q = urllib.parse.parse_qs(u.query)
+                uid = verify_init_data(q.get("init_data", [""])[0])
+                if uid is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                chat_id = q.get("chat_id", [""])[0]
+                with STATE_LOCK:
+                    g = sevenwondersduel_get(state, chat_id)
+                    board = sevenwondersduel_board_json(g, uid) if g else None
+                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
             if u.path == "/api/pixies/mygames":
                 q = urllib.parse.parse_qs(u.query)
                 uid = verify_init_data(q.get("init_data", [""])[0])
@@ -18892,6 +19209,57 @@ def start_web_server(state):
                                                       replay=replay)
                     g = loveletter_get(state, chat_id)
                     board = loveletter_board_json(g, uid) if g else None
+                    save_state(state)
+                return self._send(200 if not err else 400,
+                                  _attach_replay({"ok": not err, "error": err,
+                                                  "events": events, "game": board},
+                                                 replay, board))
+
+            if path in ("/api/sevenwondersduel/create", "/api/sevenwondersduel/move"):
+                try:
+                    body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+                except Exception:
+                    return self._send(400, {"ok": False, "error": "bad json"})
+                iu = init_user(body.get("init_data", ""))
+                if iu is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                uid, name, start_param, chat_instance = iu
+                if path == "/api/sevenwondersduel/create":
+                    chat_id = None
+                    for cand in (start_param, str(body.get("chat_id") or ""), chat_instance):
+                        cand = str(cand)
+                        if cand.startswith("sevenwondersduel"):
+                            cand = cand[len("sevenwondersduel"):]
+                        try:
+                            chat_id = int(cand)
+                            break
+                        except (TypeError, ValueError):
+                            continue
+                    if not chat_id:
+                        return self._send(400, {"ok": False, "error": "open the Mini App from a chat (startapp link)"})
+                    with STATE_LOCK:
+                        g = sevenwondersduel_get(state, chat_id)
+                        if g and g["phase"] != "game_end":
+                            return self._send(200, {"ok": True, "game": sevenwondersduel_board_json(g, uid), "created": False})
+                        g = SW.new_game(chat_id, uid, name)
+                        g["chat_type"] = "supergroup" if chat_id < 0 else "private"
+                        state.setdefault("sevenwondersduel", {})[str(chat_id)] = g
+                        sevenwondersduel_render(g, [f"🏛️ 7 Wonders Duel game created by {html.escape(name)} via Mini App!"])
+                        save_state(state)
+                        board = sevenwondersduel_board_json(g, uid)
+                    return self._send(200, {"ok": True, "game": board, "created": True})
+                chat_id = body.get("chat_id")
+                if not chat_id and str(start_param).startswith("sevenwondersduel"):
+                    try:
+                        chat_id = int(str(start_param)[len("sevenwondersduel"):])
+                    except ValueError:
+                        pass
+                replay = []
+                with STATE_LOCK:
+                    events, err = sevenwondersduel_api_move(state, chat_id, uid, body,
+                                                      replay=replay)
+                    g = sevenwondersduel_get(state, chat_id)
+                    board = sevenwondersduel_board_json(g, uid) if g else None
                     save_state(state)
                 return self._send(200 if not err else 400,
                                   _attach_replay({"ok": not err, "error": err,

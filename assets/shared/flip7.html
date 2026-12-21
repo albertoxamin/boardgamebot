@@ -1381,6 +1381,97 @@ h1.azmyturn{color:#4ade80}
 .ps-left{opacity:.75;font-weight:400}
 @media (prefers-reduced-motion:reduce){.ps-card{transition:none!important}}
 @media (max-width:600px){.ps-card{width:82px}.ps-card-sm{width:54px}.ps-market{gap:7px}}
+/* Forest Shuffle (FB-0308) - paste into flip7.html <style>.
+   Root div forestshuffle.fobboard with foTurn,
+   foMain, foPlayers, foActions, foLog and foJoin/foNpc/foStart/
+   foRematch/foRulebook buttons.  All classes fo* only. */
+.fobboard{background:linear-gradient(180deg,#1d3a24,#142a1a);border-radius:12px;padding:6px;color:#eef5e9}
+.fo-end{background:#2e5d33;border:1px solid #7fb069;border-radius:10px;padding:8px;text-align:center;margin-bottom:6px}
+.fo-end-line{font-size:14px}
+.fo-clearing{display:flex;flex-wrap:wrap;gap:4px;align-items:center;background:url(/assets/forestshuffle/images/forestshuffle-board.webp) center/cover;border-radius:10px;padding:6px;min-height:92px}
+.fo-winter{background:rgba(10,30,20,.75);border-radius:8px;padding:3px 7px;font-size:13px}
+.fo-none{opacity:.65;font-size:13px}
+.fo-card{position:relative;background-repeat:no-repeat;border-radius:6px;box-shadow:0 1px 4px rgba(0,0,0,.55);flex:none}
+.fo-sz-clear{width:54px;height:84px}
+.fo-sz-hand{width:66px;height:103px}
+.fo-sz-tree{width:46px;height:72px}
+.fo-badge{position:absolute;right:2px;bottom:2px;background:rgba(0,0,0,.72);color:#fff;border-radius:8px;padding:0 5px;font-size:11px;line-height:16px;pointer-events:none}
+.fo-clickable{cursor:pointer}
+.fo-clickable:active{transform:scale(.96)}
+.fo-target{outline:2px solid #ffd166;outline-offset:1px}
+.fo-selected{outline:3px solid #7fb069;outline-offset:1px;transform:translateY(-4px)}
+.fo-dim{filter:grayscale(70%);opacity:.55}
+.fo-zone{position:absolute;z-index:2}
+.fo-zone-v0{left:0;top:0;width:100%;height:50%}
+.fo-zone-v1{left:0;top:50%;width:100%;height:50%}
+.fo-zone-h0{left:0;top:0;width:50%;height:100%}
+.fo-zone-h1{left:50%;top:0;width:50%;height:100%}
+.fo-zone:active{background:rgba(255,209,102,.35);border-radius:6px}
+.fo-player{background:rgba(255,255,255,.06);border-radius:10px;padding:5px 6px;margin-top:6px}
+.fo-current{outline:2px solid #ffd166}
+.fo-phead{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:14px}
+.fo-pill{background:rgba(0,0,0,.35);border-radius:9px;padding:1px 7px;font-size:12px}
+.fo-forest{display:flex;flex-wrap:wrap;gap:2px;margin-top:2px}
+.fo-tree{display:grid;grid-template-columns:22px 46px 22px;grid-template-rows:36px 72px 36px;flex:none}
+.fo-slot{position:relative}
+.fo-slot-top{grid-column:2;grid-row:1}
+.fo-slot-left{grid-column:1;grid-row:2}
+.fo-slot-tree{grid-column:2;grid-row:2}
+.fo-slot-right{grid-column:3;grid-row:2}
+.fo-slot-bottom{grid-column:2;grid-row:3}
+.fo-half{position:absolute;inset:0;background-repeat:no-repeat;border-radius:4px;box-shadow:0 1px 3px rgba(0,0,0,.5)}
+.fo-ghost{position:absolute;inset:1px;border:2px dashed #ffd166;border-radius:6px;color:#ffd166;display:flex;align-items:center;justify-content:center;font-size:18px;background:rgba(255,209,102,.14);z-index:3}
+.fo-hand{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+.fo-handcard{width:66px}
+.fo-handname{font-size:9.5px;line-height:1.15;text-align:center;opacity:.92;margin-top:2px;min-height:22px}
+.fo-sapbtn{background:#2e5d33;color:#fff;border:1px solid #7fb069;border-radius:8px;padding:0 5px;font-size:11px;margin-left:2px;cursor:pointer}
+.fo-hint{font-size:13.5px;margin:6px 2px 4px}
+.fo-actbtn{background:#2e5d33;color:#fff;border:1px solid #7fb069;border-radius:9px;padding:7px 10px;margin:3px 4px 3px 0;font-size:13.5px;cursor:pointer}
+.fo-actbtn:disabled{opacity:.45;cursor:default}
+#foLog{font-size:12px;opacity:.85;white-space:pre-wrap;margin-top:4px}
+
+/* Potion Explosion (FB-0309).
+   Root div potionexplosion.peboard with
+   peTurn/peMain/pePlayers/peActions/peLog containers and
+   peJoin/peNpc/peStart/peRematch buttons. */
+.peboard{max-width:420px;margin:0 auto}
+.peturn,.pemain,.peplayers,.peactions{width:100%}
+.pe-end{background:#581c87;border:1px solid #c084fc;border-radius:10px;padding:10px 12px;text-align:center;color:#faf5ff}
+.pe-end b{font-size:20px}
+.pe-end-line{font-size:13px;font-weight:700;margin-top:3px}
+.pe-dispenser{display:flex;gap:6px;justify-content:center;background:#3b0764cc;border:1px solid #7e22ce;border-radius:12px;padding:8px 4px 4px}
+.pe-track{display:flex;flex-direction:column;align-items:center;gap:2px;background:#00000040;border-radius:999px;padding:4px 3px}
+.pe-track-label{font-size:10px;font-weight:700;color:#e9d5ff}
+.pe-marble{display:inline-block;width:34px;height:34px;flex:none;background-image:url(/assets/potionexplosion/images/potionexplosion-marbles.webp);background-size:600% 100%;background-repeat:no-repeat;filter:drop-shadow(1px 2px 2px #0009);box-sizing:border-box}
+.pe-marble-sm{width:22px;height:22px;vertical-align:middle}
+.pe-reserve{opacity:.45}
+.pe-tank{font-size:12px;font-weight:600;text-align:center;margin:6px 0}
+.pe-hand{font-size:13px;font-weight:700;text-align:center;margin:2px 0 6px}
+.pe-draft{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
+.pe-potion{width:104px;aspect-ratio:169/327;flex:none;position:relative;background-image:url(/assets/potionexplosion/images/potionexplosion-potions.webp);background-size:1600% 800%;background-repeat:no-repeat;filter:drop-shadow(1px 2px 3px #0008);box-sizing:border-box;transition:transform .15s}
+.pe-potion-sm{width:56px}
+.pe-empty{background-image:none;background:#ffffff55;border:2px dashed #7e22ce88;border-radius:10px;box-shadow:none;filter:none}
+.pe-used{filter:grayscale(85%) opacity(.65)}
+.pe-hole-marble{position:absolute;width:17%;aspect-ratio:1;transform:translate(-50%,-50%);background-image:url(/assets/potionexplosion/images/potionexplosion-marbles.webp);background-size:600% 100%;background-repeat:no-repeat;pointer-events:none}
+.pe-badge{position:absolute;top:2px;right:2px;background:#581c87;color:#fff;border-radius:999px;padding:1px 6px;font-size:11px;font-weight:800}
+.pe-clickable{cursor:pointer}
+.pe-target{outline:3px solid #facc15;outline-offset:-1px;border-radius:50%}
+.pe-potion.pe-target{border-radius:12px}
+.pe-clickable:active{transform:scale(.96)}
+.pe-player{background:#ffffffb8;border:1px solid #7e22ce;border-radius:8px;padding:8px;font-size:12px;margin-top:8px}
+.pe-player.pe-current{border-color:#f59e0b;box-shadow:0 0 0 2px #f59e0b inset}
+.pe-phead{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px}
+.pe-pill{background:#f3e8ff;border:1px solid #a855f7;border-radius:999px;padding:2px 8px;display:inline-flex;align-items:center;gap:3px;font-weight:700}
+.pe-burners{display:flex;gap:10px;align-items:flex-start}
+.pe-pool{border:1px dashed #7e22ce;border-radius:10px;padding:6px;min-width:64px;text-align:center}
+.pe-pool-label{font-size:10px;font-weight:700;text-transform:uppercase;opacity:.7}
+.pe-none{opacity:.6}
+.pe-completed{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.pe-actbtn{max-width:100%;margin:2px}
+.pe-hint{font-size:13px;font-weight:600;width:100%;margin:2px 0 6px}
+@media (prefers-reduced-motion:reduce){.pe-potion{transition:none!important}}
+@media (max-width:600px){.pe-marble{width:30px;height:30px}.pe-marble-sm{width:20px;height:20px}.pe-potion{width:88px}.pe-potion-sm{width:48px}.pe-dispenser{gap:3px}}
+
 </style></head><body>
 <h1>🎴 Flip 7</h1>
 <button id="guideBtn" class="guide-btn hidden" type="button" aria-label="How to play">?</button>
@@ -1729,8 +1820,35 @@ h1.azmyturn{color:#4ade80}
   <button class="primary hidden" id="psNpc">🤖 Add NPC</button>
   <button class="primary hidden" id="psStart">🎮 Start game</button>
   <button class="primary hidden" id="psRematch">🔄 Rematch!</button>
+  <button class="primary hidden" id="psHowTo">🎥 How to play</button>
   <button class="primary hidden" id="psRulebook">📖 Rulebook</button>
   <div class="log" id="psLog"></div>
+</div>
+<div id="forestshuffle" class="hidden fobboard">
+  <div id="foTurn" class="foturn"></div>
+  <div id="foMain" class="fomain"></div>
+  <div id="foPlayers" class="foplayers"></div>
+  <div id="foActions" class="foactions"></div>
+  <button class="primary hidden" id="foJoin">🙋 Join Forest Shuffle</button>
+  <button class="primary hidden" id="foNpc">🤖 Add NPC</button>
+  <button class="primary hidden" id="foStart">🎮 Start game</button>
+  <button class="primary hidden" id="foRematch">🔄 Rematch!</button>
+  <button class="primary hidden" id="foHowTo">🎥 How to play</button>
+  <button class="primary hidden" id="foRulebook">📖 Rulebook</button>
+  <div class="log" id="foLog"></div>
+</div>
+<div id="potionexplosion" class="hidden peboard">
+  <div id="peTurn" class="peturn"></div>
+  <div id="peMain" class="pemain"></div>
+  <div id="pePlayers" class="peplayers"></div>
+  <div id="peActions" class="peactions"></div>
+  <button class="primary hidden" id="peJoin">🙋 Join Potion Explosion</button>
+  <button class="primary hidden" id="peNpc">🤖 Add NPC</button>
+  <button class="primary hidden" id="peStart">🎮 Start game</button>
+  <button class="primary hidden" id="peRematch">🔄 Rematch!</button>
+  <button class="primary hidden" id="peHowTo">🎥 How to play</button>
+  <button class="primary hidden" id="peRulebook">📖 Rulebook</button>
+  <div class="log" id="peLog"></div>
 </div>
 <div id="lodge" class="hidden ldboard">
   <div id="ldTurn" class="ldturn"></div>
@@ -1849,5 +1967,7 @@ window.PXSCROLL={
 <script data-cfasync="false" src="/assets/agentavenue/scripts/agentavenue.js?v=3"></script>
 <script data-cfasync="false" src="/assets/solstis/scripts/solstis.js?v=11"></script>
 <script data-cfasync="false" src="/assets/coffeerush/scripts/coffeerush.js?v=1"></script>
-<script data-cfasync="false" src="/assets/pointsalad/scripts/pointsalad.js?v=1"></script>
+<script data-cfasync="false" src="/assets/pointsalad/scripts/pointsalad.js?v=2"></script>
+<script data-cfasync="false" src="/assets/forestshuffle/scripts/forestshuffle.js?v=2"></script>
+<script data-cfasync="false" src="/assets/potionexplosion/scripts/potionexplosion.js?v=2"></script>
 </body></html>

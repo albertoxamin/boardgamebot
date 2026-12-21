@@ -38,6 +38,8 @@ import agentavenue as AA
 import solstis as SO
 import coffeerush as CR
 import pointsalad as PS
+import forestshuffle as FS
+import potionexplosion as PE
 import game_registry as GR
 import web_assets
 from game_modules.leaves import LEAVES_MODULE
@@ -546,6 +548,8 @@ NPC_PLAYERS = {
     "solstis": lambda uid=NPC_ID, name="🤖 NPC": {**SO.new_player(uid, name), **_npc_player(uid, name)},
     "coffeerush": lambda uid=NPC_ID, name="🤖 NPC": {**CR.new_player(uid, name), **_npc_player(uid, name)},
     "pointsalad": lambda uid=NPC_ID, name="🤖 NPC": {**PS.new_player(uid, name), **_npc_player(uid, name)},
+    "forestshuffle": lambda uid=NPC_ID, name="🤖 NPC": {**FS.new_player(uid, name), **_npc_player(uid, name)},
+    "potionexplosion": lambda uid=NPC_ID, name="🤖 NPC": {**PE.new_player(uid, name), **_npc_player(uid, name)},
 }
 
 
@@ -7547,7 +7551,9 @@ def coffeerush_api_move(state, chat_id, user_id, body, replay=None):
 
 # ============================================================ Point Salad
 POINTSALAD_RULES = PS.RULES
-# FB-0307: AEG rulebook, saved in assets.
+# FB-0316: tutorial Annalisa linked for the 🎥 How to play button.
+PS_HOW_TO_PLAY_URL = "https://www.youtube.com/watch?v=yi3wODxl8RM"
+# FB-0323: rulebook Annalisa attached, saved in assets.
 PS_RULEBOOK_URL = \
     "https://github.com/albertoxamin/boardgamebot/blob/main/assets/pointsalad/rulebook.pdf"
 
@@ -7579,6 +7585,8 @@ def pointsalad_keyboard(g):
             kb.extend(remove_player_rows("ps", g))
         kb.append([{"text": "▶️ Start game",
                     "callback_data": f"ps:start:{chat_id}"}])
+        kb.append([{"text": "🎥 How to play",
+                    "url": PS_HOW_TO_PLAY_URL}])
         return kb + rulebook + wk
     if g["phase"] == "game_end":
         return [[{"text": "🔄 Rematch!",
@@ -7744,6 +7752,416 @@ def pointsalad_api_move(state, chat_id, user_id, body, replay=None):
     else:
         return [], "unknown action"
     pointsalad_render(g, ev, replay=replay, viewer_id=user_id); return ev, None
+
+
+# ============================================================ Forest Shuffle
+FORESTSHUFFLE_RULES = FS.RULES
+# FB-0317: tutorial Annalisa linked for the 🎥 How to play button.
+FO_HOW_TO_PLAY_URL = "https://www.youtube.com/watch?v=JYMnMZNg7mw"
+# FB-0308: rulebook saved in assets.
+FO_RULEBOOK_URL = \
+    "https://github.com/albertoxamin/boardgamebot/blob/main/assets/forestshuffle/rulebook.pdf"
+
+def forestshuffle_get(state, chat_id):
+    return state.setdefault("forestshuffle", {}).get(str(chat_id))
+
+def forestshuffle_actor_idx(g, uid):
+    cur = FS.current_player(g)
+    if cur is None:
+        return None
+    idx = g["players"].index(cur)
+    return idx if cur["user_id"] == uid or _is_npc(cur) else None
+
+def forestshuffle_board_text(g):
+    return FS.render_text(g)
+
+def forestshuffle_keyboard(g):
+    chat_id = g["chat_id"]
+    ct = g.get("chat_type") or ("supergroup" if int(chat_id) < 0 else "private")
+    wk = web_keyboard(ct, chat_id, game="forestshuffle") or []
+    rulebook = [[{"text": "📖 Rulebook", "url": FO_RULEBOOK_URL}]]
+    if g["phase"] == "lobby":
+        kb = [[{"text": "🙋 Join Forest Shuffle",
+                "callback_data": f"fo:join:{chat_id}"}]]
+        if can_add_npc("forestshuffle", g):
+            kb.append([{"text": "🤖 Add NPC",
+                        "callback_data": f"fo:npc:{chat_id}"}])
+        if can_remove_player(g):
+            kb.extend(remove_player_rows("fo", g))
+        kb.append([{"text": "▶️ Start game",
+                    "callback_data": f"fo:start:{chat_id}"}])
+        kb.append([{"text": "🎥 How to play",
+                    "url": FO_HOW_TO_PLAY_URL}])
+        return kb + rulebook + wk
+    if g["phase"] == "game_end":
+        return [[{"text": "🔄 Rematch!",
+                  "callback_data": f"fo:rematch:{chat_id}"}]] \
+            + rulebook + wk
+    kb = []
+    for opt in FS.pending_options(g)[:24]:
+        if not opt.get("enabled", True):
+            continue
+        kb.append([{"text": opt["label"][:56],
+                    "callback_data": f"fo:act:{chat_id}:{opt['id']}"}])
+    return kb + rulebook + wk
+
+def forestshuffle_render(g, events=None, replay=None, viewer_id=None):
+    ev = events if events is not None else []
+    if replay is None:
+        FS.autoplay_npcs(g)
+    else:
+        FS.autoplay_npcs(g, on_step=_replay_snapshotter(
+            replay, _forestshuffle_board_json, viewer_id))
+    lines = [html.escape(e) for e in ev[-8:] if e]
+    lines += _turn_ping_lines(g, FS.current_player(g))
+    text = "\n".join(lines + [forestshuffle_board_text(g)])
+    _send_game_board(g, "forestshuffle", text, forestshuffle_keyboard(g))
+
+def forestshuffle_board_json(g, viewer_id=None):
+    cur0 = FS.current_player(g)
+    if cur0 is not None and _is_npc(cur0):
+        forestshuffle_render(g, [])
+    return _forestshuffle_board_json(g, viewer_id)
+
+
+def _forestshuffle_board_json(g, viewer_id=None):
+    """Pure board snapshot, no NPC unstick (replay frames)."""
+    me = next((i for i, p in enumerate(g["players"])
+               if p["user_id"] == viewer_id), None)
+    cur = FS.current_player(g)
+    actor = g["players"].index(cur) if cur is not None else None
+    npc_turn = cur is not None and _is_npc(cur)
+    view = me if me is not None else -1
+    if g["players"]:
+        board = FS.state_for_player(g, view)
+    else:
+        board = {"phase": g.get("phase"), "players": []}
+    can_act = (board.get("phase") in ("play", "draft")
+               and (me == actor or npc_turn))
+    board.update({"chat_id": g.get("chat_id"), "actor": actor,
+                  "can_act": can_act, "is_player": me is not None,
+                  "me": me if me is not None else 0,
+                  "max_players": FS.MAX_PLAYERS, "rules": FS.RULES,
+                  "log": board.get("events", [])})
+    return board
+
+def handle_forestshuffle(state, msg, cmd, text, uid, name):
+    chat_id = msg["chat"]["id"]
+    games = state.setdefault("forestshuffle", {})
+    g = games.get(str(chat_id))
+    parts = text.split()
+    if cmd == "/forestshuffle_rules":
+        send(chat_id, FS.RULES); return True
+    if cmd == "/forestshuffle":
+        if not g:
+            g = FS.new_game(chat_id, uid, name)
+            g["chat_type"] = msg.get("chat", {}).get("type", "private")
+            games[str(chat_id)] = g
+            forestshuffle_render(g, [f"🌲 Forest Shuffle game created by {name}!"])
+        else:
+            g["chat_type"] = g.get("chat_type") or msg.get("chat", {}).get("type", "private")
+            forestshuffle_render(g)
+        return True
+    if not g:
+        send(chat_id, "No Forest Shuffle game here yet - send /forestshuffle to create one.")
+        return True
+    g["chat_type"] = g.get("chat_type") or msg.get("chat", {}).get("type", "private")
+    if cmd == "/forestshuffle_join":
+        if g["phase"] != "lobby":
+            send(chat_id, "⛔ Game already started.")
+        elif any(p["user_id"] == uid for p in g["players"]):
+            send(chat_id, "You're already in!")
+        elif len(g["players"]) >= FS.MAX_PLAYERS:
+            send(chat_id, "⛔ Forest Shuffle is 2-5 players (full).")
+        else:
+            g["players"].append(FS.new_player(uid, name))
+            send(chat_id, f"🙋 <b>{name}</b> joined Forest Shuffle.")
+            forestshuffle_render(g)
+        return True
+    if cmd == "/forestshuffle_join_npc":
+        err = add_npc("forestshuffle", g)
+        send(chat_id, err or "🤖 NPC joined - it plays by itself!")
+        if not err:
+            forestshuffle_render(g)
+        return True
+    if cmd == "/forestshuffle_start":
+        if g["phase"] != "lobby":
+            send(chat_id, "Already started.")
+        else:
+            err = FS.start_game(g)
+            send(chat_id, f"⛔ {err}" if err else "🌲 Forest Shuffle started!")
+            if not err:
+                forestshuffle_render(g)
+        return True
+    if cmd == "/forestshuffle_rematch":
+        ev, err = rematch_game(state, "forestshuffle", chat_id, uid)
+        send(chat_id, f"⛔ {err}" if err else "🔄 Rematch!")
+        return True
+    if cmd == "/forestshuffle_cancel":
+        if uid != g.get("created_by"):
+            send(chat_id, "⛔ Only the creator can cancel.")
+        else:
+            games.pop(str(chat_id), None)
+            send(chat_id, "🗑 Forest Shuffle game cancelled.")
+        return True
+    if cmd == "/forestshuffle_act":
+        actor = forestshuffle_actor_idx(g, uid)
+        if actor is None:
+            send(chat_id, "⛔ Not your turn."); return True
+        if len(parts) < 2:
+            send(chat_id, "Usage: /forestshuffle_act <action_id>"); return True
+        err = FS.apply_action(g, actor, parts[1])
+        if err:
+            send(chat_id, f"⛔ {err}"); return True
+        forestshuffle_render(g); return True
+    return False
+
+def forestshuffle_api_move(state, chat_id, user_id, body, replay=None):
+    g = forestshuffle_get(state, chat_id)
+    if not g:
+        return [], "no Forest Shuffle game in that chat"
+    action = body.get("action"); ev = []
+    if action == "join":
+        if g["phase"] != "lobby":
+            return [], "already started"
+        if any(p["user_id"] == user_id for p in g["players"]):
+            return ev, None
+        if len(g["players"]) >= FS.MAX_PLAYERS:
+            return [], "Forest Shuffle is 2-5 players (full)"
+        iu_name = (init_user(body.get("init_data", "")) or (None, "Player"))[1]
+        g["players"].append(FS.new_player(user_id, iu_name)); ev.append("joined")
+    elif action in ("npc", "join_npc"):
+        if g["phase"] != "lobby":
+            return [], "already started"
+        err = add_npc("forestshuffle", g)
+        if err:
+            return [], err
+        ev.append("npc joined")
+    elif action == "start":
+        if g["phase"] != "lobby":
+            return [], "already started"
+        err = FS.start_game(g)
+        if err:
+            return [], err
+        ev.append("started")
+    elif action in ("act", "move"):
+        actor = forestshuffle_actor_idx(g, user_id)
+        if actor is None:
+            return [], "not your turn"
+        choice = str(body.get("choice") or body.get("action_id") or "")
+        err = FS.apply_action(g, actor, choice)
+        if err:
+            return [], err
+    elif action == "rematch":
+        return rematch_game(state, "forestshuffle", chat_id, user_id)
+    else:
+        return [], "unknown action"
+    forestshuffle_render(g, ev, replay=replay, viewer_id=user_id); return ev, None
+
+
+# ============================================================ Potion Explosion
+POTIONEXPLOSION_RULES = PE.RULES
+# FB-0318: tutorial Annalisa linked for the 🎥 How to play button.
+PE_HOW_TO_PLAY_URL = "https://www.youtube.com/watch?v=3jDdSsfCTRQ"
+# FB-0324: rulebook Annalisa attached, saved in assets.
+PE_RULEBOOK_URL = \
+    "https://github.com/albertoxamin/boardgamebot/blob/main/assets/potionexplosion/rulebook.pdf"
+
+def potionexplosion_get(state, chat_id):
+    return state.setdefault("potionexplosion", {}).get(str(chat_id))
+
+def potionexplosion_actor_idx(g, uid):
+    cur = PE.current_player(g)
+    if cur is None:
+        return None
+    idx = g["players"].index(cur)
+    return idx if cur["user_id"] == uid or _is_npc(cur) else None
+
+def potionexplosion_board_text(g):
+    return PE.render_text(g)
+
+def potionexplosion_keyboard(g):
+    chat_id = g["chat_id"]
+    ct = g.get("chat_type") or ("supergroup" if int(chat_id) < 0 else "private")
+    wk = web_keyboard(ct, chat_id, game="potionexplosion") or []
+    rulebook = [[{"text": "📖 Rulebook", "url": PE_RULEBOOK_URL}]]
+    if g["phase"] == "lobby":
+        kb = [[{"text": "🙋 Join Potion Explosion",
+                "callback_data": f"pe:join:{chat_id}"}]]
+        if can_add_npc("potionexplosion", g):
+            kb.append([{"text": "🤖 Add NPC",
+                        "callback_data": f"pe:npc:{chat_id}"}])
+        if can_remove_player(g):
+            kb.extend(remove_player_rows("pe", g))
+        kb.append([{"text": "▶️ Start game",
+                    "callback_data": f"pe:start:{chat_id}"}])
+        kb.append([{"text": "🎥 How to play",
+                    "url": PE_HOW_TO_PLAY_URL}])
+        return kb + rulebook + wk
+    if g["phase"] == "game_end":
+        return [[{"text": "🔄 Rematch!",
+                  "callback_data": f"pe:rematch:{chat_id}"}]] \
+            + rulebook + wk
+    kb = []
+    for opt in PE.pending_options(g)[:24]:
+        if not opt.get("enabled", True):
+            continue
+        kb.append([{"text": opt["label"][:56],
+                    "callback_data": f"pe:act:{chat_id}:{opt['id']}"}])
+    return kb + rulebook + wk
+
+def potionexplosion_render(g, events=None, replay=None, viewer_id=None):
+    ev = events if events is not None else []
+    if replay is None:
+        PE.autoplay_npcs(g)
+    else:
+        PE.autoplay_npcs(g, on_step=_replay_snapshotter(
+            replay, _potionexplosion_board_json, viewer_id))
+    lines = [html.escape(e) for e in ev[-8:] if e]
+    lines += _turn_ping_lines(g, PE.current_player(g))
+    text = "\n".join(lines + [potionexplosion_board_text(g)])
+    _send_game_board(g, "potionexplosion", text, potionexplosion_keyboard(g))
+
+def potionexplosion_board_json(g, viewer_id=None):
+    cur0 = PE.current_player(g)
+    if cur0 is not None and _is_npc(cur0):
+        potionexplosion_render(g, [])
+    return _potionexplosion_board_json(g, viewer_id)
+
+
+def _potionexplosion_board_json(g, viewer_id=None):
+    """Pure board snapshot, no NPC unstick (replay frames)."""
+    me = next((i for i, p in enumerate(g["players"])
+               if p["user_id"] == viewer_id), None)
+    cur = PE.current_player(g)
+    actor = g["players"].index(cur) if cur is not None else None
+    npc_turn = cur is not None and _is_npc(cur)
+    view = me if me is not None else -1
+    if g["players"]:
+        board = PE.state_for_player(g, view)
+    else:
+        board = {"phase": g.get("phase"), "players": []}
+    can_act = (board.get("phase") in ("play", "draft")
+               and (me == actor or npc_turn))
+    board.update({"chat_id": g.get("chat_id"), "actor": actor,
+                  "can_act": can_act, "is_player": me is not None,
+                  "me": me if me is not None else 0,
+                  "max_players": PE.MAX_PLAYERS, "rules": PE.RULES,
+                  "log": board.get("events", [])})
+    return board
+
+def handle_potionexplosion(state, msg, cmd, text, uid, name):
+    chat_id = msg["chat"]["id"]
+    games = state.setdefault("potionexplosion", {})
+    g = games.get(str(chat_id))
+    parts = text.split()
+    if cmd == "/potionexplosion_rules":
+        send(chat_id, PE.RULES); return True
+    if cmd == "/potionexplosion":
+        if not g:
+            g = PE.new_game(chat_id, uid, name)
+            g["chat_type"] = msg.get("chat", {}).get("type", "private")
+            games[str(chat_id)] = g
+            potionexplosion_render(g, [f"🧪 Potion Explosion game created by {name}!"])
+        else:
+            g["chat_type"] = g.get("chat_type") or msg.get("chat", {}).get("type", "private")
+            potionexplosion_render(g)
+        return True
+    if not g:
+        send(chat_id, "No Potion Explosion game here yet - send /potionexplosion to create one.")
+        return True
+    g["chat_type"] = g.get("chat_type") or msg.get("chat", {}).get("type", "private")
+    if cmd == "/potionexplosion_join":
+        if g["phase"] != "lobby":
+            send(chat_id, "⛔ Game already started.")
+        elif any(p["user_id"] == uid for p in g["players"]):
+            send(chat_id, "You're already in!")
+        elif len(g["players"]) >= PE.MAX_PLAYERS:
+            send(chat_id, "⛔ Potion Explosion is 2-4 players (full).")
+        else:
+            g["players"].append(PE.new_player(uid, name))
+            send(chat_id, f"🙋 <b>{name}</b> joined Potion Explosion.")
+            potionexplosion_render(g)
+        return True
+    if cmd == "/potionexplosion_join_npc":
+        err = add_npc("potionexplosion", g)
+        send(chat_id, err or "🤖 NPC joined - it plays by itself!")
+        if not err:
+            potionexplosion_render(g)
+        return True
+    if cmd == "/potionexplosion_start":
+        if g["phase"] != "lobby":
+            send(chat_id, "Already started.")
+        else:
+            err = PE.start_game(g)
+            send(chat_id, f"⛔ {err}" if err else "🧪 Potion Explosion started!")
+            if not err:
+                potionexplosion_render(g)
+        return True
+    if cmd == "/potionexplosion_rematch":
+        ev, err = rematch_game(state, "potionexplosion", chat_id, uid)
+        send(chat_id, f"⛔ {err}" if err else "🔄 Rematch!")
+        return True
+    if cmd == "/potionexplosion_cancel":
+        if uid != g.get("created_by"):
+            send(chat_id, "⛔ Only the creator can cancel.")
+        else:
+            games.pop(str(chat_id), None)
+            send(chat_id, "🗑 Potion Explosion game cancelled.")
+        return True
+    if cmd == "/potionexplosion_act":
+        actor = potionexplosion_actor_idx(g, uid)
+        if actor is None:
+            send(chat_id, "⛔ Not your turn."); return True
+        if len(parts) < 2:
+            send(chat_id, "Usage: /potionexplosion_act <action_id>"); return True
+        err = PE.apply_action(g, actor, parts[1])
+        if err:
+            send(chat_id, f"⛔ {err}"); return True
+        potionexplosion_render(g); return True
+    return False
+
+def potionexplosion_api_move(state, chat_id, user_id, body, replay=None):
+    g = potionexplosion_get(state, chat_id)
+    if not g:
+        return [], "no Potion Explosion game in that chat"
+    action = body.get("action"); ev = []
+    if action == "join":
+        if g["phase"] != "lobby":
+            return [], "already started"
+        if any(p["user_id"] == user_id for p in g["players"]):
+            return ev, None
+        if len(g["players"]) >= PE.MAX_PLAYERS:
+            return [], "Potion Explosion is 2-4 players (full)"
+        iu_name = (init_user(body.get("init_data", "")) or (None, "Player"))[1]
+        g["players"].append(PE.new_player(user_id, iu_name)); ev.append("joined")
+    elif action in ("npc", "join_npc"):
+        if g["phase"] != "lobby":
+            return [], "already started"
+        err = add_npc("potionexplosion", g)
+        if err:
+            return [], err
+        ev.append("npc joined")
+    elif action == "start":
+        if g["phase"] != "lobby":
+            return [], "already started"
+        err = PE.start_game(g)
+        if err:
+            return [], err
+        ev.append("started")
+    elif action in ("act", "move"):
+        actor = potionexplosion_actor_idx(g, user_id)
+        if actor is None:
+            return [], "not your turn"
+        choice = str(body.get("choice") or body.get("action_id") or "")
+        err = PE.apply_action(g, actor, choice)
+        if err:
+            return [], err
+    elif action == "rematch":
+        return rematch_game(state, "potionexplosion", chat_id, user_id)
+    else:
+        return [], "unknown action"
+    potionexplosion_render(g, ev, replay=replay, viewer_id=user_id); return ev, None
 
 
 FUGU_RULES = FG.RULES
@@ -9551,7 +9969,9 @@ RENDERERS = {"games": render, "regicide": rg_render, "odin": odin_render,
                    "agentavenue": agentavenue_render,
                    "solstis": solstis_render,
                    "coffeerush": coffeerush_render,
-                   "pointsalad": pointsalad_render}
+                   "pointsalad": pointsalad_render,
+                   "forestshuffle": forestshuffle_render,
+                   "potionexplosion": potionexplosion_render}
 
 RULES_BY_KEY = {"games": RULES + "\n\n" + REVENGE_RULES, "regicide": REGICIDE_RULES, "odin": ODIN_RULES,
                 "leaves": LEAVES_MODULE.rules(), "lsd": LSD_RULES, "spots": SPOTS_RULES,
@@ -9570,7 +9990,9 @@ RULES_BY_KEY = {"games": RULES + "\n\n" + REVENGE_RULES, "regicide": REGICIDE_RU
                     "agentavenue": AGENTAVENUE_RULES,
                     "solstis": SOLSTIS_RULES,
                     "coffeerush": COFFEERUSH_RULES,
-                    "pointsalad": POINTSALAD_RULES}
+                    "pointsalad": POINTSALAD_RULES,
+                    "forestshuffle": FORESTSHUFFLE_RULES,
+                    "potionexplosion": POTIONEXPLOSION_RULES}
 
 
 def guide_payload(key):
@@ -9614,6 +10036,8 @@ PLAYER_MAKERS = {
     "solstis": lambda u, n: SO.new_player(u, n),
     "coffeerush": lambda u, n: CR.new_player(u, n),
     "pointsalad": lambda u, n: PS.new_player(u, n),
+    "forestshuffle": lambda u, n: FS.new_player(u, n),
+    "potionexplosion": lambda u, n: PE.new_player(u, n),
 }
 
 GAME_MAKERS = {"games": G.new_game, "regicide": R.new_game, "odin": O.new_game,
@@ -9634,7 +10058,9 @@ GAME_MAKERS = {"games": G.new_game, "regicide": R.new_game, "odin": O.new_game,
                    "agentavenue": AA.new_game,
                    "solstis": SO.new_game,
                    "coffeerush": CR.new_game,
-                   "pointsalad": PS.new_game}
+                   "pointsalad": PS.new_game,
+                 "forestshuffle": FS.new_game,
+                 "potionexplosion": PE.new_game}
 
 
 def rematch_game(state, key, chat_id, uid):
@@ -9809,6 +10235,14 @@ def handle_command(state, msg):
         return
     if cmd.startswith("/pointsalad"):
         if handle_pointsalad(state, msg, cmd, text, uid, name):
+            return
+        return
+    if cmd.startswith("/forestshuffle"):
+        if handle_forestshuffle(state, msg, cmd, text, uid, name):
+            return
+        return
+    if cmd.startswith("/potionexplosion"):
+        if handle_potionexplosion(state, msg, cmd, text, uid, name):
             return
         return
     if cmd.startswith("/lodge"):
@@ -10932,6 +11366,86 @@ def handle_callback(state, cb):
         answer_cb(cb["id"], err or "Done")
         if not err:
             pointsalad_render(g)
+        return
+    if data.startswith("fo:"):
+        g = forestshuffle_get(state, chat_id)
+        if not g:
+            return answer_cb(cb["id"], "No Forest Shuffle game here.")
+        parts = data.split(":", 3)
+        action = parts[1] if len(parts) > 1 else ""
+        if action == "join":
+            if g["phase"] != "lobby": return answer_cb(cb["id"], "Already started.")
+            if any(p["user_id"] == uid for p in g["players"]): return answer_cb(cb["id"], "Already in.")
+            if len(g["players"]) >= FS.MAX_PLAYERS: return answer_cb(cb["id"], "Full.")
+            g["players"].append(FS.new_player(uid, cb["from"].get("first_name") or "Player"))
+            answer_cb(cb["id"], "Joined!"); forestshuffle_render(g); return
+        if action == "npc":
+            err = add_npc("forestshuffle", g)
+            answer_cb(cb["id"], err or "🤖 NPC joined")
+            if not err: forestshuffle_render(g)
+            return
+        if action == "rm":
+            if handle_remove_player(cb, g, "fo", forestshuffle_render):
+                return
+        if action == "start":
+            if g["phase"] != "lobby": return answer_cb(cb["id"], "Already started.")
+            err = FS.start_game(g)
+            if err: return answer_cb(cb["id"], err)
+            answer_cb(cb["id"], "Started!"); forestshuffle_render(g); return
+        if action == "rematch":
+            ev, err = rematch_game(state, "forestshuffle", chat_id, uid)
+            answer_cb(cb["id"], err or "Rematch!")
+            if not err: save_state(state)
+            return
+        actor = forestshuffle_actor_idx(g, uid)
+        if actor is None: return answer_cb(cb["id"], "Not your turn.")
+        if action == "act":
+            err = FS.apply_action(g, actor, parts[3] if len(parts) > 3 else "")
+        else:
+            return answer_cb(cb["id"], "Unknown button.")
+        answer_cb(cb["id"], err or "Done")
+        if not err:
+            forestshuffle_render(g)
+        return
+    if data.startswith("pe:"):
+        g = potionexplosion_get(state, chat_id)
+        if not g:
+            return answer_cb(cb["id"], "No Potion Explosion game here.")
+        parts = data.split(":", 3)
+        action = parts[1] if len(parts) > 1 else ""
+        if action == "join":
+            if g["phase"] != "lobby": return answer_cb(cb["id"], "Already started.")
+            if any(p["user_id"] == uid for p in g["players"]): return answer_cb(cb["id"], "Already in.")
+            if len(g["players"]) >= PE.MAX_PLAYERS: return answer_cb(cb["id"], "Full.")
+            g["players"].append(PE.new_player(uid, cb["from"].get("first_name") or "Player"))
+            answer_cb(cb["id"], "Joined!"); potionexplosion_render(g); return
+        if action == "npc":
+            err = add_npc("potionexplosion", g)
+            answer_cb(cb["id"], err or "🤖 NPC joined")
+            if not err: potionexplosion_render(g)
+            return
+        if action == "rm":
+            if handle_remove_player(cb, g, "pe", potionexplosion_render):
+                return
+        if action == "start":
+            if g["phase"] != "lobby": return answer_cb(cb["id"], "Already started.")
+            err = PE.start_game(g)
+            if err: return answer_cb(cb["id"], err)
+            answer_cb(cb["id"], "Started!"); potionexplosion_render(g); return
+        if action == "rematch":
+            ev, err = rematch_game(state, "potionexplosion", chat_id, uid)
+            answer_cb(cb["id"], err or "Rematch!")
+            if not err: save_state(state)
+            return
+        actor = potionexplosion_actor_idx(g, uid)
+        if actor is None: return answer_cb(cb["id"], "Not your turn.")
+        if action == "act":
+            err = PE.apply_action(g, actor, parts[3] if len(parts) > 3 else "")
+        else:
+            return answer_cb(cb["id"], "Unknown button.")
+        answer_cb(cb["id"], err or "Done")
+        if not err:
+            potionexplosion_render(g)
         return
     if data.startswith("fg:"):
         g = fugu_get(state, chat_id)
@@ -13139,6 +13653,46 @@ def start_web_server(state):
                     board = pointsalad_board_json(g, uid) if g else None
                 return self._send(200 if board else 404, {"ok": bool(board), "game": board})
 
+            if u.path == "/api/forestshuffle/mygames":
+                q = urllib.parse.parse_qs(u.query)
+                uid = verify_init_data(q.get("init_data", [""])[0])
+                if uid is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                with STATE_LOCK:
+                    games = [forestshuffle_board_json(g, uid) for g in state.get("forestshuffle", {}).values()
+                             if any(p["user_id"] == uid for p in g["players"])]
+                return self._send(200, {"ok": True, "games": games})
+            if u.path == "/api/forestshuffle/game":
+                q = urllib.parse.parse_qs(u.query)
+                uid = verify_init_data(q.get("init_data", [""])[0])
+                if uid is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                chat_id = q.get("chat_id", [""])[0]
+                with STATE_LOCK:
+                    g = forestshuffle_get(state, chat_id)
+                    board = forestshuffle_board_json(g, uid) if g else None
+                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+
+            if u.path == "/api/potionexplosion/mygames":
+                q = urllib.parse.parse_qs(u.query)
+                uid = verify_init_data(q.get("init_data", [""])[0])
+                if uid is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                with STATE_LOCK:
+                    games = [potionexplosion_board_json(g, uid) for g in state.get("potionexplosion", {}).values()
+                             if any(p["user_id"] == uid for p in g["players"])]
+                return self._send(200, {"ok": True, "games": games})
+            if u.path == "/api/potionexplosion/game":
+                q = urllib.parse.parse_qs(u.query)
+                uid = verify_init_data(q.get("init_data", [""])[0])
+                if uid is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                chat_id = q.get("chat_id", [""])[0]
+                with STATE_LOCK:
+                    g = potionexplosion_get(state, chat_id)
+                    board = potionexplosion_board_json(g, uid) if g else None
+                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+
             if u.path == "/api/lodge/mygames":
                 q = urllib.parse.parse_qs(u.query)
                 uid = verify_init_data(q.get("init_data", [""])[0])
@@ -14391,6 +14945,108 @@ def start_web_server(state):
                                                       replay=replay)
                     g = pointsalad_get(state, chat_id)
                     board = pointsalad_board_json(g, uid) if g else None
+                    save_state(state)
+                return self._send(200 if not err else 400,
+                                  _attach_replay({"ok": not err, "error": err,
+                                                  "events": events, "game": board},
+                                                 replay, board))
+
+            if path in ("/api/forestshuffle/create", "/api/forestshuffle/move"):
+                try:
+                    body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+                except Exception:
+                    return self._send(400, {"ok": False, "error": "bad json"})
+                iu = init_user(body.get("init_data", ""))
+                if iu is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                uid, name, start_param, chat_instance = iu
+                if path == "/api/forestshuffle/create":
+                    chat_id = None
+                    for cand in (start_param, str(body.get("chat_id") or ""), chat_instance):
+                        cand = str(cand)
+                        if cand.startswith("forestshuffle"):
+                            cand = cand[len("forestshuffle"):]
+                        try:
+                            chat_id = int(cand)
+                            break
+                        except (TypeError, ValueError):
+                            continue
+                    if not chat_id:
+                        return self._send(400, {"ok": False, "error": "open the Mini App from a chat (startapp link)"})
+                    with STATE_LOCK:
+                        g = forestshuffle_get(state, chat_id)
+                        if g and g["phase"] != "game_end":
+                            return self._send(200, {"ok": True, "game": forestshuffle_board_json(g, uid), "created": False})
+                        g = FS.new_game(chat_id, uid, name)
+                        g["chat_type"] = "supergroup" if chat_id < 0 else "private"
+                        state.setdefault("forestshuffle", {})[str(chat_id)] = g
+                        forestshuffle_render(g, [f"🌲 Forest Shuffle game created by {html.escape(name)} via Mini App!"])
+                        save_state(state)
+                        board = forestshuffle_board_json(g, uid)
+                    return self._send(200, {"ok": True, "game": board, "created": True})
+                chat_id = body.get("chat_id")
+                if not chat_id and str(start_param).startswith("forestshuffle"):
+                    try:
+                        chat_id = int(str(start_param)[len("forestshuffle"):])
+                    except ValueError:
+                        pass
+                replay = []
+                with STATE_LOCK:
+                    events, err = forestshuffle_api_move(state, chat_id, uid, body,
+                                                      replay=replay)
+                    g = forestshuffle_get(state, chat_id)
+                    board = forestshuffle_board_json(g, uid) if g else None
+                    save_state(state)
+                return self._send(200 if not err else 400,
+                                  _attach_replay({"ok": not err, "error": err,
+                                                  "events": events, "game": board},
+                                                 replay, board))
+
+            if path in ("/api/potionexplosion/create", "/api/potionexplosion/move"):
+                try:
+                    body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+                except Exception:
+                    return self._send(400, {"ok": False, "error": "bad json"})
+                iu = init_user(body.get("init_data", ""))
+                if iu is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                uid, name, start_param, chat_instance = iu
+                if path == "/api/potionexplosion/create":
+                    chat_id = None
+                    for cand in (start_param, str(body.get("chat_id") or ""), chat_instance):
+                        cand = str(cand)
+                        if cand.startswith("potionexplosion"):
+                            cand = cand[len("potionexplosion"):]
+                        try:
+                            chat_id = int(cand)
+                            break
+                        except (TypeError, ValueError):
+                            continue
+                    if not chat_id:
+                        return self._send(400, {"ok": False, "error": "open the Mini App from a chat (startapp link)"})
+                    with STATE_LOCK:
+                        g = potionexplosion_get(state, chat_id)
+                        if g and g["phase"] != "game_end":
+                            return self._send(200, {"ok": True, "game": potionexplosion_board_json(g, uid), "created": False})
+                        g = PE.new_game(chat_id, uid, name)
+                        g["chat_type"] = "supergroup" if chat_id < 0 else "private"
+                        state.setdefault("potionexplosion", {})[str(chat_id)] = g
+                        potionexplosion_render(g, [f"🧪 Potion Explosion game created by {html.escape(name)} via Mini App!"])
+                        save_state(state)
+                        board = potionexplosion_board_json(g, uid)
+                    return self._send(200, {"ok": True, "game": board, "created": True})
+                chat_id = body.get("chat_id")
+                if not chat_id and str(start_param).startswith("potionexplosion"):
+                    try:
+                        chat_id = int(str(start_param)[len("potionexplosion"):])
+                    except ValueError:
+                        pass
+                replay = []
+                with STATE_LOCK:
+                    events, err = potionexplosion_api_move(state, chat_id, uid, body,
+                                                      replay=replay)
+                    g = potionexplosion_get(state, chat_id)
+                    board = potionexplosion_board_json(g, uid) if g else None
                     save_state(state)
                 return self._send(200 if not err else 400,
                                   _attach_replay({"ok": not err, "error": err,

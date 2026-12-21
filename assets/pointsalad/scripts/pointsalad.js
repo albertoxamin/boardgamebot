@@ -6,6 +6,8 @@ const PS_ = {chat_id: null, init: '', board: null, timer: null,
 // (floor 300ms), keeping every action visible.
 const PS_REPLAY_MAX_MS = 7000;
 // FB-0307: AEG rulebook saved in assets.
+// FB-0316: tutorial Annalisa linked for the 🎥 How to play button.
+const PS_HOW_TO_PLAY_URL = 'https://www.youtube.com/watch?v=yi3wODxl8RM';
 const PS_RULEBOOK_URL =
   'https://github.com/albertoxamin/boardgamebot/blob/main/assets/pointsalad/rulebook.pdf';
 // BGA order: cabbage, carrot, lettuce, onion, pepper, tomato. The
@@ -246,6 +248,7 @@ function psRender() {
   if (b.phase === 'game_end' && !PS_.replaying)
     show('psRematch');
   else hide('psRematch');
+  show('psHowTo');
   show('psRulebook');
 }
 
@@ -356,6 +359,7 @@ function psWire() {
   on('psNpc', () => psMove('join_npc'));
   on('psStart', () => psMove('start'));
   on('psRematch', () => psMove('rematch'));
+  on('psHowTo', () => psOpen(PS_HOW_TO_PLAY_URL));
   on('psRulebook', () => psOpen(PS_RULEBOOK_URL));
   ['psMain', 'psPlayers', 'psActions'].forEach(id => {
     const el = document.getElementById(id);

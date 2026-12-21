@@ -877,6 +877,69 @@ board button = `?startapp=pointsalad<chat>` (private chats use
 `?app=pointsalad`). Engine: `pointsalad.py`; tests in
 `tests/pointsalad/test_pointsalad.py`.
 
+## Forest Shuffle (2-5 players)
+
+A digital adaptation of *Forest Shuffle* (Kosch, Lookout Games,
+2023) — draw 2 cards or play 1, paying its cost into the clearing;
+trees take forest dwellers on their four sides (split cards show
+one half), bonuses trigger when every payment card matches the
+tree symbol, and the third winter card ends the game. The 161-card
+deck (66 trees, 48 top/bottom and 44 left/right split cards, 3
+winter), species data and card/board art were extracted from the
+BGA table (965893393) into `assets/forestshuffle/`, the cover at
+`assets/shared/images/covers/forestshuffle.jpg`, BGA sources at
+`sources/forestshuffle/bga/`, and the rulebook is saved at
+`assets/forestshuffle/rulebook.pdf`.
+
+Rules notes: base game only (no Alpine/Woodland Edge); removal
+30/20/10/0 unseen for 2/3/4/5 players, winters in the bottom
+third, mulligan once with no tree, free face-down saplings, hare
+sharing / toad pairs, clearing wiped at 10+ at turn end, all
+species effects/bonuses and appendix scoring (butterfly/firefly/
+salamander/horse-chestnut sets, Violet Carpenter Bee adjustments,
+cave 1/card; ties go to most cave cards). Live scores are shown.
+
+Text commands: `/forestshuffle`, `/forestshuffle_join`,
+`/forestshuffle_join_npc`, `/forestshuffle_start`,
+`/forestshuffle_act <action_id>`, `/forestshuffle_rules`,
+`/forestshuffle_cancel` (creator) and `/forestshuffle_rematch`.
+Mini App: board button = `?startapp=forestshuffle<chat>` (private
+chats use `?app=forestshuffle`). Engine: `forestshuffle.py`;
+tests in `tests/forestshuffle/test_forestshuffle.py`.
+
+## Potion Explosion (2-4 players)
+
+A digital adaptation of *Potion Explosion* (Stefano Castelli,
+Andrea Crespi & Lorenzo Silva, Horrible Guild, 2015) — take a
+marble from the 5-track dispenser, chain explosions when matching
+colours collide, fill potion recipes, drink completed potions for
+their powers, and earn Skill tokens (3 of a kind / 5 different).
+The 64 potion tiles (8 kinds, 4 recipes each in 2 copies; 6 kinds
+per game), marbles and dispenser art were extracted from the BGA
+table (966616741) into `assets/potionexplosion/`, the cover at
+`assets/shared/images/covers/potionexplosion.jpg`, BGA sources at
+`sources/potionexplosion/bga/`, and the rulebook is saved at
+`assets/potionexplosion/rulebook.pdf`.
+
+Rules notes: snake-draft 2 starting potions from a face-up row of
+5; tracks are 9 high with the top marble not takeable; Little Help
+once per turn for -2 VP; pool holds 3; replacements are drawn at
+end of turn; Skill supply is players+2 and emptying it finishes
+the round; score = potion VP + 4/skill - 2/help, shared-win ties.
+Two recipes follow the BGA sprite where listings differ (Abyssal
+Draft 4 VP = 2 red + 2 blue; Sands of Time 4 VP = 1 red + 2 blue
++ 2 yellow).
+
+Text commands: `/potionexplosion`, `/potionexplosion_join`,
+`/potionexplosion_join_npc`, `/potionexplosion_start`,
+`/potionexplosion_act <action_id>`, `/potionexplosion_rules`,
+`/potionexplosion_cancel` (creator) and `/potionexplosion_rematch`.
+Mini App: board button = `?startapp=potionexplosion<chat>`
+(private chats use `?app=potionexplosion`). Engine:
+`potionexplosion.py`; tests in
+`tests/potionexplosion/test_potionexplosion.py`.
+
+
 ## Files
 
 - `game.py` – pure engine: deck, scoring, bust/Flip 7, actions, rounds.
@@ -896,6 +959,8 @@ board button = `?startapp=pointsalad<chat>` (private chats use
 - `solstis.py` – pure engine: tile capture, panorama, rainbows, spirits, fires and scoring.
 - `coffeerush.py` – pure engine: ingredient board, cups, order tabs, upgrades, Rush tokens and scoring.
 - `pointsalad.py` – pure engine: 108 double-sided cards, 3 piles + veggie market, flipping and scoring.
+- `forestshuffle.py` – pure engine: 161-card deck, trees/dwellers, effects/bonuses, appendix scoring.
+- `potionexplosion.py` – pure engine: marble dispenser/explosions, 64 potion tiles, powers, Skill tokens.
 - `yahtzee.py` – pure engine: dice, scorecard, turns, scoring.
 - `fliptoons.py` – pure engine: deck, grid, abilities, market, final flip.
 - `tornado.py` – pure engine: boats, decks, courses, ranks, movement, Grand Prix.
@@ -940,6 +1005,8 @@ board button = `?startapp=pointsalad<chat>` (private chats use
 - `tests/solstis/test_solstis.py` – Solstis engine tests: `python3 -m pytest tests/solstis/test_solstis.py`
 - `tests/coffeerush/test_coffeerush.py` – Coffee Rush engine tests: `python3 -m pytest tests/coffeerush/test_coffeerush.py`
 - `tests/pointsalad/test_pointsalad.py` – Point Salad engine tests: `python3 -m pytest tests/pointsalad/test_pointsalad.py`
+- `tests/forestshuffle/test_forestshuffle.py` – Forest Shuffle engine tests: `python3 -m pytest tests/forestshuffle/test_forestshuffle.py`
+- `tests/potionexplosion/test_potionexplosion.py` – Potion Explosion engine tests: `python3 -m pytest tests/potionexplosion/test_potionexplosion.py`
 - `assets/shared/flip7.html` – Mini App shell for all games (synced; one page, per-game view scripts)
 - `assets/yahtzee/scripts/yahtzee.js` – Yahtzee Mini App view (synced)
 - `assets/regicide/scripts/regicide.js` – Regicide Mini App view (synced, viewer-filtered hands)

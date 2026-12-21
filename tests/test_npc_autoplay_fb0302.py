@@ -52,6 +52,8 @@ RENDER_AUTOPLAY = {
     "solstis": "SO.autoplay_npcs(g)",
     "coffeerush": "CR.autoplay_npcs(g)",
     "pointsalad": "PS.autoplay_npcs(g)",
+    "forestshuffle": "FS.autoplay_npcs(g)",
+    "potionexplosion": "PE.autoplay_npcs(g)",
 }
 
 

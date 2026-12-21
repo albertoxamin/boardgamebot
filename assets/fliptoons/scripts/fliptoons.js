@@ -21,16 +21,16 @@ async function ftLoad(){
  // never from chat_instance (that is not a chat id and used to spawn a stray
  // lobby, leaving the Mini App stuck on "1/4" while the real game lived elsewhere).
  let pref=ftChatId(tg.start)||ftChatId(new URLSearchParams(location.search).get('app'));
- let r=await ftApi('/api/assets/fliptoons/images/fliptoons/mygames?init_data='+encodeURIComponent(tg.init));
+ let r=await ftApi('/api/fliptoons/mygames?init_data='+encodeURIComponent(tg.init));
  let mine=r.games||[];
  let cands=mine.slice().sort((a,b)=>((a.phase==='game_end')-(b.phase==='game_end')) ||
    ((b.players?b.players.length:0)-(a.players?a.players.length:0)));
  let pick=cands.find(g=>g.chat_id===pref)||cands[0];
  if(pick){ftSelect(pick.chat_id);return;}
  if(!pref){board.innerHTML='<div class="table lobby-note">No Fliptoons game for you yet — send /fliptoons in a chat, then open its Mini App link.</div>';return;}
- let spec=await ftApi('/api/assets/fliptoons/images/fliptoons/game?chat_id='+encodeURIComponent(pref)+'&init_data='+encodeURIComponent(tg.init));
+ let spec=await ftApi('/api/fliptoons/game?chat_id='+encodeURIComponent(pref)+'&init_data='+encodeURIComponent(tg.init));
  if(spec.ok&&spec.game){ftSelect(pref);return;}
- let cr=await ftApi('/api/assets/fliptoons/images/fliptoons/create',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({init_data:tg.init,chat_id:pref})});
+ let cr=await ftApi('/api/fliptoons/create',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({init_data:tg.init,chat_id:pref})});
  if(cr.game){ftSelect(cr.game.chat_id);return;}
  FLP.err=cr.error||'could not create the game';
  board.innerHTML='<div class="table lobby-note">⛔ '+escapeHtml(FLP.err)+'</div>';
@@ -38,13 +38,13 @@ async function ftLoad(){
 async function ftSelect(chat_id){FLP.chat_id=chat_id; FLP.err=''; await ftRefresh();
  if(FLP.timer)clearInterval(FLP.timer); FLP.timer=setInterval(ftRefresh,3000);}
 async function ftRefresh(){ if(!FLP.chat_id||FLP.replaying)return; // poll must not stomp a replay
- let r=await ftApi('/api/assets/fliptoons/images/fliptoons/game?chat_id='+encodeURIComponent(FLP.chat_id)+'&init_data='+encodeURIComponent(FLP.init));
+ let r=await ftApi('/api/fliptoons/game?chat_id='+encodeURIComponent(FLP.chat_id)+'&init_data='+encodeURIComponent(FLP.init));
  if(r.ok){FLP.board=r.game; FLP.err=''; ftRender();}
  else if(FLP.board){FLP.err=r.error||'game not found'; ftRender();}}
 async function ftMove(action,extra){
  if(FLP.replaying)return; // input locked while the NPC turn ticks through
  let body=Object.assign({chat_id:FLP.chat_id,action:action,init_data:FLP.init},extra||{});
- let r=await ftApi('/api/assets/fliptoons/images/fliptoons/move',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+ let r=await ftApi('/api/fliptoons/move',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
  FLP.err=r.error||'';
  if(r.error){if(r.events)r.events.forEach(e=>ftLog(e)); ftLog('⛔ '+r.error);}
  else if(r.game&&r.npc_replay&&r.npc_replay.length>2){

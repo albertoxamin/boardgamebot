@@ -1477,6 +1477,7 @@ h1.azmyturn{color:#4ade80}
    tcRematch/tcHowTo/tcRulebook buttons. All classes tc* only.
    BGA sheets 11x4 (cards/tasks), sprites 11x3. */
 .tcboard{background:linear-gradient(rgba(5,10,30,.88),rgba(5,10,30,.88)),url(/assets/thecrew/images/thecrew-bg.webp) center/cover;border:1px solid #35507a;border-radius:12px;padding:8px;color:#eaf2ff;display:flex;flex-direction:column;gap:6px}
+.tcboard.hidden{display:none}
 .tc-end{background:#1d4d2e;border:1px solid #7fb069;border-radius:10px;padding:8px;text-align:center}
 .tc-end-fail{background:#5d1d1d;border-color:#b06969}
 .tc-mission{font-weight:700;font-size:14px}
@@ -1696,6 +1697,253 @@ h1.azmyturn{color:#4ade80}
 .ra-note,.ra-hint{font-size:13px;font-weight:600}
 .ra-scrolls{text-align:center;font-size:12px;margin-top:4px}
 .raactions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.ssboard.hidden{display:none}
+.ssboard{background:linear-gradient(rgba(224,242,254,.92),rgba(224,242,254,.92)),url(/assets/seasaltpaper/images/seasaltpaper-bg.webp);border:1px solid #0369a1;border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px;color:#082f49}
+.ssturn{font-size:18px;font-weight:700}
+.ssturn:empty{display:none}
+.ss-end{background:#075985;border:1px solid #38bdf8;border-radius:10px;padding:10px 12px;text-align:center;color:#f0f9ff}
+.ss-end b{font-size:20px}
+.ss-end-line{font-size:13px;font-weight:700;margin-top:3px}
+.ssmain,.ssplayers,.ssactions{width:100%}
+.ss-centre,.ss-hand,.ss-played{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
+.ss-card{width:64px;aspect-ratio:149/208;background-repeat:no-repeat;border-radius:7px;border:1px solid #0006;box-shadow:1px 2px 5px #0007;position:relative;flex:none;box-sizing:border-box;transition:transform .15s}
+.ss-base{background-image:url(/assets/seasaltpaper/images/seasaltpaper-cards.webp);background-size:1000% 600%}
+.ss-salt{background-image:url(/assets/seasaltpaper/images/seasaltpaper-cards-salt.webp);background-size:800% 100%}
+.ss-back{background-image:url(/assets/seasaltpaper/images/seasaltpaper-back.webp);background-size:100% 100%}
+.ss-card-sm{width:44px}
+.ss-empty{background:#ffffff55;box-shadow:none}
+.ss-event{width:208px;max-width:100%;aspect-ratio:208/149;background-image:url(/assets/seasaltpaper/images/seasaltpaper-events.webp);background-size:100% 1200%;background-repeat:no-repeat;border-radius:8px;border:1px solid #0006;box-shadow:1px 2px 5px #0007;position:relative;margin:0 auto}
+.ss-event-sm{width:150px;margin:4px 0}
+.ss-event-name{position:absolute;left:4px;bottom:4px;background:#082f49cc;color:#fff;border-radius:999px;padding:2px 8px;font-size:11px;font-weight:800}
+.ss-group{display:inline-flex;gap:2px;padding:3px;border-radius:9px;background:#ffffff66}
+.ss-card.ss-target,.ss-event.ss-target,.ss-group.ss-target{box-shadow:0 0 0 3px #f59e0b,1px 2px 5px #0007}
+.ss-card.ss-selected{transform:translateY(-8px) scale(1.06);box-shadow:0 0 0 4px #0284c7,0 8px 14px #0008;z-index:2}
+.ss-clickable{cursor:pointer}
+.ss-clickable:hover{filter:brightness(1.1)}
+.ss-badge{position:absolute;right:-6px;top:-8px;background:#082f49;color:#fff;border:2px solid #fff;border-radius:999px;min-height:20px;padding:0 5px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;box-shadow:0 2px 5px #0008;z-index:3}
+.ssplayers{display:flex;flex-direction:column;gap:8px}
+.ss-player{background:#ffffff88;border:1px solid #0369a1;border-radius:8px;padding:8px;font-size:12px}
+.ss-player.ss-current{border-color:#f59e0b;box-shadow:0 0 0 2px #f59e0b inset}
+.ss-phead{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px}
+.ss-target-head{box-shadow:0 0 0 3px #f59e0b;border-radius:8px;padding:4px}
+.ss-pill{background:#e0f2fe;border:1px solid #0369a1;border-radius:999px;padding:2px 8px;display:inline-flex;align-items:center;gap:3px;font-weight:700}
+.ss-toggle{display:block;width:100%;margin:6px 0;padding:12px;font-size:16px;font-weight:700;border-radius:10px;border:2px solid #0369a1;background:#ffffff88;color:inherit}
+.ss-toggle.ss-on{background:#075985;border-color:#38bdf8;color:#fff}
+.ss-note,.ss-hint{font-size:13px;font-weight:600;text-align:center}
+.ss-left{opacity:.75}
+.ss-breakdown{font-size:12px;font-weight:600;text-align:center;margin-top:4px}
+.ssactions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+/* Reforest (FB-0327). Root div reforest.rfboard with rfTurn,
+   rfMain, rfPlayers, rfActions, rfLog and rfJoin/rfNpc/rfStart/
+   rfRematch/rfHowTo/rfRulebook buttons. All classes rf-* only. */
+.rfboard{background:linear-gradient(180deg,#22452b,#16281b);border-radius:12px;padding:6px;color:#eef5e9}
+.rf-end{background:#2e5d33;border:1px solid #7fb069;border-radius:10px;padding:8px;text-align:center;margin-bottom:6px}
+.rf-end-line{font-size:14px}
+.rf-top{display:flex;flex-direction:column;gap:6px}
+.rf-goals,.rf-nursery,.rf-visitors{display:flex;flex-wrap:wrap;gap:5px;align-items:flex-start}
+.rf-none{opacity:.65;font-size:13px}
+.rf-round{font-size:13px;font-weight:700;padding:4px}
+.rf-card{position:relative;background-repeat:no-repeat;border-radius:6px;box-shadow:0 1px 4px rgba(0,0,0,.55);flex:none;overflow:hidden}
+.rf-sz-goal,.rf-sz-nursery{width:54px;height:76px}
+.rf-sz-region{width:54px;height:76px}
+.rf-sz-hand{width:66px;height:93px}
+.rf-sz-visitor{width:46px;height:65px}
+.rf-empty{background:rgba(255,255,255,.08);border:2px dashed rgba(255,255,255,.35);box-shadow:none}
+.rf-badge{position:absolute;right:2px;bottom:2px;background:rgba(0,0,0,.72);color:#fff;border-radius:8px;padding:0 5px;font-size:11px;line-height:16px;pointer-events:none;z-index:3}
+.rf-effect{position:absolute;left:3%;right:3%;bottom:16%;background:rgba(255,255,248,.88);color:#24351c;border-radius:3px;padding:1px 2px;font-size:6.5px;line-height:1.15;pointer-events:none}
+.rf-effect-played{border-left:3px solid #e5e5e5}.rf-effect-passive{border-left:3px solid #4caf50}
+.rf-effect-reaction{border-left:3px solid #e88bb0}.rf-effect-gather{border-left:3px solid #4a90d9}
+.rf-effect-covered{border-left:3px solid #8b5a2b}.rf-effect-scoring{border-left:3px solid #f2c230}
+.rf-visitor-name{position:absolute;left:2%;right:2%;bottom:22%;background:rgba(255,255,248,.88);color:#24351c;border-radius:3px;font-size:7px;font-weight:700;line-height:1.1;padding:1px 2px;pointer-events:none}
+.rf-visitor-goal{position:absolute;left:2%;right:2%;bottom:3%;background:rgba(0,0,0,.68);color:#fff;border-radius:3px;font-size:6.5px;line-height:1.1;padding:1px 2px;pointer-events:none}
+.rf-clickable{cursor:pointer}.rf-clickable:active{transform:scale(.96)}
+.rf-target{outline:2px solid #ffd166;outline-offset:1px}
+.rf-selected{outline:3px solid #7fb069;outline-offset:1px;transform:translateY(-4px)}
+.rf-dim{filter:grayscale(70%);opacity:.55}
+.rf-understory{filter:brightness(.82)}
+.rf-player{background:rgba(255,255,255,.06);border-radius:10px;padding:5px 6px;margin-top:6px}
+.rf-current{outline:2px solid #ffd166}
+.rf-phead{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:14px}
+.rf-pill{background:rgba(0,0,0,.35);border-radius:9px;padding:1px 7px;font-size:12px}
+.rf-region{display:flex;flex-direction:column;gap:4px;margin-top:4px}
+.rf-row{display:flex;gap:6px;align-items:flex-start;justify-content:center}
+.rf-rowlabel{font-size:15px;padding-top:26px;width:22px;text-align:center}
+.rf-space{position:relative;width:54px;flex:none}
+.rf-stackcard{position:absolute;left:0}
+.rf-ghost{position:absolute;inset:0;height:76px;border:2px dashed #ffd166;border-radius:6px;color:#ffd166;display:flex;align-items:center;justify-content:center;font-size:20px;background:rgba(255,209,102,.16);cursor:pointer}
+.rf-hand{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+.rf-handcard{width:66px}
+.rf-handname{font-size:9.5px;line-height:1.15;text-align:center;opacity:.92;margin-top:2px;min-height:22px}
+.rf-hint{font-size:13.5px;margin:6px 2px 4px}
+.rf-actbtn{background:#2e5d33;color:#fff;border:1px solid #7fb069;border-radius:9px;padding:7px 10px;margin:3px 4px 3px 0;font-size:13.5px;cursor:pointer}
+.rf-actbtn:disabled{opacity:.45;cursor:default}
+#rfLog{font-size:12px;opacity:.85;white-space:pre-wrap;margin-top:4px}
+/* Parks 2nd edition (FB-0331).
+   Root div parks.pkboard with pkTurn/pkMain/pkPlayers/pkActions/
+   pkLog containers and pkJoin/pkNpc/pkStart/pkRematch/pkHowTo/
+   pkRulebook buttons.  All classes pk* only. */
+.pkboard{background:linear-gradient(180deg,#20351f,#152416);border-radius:12px;padding:6px;color:#f2f5e9}
+.pk-end{background:#2e5d33;border:1px solid #a3c585;border-radius:10px;padding:8px;text-align:center;margin-bottom:6px}
+.pk-end-line{font-size:14px}
+.pk-season{font-size:13px;font-weight:700;margin:2px 2px 6px}
+.pk-hikersel{display:flex;gap:6px;margin-bottom:6px}
+.pk-hikerbtn{background:#2e5d33;color:#fff;border:1px solid #a3c585;border-radius:999px;padding:6px 12px;font-size:13px;cursor:pointer}
+.pk-hikerbtn.pk-on{background:#d9a441;color:#231a05;border-color:#ffe1a8;font-weight:700}
+.pk-hikerbtn:disabled{opacity:.45;cursor:default}
+.pk-trail{display:flex;flex-wrap:wrap;gap:4px;background:url(/assets/parks/images/parks-board.webp) center/cover;border-radius:10px;padding:6px}
+.pk-site,.pk-trailhead,.pk-trailend{background:rgba(12,26,14,.78);border-radius:8px;padding:4px 3px;width:64px;min-height:86px;text-align:center;box-sizing:border-box}
+.pk-trailend{width:104px}
+.pk-siteart{width:54px;height:37px;margin:0 auto;background-image:url(/assets/parks/images/parks-sites.webp);background-size:300% 300%;background-repeat:no-repeat;border-radius:5px}
+.pk-siteicon{font-size:26px;line-height:37px}
+.pk-sitelabel{font-size:10.5px;line-height:1.15;margin-top:2px}
+.pk-sitemarks{font-size:13px;min-height:16px}
+.pk-hikers{font-size:14px;line-height:1.1}
+.pk-target{outline:2px solid #ffd166;outline-offset:1px}
+.pk-clickable{cursor:pointer}
+.pk-clickable:active{transform:scale(.96)}
+.pk-endbtn{display:block;width:100%;background:#2e5d33;color:#fff;border:1px solid #a3c585;border-radius:8px;padding:5px 4px;margin:3px 0;font-size:12.5px;cursor:pointer}
+.pk-endbtn:disabled{opacity:.5;cursor:default}
+.pk-endbtn.pk-target{outline:2px solid #ffd166}
+.pk-campsite{width:210px;aspect-ratio:701/127;margin:6px auto 0;background-image:url(/assets/parks/images/parks-campsites.webp);background-size:100% 800%;background-repeat:no-repeat;border-radius:8px}
+.pk-market{margin-top:6px}
+.pk-market-row{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin-top:5px}
+.pk-mlabel{font-size:13px;font-weight:700;width:100%}
+.pk-card{position:relative;background-repeat:no-repeat;border-radius:6px;box-shadow:0 1px 4px rgba(0,0,0,.55);flex:none}
+.pk-park{width:82px;aspect-ratio:273/470;background-image:url(/assets/parks/images/parks-parkCards.webp);background-size:1100% 600%}
+.pk-gear{width:76px;aspect-ratio:194/293;background-image:url(/assets/parks/images/parks-gearCards.webp);background-size:1000% 400%}
+.pk-passion{width:76px;aspect-ratio:293/390;background-image:url(/assets/parks/images/parks-passionCards.webp);background-size:1000% 100%}
+.pk-card-sm{width:46px}
+.pk-card.pk-empty{background-image:none;background:rgba(255,255,255,.08);border:2px dashed rgba(255,255,255,.35);box-shadow:none}
+.pk-reserved{outline:2px solid #d9a441}
+.pk-passion-done{outline:3px solid #7fb069}
+.pk-badge{position:absolute;right:2px;bottom:2px;background:rgba(0,0,0,.72);color:#fff;border-radius:8px;padding:0 5px;font-size:11px;line-height:16px;pointer-events:none}
+.pk-canteen{background:rgba(255,255,255,.1);border:1px solid #a3c585;border-radius:8px;padding:8px 10px;font-size:14px}
+.pk-canteen.pk-empty{opacity:.4}
+.pk-player{background:rgba(255,255,255,.06);border-radius:10px;padding:5px 6px;margin-top:6px}
+.pk-current{outline:2px solid #ffd166}
+.pk-phead{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:14px}
+.pk-pill{background:rgba(0,0,0,.35);border-radius:9px;padding:1px 7px;font-size:12px}
+.pk-res{display:flex;gap:8px;font-size:14px;margin-top:2px}
+.pk-pcards{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.pk-canteens{font-size:12.5px;opacity:.92;margin-top:3px}
+.pk-lobby p{font-size:14px;margin:6px 2px}
+.pk-toggle{display:block;width:100%;text-align:left;background:#2e5d33;color:#fff;border:1px solid #a3c585;border-radius:9px;padding:8px 10px;margin:4px 0;font-size:13.5px;cursor:pointer}
+.pk-toggle.pk-on{background:#d9a441;color:#231a05;font-weight:700}
+.pk-hint{font-size:13.5px;margin:6px 2px 4px}
+.pk-actions-row{display:flex;flex-wrap:wrap;gap:4px}
+.pk-actbtn{background:#2e5d33;color:#fff;border:1px solid #a3c585;border-radius:9px;padding:7px 10px;margin:3px 4px 3px 0;font-size:13.5px;cursor:pointer}
+.pk-actbtn:disabled{opacity:.45;cursor:default}
+#pkLog{font-size:12px;opacity:.85;white-space:pre-wrap;margin-top:4px}
+@media (prefers-reduced-motion:reduce){.pk-clickable{transition:none!important}}
+@media (max-width:600px){.pk-park{width:70px}.pk-gear,.pk-passion{width:64px}.pk-card-sm{width:40px}.pk-site,.pk-trailhead{width:58px}}
+/* Citadels Duel (FB-0333) - paste into flip7.html <style>.
+   Root div citadelsduel.cdboard with cdTurn, cdMain,
+   cdActions, cdLog and cdJoin/cdNpc/cdStart/cdRematch/
+   cdHowTo/cdRulebook buttons.  All classes cd* only. */
+.cdboard{background:linear-gradient(180deg,#2b2440,#171226);border-radius:12px;padding:6px;color:#f3eefc}
+.cd-end{background:#4a3566;border:1px solid #b79ced;border-radius:10px;padding:8px;text-align:center;margin-bottom:6px}
+.cd-players{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px}
+.cd-pill{background:rgba(0,0,0,.35);border-radius:9px;padding:2px 8px;font-size:12.5px}
+.cd-turn{outline:2px solid #ffd166}
+.cd-city{display:grid;gap:3px;max-width:420px;margin:0 auto}
+.cd-cell{position:relative;aspect-ratio:1}
+.cd-tile{position:relative;background-repeat:no-repeat;border-radius:6px;box-shadow:0 1px 4px rgba(0,0,0,.55);width:100%;height:100%}
+.cd-sz-row{width:62px;height:62px;flex:none}
+.cd-emptytile{background:rgba(255,255,255,.10);box-shadow:none}
+.cd-empty{background:rgba(255,255,255,.04);border-radius:6px}
+.cd-ghost{display:flex;align-items:center;justify-content:center;border:2px dashed #ffd166;border-radius:6px;color:#ffd166;font-size:20px;background:rgba(255,209,102,.10)}
+.cd-badge{position:absolute;right:2px;bottom:2px;background:rgba(0,0,0,.72);color:#fff;border-radius:8px;padding:0 5px;font-size:11px;line-height:16px;pointer-events:none;z-index:3}
+.cd-guard{position:absolute;right:-2px;top:-4px;width:34%;height:34%;background-size:contain;background-repeat:no-repeat;pointer-events:none;z-index:4;filter:drop-shadow(0 1px 2px #000)}
+.cd-row{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:4px}
+.cd-rowlab{font-size:12px;opacity:.85;margin:6px 2px 3px}
+.cd-char{position:relative;background-repeat:no-repeat;border-radius:6px;box-shadow:0 1px 4px rgba(0,0,0,.55);width:62px;height:87px;flex:none}
+.cd-sz-small{width:44px;height:62px}
+.cd-clickable{cursor:pointer}
+.cd-clickable:active{transform:scale(.96)}
+.cd-target{outline:2px solid #ffd166;outline-offset:1px}
+.cd-selected{outline:3px solid #7fb069;outline-offset:1px;transform:translateY(-4px)}
+.cd-dim{filter:grayscale(70%);opacity:.55}
+.cd-hint{font-size:13.5px;margin:6px 2px 4px}
+.cd-actbtn{background:#4a3566;color:#fff;border:1px solid #b79ced;border-radius:9px;padding:7px 10px;margin:3px 4px 3px 0;font-size:13.5px;cursor:pointer}
+.cd-actbtn:disabled{opacity:.45;cursor:default}
+#cdLog{font-size:12px;opacity:.85;white-space:pre-wrap;margin-top:4px}
+@media (prefers-reduced-motion:reduce){.cd-tile,.cd-char{transition:none!important}}
+/* Love Letter (FB-0335) - paste into flip7.html <style>.
+   Root div loveletter.llboard with llTurn, llMain, llPlayers,
+   llActions, llLog and llJoin/llNpc/llStart/llRematch/
+   llHowTo/llRulebook buttons.  All classes ll* only. */
+.llboard{background:linear-gradient(180deg,#4a1f2e,#2e1220);border-radius:12px;padding:6px;color:#f7ead9}
+.ll-end{background:#6d2438;border:1px solid #e8b4c4;border-radius:10px;padding:8px;text-align:center;margin-bottom:6px}
+.ll-end-line{font-size:14px}
+.ll-centre{background:url(/assets/loveletter/images/loveletter-bg.webp) center/cover;border-radius:10px;padding:6px}
+.ll-row{display:flex;gap:6px;align-items:center;margin-bottom:4px}
+.ll-centre-note{font-size:13px;background:rgba(0,0,0,.45);border-radius:8px;padding:4px 8px}
+.ll-reveal,.ll-peek{font-size:13px;background:rgba(0,0,0,.45);border-radius:8px;padding:4px 8px;margin-bottom:4px;display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+.ll-ref{display:flex;gap:3px;flex-wrap:wrap;background:rgba(0,0,0,.35);border-radius:8px;padding:4px}
+.ll-refcell{position:relative;display:inline-block}
+.ll-refcount{position:absolute;right:1px;bottom:1px;background:rgba(0,0,0,.72);color:#fff;border-radius:7px;padding:0 4px;font-size:10.5px;line-height:15px;pointer-events:none}
+.ll-card{position:relative;background-repeat:no-repeat;border-radius:6px;box-shadow:0 1px 4px rgba(0,0,0,.55);flex:none;overflow:hidden}
+.ll-sz-deck{width:44px;height:60px}
+.ll-sz-ref{width:34px;height:46px}
+.ll-sz-hand{width:82px;height:112px}
+.ll-sz-discard{width:38px;height:52px}
+.ll-sz-peek{width:30px;height:41px}
+.ll-badge{position:absolute;right:2px;bottom:2px;background:rgba(0,0,0,.72);color:#fff;border-radius:8px;padding:0 5px;font-size:11px;line-height:16px;pointer-events:none}
+.ll-clickable{cursor:pointer}
+.ll-clickable:active{transform:scale(.96)}
+.ll-target{outline:3px solid #ffd166;outline-offset:1px}
+.ll-target-seat{outline:2px solid #ffd166;outline-offset:-2px}
+.ll-kept{outline:3px solid #7fb069;outline-offset:1px}
+.ll-dim{filter:grayscale(70%);opacity:.55}
+.ll-player{background:rgba(255,255,255,.06);border-radius:10px;padding:5px 6px;margin-top:6px}
+.ll-current{outline:2px solid #ffd166}
+.ll-out{filter:grayscale(80%);opacity:.6}
+.ll-phead{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:14px}
+.ll-pill{background:rgba(0,0,0,.35);border-radius:9px;padding:1px 7px;font-size:12px}
+.ll-discards{display:flex;gap:3px;flex-wrap:wrap;margin-top:4px}
+.ll-hand{display:flex;gap:6px;margin-top:6px}
+.ll-hint{font-size:13.5px;margin:6px 2px 4px}
+#llLog{font-size:12px;opacity:.85;white-space:pre-wrap;margin-top:4px}
+@media (max-width:600px){.ll-sz-hand{width:72px;height:98px}.ll-sz-ref{width:30px;height:41px}}
+@media (prefers-reduced-motion:reduce){.ll-card{transition:none!important}}
+/* Pixies (FB-0338) - paste into flip7.html <style>.
+   Root div pixies.pxboard with pxTurn, pxMain, pxPlayers,
+   pxActions, pxLog and pxJoin/pxNpc/pxFlower/pxGiants/pxStart/
+   pxRematch/pxHowTo/pxRulebook buttons.  All classes px* only. */
+.pxboard{background:linear-gradient(180deg,#2c4a2e,#1a2f1c);border-radius:12px;padding:6px;color:#f2f7ec}
+.px-end{background:#3d6b35;border:1px solid #a8d08d;border-radius:10px;padding:8px;text-align:center;margin-bottom:6px}
+.px-end-line{font-size:14px}
+.px-final{background:rgba(255,209,102,.18);border:1px solid #ffd166;border-radius:10px;padding:6px;text-align:center;margin-bottom:6px;font-size:13.5px}
+.px-display{display:flex;gap:5px;flex-wrap:wrap;justify-content:center;background:rgba(0,0,0,.3);border-radius:10px;padding:7px}
+.px-keep{display:flex;gap:8px;align-items:center;justify-content:center;margin-top:6px;font-size:13.5px}
+.px-card{position:relative;background-repeat:no-repeat;border-radius:6px;box-shadow:0 1px 4px rgba(0,0,0,.55);flex:none}
+.px-sz-display{width:62px;height:87px}
+.px-sz-grid{width:54px;height:75px}
+.px-back{background-size:cover}
+.px-under{position:absolute;left:-5px;top:5px;opacity:.85}
+.px-badge{position:absolute;right:2px;bottom:2px;background:rgba(0,0,0,.72);color:#fff;border-radius:8px;padding:0 5px;font-size:11px;line-height:16px;pointer-events:none;z-index:3}
+.px-validated{position:absolute;right:1px;top:1px;background:#3d6b35;color:#fff;border-radius:50%;width:16px;height:16px;font-size:11px;line-height:16px;text-align:center;z-index:3;pointer-events:none}
+.px-empty{background:rgba(255,255,255,.1);box-shadow:none;display:flex;align-items:center;justify-content:center;font-size:20px;color:rgba(255,255,255,.55)}
+.px-ghost{opacity:.55;outline:2px dashed #ffd166;outline-offset:-2px}
+.px-giant-col{clip-path:polygon(0 0,100% 0,100% 82%,50% 100%,0 82%)}
+.px-giant-row{clip-path:polygon(0 0,82% 0,100% 50%,82% 100%,0 100%)}
+.px-giant-empty{font-size:15px}
+.px-clickable{cursor:pointer}
+.px-clickable:active{transform:scale(.96)}
+.px-target{outline:2px solid #ffd166;outline-offset:1px}
+.px-selected{outline:3px solid #a8d08d;outline-offset:1px;transform:translateY(-4px)}
+.px-player{background:rgba(255,255,255,.06);border-radius:10px;padding:5px 6px;margin-top:6px}
+.px-current{outline:2px solid #ffd166}
+.px-phead{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:14px}
+.px-pill{background:rgba(0,0,0,.35);border-radius:9px;padding:1px 7px;font-size:12px}
+.px-grid{display:grid;grid-template-columns:repeat(3,54px);gap:7px;justify-content:center;margin-top:6px}
+.px-grid-giants{grid-template-columns:repeat(4,54px)}
+.px-slot{position:relative;width:54px;height:75px}
+.px-corner{visibility:hidden}
+.px-hint{font-size:13.5px;margin:6px 2px 4px}
+#pxLog{font-size:12px;opacity:.85;white-space:pre-wrap;margin-top:4px}
+@media (max-width:600px){.px-sz-display{width:54px;height:75px}.px-sz-grid{width:46px;height:64px}.px-grid{grid-template-columns:repeat(3,46px)}.px-grid-giants{grid-template-columns:repeat(4,46px)}.px-slot{width:46px;height:64px}}
+@media (prefers-reduced-motion:reduce){.px-card{transition:none!important}}
 </style></head><body>
 <h1>🎴 Flip 7</h1>
 <button id="guideBtn" class="guide-btn hidden" type="button" aria-label="How to play">?</button>
@@ -2140,6 +2388,101 @@ h1.azmyturn{color:#4ade80}
   <button class="primary hidden" id="raRulebookPea">📖 Perlae Imperii rulebook</button>
   <div class="log" id="raLog"></div>
 </div>
+<div id="seasaltpaper" class="hidden ssboard">
+  <div id="ssTurn" class="ssturn"></div>
+  <div id="ssMain" class="ssmain"></div>
+  <div id="ssPlayers" class="ssplayers"></div>
+  <div id="ssActions" class="ssactions"></div>
+  <button class="primary hidden" id="ssJoin">🙋 Join Sea Salt and Paper</button>
+  <button class="primary hidden" id="ssNpc">🤖 Add NPC</button>
+  <button class="primary hidden" id="ssStart">🎮 Start game</button>
+  <button class="primary hidden" id="ssRematch">🔄 Rematch!</button>
+  <button class="primary hidden" id="ssHowTo">🎥 How to play</button>
+  <button class="primary hidden" id="ssRulebook">📖 Rulebook</button>
+  <button class="primary hidden" id="ssRulebookSalt">📖 Extra Salt rulebook</button>
+  <button class="primary hidden" id="ssRulebookPepper">📖 Extra Pepper rulebook</button>
+  <div class="log" id="ssLog"></div>
+</div>
+<div id="reforest" class="hidden rfboard">
+  <div id="rfTurn" class="rfturn"></div>
+  <div id="rfMain" class="rfmain"></div>
+  <div id="rfPlayers" class="rfplayers"></div>
+  <div id="rfActions" class="rfactions"></div>
+  <button class="primary hidden" id="rfJoin">🙋 Join Reforest</button>
+  <button class="primary hidden" id="rfNpc">🤖 Add NPC</button>
+  <button class="primary hidden" id="rfStart">🎮 Start game</button>
+  <button class="primary hidden" id="rfRematch">🔄 Rematch!</button>
+  <button class="primary hidden" id="rfHowTo">🎥 How to play</button>
+  <button class="primary hidden" id="rfRulebook">📖 Rulebook</button>
+  <div class="log" id="rfLog"></div>
+</div>
+<div id="harmonies" class="hidden hmboard">
+  <div id="hmTurn" class="hmturn"></div>
+  <div id="hmMain" class="hmmain"></div>
+  <div id="hmPlayers" class="hmplayers"></div>
+  <div id="hmActions" class="hmactions"></div>
+  <button class="primary hidden" id="hmJoin">🙋 Join Harmonies</button>
+  <button class="primary hidden" id="hmNpc">🤖 Add NPC</button>
+  <button class="primary hidden" id="hmStart">🎮 Start game</button>
+  <button class="primary hidden" id="hmRematch">🔄 Rematch!</button>
+  <button class="primary hidden" id="hmHowTo">🎥 How to play - Base Game</button>
+  <button class="primary hidden" id="hmHowToCrescendo">🎥 How to play - Crescendo Expansion</button>
+  <button class="primary hidden" id="hmRulebook">📖 Rulebook</button>
+  <div class="log" id="hmLog"></div>
+</div>
+<div id="parks" class="hidden pkboard">
+  <div id="pkTurn" class="pkturn"></div>
+  <div id="pkMain" class="pkmain"></div>
+  <div id="pkPlayers" class="pkplayers"></div>
+  <div id="pkActions" class="pkactions"></div>
+  <button class="primary hidden" id="pkJoin">🙋 Join Parks</button>
+  <button class="primary hidden" id="pkNpc">🤖 Add NPC</button>
+  <button class="primary hidden" id="pkStart">🎮 Start game</button>
+  <button class="primary hidden" id="pkRematch">🔄 Rematch!</button>
+  <button class="primary hidden" id="pkHowTo">🎥 How to play</button>
+  <button class="primary hidden" id="pkRulebook">📖 Rulebook</button>
+  <div class="log" id="pkLog"></div>
+</div>
+<div id="citadelsduel" class="hidden cdboard">
+  <div id="cdTurn" class="cdturn"></div>
+  <div id="cdMain" class="cdmain"></div>
+  <div id="cdActions" class="cdactions"></div>
+  <button class="primary hidden" id="cdJoin">🙋 Join Citadels Duel</button>
+  <button class="primary hidden" id="cdNpc">🤖 Add NPC</button>
+  <button class="primary hidden" id="cdStart">🎮 Start game</button>
+  <button class="primary hidden" id="cdRematch">🔄 Rematch!</button>
+  <button class="primary hidden" id="cdHowTo">🎥 How to play</button>
+  <button class="primary hidden" id="cdRulebook">📖 Rulebook</button>
+  <div class="log" id="cdLog"></div>
+</div>
+<div id="loveletter" class="hidden llboard">
+  <div id="llTurn" class="llturn"></div>
+  <div id="llMain" class="llmain"></div>
+  <div id="llPlayers" class="llplayers"></div>
+  <div id="llActions" class="llactions"></div>
+  <button class="primary hidden" id="llJoin">🙋 Join Love Letter</button>
+  <button class="primary hidden" id="llNpc">🤖 Add NPC</button>
+  <button class="primary hidden" id="llStart">🎮 Start game</button>
+  <button class="primary hidden" id="llRematch">🔄 Rematch!</button>
+  <button class="primary hidden" id="llHowTo">🎥 How to play</button>
+  <button class="primary hidden" id="llRulebook">📖 Rulebook</button>
+  <div class="log" id="llLog"></div>
+</div>
+<div id="pixies" class="hidden pxboard">
+  <div id="pxTurn" class="pxturn"></div>
+  <div id="pxMain" class="pxmain"></div>
+  <div id="pxPlayers" class="pxplayers"></div>
+  <div id="pxActions" class="pxactions"></div>
+  <button class="primary hidden" id="pxJoin">🙋 Join Pixies</button>
+  <button class="primary hidden" id="pxNpc">🤖 Add NPC</button>
+  <button class="primary hidden" id="pxFlower">⬜ 🌸 Flower Power expansion</button>
+  <button class="primary hidden" id="pxGiants">⬜ 🧌 Piccoli Giganti (Little Giants) expansion</button>
+  <button class="primary hidden" id="pxStart">🎮 Start game</button>
+  <button class="primary hidden" id="pxRematch">🔄 Rematch!</button>
+  <button class="primary hidden" id="pxHowTo">🎥 How to play</button>
+  <button class="primary hidden" id="pxRulebook">📖 Rulebook</button>
+  <div class="log" id="pxLog"></div>
+</div>
 <div id="lodge" class="hidden ldboard">
   <div id="ldTurn" class="ldturn"></div>
   <div id="ldDisplay" class="lddisplay"></div>
@@ -2225,7 +2568,7 @@ window.PXSCROLL={
  }
 };
 </script>
-  <script data-cfasync="false" src="/assets/shared/scripts/flip7.js?v=47"></script>
+  <script data-cfasync="false" src="/assets/shared/scripts/flip7.js?v=48"></script>
   <script data-cfasync="false" src="/assets/shared/scripts/npc-replay.js?v=2"></script>
   <script data-cfasync="false" src="/assets/regicide/scripts/regicide.js?v=21"></script>
 
@@ -2258,11 +2601,18 @@ window.PXSCROLL={
 <script data-cfasync="false" src="/assets/solstis/scripts/solstis.js?v=11"></script>
 <script data-cfasync="false" src="/assets/coffeerush/scripts/coffeerush.js?v=1"></script>
 <script data-cfasync="false" src="/assets/pointsalad/scripts/pointsalad.js?v=2"></script>
-<script data-cfasync="false" src="/assets/forestshuffle/scripts/forestshuffle.js?v=2"></script>
+<script data-cfasync="false" src="/assets/forestshuffle/scripts/forestshuffle.js?v=3"></script>
 <script data-cfasync="false" src="/assets/potionexplosion/scripts/potionexplosion.js?v=2"></script>
 <script data-cfasync="false" src="/assets/thecrew/scripts/thecrew.js?v=1"></script>
 <script data-cfasync="false" src="/assets/biomos/scripts/biomos.js?v=1"></script>
 <script data-cfasync="false" src="/assets/carnuta/scripts/carnuta.js?v=1"></script>
 <script data-cfasync="false" src="/assets/wanderingtowers/scripts/wanderingtowers.js?v=1"></script>
 <script data-cfasync="false" src="/assets/resarcana/scripts/resarcana.js?v=1"></script>
+<script data-cfasync="false" src="/assets/seasaltpaper/scripts/seasaltpaper.js?v=1"></script>
+<script data-cfasync="false" src="/assets/reforest/scripts/reforest.js?v=1"></script>
+<script data-cfasync="false" src="/assets/harmonies/scripts/harmonies.js?v=1"></script>
+<script data-cfasync="false" src="/assets/parks/scripts/parks.js?v=1"></script>
+<script data-cfasync="false" src="/assets/citadelsduel/scripts/citadelsduel.js?v=1"></script>
+<script data-cfasync="false" src="/assets/loveletter/scripts/loveletter.js?v=1"></script>
+<script data-cfasync="false" src="/assets/pixies/scripts/pixies.js?v=1"></script>
 </body></html>

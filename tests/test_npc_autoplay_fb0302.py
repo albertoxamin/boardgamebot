@@ -59,6 +59,13 @@ RENDER_AUTOPLAY = {
     "carnuta": "CA.autoplay_npcs(g)",
     "wanderingtowers": "WT.autoplay_npcs(g)",
     "resarcana": "RA.autoplay_npcs(g)",
+    "seasaltpaper": "SS.autoplay_npcs(g)",
+    "reforest": "RF.autoplay_npcs(g)",
+    "harmonies": "HM.autoplay_npcs(g)",
+    "parks": "PK.autoplay_npcs(g)",
+    "citadelsduel": "CD.autoplay_npcs(g)",
+    "loveletter": "LL.autoplay_npcs(g)",
+    "pixies": "PX.autoplay_npcs(g)",
 }
 
 

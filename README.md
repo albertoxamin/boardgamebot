@@ -940,6 +940,77 @@ Mini App: board button = `?startapp=potionexplosion<chat>`
 `tests/potionexplosion/test_potionexplosion.py`.
 
 
+## Citadels Duel (2 players)
+
+A digital adaptation of *Citadels Duel* (Guillaume Montiage &
+Manuel Rozoy, after Bruno Faidutti's *Citadels*, Z-Man, 2026)
+— draft characters (keep 2, pass 2, discard 1), resolve them
+1-9 (Assassin to Queen), then Expansion, building ONE shared
+4x4 city where each tile's side shows who controls it. Art
+was extracted from the BGA table (966476730) into
+`assets/citadelsduel/`, the cover at
+`assets/shared/images/covers/citadelsduel.jpg`, BGA sources at
+`sources/citadelsduel/bga/`, and the rulebook is saved at
+`assets/citadelsduel/rulebook.pdf`.
+
+Rules notes: district costs read off the BGA sprite (each
+colour 1-2-3-4, Houses 1); draft/unique choices are made
+sequentially (hidden) instead of simultaneously; an Expansion
+council-seat tie goes to whoever did not lead last time
+(rulebook silent); School of Magic counts as the colour that
+helps most in each check.
+
+Text commands: `/citadelsduel`, `/citadelsduel_join`,
+`/citadelsduel_join_npc`, `/citadelsduel_start`,
+`/citadelsduel_act <action_id>`, `/citadelsduel_rules`,
+`/citadelsduel_cancel` (creator) and `/citadelsduel_rematch`.
+Mini App: board button = `?startapp=citadelsduel<chat>`
+(private chats use `?app=citadelsduel`). Engine:
+`citadelsduel.py`; tests in
+`tests/citadelsduel/test_citadelsduel.py`.
+
+## Love Letter (2-6 players)
+
+A digital adaptation of *Love Letter* (Seiji Kanai, 2019 Z-Man
+edition) — hold one secret card, draw and play one each turn,
+and be the last suitor standing or hold the card closest to
+the Princess when the deck runs out. Spy/Guard/Priest/Baron/
+Handmaid/Prince/Chancellor/King/Countess/Princess, favour
+tokens to 6/5/4/3/3 by player count. Card art was extracted
+from the BGA table (966585494) into `assets/loveletter/`, the
+cover at `assets/shared/images/covers/loveletter.jpg`, BGA
+sources at `sources/loveletter/bga/`, and the rulebook is
+saved at `assets/loveletter/rulebook.pdf` (Premium Edition
+PDF; the implemented game is the 2019 2-6 player edition).
+
+Text commands: `/loveletter`, `/loveletter_join`,
+`/loveletter_join_npc`, `/loveletter_start`,
+`/loveletter_act <action_id>`, `/loveletter_cancel` (creator),
+`/loveletter_rules` and `/loveletter_rematch`.
+Mini App: board button = `?startapp=loveletter<chat>` (private
+chats use `?app=loveletter`). Engine: `loveletter.py`;
+tests in `tests/loveletter/test_loveletter.py`.
+
+## Pixies (2-5 players, 2-6 with an expansion)
+
+A digital adaptation of *Pixies* (Johannes Goupy, Bombyx, 2024)
+with the Flower Power and Piccoli Giganti (Little Giants)
+expansions as lobby toggles — draft revealed cards into your
+3x3 area by number, validate by stacking, and score spirals,
+crosses and your largest colour zone over 3 rounds. Card art
+was extracted from the BGA table (966640618) into
+`assets/pixies/`, the cover at
+`assets/shared/images/covers/pixies.jpg`, BGA sources at
+`sources/pixies/bga/`, and the rulebook is saved at
+`assets/pixies/rulebook.pdf`.
+
+Text commands: `/pixies`, `/pixies_join`, `/pixies_join_npc`,
+`/pixies_flower`, `/pixies_giants`, `/pixies_start`,
+`/pixies_act <action_id>`, `/pixies_rules`, `/pixies_cancel`
+(creator) and `/pixies_rematch`. Mini App: board button =
+`?startapp=pixies<chat>` (private chats use `?app=pixies`).
+Engine: `pixies.py`; tests in `tests/pixies/test_pixies.py`.
+
 ## The Crew (2-5 players)
 
 A digital adaptation of *The Crew: The Quest for Planet Nine*
@@ -1086,6 +1157,131 @@ Text commands: `/resarcana`, `/resarcana_join`,
 Engine: `resarcana.py`; tests in
 `tests/resarcana/test_resarcana.py`.
 
+## Sea Salt and Paper (2-4 players)
+
+A digital adaptation of *Sea Salt and Paper* (Bruno Cathala &
+Théo Rivière, Bombyx, 2022) with the *Extra Salt* and *Extra
+Pepper* expansions as lobby toggles — draw from the deck or a
+discard pile, play origami duos for effects (crab, boat, fish,
+swimmer+shark), collect shells/octopuses/penguins/sailors and
+mermaids, and call STOP or LAST CHANCE at 7+ points, racing to
+40/35/30 points (placing all 4 mermaids wins instantly).
+BGG: https://boardgamegeek.com/boardgame/367220/sea-salt-and-paper
+Card data and art were extracted from the BGA table (966103884)
+into `assets/seasaltpaper/`, the cover at
+`assets/shared/images/covers/seasaltpaper.jpg`, BGA sources at
+`sources/seasaltpaper/bga/`, and the three rulebooks are saved at
+`assets/seasaltpaper/rulebook.pdf`, `rulebook-extra-salt.pdf` and
+`rulebook-extra-pepper.pdf`.
+
+Rules notes: a boat duo's extra turn follows the current play
+phase; the Hermit Crab takes a chosen card from each discard
+pile; a face-down Coral Reef shell scores nothing. See the
+`seasaltpaper.py` docstring for the full simplification list.
+
+Text commands: `/seasaltpaper`, `/seasaltpaper_join`,
+`/seasaltpaper_join_npc`, `/seasaltpaper_salt`,
+`/seasaltpaper_pepper`, `/seasaltpaper_start`,
+`/seasaltpaper_act <action_id>`, `/seasaltpaper_rules`,
+`/seasaltpaper_cancel` (creator) and `/seasaltpaper_rematch`.
+Mini App: board button = `?startapp=seasaltpaper<chat>` (private
+chats use `?app=seasaltpaper`). Engine: `seasaltpaper.py`; tests
+in `tests/seasaltpaper/test_seasaltpaper.py`.
+
+## Reforest (1-4 players)
+
+A digital adaptation of *Reforest: Plants of the Pacific Northwest
+Coast* (Sebastien Bernier-Wong, Firestarter Games, 2024) — gather
+plants or play one into your 6-space region (high 1 / middle 2 /
+low 3), covering shorter plants for a succession discount;
+shade-intolerant covered plants become stored energy. Three
+rounds end when the plant deck empties and award an animal
+visitor to the best habitat. The 91 plant and 10 visitor cards
+and art were extracted from the BGA table (966446550) into
+`assets/reforest/`, the cover at
+`assets/shared/images/covers/reforest.jpg`, BGA sources at
+`sources/reforest/bga/`, and the rulebook is saved at
+`assets/reforest/rulebook.pdf`. Solo mode included (beat the
+total value of your 30 plants; one extra turn after the deck
+empties the third time).
+
+Rules notes: BGA keeps plant common names, effect texts and
+visitor goals server-side (the sprite effect band is blank), so
+plants are named by their printed latin name and each effect
+band gets a generic effect of the same kind (white when played,
+green passive, pink reaction, blue gather, brown when covered,
+yellow canopy scoring); visitor goals are assigned by animal.
+Effects auto-resolve. The optional 5-card event module is not
+implemented.
+
+Text commands: `/reforest`, `/reforest_join`,
+`/reforest_join_npc`, `/reforest_start`,
+`/reforest_act <action_id>`, `/reforest_rules`,
+`/reforest_cancel` (creator) and `/reforest_rematch`.
+Mini App: board button = `?startapp=reforest<chat>` (private
+chats use `?app=reforest`). Engine: `reforest.py`; tests in
+`tests/reforest/test_reforest.py`.
+
+## Harmonies (1-4 players)
+
+A digital adaptation of *Harmonies* (Johan Benvenuto, Libellud,
+2024) with the *Pulse* and *Crescendo* expansions as lobby
+toggles — take the 3 tokens from a Central space and stack them
+on your hex board (water, mountain, trunk/tree, field, building),
+take Animal cards and place cubes when a habitat matches, and
+score landscapes plus completed cards. Lobby options: board side
+(A/B, plus C/D with Crescendo), Pulse and Crescendo (Crescendo
+switches Sanctuaries + Whispers + boards C/D on together). Solo
+mode included. Card data and art were extracted from the BGA
+table (966641630) into `assets/harmonies/`, the cover at
+`assets/shared/images/covers/harmonies.jpg`, BGA sources at
+`sources/harmonies/bga/`, and the rulebook is saved at
+`assets/harmonies/rulebook.pdf`. Tutorials:
+https://www.youtube.com/watch?v=9KnVmcKEg7I (base) and
+https://www.youtube.com/watch?v=7pVYzpq6Wh0 (Crescendo).
+
+Rules notes: Nature's Spirit cards are not implemented; see the
+`harmonies.py` docstring for the full simplification list.
+
+Text commands: `/harmonies`, `/harmonies_join`,
+`/harmonies_join_npc`, `/harmonies_side`, `/harmonies_pulse`,
+`/harmonies_crescendo`, `/harmonies_start`,
+`/harmonies_act <action_id>`, `/harmonies_rules`,
+`/harmonies_cancel` (creator) and `/harmonies_rematch`.
+Mini App: board button = `?startapp=harmonies<chat>` (private
+chats use `?app=harmonies`). Engine: `harmonies.py`; tests in
+`tests/harmonies/test_harmonies.py`.
+
+## Parks (2-5 players)
+
+A digital adaptation of *Parks* 2nd edition (Henry Audubon,
+Keymaster Games, 2025) — two hikers each hike the trail over
+three seasons, gathering Sun/Water/Forest/Mountain, buying Gear,
+filling Canteens, taking Photos and visiting National Parks;
+complete your Passion card for a bonus. Lobby options: choose
+your Passion card (deal 2, keep 1) instead of random assignment,
+camping mode (Campsite actions) and the Teddy Ranger automa.
+BGG: https://boardgamegeek.com/boardgame/437306/parks-second-edition
+Card data and art were extracted from the BGA table (966063393)
+into `assets/parks/`, the cover at
+`assets/shared/images/covers/parks.jpg`, BGA sources at
+`sources/parks/bga/`, and the rulebook is saved at
+`assets/parks/rulebook.pdf`. Tutorial:
+https://www.youtube.com/watch?v=J8tr_h1S2EY
+
+Rules notes: canteen-token benefits are a representative set
+(the token faces are not on any BGA sheet), payments auto-resolve
+cheapest-first, and solo/volunteer projects are not implemented;
+see the `parks.py` docstring for the full simplification list.
+
+Text commands: `/parks`, `/parks_join`, `/parks_join_npc`,
+`/parks_passion`, `/parks_camping`, `/parks_teddy`,
+`/parks_start`, `/parks_act <action_id>`, `/parks_rules`,
+`/parks_cancel` (creator) and `/parks_rematch`.
+Mini App: board button = `?startapp=parks<chat>` (private chats
+use `?app=parks`). Engine: `parks.py`; tests in
+`tests/parks/test_parks.py`.
+
 ## Files
 
 - `game.py` – pure engine: deck, scoring, bust/Flip 7, actions, rounds.
@@ -1107,10 +1303,17 @@ Engine: `resarcana.py`; tests in
 - `pointsalad.py` – pure engine: 108 double-sided cards, 3 piles + veggie market, flipping and scoring.
 - `forestshuffle.py` – pure engine: 161-card deck, trees/dwellers, effects/bonuses, appendix scoring.
 - `potionexplosion.py` – pure engine: marble dispenser/explosions, 64 potion tiles, powers, Skill tokens.
+- `citadelsduel.py` – pure engine: character draft, shared 4x4 city, council seats, King's Guard.
+- `loveletter.py` – pure engine: 21-card 2019 deck, favour tokens, private hands/peeks.
+- `pixies.py` – pure engine: 70-card draft into a 3x3 grid, validated/spiral/zone scoring, Flower Power + Little Giants.
 - `thecrew.py` – pure engine: co-op trick-taking, missions 1-15, tasks/order tokens, communication, JARVIS.
 - `biomos.py` – pure engine: terrain-token draft, sliding ring, Planetary Events, biome claims, scoring.
 - `carnuta.py` – pure engine: 72-card Day/Night decks, Sun/Moon runes, Padlock/bonus track, ingredient scoring.
 - `resarcana.py` – pure engine: Res Arcana + Lux/Perlae toggles, draft, essences, powers, scrolls, pearls.
+- `seasaltpaper.py` – pure engine: Sea Salt and Paper + Extra Salt/Pepper toggles, duos, STOP/LAST CHANCE, event cards.
+- `reforest.py` – pure engine: Reforest plants/visitors, regions, succession, solo mode.
+- `harmonies.py` – pure engine: Harmonies token stacking, Animal cards, Pulse/Crescendo toggles, solo mode.
+- `parks.py` – pure engine: Parks 2nd edition trail/seasons, Passion/camping/Teddy toggles.
 - `yahtzee.py` – pure engine: dice, scorecard, turns, scoring.
 - `fliptoons.py` – pure engine: deck, grid, abilities, market, final flip.
 - `tornado.py` – pure engine: boats, decks, courses, ranks, movement, Grand Prix.
@@ -1157,11 +1360,18 @@ Engine: `resarcana.py`; tests in
 - `tests/pointsalad/test_pointsalad.py` – Point Salad engine tests: `python3 -m pytest tests/pointsalad/test_pointsalad.py`
 - `tests/forestshuffle/test_forestshuffle.py` – Forest Shuffle engine tests: `python3 -m pytest tests/forestshuffle/test_forestshuffle.py`
 - `tests/potionexplosion/test_potionexplosion.py` – Potion Explosion engine tests: `python3 -m pytest tests/potionexplosion/test_potionexplosion.py`
+- `tests/citadelsduel/test_citadelsduel.py` – Citadels Duel engine tests: `python3 -m unittest discover -s tests/citadelsduel`
+- `tests/loveletter/test_loveletter.py` – Love Letter engine tests.
+- `tests/pixies/test_pixies.py` – Pixies engine tests: `python3 -m unittest discover -s tests/pixies`
 - `tests/thecrew/test_thecrew.py` – The Crew engine tests: `python3 -m pytest tests/thecrew/test_thecrew.py`
 - `tests/biomos/test_biomos.py` – Biomos engine tests: `python3 -m pytest tests/biomos/test_biomos.py`
 - `tests/carnuta/test_carnuta.py` – Carnuta engine tests: `python3 -m unittest discover -s tests/carnuta`
 - `tests/wanderingtowers/test_wanderingtowers.py` – Wandering Towers engine tests: `python3 -m pytest tests/wanderingtowers/test_wanderingtowers.py`
 - `tests/resarcana/test_resarcana.py` – Res Arcana engine tests.
+- `tests/seasaltpaper/test_seasaltpaper.py` – Sea Salt and Paper engine tests.
+- `tests/reforest/test_reforest.py` – Reforest engine tests: `python3 -m pytest tests/reforest/test_reforest.py`
+- `tests/harmonies/test_harmonies.py` – Harmonies engine tests.
+- `tests/parks/test_parks.py` – Parks engine tests.
 - `assets/shared/flip7.html` – Mini App shell for all games (synced; one page, per-game view scripts)
 - `assets/yahtzee/scripts/yahtzee.js` – Yahtzee Mini App view (synced)
 - `assets/regicide/scripts/regicide.js` – Regicide Mini App view (synced, viewer-filtered hands)

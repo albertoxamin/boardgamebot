@@ -1,0 +1,362 @@
+// Love Letter Mini App (FB-0335).  Prefix ll (checked against
+// every other game script: lv=13 Leaves -- ll was free).
+// Board is the UI: tap a card in your hand to play it, tap a
+// player's seat to target them, tap a card face in the
+// reference strip to make a Guard guess, tap hand cards to
+// keep / bottom them for the Chancellor.  No action buttons
+// at all; only lobby/guide controls.
+const LL_ = {chat_id: null, init: '', board: null, timer: null,
+  pending: false, retry: null, sig: '', replaying: false};
+const LL_REPLAY_MAX_MS = 9000;
+// FB-0335: tutorial Annalisa linked for the 🎥 How to play button.
+const LL_HOW_TO_PLAY_URL = 'https://www.youtube.com/watch?v=WAiI7G3QdOU';
+const LL_RULEBOOK_URL =
+  'https://github.com/albertoxamin/boardgamebot/blob/main/assets/loveletter/rulebook.pdf';
+// BGA sheet (release 261119-1938, cards.jpg 1465x1200, cell
+// 293x400, 5x3), verified visually + from .bg-card__N_ CSS:
+// row0 Guard Priest Handmaid Countess Spy,
+// row1 Prince Chancellor King Princess back, row2 Baron.
+const LL_CELL = {1: [0, 0], 2: [1, 0], 4: [2, 0], 8: [3, 0],
+  0: [4, 0], 5: [0, 1], 6: [1, 1], 7: [2, 1], 9: [3, 1],
+  back: [4, 1], 3: [0, 2]};
+const LL_SHEET = '/assets/loveletter/images/loveletter-cards.webp';
+const LL_EMOJI = {0: '🕵️', 1: '🛡️', 2: '🙏', 3: '🎩', 4: '🧹',
+  5: '🤴', 6: '📜', 7: '👑', 8: '🌹', 9: '👸'};
+
+function llLog(s) {
+  const e = document.getElementById('llLog');
+  if (e) e.textContent += s + '\n';
+}
+function llApi(path, opts) { return fetch(path, opts).then(r => r.json()); }
+function llChatId(raw) {
+  let s = String(raw || '');
+  if (s.startsWith('loveletter')) s = s.slice('loveletter'.length);
+  const n = parseInt(s, 10);
+  return isNaN(n) ? 0 : n;
+}
+function llOption(b, id) {
+  return (b.pending_options || []).find(o => o.id === id && o.enabled !== false);
+}
+function llCanAct(b) {
+  if (LL_.replaying) return false;
+  if (b.can_act !== undefined) return !!b.can_act;
+  return b.phase === 'play' && b.actor !== null && b.actor === b.me;
+}
+function llCan(b, id) { return !!(llCanAct(b) && llOption(b, id)); }
+function llSprite(cell) {
+  return `background-image:url(${LL_SHEET});` +
+    'background-size:500% 300%;' +
+    `background-position:${cell[0] / 4 * 100}% ${cell[1] / 2 * 100}%;`;
+}
+function llCard(b, value, act, cls) {
+  const m = (b.cards || {})[String(value)] || {};
+  return `<div class="ll-card ${cls || ''}` +
+    (act ? ' ll-clickable" data-ll-act="' + escapeHtml(act) : '') +
+    `" style="${llSprite(LL_CELL[value] || LL_CELL.back)}" ` +
+    `title="${escapeHtml((value + ' ' + (m.name || '')))}"></div>`;
+}
+function llBack(count, cls) {
+  return `<div class="ll-card ${cls || ''}" ` +
+    `style="${llSprite(LL_CELL.back)}" title="deck">` +
+    (count !== undefined
+      ? `<span class="ll-badge">${count}</span>` : '') + '</div>';
+}
+
+// Centre: deck, face-up burn (2p), and the reference strip of
+// every card face with copies still unseen -- during a Guard
+// guess the faces themselves are the tap targets.
+function llMain(b) {
+  if (b.phase === 'lobby') return '';
+  let html = '<div class="ll-centre"><div class="ll-row">' +
+    llBack(b.deck_count, 'll-sz-deck') +
+    '<div class="ll-centre-note">Round ' + b.round +
+    '<br>first to ' + b.tokens_to_win + ' ❤️</div>';
+  (b.faceup_burn || []).forEach(v => {
+    html += llCard(b, v, '', 'll-sz-deck ll-dim');
+  });
+  html += '</div>';
+  if ((b.last_reveal || []).length && b.round_winners) {
+    html += '<div class="ll-reveal">🌙 Last round: ' +
+      b.last_reveal.map(r => escapeHtml(r.name) + ' ' +
+        (r.card === null ? '—'
+          : LL_EMOJI[r.card] + ' ' + r.card)).join(' · ') +
+      (b.round_winners.length
+        ? ' → 💌 ' + escapeHtml(b.round_winners.join(', '))
+        : '') + '</div>';
+  }
+  (b.peeks || []).forEach(pk => {
+    html += '<div class="ll-peek">👁 You saw ' +
+      escapeHtml(pk.target_name) + ' holds ' +
+      llCard(b, pk.card, '', 'll-sz-peek') + ' ' + pk.card + ' ' +
+      escapeHtml(((b.cards || {})[String(pk.card)] || {}).name || '') +
+      '</div>';
+  });
+  // Reference strip / Guard guess board.
+  const seen = {};
+  (b.players || []).forEach(p => (p.discard || [])
+    .forEach(v => { seen[v] = (seen[v] || 0) + 1; }));
+  (b.faceup_burn || []).forEach(v => { seen[v] = (seen[v] || 0) + 1; });
+  const me = (b.players || [])[b.me];
+  if (me) (me.hand || []).forEach(v => { seen[v] = (seen[v] || 0) + 1; });
+  html += '<div class="ll-ref">';
+  for (let v = 0; v <= 9; v++) {
+    const m = (b.cards || {})[String(v)] || {};
+    const left = Math.max(0, (m.copies || 0) - (seen[v] || 0));
+    const act = llCan(b, 'guess_' + v) ? 'guess_' + v : '';
+    html += `<span class="ll-refcell${act ? ' ll-target' : ''}` +
+      `${left ? '' : ' ll-dim'}">` +
+      llCard(b, v, act, 'll-sz-ref') +
+      `<span class="ll-refcount">×${left}</span></span>`;
+  }
+  return html + '</div></div>';
+}
+
+function llPlayer(b, p, i) {
+  const me = i === b.me && b.is_player !== false;
+  const actor = b.phase === 'play' && i === b.actor;
+  const targetAct = llCan(b, 'target_' + i) ? 'target_' + i : '';
+  let html = `<div class="ll-player${actor ? ' ll-current' : ''}` +
+    `${p.in_round ? '' : ' ll-out'}` +
+    `${targetAct ? ' ll-clickable ll-target-seat" data-ll-act="' +
+      targetAct : ''}">`;
+  html += '<div class="ll-phead"><b>' + (actor ? '▶️ ' : '') +
+    escapeHtml(p.name) + (p.npc ? ' 🤖' : '') +
+    (me ? ' (you)' : '') + '</b>' +
+    `<span class="ll-pill">❤️ ${p.tokens}/${b.tokens_to_win}</span>` +
+    (p.protected ? '<span class="ll-pill">🧹 protected</span>' : '') +
+    (!p.in_round && b.phase !== 'lobby'
+      ? '<span class="ll-pill">💔 out</span>' : '') + '</div>';
+  if (b.phase === 'lobby') return html + '</div>';
+  // Public discard pile, in order.
+  if ((p.discard || []).length) {
+    html += '<div class="ll-discards">' +
+      p.discard.map(v => llCard(b, v, '', 'll-sz-discard')).join('') +
+      '</div>';
+  }
+  // Own hand face up (tap to play/keep/bottom); others' backs.
+  if (me && (p.hand || []).length) {
+    html += '<div class="ll-hand">' + p.hand.map((v, k) => {
+      let act = '', cls = 'll-sz-hand';
+      if (b.step === 'play') act = llCan(b, 'play_' + k) ? 'play_' + k : '';
+      else if (b.step === 'chancellor_keep')
+        act = llCan(b, 'keep_' + k) ? 'keep_' + k : '';
+      else if (b.step === 'chancellor_bottom') {
+        act = llCan(b, 'bottom_' + k) ? 'bottom_' + k : '';
+        if (k === 0) cls += ' ll-kept';
+      }
+      if (act) cls += ' ll-target';
+      else if (llCanAct(b) && b.step === 'play') cls += ' ll-dim';
+      return llCard(b, v, act, cls);
+    }).join('') + '</div>';
+  } else if (p.hand_count) {
+    html += '<div class="ll-hand">' +
+      llBack(undefined, 'll-sz-hand ll-dim').repeat(
+        Math.min(p.hand_count, 3)) + '</div>';
+  }
+  return html + '</div>';
+}
+
+function llHint(b) {
+  if (!llCanAct(b)) return '';
+  const card = b.pending_card;
+  if (b.step === 'play')
+    return '💌 Tap a card in your hand to play it.';
+  if (b.step === 'target')
+    return LL_EMOJI[card] + ' Tap the player to target with ' +
+      ((b.cards || {})[String(card)] || {}).name + '.';
+  if (b.step === 'guard') {
+    const t = (b.players || [])[b.pending_target] || {};
+    return '🛡️ Tap the card face you guess ' +
+      escapeHtml(t.name || '') + ' holds (not Guard).';
+  }
+  if (b.step === 'chancellor_keep')
+    return '📜 Tap the one card to keep.';
+  if (b.step === 'chancellor_bottom')
+    return '📜 Tap which card goes to the very bottom first.';
+  return '';
+}
+
+function llRender() {
+  const b = LL_.board;
+  if (!b) return;
+  const sig = JSON.stringify(b) + '|' + LL_.replaying;
+  if (sig === LL_.sig) return;
+  LL_.sig = sig;
+  const curP = b.players[b.actor] || {};
+  const cur = curP.name || '';
+  const npcName = curP.npc ? cur : 'NPC';
+  const h1 = document.querySelector('h1');
+  if (h1) h1.textContent = '💌 Love Letter' +
+    (LL_.replaying
+      ? ` — 🤖 ${npcName} is playing… tap to skip`
+      : b.phase === 'play' && cur
+      ? (llCanAct(b) ? ' — ▶️ your move' : ` — ⏳ ${cur} to move`)
+      : '');
+  document.getElementById('llTurn').innerHTML =
+    b.phase === 'game_end'
+      ? '<div class="ll-end"><b>🏆 ' +
+        escapeHtml((b.winners || []).join(', ')) +
+        ' wins the Princess\'s heart!</b>' +
+        (b.players || []).map(pl =>
+          `<div class="ll-end-line">${escapeHtml(pl.name)}: ` +
+          `❤️ ${pl.tokens}</div>`).join('') + '</div>'
+      : '';
+  document.getElementById('llMain').innerHTML = llMain(b);
+  const order = (b.players || []).map((p, i) => i)
+    .sort((x, y) => (x === b.me ? -1 : y === b.me ? 1 : x - y));
+  document.getElementById('llPlayers').innerHTML =
+    order.map(i => llPlayer(b, b.players[i], i)).join('');
+  let html = '';
+  if (b.phase === 'lobby') {
+    html = '<p>Join and start when ready (' +
+      (b.players || []).length + '/' + (b.max_players || 6) +
+      ' players, 2-6).</p>';
+  } else if (b.phase === 'game_end') {
+    html = '';
+  } else if (LL_.replaying) {
+    html = '<p>🤖 ' + escapeHtml(npcName) +
+      ' is playing… tap to skip</p>';
+  } else if (b.is_player === false) {
+    html = '<p class="lobby-note">👁 Spectating — view only ' +
+      '(join in Telegram to play)</p>';
+  } else if (!llCanAct(b)) {
+    const meP = (b.players || [])[b.me] || {};
+    html = '<p>' + (meP.in_round === false
+      ? '💔 You are out this round — watching.'
+      : 'Waiting for the active player.') + '</p>';
+  } else {
+    html = '<p class="ll-hint">' + llHint(b) + '</p>';
+  }
+  document.getElementById('llActions').innerHTML = html;
+  const log = document.getElementById('llLog');
+  if (log) log.innerHTML = (b.log || b.events || [])
+    .map(x => escapeHtml(x)).join('<br>');
+  const show = id => { const e = document.getElementById(id); if (e) e.classList.remove('hidden'); };
+  const hide = id => { const e = document.getElementById(id); if (e) e.classList.add('hidden'); };
+  const lobby = b.phase === 'lobby';
+  if (lobby && !b.is_player) show('llJoin'); else hide('llJoin');
+  if (lobby && b.is_player) show('llNpc'); else hide('llNpc');
+  if (lobby && b.is_player) show('llStart'); else hide('llStart');
+  if (b.phase === 'game_end' && !LL_.replaying) show('llRematch');
+  else hide('llRematch');
+  show('llHowTo');
+  show('llRulebook');
+}
+
+async function llMove(action, extra) {
+  if (LL_.pending || LL_.replaying) return;
+  LL_.pending = true;
+  const body = Object.assign({chat_id: LL_.chat_id, action: action,
+    init_data: LL_.init}, extra || {});
+  let r;
+  try {
+    r = await llApi('/api/loveletter/move', {method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(body)});
+  } catch (e) { LL_.pending = false; llLog('⛔ move failed'); return; }
+  LL_.pending = false;
+  if (r.error) llLog('⛔ ' + r.error);
+  if (r.game && r.npc_replay && r.npc_replay.length > 2) {
+    llReplay(r.npc_replay, r.game); return;
+  }
+  if (r.game || r.board) { LL_.board = r.game || r.board; llRender(); }
+  else llRefresh();
+}
+function llReplay(frames, finalBoard) {
+  window.NPC_REPLAY.play(frames, finalBoard, {
+    setBoard: b => { LL_.board = b; },
+    render: llRender,
+    maxTotalMs: LL_REPLAY_MAX_MS,
+    onStart: () => { LL_.replaying = true; },
+    onDone: () => { LL_.replaying = false; }});
+}
+async function llRefresh() {
+  if (!LL_.chat_id || LL_.replaying) return;
+  const q = '?chat_id=' + encodeURIComponent(LL_.chat_id) +
+    '&init_data=' + encodeURIComponent(LL_.init);
+  let r;
+  try { r = await llApi('/api/loveletter/game' + q); }
+  catch (e) { llSchedule(); return; }
+  if (r.game) { LL_.board = r.game; llRender(); }
+  else llSchedule();
+}
+function llSchedule() {
+  if (LL_.retry) clearTimeout(LL_.retry);
+  LL_.retry = setTimeout(llLoad, 5000);
+}
+async function llSelect(chat_id) {
+  if (!chat_id) return;
+  LL_.chat_id = chat_id;
+  if (LL_.timer) clearInterval(LL_.timer);
+  LL_.timer = setInterval(llRefresh, 3000);
+  await llRefresh();
+}
+async function llLoad() {
+  const tg = tgInit();
+  if (!tg.id) {
+    document.getElementById('llTurn').textContent =
+      'Open as Telegram Mini App via the bot link.';
+    return;
+  }
+  const route = String(tg.start ||
+    new URLSearchParams(location.search).get('app') || '');
+  if (!route.startsWith('loveletter') &&
+      document.getElementById('loveletter').classList.contains('hidden'))
+    return;
+  LL_.init = tg.init;
+  const qp = new URLSearchParams(location.search);
+  const pref = llChatId(tg.start) || llChatId(qp.get('app')) ||
+    parseInt(qp.get('chat_id'), 10) || llChatId(tg.chat_instance);
+  let r;
+  try {
+    r = await llApi('/api/loveletter/mygames?init_data=' +
+      encodeURIComponent(tg.init));
+  } catch (e) { llSchedule(); return; }
+  const mine = r.games || [];
+  const pick = mine.find(g => g.chat_id === pref) ||
+    mine.find(g => g.phase !== 'game_end') || mine[0];
+  if (pick) await llSelect(pick.chat_id || pref);
+  else if (pref) {
+    const spec = await llApi('/api/loveletter/game?chat_id=' +
+      encodeURIComponent(pref) + '&init_data=' +
+      encodeURIComponent(tg.init));
+    if (spec.ok) await llSelect(pref);
+    else {
+      const cr = await llApi('/api/loveletter/create', {method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({init_data: tg.init, chat_id: pref})});
+      if (cr.game) await llSelect(cr.game.chat_id || pref);
+      else llLog('⛔ ' + (cr.error || 'create failed'));
+    }
+  } else document.getElementById('llTurn').textContent =
+    'Send /loveletter in a chat to start.';
+}
+function llOpen(url) {
+  try {
+    if (window.Telegram && Telegram.WebApp && Telegram.WebApp.openLink)
+      Telegram.WebApp.openLink(url);
+    else window.open(url, '_blank');
+  } catch (e) { window.open(url, '_blank'); }
+}
+function llWire() {
+  const on = (id, fn) => {
+    const e = document.getElementById(id);
+    if (e) e.addEventListener('click', fn);
+  };
+  on('llJoin', () => llMove('join'));
+  on('llNpc', () => llMove('join_npc'));
+  on('llStart', () => llMove('start'));
+  on('llRematch', () => llMove('rematch'));
+  on('llHowTo', () => llOpen(LL_HOW_TO_PLAY_URL));
+  on('llRulebook', () => llOpen(LL_RULEBOOK_URL));
+  ['llMain', 'llPlayers', 'llActions'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener('click', ev => {
+      const target = ev.target.closest('[data-ll-act]');
+      if (!target || target.disabled) return;
+      llMove('act', {choice: target.dataset.llAct});
+    });
+  });
+}
+llWire();
+llLoad();

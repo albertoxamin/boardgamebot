@@ -5,7 +5,8 @@
 // small choices (trade/photo resource, passion reward, end turn)
 // stay as buttons.
 const PK_ = {chat_id: null, init: '', board: null, timer: null,
-  pending: false, sig: '', replaying: false, hiker: 0};
+  pending: false, sig: '', replaying: false, hiker: 0,
+  prevBoard: null, snapMem: {}};
 const PK_REPLAY_MAX_MS = 9000;
 // FB-0331: tutorial Annalisa linked for the 🎥 How to play button.
 const PK_HOW_TO_PLAY_URL =
@@ -73,6 +74,7 @@ function pkParkCard(b, cid, act, cls, badge) {
   const card = (b.parks || {})[String(cid)] || {};
   const click = act ? ` pk-clickable" data-pk-act="${escapeHtml(act)}` : '';
   return `<div class="pk-card pk-park ${cls || ''}${click}" ` +
+    `data-pk-park="${cid}" ` +
     `style="${pkParkStyle(cid)}" title="${escapeHtml(card.name || '')} ` +
     `⭐${card.vp || ''} pay ${pkResIcons(card.cost)}` +
     `${card.instant && card.instant.length
@@ -84,6 +86,7 @@ function pkGearCard(b, gid, act, cls) {
   const card = (b.gear_cards || {})[String(gid)] || {};
   const click = act ? ` pk-clickable" data-pk-act="${escapeHtml(act)}` : '';
   return `<div class="pk-card pk-gear ${cls || ''}${click}" ` +
+    `data-pk-gear="${gid}" ` +
     `style="${pkGearStyle(gid)}" title="${escapeHtml(card.name || '')} ` +
     `☀️${card.cost || ''}"></div>`;
 }
@@ -91,6 +94,7 @@ function pkPassionCard(b, cid, act, cls) {
   const card = (b.passions || {})[String(cid)] || {};
   const click = act ? ` pk-clickable" data-pk-act="${escapeHtml(act)}` : '';
   return `<div class="pk-card pk-passion ${cls || ''}${click}" ` +
+    `data-pk-passion="${cid}" ` +
     `style="${pkPassionStyle(cid)}" ` +
     `title="${escapeHtml(card.name || 'Passion')}"></div>`;
 }
@@ -158,16 +162,18 @@ function pkTrail(b) {
 function pkHikersAt(b, pos) {
   let marks = '';
   (b.players || []).forEach((p, i) => {
-    (p.hikers || []).forEach(h => {
+    (p.hikers || []).forEach((h, hi) => {
       if (h === pos) {
         marks += `<span class="pk-hiker pk-hiker-${i % 5}" ` +
+          `data-pk-hmark="${i}:${hi}" ` +
           `title="${escapeHtml(p.name)}">🥾</span>`;
       }
     });
   });
   if (b.teddy) {
-    (b.teddy.hikers || []).forEach(h => {
-      if (h === pos) marks += '<span class="pk-hiker" title="Teddy">🧸</span>';
+    (b.teddy.hikers || []).forEach((h, hi) => {
+      if (h === pos) marks += '<span class="pk-hiker" ' +
+        `data-pk-hmark="teddy:${hi}" title="Teddy">🧸</span>`;
     });
   }
   return marks ? `<div class="pk-hikers">${marks}</div>` : '';
@@ -211,7 +217,7 @@ function pkMarket(b) {
     const gain = ((b.canteen_tokens || {})[String(tok)] || {}).gain;
     const act = b.step === 'photocanteen' && pkCan(b, `canteen_${i}`)
       ? `canteen_${i}` : '';
-    html += `<div class="pk-canteen${act ? ' pk-target pk-clickable' : ''}"` +
+    html += `<div class="pk-canteen${act ? ' pk-target pk-clickable' : ''}" data-pk-canteen="${tok}"` +
       (act ? ` data-pk-act="${act}"` : '') + '>🍶' +
       pkResIcons(gain) + '</div>';
   });
@@ -222,7 +228,8 @@ function pkMarket(b) {
 function pkPlayer(b, p, i) {
   const me = i === (b.me || 0) && b.is_player;
   const actor = b.phase === 'play' && i === b.actor;
-  let html = `<div class="pk-player${actor ? ' pk-current' : ''}">`;
+  let html = `<div class="pk-player${actor ? ' pk-current' : ''}"` +
+    ` data-pk-player="${i}">`;
   html += `<div class="pk-phead"><b>${actor ? '▶️ ' : ''}` +
     `${escapeHtml(p.name)}${p.npc ? ' 🤖' : ''}${me ? ' (you)' : ''}</b>` +
     `<span class="pk-pill">⭐ ${p.score}</span>` +
@@ -264,7 +271,8 @@ function pkPlayer(b, p, i) {
       : '🍶' + pkResIcons(
         ((b.canteen_tokens || {})[String(tok)] || {}).gain)).join('') +
     ((p.canteen_filled || [])[r] ? '💧' : '')).join(' · ');
-  html += `<div class="pk-canteens">${canteens}</div>`;
+  html += `<div class="pk-canteens" data-pk-canteens="${i}">` +
+    `${canteens}</div>`;
   html += '</div>';
   return html;
 }
@@ -282,12 +290,87 @@ function pkLobby(b) {
     '<p>2-5 players, 3 seasons. Join, toggle, then start.</p></div>';
 }
 
+// Trail/market flights: hikers fly site->site, Park/Gear cards
+// fly display->player, Passion flies choice->kept, canteen
+// flies display->player row; display refills pop in (no deck
+// rendered to fly from).  Diff prev vs new, never load/lobby.
+function pkFlights(b, snaps) {
+  const prev = PK_.prevBoard;
+  if (!prev || prev.phase === 'lobby' || b.phase === 'lobby') return;
+  const hikerMove = (key, was, now) => {
+    if (was === undefined || was === now) return;
+    FX.flyTo(document.querySelector(`[data-pk-hmark="${key}"]`),
+             snaps['h:' + key]);
+  };
+  (b.players || []).forEach((p, i) => {
+    const q = (prev.players || [])[i] || {};
+    (p.hikers || []).forEach((h, hi) =>
+      hikerMove(i + ':' + hi, (q.hikers || [])[hi], h));
+    const oldParks = new Set((q.visited || [])
+      .concat(q.reserved || []));
+    (p.visited || []).concat(p.reserved || [])
+      .filter(cid => !oldParks.has(cid)).forEach(cid => {
+        FX.flyTo(document.querySelector(
+          `[data-pk-player="${i}"] [data-pk-park="${cid}"]`),
+          snaps['p:' + cid]);
+      });
+    const oldGear = new Set(q.gear || []);
+    (p.gear || []).filter(gid => !oldGear.has(gid))
+      .forEach(gid => {
+        FX.flyTo(document.querySelector(
+          `[data-pk-player="${i}"] [data-pk-gear="${gid}"]`),
+          snaps['g:' + gid]);
+      });
+    if (p.passion !== null && p.passion !== undefined &&
+        p.passion !== q.passion) {
+      FX.flyTo(document.querySelector(
+        `[data-pk-player="${i}"] [data-pk-passion="${p.passion}"]`),
+        snaps['pa:' + p.passion]);
+    }
+    const flat = rows => (rows || []).flat()
+      .filter(t => t !== null && t !== undefined);
+    const oldCant = new Set(flat(q.canteens));
+    flat(p.canteens).filter(t => !oldCant.has(t)).forEach(tok => {
+      FX.flyTo(document.querySelector(
+        `[data-pk-canteens="${i}"]`), snaps['c:' + tok]);
+    });
+  });
+  if (b.teddy && prev.teddy)
+    (b.teddy.hikers || []).forEach((h, hi) =>
+      hikerMove('teddy:' + hi, (prev.teddy.hikers || [])[hi], h));
+  // Refills pop in.
+  const popNew = (oldList, newList, attr) => {
+    const old = new Set(oldList || []);
+    (newList || []).forEach(v => {
+      if (v === null || v === undefined || old.has(v)) return;
+      const el = document.querySelector(
+        `#pkMain [${attr}="${v}"]`);
+      if (el) el.classList.add('pk-pop');
+    });
+  };
+  popNew(prev.parks_display, b.parks_display, 'data-pk-park');
+  popNew(prev.gear_market, b.gear_market, 'data-pk-gear');
+  popNew(prev.canteen_display, b.canteen_display,
+         'data-pk-canteen');
+}
+
 function pkRender() {
   const b = PK_.board;
   if (!b) return;
   const sig = JSON.stringify(b) + '|' + PK_.replaying + '|' + PK_.hiker;
   if (sig === PK_.sig) return;
   PK_.sig = sig;
+  [['[data-pk-park]', 'data-pk-park', 'p:'],
+   ['[data-pk-gear]', 'data-pk-gear', 'g:'],
+   ['[data-pk-passion]', 'data-pk-passion', 'pa:'],
+   ['[data-pk-hmark]', 'data-pk-hmark', 'h:'],
+   ['[data-pk-canteen]', 'data-pk-canteen', 'c:']
+  ].forEach(([sel, attr, pre]) => {
+    Object.entries(FX.snap(sel, attr)).forEach(([k, v]) => {
+      PK_.snapMem[pre + k] = v;
+    });
+  });
+  const flightSnaps = PK_.snapMem;
   const curP = b.players[b.actor] || {};
   const myHikers = ((b.players || [])[b.me || 0] || {}).hikers || [];
   if (myHikers[PK_.hiker] >= 9 && myHikers[1 - PK_.hiker] < 9) {
@@ -368,6 +451,8 @@ function pkRender() {
   else hide('pkRematch');
   show('pkHowTo');
   show('pkRulebook');
+  pkFlights(b, flightSnaps);
+  PK_.prevBoard = b;
 }
 
 async function pkMove(action, extra) {

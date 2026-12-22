@@ -552,6 +552,19 @@ body.f7-skeuo #syncLog:empty{display:none}
 .pe-flash,.tb-flash,.wt-flash{animation:fxflash .6s ease-out}
 @keyframes fxflash{0%{filter:brightness(2.2) drop-shadow(0 0 12px #fbbf24)}100%{filter:none}}
 @media (prefers-reduced-motion:reduce){.az-pop,.bi-pop,.pe-pop,.ld-pop,.tb-pop,.rv-pop,.wt-pop,.pe-flash,.tb-flash,.wt-flash{animation:none!important}}
+/* Placement pop-ins (2026-12-22 pool rollout): refill/deal where
+   no rendered source exists to fly from. scale (not transform)
+   so positioned pieces keep their translate. */
+.px-pop{animation:pxPop .45s ease-out}.fi-pop{animation:fiPop .45s ease-out}
+.pk-pop{animation:pkPop .45s ease-out}.rf-pop{animation:rfPop .45s ease-out}
+.cb-pop{animation:cbPop .45s ease-out}.pc-pop{animation:pcPop .45s ease-out}
+@keyframes pxPop{0%{opacity:0;scale:.4}60%{opacity:1;scale:1.12}100%{scale:1}}
+@keyframes fiPop{0%{opacity:0;scale:.4}60%{opacity:1;scale:1.25}100%{scale:1}}
+@keyframes pkPop{0%{opacity:0;scale:.4}60%{opacity:1;scale:1.12}100%{scale:1}}
+@keyframes rfPop{0%{opacity:0;scale:.4}60%{opacity:1;scale:1.12}100%{scale:1}}
+@keyframes cbPop{0%{opacity:0;scale:.4}60%{opacity:1;scale:1.08}100%{scale:1}}
+@keyframes pcPop{0%{opacity:0;scale:.4}60%{opacity:1;scale:1.12}100%{scale:1}}
+@media (prefers-reduced-motion: reduce){.px-pop,.fi-pop,.pk-pop,.rf-pop,.cb-pop,.pc-pop{animation:none}}
 .fxpopup{position:fixed;left:50%;top:12%;transform:translateX(-50%);z-index:1003;background:#0f172a;border:2px solid #84cc16;border-radius:14px;padding:10px 14px;box-shadow:0 12px 34px #000c;pointer-events:none;text-align:center}
 .fxpopupin{animation:fxpopin .25s ease-out both}
 @keyframes fxpopin{from{opacity:0;transform:translateX(-50%) scale(.8)}to{opacity:1;transform:translateX(-50%) scale(1)}}
@@ -2887,11 +2900,11 @@ window.PXSCROLL={
 <script data-cfasync="false" src="/assets/altay/scripts/altay.js?v=11"></script>
 <script data-cfasync="false" src="/assets/blackflag/scripts/blackflag.js?v=5"></script>
 <script data-cfasync="false" src="/assets/rumblenation/scripts/rumblenation.js?v=5"></script>
-<script data-cfasync="false" src="/assets/fadenfroh/scripts/fadenfroh.js?v=8"></script>
-<script data-cfasync="false" src="/assets/popcorn/scripts/popcorn.js?v=6"></script>
+<script data-cfasync="false" src="/assets/fadenfroh/scripts/fadenfroh.js?v=9"></script>
+<script data-cfasync="false" src="/assets/popcorn/scripts/popcorn.js?v=7"></script>
 <script data-cfasync="false" src="/assets/fugu/scripts/fugu.js?v=7"></script>
 <script data-cfasync="false" src="/assets/lodge/scripts/lodge.js?v=13"></script>
-<script data-cfasync="false" src="/assets/cafebaras/scripts/cafebaras.js?v=3"></script>
+<script data-cfasync="false" src="/assets/cafebaras/scripts/cafebaras.js?v=4"></script>
 <script data-cfasync="false" src="/assets/harvest/scripts/harvest.js?v=22"></script>
 <script data-cfasync="false" src="/assets/rivervalleyglassworks/scripts/rivervalleyglassworks.js?v=10"></script>
 <script data-cfasync="false" src="/assets/knarr/scripts/knarr.js?v=5"></script>
@@ -2907,13 +2920,13 @@ window.PXSCROLL={
 <script data-cfasync="false" src="/assets/wanderingtowers/scripts/wanderingtowers.js?v=2"></script>
 <script data-cfasync="false" src="/assets/resarcana/scripts/resarcana.js?v=2"></script>
 <script data-cfasync="false" src="/assets/seasaltpaper/scripts/seasaltpaper.js?v=2"></script>
-<script data-cfasync="false" src="/assets/reforest/scripts/reforest.js?v=1"></script>
+<script data-cfasync="false" src="/assets/reforest/scripts/reforest.js?v=2"></script>
 <script data-cfasync="false" src="/assets/harmonies/scripts/harmonies.js?v=3"></script>
-<script data-cfasync="false" src="/assets/parks/scripts/parks.js?v=1"></script>
+<script data-cfasync="false" src="/assets/parks/scripts/parks.js?v=2"></script>
 <script data-cfasync="false" src="/assets/citadelsduel/scripts/citadelsduel.js?v=2"></script>
-<script data-cfasync="false" src="/assets/finca/scripts/finca.js?v=2"></script>
+<script data-cfasync="false" src="/assets/finca/scripts/finca.js?v=3"></script>
 <script data-cfasync="false" src="/assets/loveletter/scripts/loveletter.js?v=2"></script>
 <script data-cfasync="false" src="/assets/sevenwondersduel/scripts/sevenwondersduel.js?v=3"></script>
-<script data-cfasync="false" src="/assets/pixies/scripts/pixies.js?v=1"></script>
+<script data-cfasync="false" src="/assets/pixies/scripts/pixies.js?v=2"></script>
 <script data-cfasync="false" src="/assets/shallowsea/scripts/shallowsea.js?v=4"></script>
 </body></html>

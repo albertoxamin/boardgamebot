@@ -6,7 +6,7 @@
 // No action buttons in play; lobby/guide controls only.
 const PX_ = {chat_id: null, init: '', board: null, timer: null,
   pending: false, retry: null, sig: '', replaying: false,
-  sel: null};
+  sel: null, prevBoard: null, snapMem: {}};
 const PX_REPLAY_MAX_MS = 9000;
 // FB-0338: tutorial linked for the 🎥 How to play button.
 const PX_HOW_TO_PLAY_URL = 'https://www.youtube.com/watch?v=Md3J335rZWM';
@@ -57,14 +57,17 @@ function pxFace(b, cid, cls, act) {
     : '';
   return `<div class="px-card ${cls || ''}${giantCls}` +
     (act ? ' px-clickable" data-px-act="' + escapeHtml(act) : '') +
-    `" style="background-image:url(${PX_SHEETS[m.sheet] || PX_SHEETS.back});` +
+    `" data-px-cid="${cid}" ` +
+    `style="background-image:url(${PX_SHEETS[m.sheet] || PX_SHEETS.back});` +
     `background-size:${size * 100}% 100%;background-position:${x}% 0"` +
     ` title="${escapeHtml(m.label || 'Pixie')}"></div>`;
 }
-function pxBack(cls, act, badge) {
+function pxBack(cls, act, badge, cid) {
   return `<div class="px-card px-back ${cls || ''}` +
     (act ? ' px-clickable" data-px-act="' + escapeHtml(act) : '') +
-    `" style="background-image:url(${PX_SHEETS.back});` +
+    '"' + (cid !== undefined && cid !== null
+      ? ` data-px-cid="${cid}"` : '') +
+    ` style="background-image:url(${PX_SHEETS.back});` +
     `background-size:100% 100%" title="Facedown">` +
     (badge !== undefined && badge !== null
       ? `<span class="px-badge">${badge}</span>` : '') + '</div>';
@@ -93,7 +96,7 @@ function pxTargets(b) {
 function pxDisplay(b) {
   if (b.phase === 'lobby') return '';
   let html = '<div class="px-display">' +
-    pxBack('px-sz-display', '', b.deck_count);
+    pxBack('px-sz-display px-deck', '', b.deck_count);
   (b.display || []).forEach(cid => {
     const opts = pxCanAct(b) ? pxOptionsFor(b, cid) : [];
     const act = opts.length ? 'sel_' + cid : '';
@@ -126,12 +129,12 @@ function pxSlot(b, p, i, targets, mine) {
   let inner = '';
   if (s.up !== null && s.up !== undefined) {
     inner = (s.under !== null && s.under !== undefined
-      ? pxBack('px-sz-grid px-under') : '') +
+      ? pxBack('px-sz-grid px-under', '', null, s.under) : '') +
       pxFace(b, s.up, 'px-sz-grid');
     if (s.under !== null && s.under !== undefined)
       inner += '<span class="px-validated" title="Validated">✓</span>';
   } else if (s.under !== null && s.under !== undefined) {
-    inner = pxBack('px-sz-grid');
+    inner = pxBack('px-sz-grid', '', null, s.under);
   } else if (t && t.ghost === 'back') {
     inner = pxBack('px-sz-grid px-ghost');
   } else if (t) {
@@ -167,7 +170,8 @@ function pxPlayer(b, p, i) {
   const actor = b.phase === 'play' && i === b.actor;
   const targets = mine ? pxTargets(b) : [];
   const bd = p.breakdown || {};
-  let html = `<div class="px-player${actor ? ' px-current' : ''}">`;
+  let html = `<div class="px-player${actor ? ' px-current' : ''}"` +
+    ` data-px-player="${i}">`;
   html += '<div class="px-phead">' +
     `<b>${actor ? '▶️ ' : ''}${escapeHtml(p.name)}` +
     `${p.npc ? ' 🤖' : ''}${mine ? ' (you)' : ''}</b>` +
@@ -210,6 +214,46 @@ function pxHint(b) {
   return '🂠 Tap the empty space it lands on, facedown.';
 }
 
+// Draft->grid flights: display card flies to the grid/Giant
+// space it lands on; refills/deals fly in from the deck back.
+// Diff prev vs new board, never load/lobby/poll.
+function pxZones(b) {
+  const z = {};
+  (b.display || []).forEach(cid => { z[cid] = 'display'; });
+  (b.players || []).forEach((p, i) => {
+    (p.grid || []).forEach(s => {
+      if (s.up !== null && s.up !== undefined) z[s.up] = 'grid:' + i;
+      if (s.under !== null && s.under !== undefined)
+        z[s.under] = 'grid:' + i;
+    });
+    ['col', 'row'].forEach(d =>
+      ((p.giants || {})[d] || []).forEach(cid => {
+        if (cid !== null && cid !== undefined) z[cid] = 'grid:' + i;
+      }));
+  });
+  return z;
+}
+function pxFlights(b, snaps, deckSnap) {
+  const prev = PX_.prevBoard;
+  if (!prev || prev.phase === 'lobby' || b.phase === 'lobby') return;
+  const before = pxZones(prev), after = pxZones(b);
+  Object.entries(after).forEach(([cid, zone]) => {
+    const was = before[cid];
+    if (was === zone) return;
+    if (zone.startsWith('grid:') && was === 'display') {
+      const dest = document.querySelector(
+        `[data-px-player="${zone.split(':')[1]}"] ` +
+        `[data-px-cid="${cid}"]`);
+      FX.flyTo(dest, snaps[cid]);
+    } else if (zone === 'display' && was !== 'display') {
+      const dest = document.querySelector(
+        `#pxMain .px-display [data-px-cid="${cid}"]`);
+      if (!FX.flyTo(dest, deckSnap) && dest)
+        dest.classList.add('px-pop');
+    }
+  });
+}
+
 function pxRender() {
   const b = PX_.board;
   if (!b) return;
@@ -217,6 +261,11 @@ function pxRender() {
     '|' + PX_.sel;
   if (sig === PX_.sig) return;
   PX_.sig = sig;
+  Object.assign(PX_.snapMem,
+    FX.snap('#pxMain .px-display [data-px-cid]', 'data-px-cid'));
+  const flightSnaps = PX_.snapMem;
+  const deckEl = document.querySelector('.px-deck');
+  const deckSnap = deckEl ? FX.snapEl(deckEl) : null;
   const curP = b.players[b.actor] || {};
   const cur = curP.name || '';
   const npcName = curP.npc ? cur : 'NPC';
@@ -291,6 +340,8 @@ function pxRender() {
   else hide('pxRematch');
   show('pxHowTo');
   show('pxRulebook');
+  pxFlights(b, flightSnaps, deckSnap);
+  PX_.prevBoard = b;
 }
 
 async function pxMove(action, extra) {

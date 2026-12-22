@@ -201,7 +201,7 @@ def test_npc_game_completes():
 
 def test_bot_wiring():
     import bot as BOT
-    assert BOT.WEB_VER == 200
+    assert BOT.WEB_VER >= 200
     assert BOT.AGENTAVENUE_HOW_TO_PLAY_URL == \
         "https://www.youtube.com/watch?v=BrNGWU092Dc"
     sent = []

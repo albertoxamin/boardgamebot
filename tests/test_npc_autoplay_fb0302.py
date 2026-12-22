@@ -64,6 +64,7 @@ RENDER_AUTOPLAY = {
     "harmonies": "HM.autoplay_npcs(g)",
     "parks": "PK.autoplay_npcs(g)",
     "citadelsduel": "CD.autoplay_npcs(g)",
+    "finca": "FI.autoplay_npcs(g)",
     "loveletter": "LL.autoplay_npcs(g)",
     "sevenwondersduel": "SW.autoplay_npcs(g)",
     "pixies": "PX.autoplay_npcs(g)",

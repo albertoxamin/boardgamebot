@@ -969,6 +969,37 @@ Mini App: board button = `?startapp=citadelsduel<chat>`
 `citadelsduel.py`; tests in
 `tests/citadelsduel/test_citadelsduel.py`.
 
+## Finca (2-5 players)
+
+A digital adaptation of *Finca* (Wolfgang Sentker & Ralf zur
+Linde, 2024 Pandasaurus edition) — First Harvest placement on
+the 12-blade windmill, then move a farmer clockwise as many
+blades as farmers share its blade (collecting foods and
+donkey carts) or deliver up to 6 foods to Mallorca's
+communities; emptying a community awards its 5-point finca
+tile by delivered majority, and the last wooden finca ends
+the game. Lobby toggles switch the two mini-expansions:
+Action Tiles (Double Move, Gust of Wind, Large Donkey Cart,
+Resource Discount) and Bonus Tiles (1-6 set bonus). Box art
+was extracted from BGA (table 966533160) into
+`sources/finca/bga/`, the cover at
+`assets/shared/images/covers/finca.jpg`, and the rulebook is
+saved at `assets/finca/rulebook.pdf`.
+
+Rules notes: BGA keeps the exact tile library server-side,
+so the 42 request tiles are rebuilt symmetrically (7 per
+value) and the 10 finca tiles as 6 single-food, 3 pairs and
+the donkey tile; majority counts use the tile's printed
+foods. The board is drawn in CSS/emoji (no public BGA sprite
+sheet).
+
+Text commands: `/finca`, `/finca_join`, `/finca_join_npc`,
+`/finca_start`, `/finca_act <action_id>`, `/finca_cancel`,
+`/finca_rules` and `/finca_rematch`.
+Mini App: board button = `?startapp=finca<chat>` (private
+chats use `?app=finca`). Engine: `finca.py`;
+tests in `tests/finca/test_finca.py`.
+
 ## Love Letter (2-6 players)
 
 A digital adaptation of *Love Letter* (Seiji Kanai, 2019 Z-Man
@@ -1342,6 +1373,7 @@ use `?app=parks`). Engine: `parks.py`; tests in
 - `forestshuffle.py` – pure engine: 161-card deck, trees/dwellers, effects/bonuses, appendix scoring.
 - `potionexplosion.py` – pure engine: marble dispenser/explosions, 64 potion tiles, powers, Skill tokens.
 - `citadelsduel.py` – pure engine: character draft, shared 4x4 city, council seats, King's Guard.
+- `finca.py` – pure engine: windmill harvest/delivery, finca majorities, action/bonus mini-expansions.
 - `loveletter.py` – pure engine: 21-card 2019 deck, favour tokens, private hands/peeks.
 - `sevenwondersduel.py` – pure engine: Wonder draft, Age structures, trading/chains, Pantheon Divinities, Agora Senate/Conspiracies.
 - `pixies.py` – pure engine: 70-card draft into a 3x3 grid, validated/spiral/zone scoring, Flower Power + Little Giants.
@@ -1400,6 +1432,7 @@ use `?app=parks`). Engine: `parks.py`; tests in
 - `tests/forestshuffle/test_forestshuffle.py` – Forest Shuffle engine tests: `python3 -m pytest tests/forestshuffle/test_forestshuffle.py`
 - `tests/potionexplosion/test_potionexplosion.py` – Potion Explosion engine tests: `python3 -m pytest tests/potionexplosion/test_potionexplosion.py`
 - `tests/citadelsduel/test_citadelsduel.py` – Citadels Duel engine tests: `python3 -m unittest discover -s tests/citadelsduel`
+- `tests/finca/test_finca.py` – Finca engine tests: `python3 -m unittest discover -s tests/finca`
 - `tests/loveletter/test_loveletter.py` – Love Letter engine tests.
 - `tests/sevenwondersduel/test_sevenwondersduel.py` – 7 Wonders Duel engine tests: `python3 -m unittest discover -s tests/sevenwondersduel`
 - `tests/pixies/test_pixies.py` – Pixies engine tests: `python3 -m unittest discover -s tests/pixies`

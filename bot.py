@@ -50,6 +50,7 @@ import reforest as RF
 import harmonies as HM
 import parks as PK
 import citadelsduel as CD
+import finca as FI
 import loveletter as LL
 import sevenwondersduel as SW
 import pixies as PX
@@ -573,6 +574,7 @@ NPC_PLAYERS = {
     "harmonies": lambda uid=NPC_ID, name="🤖 NPC": {**HM.new_player(uid, name), **_npc_player(uid, name)},
     "parks": lambda uid=NPC_ID, name="🤖 NPC": {**PK.new_player(uid, name), **_npc_player(uid, name)},
     "citadelsduel": lambda uid=NPC_ID, name="🤖 NPC": {**CD.new_player(uid, name), **_npc_player(uid, name)},
+    "finca": lambda uid=NPC_ID, name="🤖 NPC": {**FI.new_player(uid, name), **_npc_player(uid, name)},
     "loveletter": lambda uid=NPC_ID, name="🤖 NPC": {**LL.new_player(uid, name), **_npc_player(uid, name)},
     "sevenwondersduel": lambda uid=NPC_ID, name="🤖 NPC": {**SW.new_player(uid, name), **_npc_player(uid, name)},
     "pixies": lambda uid=NPC_ID, name="🤖 NPC": {**PX.new_player(uid, name), **_npc_player(uid, name)},
@@ -12189,6 +12191,222 @@ def citadelsduel_api_move(state, chat_id, user_id, body, replay=None):
         return [], "unknown action"
     citadelsduel_render(g, ev, replay=replay, viewer_id=user_id); return ev, None
 
+# ============================================================ Finca
+FINCA_RULES = FI.RULES
+# FB-0334: tutorial Annalisa linked for the 🎥 How to play button.
+FI_HOW_TO_PLAY_URL = "https://www.youtube.com/watch?v=5gRZJLbiwms"
+# FB-0334: rulebook saved in assets.
+FI_RULEBOOK_URL = \
+    "https://github.com/albertoxamin/boardgamebot/blob/main/assets/finca/rulebook.pdf"
+
+def finca_get(state, chat_id):
+    return state.setdefault("finca", {}).get(str(chat_id))
+
+def finca_actor_idx(g, uid):
+    cur = FI.current_player(g)
+    if cur is None:
+        return None
+    idx = g["players"].index(cur)
+    return idx if cur["user_id"] == uid or _is_npc(cur) else None
+
+def finca_board_text(g):
+    return FI.render_text(g)
+
+def finca_keyboard(g):
+    chat_id = g["chat_id"]
+    ct = g.get("chat_type") or ("supergroup" if int(chat_id) < 0 else "private")
+    wk = web_keyboard(ct, chat_id, game="finca") or []
+    rulebook = [[{"text": "📖 Rulebook", "url": FI_RULEBOOK_URL}]]
+    if g["phase"] == "lobby":
+        kb = [[{"text": "🙋 Join Finca",
+                "callback_data": f"fi:join:{chat_id}"}]]
+        if can_add_npc("finca", g):
+            kb.append([{"text": "🤖 Add NPC",
+                        "callback_data": f"fi:npc:{chat_id}"}])
+        if can_remove_player(g):
+            kb.extend(remove_player_rows("fi", g))
+        kb.append([{"text": "🎴 Action tiles mini-expansion: "
+                    + ("✅ on" if g.get("action_tiles") else "⬜ off"),
+                    "callback_data": f"fi:opt:{chat_id}:action_tiles"}])
+        kb.append([{"text": "🎁 Bonus tiles mini-expansion: "
+                    + ("✅ on" if g.get("bonus_tiles") else "⬜ off"),
+                    "callback_data": f"fi:opt:{chat_id}:bonus_tiles"}])
+        kb.append([{"text": "▶️ Start game",
+                    "callback_data": f"fi:start:{chat_id}"}])
+        kb.append([{"text": "🎥 How to play",
+                    "url": FI_HOW_TO_PLAY_URL}])
+        return kb + rulebook + wk
+    if g["phase"] == "game_end":
+        return [[{"text": "🔄 Rematch!",
+                  "callback_data": f"fi:rematch:{chat_id}"}]] \
+            + rulebook + wk
+    kb = []
+    for opt in FI.pending_options(g)[:24]:
+        if not opt.get("enabled", True):
+            continue
+        kb.append([{"text": opt["label"][:56],
+                    "callback_data": f"fi:act:{chat_id}:{opt['id']}"}])
+    return kb + rulebook + wk
+
+def finca_render(g, events=None, replay=None, viewer_id=None):
+    ev = events if events is not None else []
+    if replay is None:
+        FI.autoplay_npcs(g)
+    else:
+        FI.autoplay_npcs(g, on_step=_replay_snapshotter(
+            replay, _finca_board_json, viewer_id))
+    lines = [html.escape(e) for e in ev[-8:] if e]
+    lines += _turn_ping_lines(g, FI.current_player(g))
+    text = "\n".join(lines + [finca_board_text(g)])
+    _send_game_board(g, "finca", text, finca_keyboard(g))
+
+def finca_board_json(g, viewer_id=None):
+    cur0 = FI.current_player(g)
+    if cur0 is not None and _is_npc(cur0):
+        finca_render(g, [])
+    return _finca_board_json(g, viewer_id)
+
+
+def _finca_board_json(g, viewer_id=None):
+    """Pure board snapshot, no NPC unstick (replay frames)."""
+    me = next((i for i, p in enumerate(g["players"])
+               if p["user_id"] == viewer_id), None)
+    cur = FI.current_player(g)
+    actor = g["players"].index(cur) if cur is not None else None
+    npc_turn = cur is not None and _is_npc(cur)
+    view = me if me is not None else -1
+    if g["players"]:
+        board = FI.state_for_player(g, view)
+    else:
+        board = {"phase": g.get("phase"), "players": []}
+    can_act = (board.get("phase") == "play"
+               and (me == actor or npc_turn))
+    board.update({"chat_id": g.get("chat_id"), "actor": actor,
+                  "can_act": can_act, "is_player": me is not None,
+                  "me": me if me is not None else 0,
+                  "max_players": FI.MAX_PLAYERS, "rules": FI.RULES,
+                  "log": board.get("events", [])})
+    return board
+
+def handle_finca(state, msg, cmd, text, uid, name):
+    chat_id = msg["chat"]["id"]
+    games = state.setdefault("finca", {})
+    g = games.get(str(chat_id))
+    parts = text.split()
+    if cmd == "/finca_rules":
+        send(chat_id, FI.RULES); return True
+    if cmd == "/finca":
+        if not g:
+            g = FI.new_game(chat_id, uid, name)
+            g["chat_type"] = msg.get("chat", {}).get("type", "private")
+            games[str(chat_id)] = g
+            finca_render(g, [f"🫏 Finca game created by {name}!"])
+        else:
+            g["chat_type"] = g.get("chat_type") or msg.get("chat", {}).get("type", "private")
+            finca_render(g)
+        return True
+    if not g:
+        send(chat_id, "No Finca game here yet - send /finca to create one.")
+        return True
+    g["chat_type"] = g.get("chat_type") or msg.get("chat", {}).get("type", "private")
+    if cmd == "/finca_join":
+        if g["phase"] != "lobby":
+            send(chat_id, "⛔ Game already started.")
+        elif any(p["user_id"] == uid for p in g["players"]):
+            send(chat_id, "You're already in!")
+        elif len(g["players"]) >= FI.MAX_PLAYERS:
+            send(chat_id, "⛔ Finca is 2-5 players (full).")
+        else:
+            g["players"].append(FI.new_player(uid, name))
+            send(chat_id, f"🙋 <b>{name}</b> joined Finca.")
+            finca_render(g)
+        return True
+    if cmd == "/finca_join_npc":
+        err = add_npc("finca", g)
+        send(chat_id, err or "🤖 NPC joined - it plays by itself!")
+        if not err:
+            finca_render(g)
+        return True
+    if cmd == "/finca_start":
+        if g["phase"] != "lobby":
+            send(chat_id, "Already started.")
+        else:
+            err = FI.start_game(g)
+            send(chat_id, f"⛔ {err}" if err else "🫏 Finca started!")
+            if not err:
+                finca_render(g)
+        return True
+    if cmd == "/finca_rematch":
+        ev, err = rematch_game(state, "finca", chat_id, uid)
+        send(chat_id, f"⛔ {err}" if err else "🔄 Rematch!")
+        return True
+    if cmd == "/finca_cancel":
+        if uid != g.get("created_by"):
+            send(chat_id, "⛔ Only the creator can cancel.")
+        else:
+            games.pop(str(chat_id), None)
+            send(chat_id, "🗑 Finca game cancelled.")
+        return True
+    if cmd == "/finca_act":
+        actor = finca_actor_idx(g, uid)
+        if actor is None:
+            send(chat_id, "⛔ Not your turn."); return True
+        if len(parts) < 2:
+            send(chat_id, "Usage: /finca_act <action_id>"); return True
+        err = FI.apply_action(g, actor, parts[1])
+        if err:
+            send(chat_id, f"⛔ {err}"); return True
+        finca_render(g); return True
+    return False
+
+def finca_api_move(state, chat_id, user_id, body, replay=None):
+    g = finca_get(state, chat_id)
+    if not g:
+        return [], "no Finca game in that chat"
+    action = body.get("action"); ev = []
+    if action == "join":
+        if g["phase"] != "lobby":
+            return [], "already started"
+        if any(p["user_id"] == user_id for p in g["players"]):
+            return ev, None
+        if len(g["players"]) >= FI.MAX_PLAYERS:
+            return [], "Finca is 2-5 players (full)"
+        iu_name = (init_user(body.get("init_data", "")) or (None, "Player"))[1]
+        g["players"].append(FI.new_player(user_id, iu_name)); ev.append("joined")
+    elif action in ("npc", "join_npc"):
+        if g["phase"] != "lobby":
+            return [], "already started"
+        err = add_npc("finca", g)
+        if err:
+            return [], err
+        ev.append("npc joined")
+    elif action == "start":
+        if g["phase"] != "lobby":
+            return [], "already started"
+        err = FI.start_game(g)
+        if err:
+            return [], err
+        ev.append("started")
+    elif action == "option":
+        err = FI.set_option(g, str(body.get("option") or ""),
+                            bool(body.get("value")))
+        if err:
+            return [], err
+        ev.append("option")
+    elif action in ("act", "move"):
+        actor = finca_actor_idx(g, user_id)
+        if actor is None:
+            return [], "not your turn"
+        choice = str(body.get("choice") or body.get("action_id") or "")
+        err = FI.apply_action(g, actor, choice)
+        if err:
+            return [], err
+    elif action == "rematch":
+        return rematch_game(state, "finca", chat_id, user_id)
+    else:
+        return [], "unknown action"
+    finca_render(g, ev, replay=replay, viewer_id=user_id); return ev, None
+
 # ============================================================ Love Letter
 LOVELETTER_RULES = LL.RULES
 # FB-0335: tutorial Annalisa linked for the 🎥 How to play button.
@@ -12894,6 +13112,7 @@ RENDERERS = {"games": render, "regicide": rg_render, "odin": odin_render,
                    "harmonies": harmonies_render,
                    "parks": parks_render,
                    "citadelsduel": citadelsduel_render,
+                   "finca": finca_render,
                    "loveletter": loveletter_render,
                    "sevenwondersduel": sevenwondersduel_render,
                    "pixies": pixies_render}
@@ -12928,6 +13147,7 @@ RULES_BY_KEY = {"games": RULES + "\n\n" + REVENGE_RULES, "regicide": REGICIDE_RU
                     "harmonies": HARMONIES_RULES,
                     "parks": PARKS_RULES,
                     "citadelsduel": CITADELSDUEL_RULES,
+                    "finca": FINCA_RULES,
                     "loveletter": LOVELETTER_RULES,
                     "sevenwondersduel": SEVENWONDERSDUEL_RULES,
                     "pixies": PIXIES_RULES}
@@ -12986,6 +13206,7 @@ PLAYER_MAKERS = {
     "harmonies": lambda u, n: HM.new_player(u, n),
     "parks": lambda u, n: PK.new_player(u, n),
     "citadelsduel": lambda u, n: CD.new_player(u, n),
+    "finca": lambda u, n: FI.new_player(u, n),
     "loveletter": lambda u, n: LL.new_player(u, n),
     "sevenwondersduel": lambda u, n: SW.new_player(u, n),
     "pixies": lambda u, n: PX.new_player(u, n),
@@ -13022,6 +13243,7 @@ GAME_MAKERS = {"games": G.new_game, "regicide": R.new_game, "odin": O.new_game,
                  "harmonies": HM.new_game,
                  "parks": PK.new_game,
                  "citadelsduel": CD.new_game,
+                 "finca": FI.new_game,
                  "loveletter": LL.new_game,
                  "sevenwondersduel": SW.new_game,
                  "pixies": PX.new_game}
@@ -13263,6 +13485,10 @@ def handle_command(state, msg):
         return
     if cmd.startswith("/citadelsduel"):
         if handle_citadelsduel(state, msg, cmd, text, uid, name):
+            return
+        return
+    if cmd.startswith("/finca"):
+        if handle_finca(state, msg, cmd, text, uid, name):
             return
         return
     if cmd.startswith("/loveletter"):
@@ -14916,6 +15142,52 @@ def handle_callback(state, cb):
         answer_cb(cb["id"], err or "Done")
         if not err:
             citadelsduel_render(g)
+        return
+    if data.startswith("fi:"):
+        g = finca_get(state, chat_id)
+        if not g:
+            return answer_cb(cb["id"], "No Finca game here.")
+        parts = data.split(":", 3)
+        action = parts[1] if len(parts) > 1 else ""
+        if action == "join":
+            if g["phase"] != "lobby": return answer_cb(cb["id"], "Already started.")
+            if any(p["user_id"] == uid for p in g["players"]): return answer_cb(cb["id"], "Already in.")
+            if len(g["players"]) >= FI.MAX_PLAYERS: return answer_cb(cb["id"], "Full.")
+            g["players"].append(FI.new_player(uid, cb["from"].get("first_name") or "Player"))
+            answer_cb(cb["id"], "Joined!"); finca_render(g); return
+        if action == "npc":
+            err = add_npc("finca", g)
+            answer_cb(cb["id"], err or "🤖 NPC joined")
+            if not err: finca_render(g)
+            return
+        if action == "rm":
+            if handle_remove_player(cb, g, "fi", finca_render):
+                return
+        if action == "start":
+            if g["phase"] != "lobby": return answer_cb(cb["id"], "Already started.")
+            err = FI.start_game(g)
+            if err: return answer_cb(cb["id"], err)
+            answer_cb(cb["id"], "Started!"); finca_render(g); return
+        if action == "rematch":
+            ev, err = rematch_game(state, "finca", chat_id, uid)
+            answer_cb(cb["id"], err or "Rematch!")
+            if not err: save_state(state)
+            return
+        if action == "opt":
+            opt = parts[3] if len(parts) > 3 else ""
+            err = FI.set_option(g, opt, not g.get(opt))
+            answer_cb(cb["id"], err or f"{opt}: {'on' if g.get(opt) else 'off'}")
+            if not err: finca_render(g)
+            return
+        actor = finca_actor_idx(g, uid)
+        if actor is None: return answer_cb(cb["id"], "Not your turn.")
+        if action == "act":
+            err = FI.apply_action(g, actor, parts[3] if len(parts) > 3 else "")
+        else:
+            return answer_cb(cb["id"], "Unknown button.")
+        answer_cb(cb["id"], err or "Done")
+        if not err:
+            finca_render(g)
         return
     if data.startswith("ll:"):
         g = loveletter_get(state, chat_id)
@@ -17474,6 +17746,25 @@ def start_web_server(state):
                     g = citadelsduel_get(state, chat_id)
                     board = citadelsduel_board_json(g, uid) if g else None
                 return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+            if u.path == "/api/finca/mygames":
+                q = urllib.parse.parse_qs(u.query)
+                uid = verify_init_data(q.get("init_data", [""])[0])
+                if uid is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                with STATE_LOCK:
+                    games = [finca_board_json(g, uid) for g in state.get("finca", {}).values()
+                             if any(p["user_id"] == uid for p in g["players"])]
+                return self._send(200, {"ok": True, "games": games})
+            if u.path == "/api/finca/game":
+                q = urllib.parse.parse_qs(u.query)
+                uid = verify_init_data(q.get("init_data", [""])[0])
+                if uid is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                chat_id = q.get("chat_id", [""])[0]
+                with STATE_LOCK:
+                    g = finca_get(state, chat_id)
+                    board = finca_board_json(g, uid) if g else None
+                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
             if u.path == "/api/loveletter/mygames":
                 q = urllib.parse.parse_qs(u.query)
                 uid = verify_init_data(q.get("init_data", [""])[0])
@@ -19158,6 +19449,57 @@ def start_web_server(state):
                                                       replay=replay)
                     g = citadelsduel_get(state, chat_id)
                     board = citadelsduel_board_json(g, uid) if g else None
+                    save_state(state)
+                return self._send(200 if not err else 400,
+                                  _attach_replay({"ok": not err, "error": err,
+                                                  "events": events, "game": board},
+                                                 replay, board))
+
+            if path in ("/api/finca/create", "/api/finca/move"):
+                try:
+                    body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+                except Exception:
+                    return self._send(400, {"ok": False, "error": "bad json"})
+                iu = init_user(body.get("init_data", ""))
+                if iu is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                uid, name, start_param, chat_instance = iu
+                if path == "/api/finca/create":
+                    chat_id = None
+                    for cand in (start_param, str(body.get("chat_id") or ""), chat_instance):
+                        cand = str(cand)
+                        if cand.startswith("finca"):
+                            cand = cand[len("finca"):]
+                        try:
+                            chat_id = int(cand)
+                            break
+                        except (TypeError, ValueError):
+                            continue
+                    if not chat_id:
+                        return self._send(400, {"ok": False, "error": "open the Mini App from a chat (startapp link)"})
+                    with STATE_LOCK:
+                        g = finca_get(state, chat_id)
+                        if g and g["phase"] != "game_end":
+                            return self._send(200, {"ok": True, "game": finca_board_json(g, uid), "created": False})
+                        g = FI.new_game(chat_id, uid, name)
+                        g["chat_type"] = "supergroup" if chat_id < 0 else "private"
+                        state.setdefault("finca", {})[str(chat_id)] = g
+                        finca_render(g, [f"🫏 Finca game created by {html.escape(name)} via Mini App!"])
+                        save_state(state)
+                        board = finca_board_json(g, uid)
+                    return self._send(200, {"ok": True, "game": board, "created": True})
+                chat_id = body.get("chat_id")
+                if not chat_id and str(start_param).startswith("finca"):
+                    try:
+                        chat_id = int(str(start_param)[len("finca"):])
+                    except ValueError:
+                        pass
+                replay = []
+                with STATE_LOCK:
+                    events, err = finca_api_move(state, chat_id, uid, body,
+                                                      replay=replay)
+                    g = finca_get(state, chat_id)
+                    board = finca_board_json(g, uid) if g else None
                     save_state(state)
                 return self._send(200 if not err else 400,
                                   _attach_replay({"ok": not err, "error": err,

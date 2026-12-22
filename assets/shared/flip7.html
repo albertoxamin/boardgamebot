@@ -1868,6 +1868,45 @@ h1.azmyturn{color:#4ade80}
 .cd-actbtn:disabled{opacity:.45;cursor:default}
 #cdLog{font-size:12px;opacity:.85;white-space:pre-wrap;margin-top:4px}
 @media (prefers-reduced-motion:reduce){.cd-tile,.cd-char{transition:none!important}}
+/* Finca (FB-0334) - paste into flip7.html <style>.
+   Root div finca.fiboard with fiTurn, fiMain, fiPlayers,
+   fiActions, fiLog and fiJoin/fiNpc/fiStart/fiRematch/
+   fiOptAction/fiOptBonus/fiHowTo/fiRulebook buttons.
+   All classes fi* only. */
+.fiboard{background:linear-gradient(180deg,#2e5d6b,#1d3f4a);border-radius:12px;padding:6px;color:#f2f7ee}
+.fi-end{background:#2e5d33;border:1px solid #7fb069;border-radius:10px;padding:8px;text-align:center;margin-bottom:6px}
+.fi-end-line{font-size:14px}
+.fi-status{background:rgba(255,209,102,.18);border:1px solid #ffd166;border-radius:10px;padding:6px;text-align:center;margin-bottom:6px;font-size:13.5px}
+.fi-mill{position:relative;width:min(320px,92vw);aspect-ratio:1;margin:4px auto;background:radial-gradient(circle,#f7e8c3 0 18%,#e8d5a8 19% 62%,#c9b078 63% 100%);border-radius:50%}
+.fi-hub{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(0,0,0,.55);color:#fff;border-radius:12px;padding:3px 8px;font-size:14px}
+.fi-blade{position:absolute;transform:translate(-50%,-50%);width:52px;height:52px;border-radius:50%;background:rgba(255,255,255,.75);display:flex;flex-direction:column;align-items:center;justify-content:center;color:#333}
+.fi-blade-food{font-size:20px;line-height:1}
+.fi-blade-farmers{font-size:11px;line-height:1.1;min-height:12px}
+.fi-donkey{position:absolute;transform:translate(-50%,-50%);font-size:15px}
+.fi-regions{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-top:6px}
+.fi-region{background:rgba(255,255,255,.10);border-radius:9px;padding:5px 7px;font-size:13.5px}
+.fi-closed{opacity:.55}
+.fi-tile{background:rgba(255,209,102,.25);border-radius:6px;padding:1px 5px;white-space:nowrap}
+.fi-stack{opacity:.8;font-size:12px}
+.fi-finca{font-size:12px;opacity:.9}
+.fi-clickable{cursor:pointer}
+.fi-clickable:active{transform:scale(.96)}
+.fi-blade.fi-clickable:active{transform:translate(-50%,-50%) scale(.94)}
+.fi-target{outline:2px solid #ffd166;outline-offset:1px}
+.fi-ghost{box-shadow:0 0 0 3px rgba(127,176,105,.8)}
+.fi-selected{outline:3px solid #7fb069;outline-offset:1px}
+.fi-player{background:rgba(255,255,255,.06);border-radius:10px;padding:5px 6px;margin-top:6px}
+.fi-current{outline:2px solid #ffd166}
+.fi-phead{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:14px}
+.fi-pill{background:rgba(0,0,0,.35);border-radius:9px;padding:1px 7px;font-size:12px}
+.fi-food{font-size:14px;margin-top:3px}
+.fi-tiles{display:flex;flex-wrap:wrap;gap:3px;margin-top:3px;font-size:12.5px}
+.fi-actiontiles{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.fi-actiontile{background:rgba(255,209,102,.22);border-radius:8px;padding:4px 7px;font-size:12.5px}
+.fi-hint{font-size:13.5px;margin:6px 2px 4px}
+.fi-actbtn{background:#2e5d33;color:#fff;border:1px solid #7fb069;border-radius:9px;padding:7px 10px;margin:3px 4px 3px 0;font-size:13.5px;cursor:pointer}
+#fiLog{font-size:12px;opacity:.85;white-space:pre-wrap;margin-top:4px}
+@media (prefers-reduced-motion:reduce){.fi-blade{transition:none!important}}
 /* Love Letter (FB-0335) - paste into flip7.html <style>.
    Root div loveletter.llboard with llTurn, llMain, llPlayers,
    llActions, llLog and llJoin/llNpc/llStart/llRematch/
@@ -2527,6 +2566,21 @@ h1.azmyturn{color:#4ade80}
   <button class="primary hidden" id="cdRulebook">📖 Rulebook</button>
   <div class="log" id="cdLog"></div>
 </div>
+<div id="finca" class="hidden fiboard">
+  <div id="fiTurn" class="fiturn"></div>
+  <div id="fiMain" class="fimain"></div>
+  <div id="fiPlayers" class="fiplayers"></div>
+  <div id="fiActions" class="fiactions"></div>
+  <button class="primary hidden" id="fiJoin">🙋 Join Finca</button>
+  <button class="primary hidden" id="fiNpc">🤖 Add NPC</button>
+  <button class="primary hidden" id="fiOptAction">🎴 Action tiles mini-expansion: ⬜ off</button>
+  <button class="primary hidden" id="fiOptBonus">🎁 Bonus tiles mini-expansion: ⬜ off</button>
+  <button class="primary hidden" id="fiStart">🎮 Start game</button>
+  <button class="primary hidden" id="fiRematch">🔄 Rematch!</button>
+  <button class="primary hidden" id="fiHowTo">🎥 How to play</button>
+  <button class="primary hidden" id="fiRulebook">📖 Rulebook</button>
+  <div class="log" id="fiLog"></div>
+</div>
 <div id="loveletter" class="hidden llboard">
   <div id="llTurn" class="llturn"></div>
   <div id="llMain" class="llmain"></div>
@@ -2657,7 +2711,7 @@ window.PXSCROLL={
  }
 };
 </script>
-  <script data-cfasync="false" src="/assets/shared/scripts/flip7.js?v=48"></script>
+  <script data-cfasync="false" src="/assets/shared/scripts/flip7.js?v=49"></script>
   <script data-cfasync="false" src="/assets/shared/scripts/npc-replay.js?v=2"></script>
   <script data-cfasync="false" src="/assets/regicide/scripts/regicide.js?v=21"></script>
 
@@ -2702,6 +2756,7 @@ window.PXSCROLL={
 <script data-cfasync="false" src="/assets/harmonies/scripts/harmonies.js?v=1"></script>
 <script data-cfasync="false" src="/assets/parks/scripts/parks.js?v=1"></script>
 <script data-cfasync="false" src="/assets/citadelsduel/scripts/citadelsduel.js?v=1"></script>
+<script data-cfasync="false" src="/assets/finca/scripts/finca.js?v=1"></script>
 <script data-cfasync="false" src="/assets/loveletter/scripts/loveletter.js?v=1"></script>
 <script data-cfasync="false" src="/assets/sevenwondersduel/scripts/sevenwondersduel.js?v=2"></script>
 <script data-cfasync="false" src="/assets/pixies/scripts/pixies.js?v=1"></script>

@@ -45,6 +45,26 @@ class RegistryTests(unittest.TestCase):
             self.assertIn(route, GR.WEB_JS_ROUTES)
         self.assertEqual(bot.HEALTH_PATHS, ("/healthz", "/health"))
 
+    def test_every_game_has_miniapp_panel_router_and_script(self):
+        # FB-0342: Finca shipped (bd6ca52) without its panel/CSS/
+        # script tag/router branch in the shared flip7.html/flip7.js
+        # (left uncommitted), so its Mini App fell back to Flip 7.
+        # Every routed game needs all three in the shared page.
+        with open(os.path.join(web_assets.ASSETS_DIR, "shared",
+                               "flip7.html"), encoding="utf-8") as fh:
+            html = fh.read()
+        with open(os.path.join(web_assets.ASSETS_DIR, "shared",
+                               "scripts", "flip7.js"),
+                  encoding="utf-8") as fh:
+            js = fh.read()
+        for spec in GR.GAME_SPECS:
+            if spec.key == "games":
+                continue
+            self.assertIn(f'id="{spec.key}"', html, spec.key)
+            self.assertIn(f"startsWith('{spec.key}')", js, spec.key)
+            self.assertIn(f"scripts/{spec.web_module}.js", html,
+                          spec.key)
+
     def test_static_asset_references_exist(self):
         web_dir = web_assets.ASSETS_DIR
         for asset in sorted(web_assets.referenced_assets()):

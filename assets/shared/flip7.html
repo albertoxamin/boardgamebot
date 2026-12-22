@@ -138,6 +138,9 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .tiley .tiletreats img{height:19px;width:18px}
 .tilety{opacity:.35;filter:grayscale(100%)}
 .sdice{display:inline-block;width:36px;height:38px;margin:2px;vertical-align:middle;cursor:pointer}
+.sp-anim-pop{animation:sppop .45s ease-out}
+@keyframes sppop{0%{transform:scale(.6);opacity:.4}60%{transform:scale(1.12)}100%{transform:scale(1);opacity:1}}
+@media (prefers-reduced-motion:reduce){.sp-anim-pop{animation:none!important}}
 .sdice.sel{outline:3px solid #f59e0b;transform:translateY(-3px)}
 .spotsdie{display:inline-block;background:#f8fafc;color:#111;border-radius:8px;padding:6px 10px;margin:2px;font-weight:900;font-size:18px;cursor:pointer}
 .spotsdie.sel{outline:3px solid #f59e0b;transform:translateY(-3px)}
@@ -497,6 +500,11 @@ body.f7-skeuo #syncLog:empty{display:none}
 .tsboatimg{width:100%;max-height:120px;object-fit:contain;border-radius:6px;display:block;margin-bottom:4px}
 .tsboat .small{font-size:11px}
 .tsboat.taken{opacity:.45}
+.tsboatmark{position:absolute;top:50%;transform:translate(-50%,-50%);font-size:11px;line-height:1;pointer-events:none;z-index:2}
+.tsboatmark.fxflight{transform:none}
+.ts-anim-pop{animation:tspop .45s ease-out}
+@keyframes tspop{0%{transform:scale(.6);opacity:.4}60%{transform:scale(1.12)}100%{transform:scale(1);opacity:1}}
+@media (prefers-reduced-motion:reduce){.ts-anim-pop{animation:none!important}}
 .atrowcards,.athand,.atchoices{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .atrowcards,.athand{overflow-x:auto;flex-wrap:nowrap;padding-bottom:4px}
 .atcard{width:140px;height:210px;flex:0 0 140px;background:#1e293b;border:1px solid #000;border-radius:10px;box-sizing:border-box;overflow:hidden;cursor:default;position:relative}
@@ -662,6 +670,9 @@ h1.azmyturn{color:#4ade80}
 .tblobby{min-height:120px;background:linear-gradient(#0f172ae8,#0f172ae8),url(/assets/toybattle/images/toybattle-board.webp) center/cover;border:1px solid #475569;border-radius:10px;display:flex;align-items:center;justify-content:center;font-weight:800}
 .tdboard{position:relative;width:min(100%,420px);aspect-ratio:789/1600;margin:8px auto;background:#f5efe0 url(/assets/tokaidoduo/images/tokaidoduo-board.webp?v=1) center/100% 100% no-repeat;border:2px solid #475569;border-radius:8px}
 .tdmeeple{position:absolute;width:24px;height:30px;margin:-15px 0 0 -12px;background-image:url(/assets/tokaidoduo/images/tokaidoduo-meeples.webp);background-size:300% 200%;background-repeat:no-repeat;border:3px solid #fff;box-shadow:0 1px 4px #000a;z-index:3}
+.td-anim-pop{animation:tdpop .45s ease-out}
+@keyframes tdpop{0%{scale:.4;opacity:.4}60%{scale:1.25}100%{scale:1;opacity:1}}
+@media (prefers-reduced-motion:reduce){.td-anim-pop{animation:none!important}}
 .tdmeeple.tdpurple{border-color:#7c3aed;box-shadow:0 0 0 2px #7c3aedcc,0 1px 4px #000a}.tdmeeple.tdgreen{border-color:#059669;box-shadow:0 0 0 2px #059669cc,0 1px 4px #000a}
 .tdhotspring{position:absolute;width:40px;height:40px;margin:-20px 0 0 -20px;border-radius:50%;background-image:url(/assets/tokaidoduo/images/tokaidoduo-pieces.webp);background-size:300% 100%;background-repeat:no-repeat;background-position:0% 0;border:3px solid #fff;box-shadow:0 1px 4px #000a;z-index:3}
 .tdhotspring.tdpurple{border-color:#7c3aed;box-shadow:0 0 0 2px #7c3aedcc,0 1px 4px #000a}.tdhotspring.tdgreen{border-color:#059669;box-shadow:0 0 0 2px #059669cc,0 1px 4px #000a}.tdhotspring.tdnone{border-color:#64748b;box-shadow:0 0 0 2px #64748bcc,0 1px 4px #000a}
@@ -1015,6 +1026,10 @@ h1.azmyturn{color:#4ade80}
 .hv-spacetarget{position:absolute;z-index:6;transform:translate(-10%,-130%);background:#fef9c3;color:#451a03;font-size:11px;font-weight:800;border:3px solid #facc15;border-radius:999px;padding:2px 8px;box-shadow:0 0 0 3px #facc1566,0 2px 8px #000a;white-space:nowrap;cursor:pointer;animation:hvpulse 1.2s ease-in-out infinite}
 @keyframes hvpulse{50%{box-shadow:0 0 0 7px #facc1544,0 2px 8px #000a}}
 .hv-wb{position:absolute;z-index:5;transform:translate(-10%,-30%);color:#fff;font-size:11px;font-weight:800;border:2px solid #fff;border-radius:999px;padding:1px 7px;box-shadow:0 2px 6px #000a;white-space:nowrap}
+.hv-wb.fxflight{transform:none}
+.hv-anim-pop{animation:hvpop .45s ease-out}
+@keyframes hvpop{0%{scale:.6;opacity:.4}60%{scale:1.12}100%{scale:1;opacity:1}}
+@media (prefers-reduced-motion:reduce){.hv-anim-pop{animation:none!important}}
 .hv-wsmini{background:rgba(255,251,235,.94);color:#451a03;border:2px solid #b45309;border-radius:6px;padding:2px;font-size:10px;font-weight:700;text-align:center;line-height:1.25;box-shadow:0 1px 4px #0007;overflow:hidden;display:flex;flex-direction:column}
 .hv-bldart{width:100%;aspect-ratio:1;background-image:url(/assets/harvest/images/harvest-buildings.jpg);background-size:1000% 400%;background-repeat:no-repeat;border-radius:5px;border:1px solid #b45309}
 .hv-bldartmini{aspect-ratio:auto;flex:1;min-height:0;background-size:1000% 400%}
@@ -1204,7 +1219,8 @@ h1.azmyturn{color:#4ade80}
 .aaturn{font-size:18px;font-weight:700}
 .aamain,.aaplayers,.aaactions{width:100%}
 .aa-street{position:relative;width:min(340px,92vw);aspect-ratio:542/770;margin:0 auto;background-image:url(/assets/agentavenue/images/agentavenue-board.webp);background-size:cover;border-radius:18px;border:1px solid #334155}
-.aa-meeple{position:absolute;width:36px;transform:translate(-50%,-50%);filter:drop-shadow(0 2px 3px #000a);transition:left .5s,top .5s;pointer-events:none}
+.aa-meeple{position:absolute;width:36px;transform:translate(-50%,-50%);filter:drop-shadow(0 2px 3px #000a);pointer-events:none}
+.aa-meeple.fxflight{transform:none}
 .aa-meeple-green{background-image:url(/assets/agentavenue/images/agentavenue-meeple-green.webp);background-size:contain;background-repeat:no-repeat;aspect-ratio:240/260}
 .aa-meeple-blue{background-image:url(/assets/agentavenue/images/agentavenue-meeple-blue.webp);background-size:contain;background-repeat:no-repeat;aspect-ratio:240/260}
 .aa-offer{display:flex;gap:14px;justify-content:center;align-items:flex-end;margin-top:8px}
@@ -1329,7 +1345,11 @@ h1.azmyturn{color:#4ade80}
 .cr-cell.cr-target{box-shadow:inset 0 0 0 3px #fbbf24;background:#fbbf2433;animation:crcellpulse 1.1s ease-in-out infinite}
 .cr-cell.cr-rushstep{box-shadow:inset 0 0 0 3px #f97316;background:#f9731633}
 @keyframes crcellpulse{0%,100%{box-shadow:inset 0 0 0 3px #fbbf24}50%{box-shadow:inset 0 0 0 5px #fbbf24,inset 0 0 16px #fbbf2488}}
-.cr-meeple{position:absolute;width:9%;aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;border:2px solid #fff;box-shadow:0 2px 5px #000a;display:flex;align-items:center;justify-content:center;color:#fff;font-size:clamp(14px,4.5vw,22px);text-shadow:0 1px 2px #000;z-index:3;transition:left .35s,top .35s}
+.cr-meeple{position:absolute;width:9%;aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;border:2px solid #fff;box-shadow:0 2px 5px #000a;display:flex;align-items:center;justify-content:center;color:#fff;font-size:clamp(14px,4.5vw,22px);text-shadow:0 1px 2px #000;z-index:3}
+.cr-meeple.fxflight{transform:none}
+.cr-anim-pop{animation:crpop .45s ease-out}
+@keyframes crpop{0%{transform:scale(.6);opacity:.4}60%{transform:scale(1.12)}100%{transform:scale(1);opacity:1}}
+@media (prefers-reduced-motion:reduce){.cr-anim-pop{animation:none!important}}
 .cr-meeple-sel{box-shadow:0 0 0 3px #fbbf24,0 2px 5px #000a}
 .cr-deck{position:absolute;right:1.5%;bottom:1.5%;width:11%;aspect-ratio:142/209;background-image:url(/assets/coffeerush/images/coffeerush-cardback.webp);background-size:cover;border-radius:8%;border:2px solid #fff;box-shadow:0 2px 6px #000a;display:flex;align-items:center;justify-content:center;z-index:2}
 .cr-deck span{color:#fff;font-weight:800;font-size:clamp(13px,4vw,20px);text-shadow:0 1px 3px #000}
@@ -2886,17 +2906,17 @@ window.PXSCROLL={
   <script data-cfasync="false" src="/assets/odin/scripts/odin.js?v=12"></script>
   <script data-cfasync="false" src="/assets/leaves/scripts/leaves.js?v=9"></script>
   <script data-cfasync="false" src="/assets/lsd/scripts/lsd.js?v=7"></script>
-  <script data-cfasync="false" src="/assets/spots/scripts/spots.js?v=18"></script>
+  <script data-cfasync="false" src="/assets/spots/scripts/spots.js?v=19"></script>
   <script data-cfasync="false" src="/assets/yahtzee/scripts/yahtzee.js?v=9"></script>
   <script data-cfasync="false" src="/assets/fliptoons/scripts/fliptoons.js?v=16"></script>
 <script data-cfasync="false" src="/assets/castlecombo/scripts/castlecombo-faces.js?v=2"></script>
 <script data-cfasync="false" src="/assets/castlecombo/scripts/castlecombo.js?v=9"></script>
-<script data-cfasync="false" src="/assets/tornado/scripts/tornado.js?v=7"></script>
+<script data-cfasync="false" src="/assets/tornado/scripts/tornado.js?v=8"></script>
 <script data-cfasync="false" src="/assets/artichokes/scripts/artichokes.js?v=15"></script>
 <script data-cfasync="false" src="/assets/fellowship/scripts/fellowship.js?v=11"></script>
 <script data-cfasync="false" src="/assets/azul/scripts/azul.js?v=9"></script>
 <script data-cfasync="false" src="/assets/toybattle/scripts/toybattle.js?v=6"></script>
-<script data-cfasync="false" src="/assets/tokaidoduo/scripts/tokaidoduo.js?v=8"></script>
+<script data-cfasync="false" src="/assets/tokaidoduo/scripts/tokaidoduo.js?v=9"></script>
 <script data-cfasync="false" src="/assets/altay/scripts/altay.js?v=11"></script>
 <script data-cfasync="false" src="/assets/blackflag/scripts/blackflag.js?v=5"></script>
 <script data-cfasync="false" src="/assets/rumblenation/scripts/rumblenation.js?v=5"></script>
@@ -2905,12 +2925,12 @@ window.PXSCROLL={
 <script data-cfasync="false" src="/assets/fugu/scripts/fugu.js?v=7"></script>
 <script data-cfasync="false" src="/assets/lodge/scripts/lodge.js?v=13"></script>
 <script data-cfasync="false" src="/assets/cafebaras/scripts/cafebaras.js?v=4"></script>
-<script data-cfasync="false" src="/assets/harvest/scripts/harvest.js?v=22"></script>
+<script data-cfasync="false" src="/assets/harvest/scripts/harvest.js?v=23"></script>
 <script data-cfasync="false" src="/assets/rivervalleyglassworks/scripts/rivervalleyglassworks.js?v=10"></script>
 <script data-cfasync="false" src="/assets/knarr/scripts/knarr.js?v=5"></script>
-<script data-cfasync="false" src="/assets/agentavenue/scripts/agentavenue.js?v=3"></script>
+<script data-cfasync="false" src="/assets/agentavenue/scripts/agentavenue.js?v=4"></script>
 <script data-cfasync="false" src="/assets/solstis/scripts/solstis.js?v=11"></script>
-<script data-cfasync="false" src="/assets/coffeerush/scripts/coffeerush.js?v=1"></script>
+<script data-cfasync="false" src="/assets/coffeerush/scripts/coffeerush.js?v=2"></script>
 <script data-cfasync="false" src="/assets/pointsalad/scripts/pointsalad.js?v=3"></script>
 <script data-cfasync="false" src="/assets/forestshuffle/scripts/forestshuffle.js?v=4"></script>
 <script data-cfasync="false" src="/assets/potionexplosion/scripts/potionexplosion.js?v=3"></script>

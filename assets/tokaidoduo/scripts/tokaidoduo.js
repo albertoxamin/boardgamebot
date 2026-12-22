@@ -1,4 +1,4 @@
-const TDG = {user_id: 0, chat_id: null, board: null, timer: null, init: '', webVer: null, newVer: false, verAt: 0, replaying: false};
+const TDG = {user_id: 0, chat_id: null, board: null, timer: null, init: '', webVer: null, newVer: false, verAt: 0, replaying: false, prevBoard: null, anim: false};
 // NPC replay ticks: one NPC pick is usually 2-4 frames (pick +
 // destination/choice), but a sell chain answers one pending per ware
 // (up to 6) plus pick/destination - ~10 frames. Cap the whole replay
@@ -90,7 +90,7 @@ async function tdMove(action, extra) {
     return;
   }
   if (r.events) r.events.forEach(e => tdLog(e));
-  if (r.game) { TDG.board = r.game; tdRender(); }
+  if (r.game) { TDG.anim = true; TDG.board = r.game; tdRender(); }
 }
 // NPC replay ticks: shared stepper (assets/shared/scripts/
 // npc-replay.js) ticks through the server's board snapshots of the
@@ -98,7 +98,7 @@ async function tdMove(action, extra) {
 function tdReplay(frames, finalBoard, events) {
   window.NPC_REPLAY.play(frames, finalBoard, {
     setBoard: b => { TDG.board = b; },
-    render: tdRender,
+    render: () => { TDG.anim = true; tdRender(); },
     maxTotalMs: TD_REPLAY_MAX_MS,
     onStart: () => { TDG.replaying = true; },
     onDone: () => {
@@ -121,13 +121,15 @@ function tdStationPos(g, i) {
   const a = (45 + i * (360 / 37)) * Math.PI / 180;
   return [52 + 40 * Math.sin(a), 50 - 36 * Math.cos(a)];
 }
-function tdMeeple(x, y, color, char, title) {
+function tdMeeple(x, y, color, char, title, mark) {
   // FB-0031: the marker is the BGA character meeple from
   // tokaidoduo-meeples.webp (spriteMeeples.png: pilgrim / merchant /
   // artist down the columns, purple row on top, green row below), so
   // the marker already is the player's colour (FB-0027) — the ring
   // and halo just make it unmissable (see .tdmeeple in flip7.html).
-  return '<span class="tdmeeple td' + color + ' td' + char + '" style="top:' + y.toFixed(1) +
+  return '<span class="tdmeeple td' + color + ' td' + char + '"' +
+         (mark ? ' data-td-meeple="' + mark + '"' : '') +
+         ' style="top:' + y.toFixed(1) +
          '%;left:' + x.toFixed(1) + '%;" title="' + escapeHtml(title) + '"></span>';
 }
 // FB-0033: spriteDes.jpg is 6 die faces x 3 dice (40px each): the
@@ -176,8 +178,10 @@ const TD_GARDEN_X = 735, TD_GARDEN_Y = [28, 60, 92, 123, 155, 185];
 // Merchant's part of the board — that is what Annalisa reported.
 const TD_PAINT_SLOT = [2, 4, 7, 10, 14, 18, 23, 28, 34, 40]
   .map(v => TD_CULTURE_POS[v]);
-function tdMark(x, y, col, title) {
-  return '<span class="tdmark td' + col + '" style="left:' + (x / 862 * 100).toFixed(1) +
+function tdMark(x, y, col, title, mark) {
+  return '<span class="tdmark td' + col + '"' +
+    (mark ? ' data-td-mark="' + mark + '"' : '') +
+    ' style="left:' + (x / 862 * 100).toFixed(1) +
     '%;top:' + (y / 213 * 100).toFixed(1) + '%;" title="' + escapeHtml(title) + '"></span>';
 }
 // FB-0048: the coin tokens on the player's own board — the real BGA
@@ -233,10 +237,11 @@ function tdBoardCoin(idx, x, y, title, pile) {
     '%;background-position-x:' + (idx * 50) +
     '%;" title="' + escapeHtml(title) + '"></span>';
 }
-function tdSeatBoard(g, p, col) {
+function tdSeatBoard(g, p, col, pidx) {
   let s = '';
   const cu = TD_CULTURE_POS[p.culture];
-  if (cu) s += tdMark(cu[0], cu[1], col, 'Culture ' + p.culture);
+  if (cu) s += tdMark(cu[0], cu[1], col, 'Culture ' + p.culture,
+    pidx + ':culture');
   // FB-0051: the 10-coin token (gold slab) marks the position on the
   // Merchant's score tracker — the gold row. The commerce score is
   // exactly the gold-slab count mapped to points (0/5/11/18/26/35/45),
@@ -247,10 +252,11 @@ function tdSeatBoard(g, p, col) {
     ' — ' + (p.gold || 0) + ' gold slab' + ((p.gold || 0) === 1 ? '' : 's'));
   for (let t = 1; t <= Math.min(p.temple, 9); t++) {
     s += tdMark(TD_LANTERN_X[(t - 1) % 3], TD_LANTERN_Y[Math.floor((t - 1) / 3)],
-      col, 'Temple ' + t + '/9');
+      col, 'Temple ' + t + '/9', pidx + ':temple:' + t);
   }
   for (let gd = 1; gd <= Math.min(p.garden, 6); gd++) {
-    s += tdMark(TD_GARDEN_X, TD_GARDEN_Y[gd - 1], col, 'Garden x' + gd);
+    s += tdMark(TD_GARDEN_X, TD_GARDEN_Y[gd - 1], col, 'Garden x' + gd,
+      pidx + ':garden:' + gd);
   }
   // FB-0049: the paintings sit in the numbered boxes of the Artist
   // track (TD_PAINT_SLOT, reading order = the order the tiles are
@@ -258,11 +264,11 @@ function tdSeatBoard(g, p, col) {
   // its slot shows its number again — so gifted tiles are not drawn:
   // that also keeps the culture dot (which marks the highest gifted
   // slot, or 0) from ever landing on a tile.
-  p.paintings.forEach((t, idx) => {
-    if (idx >= 10 || t.gifted) return;
-    const slot = TD_PAINT_SLOT[idx];
+  p.paintings.forEach((t, idx2) => {
+    if (idx2 >= 10 || t.gifted) return;
+    const slot = TD_PAINT_SLOT[idx2];
     if (!slot) return;
-    s += tdPaintSlot(col, t, slot[0], slot[1]);
+    s += tdPaintSlot(col, t, slot[0], slot[1], pidx + ':paint:' + idx2);
   });
   let ci = 0;
   const coins = Math.max(0, p.coins || 0);
@@ -280,7 +286,8 @@ function tdSeatBoard(g, p, col) {
     if (idx >= 6) return;
     const mi = TD_MARCH_IDX[w];
     if (mi === undefined) return;
-    s += '<span class="tdwareslot" style="left:' +
+    s += '<span class="tdwareslot" data-td-ware="' + pidx + ':' + w +
+      '" style="left:' +
       (TD_WARE_SLOT_X[idx % 3] / 862 * 100).toFixed(1) +
       '%;top:' + (TD_WARE_SLOT_Y[Math.floor(idx / 3)] / 213 * 100).toFixed(1) +
       '%;background-position-x:' + (mi * 100 / 3).toFixed(2) +
@@ -298,7 +305,8 @@ function tdSeatBoard(g, p, col) {
     const idx = (TD_WAVE_IDX[ch] || {})[side];
     const slot = TD_WAVE_SLOT[ch];
     if (idx === undefined || !slot) return;
-    s += '<span class="tdwavep tdwave' + idx + '" style="left:' +
+    s += '<span class="tdwavep tdwave' + idx + '" data-td-wave="' +
+      pidx + ':' + ch + '" style="left:' +
       (slot[0] / 862 * 100).toFixed(1) + '%;top:' +
       (slot[1] / 213 * 100).toFixed(1) +
       '%;" title="' + escapeHtml(ch + ': ' + tdWaveText(g, ch, side)) + '"></span>';
@@ -315,7 +323,7 @@ function tdSeatBoard(g, p, col) {
 const TD_PAINT_IDX = {purple: {bamboo: 1, moon: 2, mountain: 3, waterfall: 4},
   green: {bamboo: 6, moon: 7, mountain: 8, waterfall: 9}};
 const TD_PAINT_BACK = {purple: 0, green: 5};
-function tdPaintSlot(col, t, sx, sy) {
+function tdPaintSlot(col, t, sx, sy, mark) {
   // FB-0049: a gifted painting leaves the board on BGA (its slot shows
   // its number again), so tdSeatBoard never calls this for one — no
   // gifted branch here. A revealed tile shows its icon in the
@@ -324,8 +332,9 @@ function tdPaintSlot(col, t, sx, sy) {
     : TD_PAINT_BACK[col];
   if (idx === undefined) return '';
   const title = t.revealed ? t.icon : 'painting (face down)';
-  return '<span class="tdpaintslot' +
-    '" style="left:' + (sx / 862 * 100).toFixed(1) + '%;top:' + (sy / 213 * 100).toFixed(1) +
+  return '<span class="tdpaintslot"' +
+    (mark ? ' data-td-mark="' + mark + '"' : '') +
+    ' style="left:' + (sx / 862 * 100).toFixed(1) + '%;top:' + (sy / 213 * 100).toFixed(1) +
     '%;background-position-x:' + (idx * 100 / 9).toFixed(2) +
     '%;" title="' + escapeHtml(title) + '"></span>';
 }
@@ -386,9 +395,80 @@ function tdSellLines(g, p) {
     return tdWare(w) + w + (n > 1 ? ' ×' + n : '') + ' → ' + offers.join(' / ');
   });
 }
+// Meeple flights: Pilgrim/Merchant/Artist slide via FX.flyTo
+// FLIP from their previous rect (innerHTML rebuild - no element
+// persists to transition). Wares fly boutique -> ware slot,
+// Waves fly board slot -> player board, new track marks pop.
+// Diff prev vs new board; only own move + NPC replay frames
+// (TDG.anim), never load/lobby/poll.
+function tdCaptureSrc() {
+  return {meeples: FX.snap('[data-td-meeple]', 'data-td-meeple'),
+    bout: FX.snap('[data-td-bout]', 'data-td-bout'),
+    wavetok: FX.snap('[data-td-wavetok]', 'data-td-wavetok')};
+}
+function tdFlights(g, src) {
+  const prev = TDG.prevBoard;
+  if (!prev || prev.phase === 'lobby' || g.phase === 'lobby') return;
+  if ((prev.players || []).length !== (g.players || []).length) return;
+  const pop = sel => {
+    const el = document.querySelector(sel);
+    if (el) el.classList.add('td-anim-pop');
+  };
+  g.players.forEach((p, pi) => {
+    const q = prev.players[pi];
+    [['pilgrim', p.pilgrim_pos, q.pilgrim_pos],
+     ['merchant', p.merchant_pos, q.merchant_pos],
+     ['artist', p.artist_zone, q.artist_zone]].forEach(
+      ([ch, now, was]) => {
+        if (now !== was)
+          FX.flyTo(document.querySelector(
+            `[data-td-meeple="${pi}:${ch}"]`),
+            src.meeples[pi + ':' + ch], 650);
+      });
+    // Wares gained fly in from their boutique pill.
+    const count = list => {
+      const m = {};
+      (list || []).forEach(w => { m[w] = (m[w] || 0) + 1; });
+      return m;
+    };
+    const before = count(q.wares), seen = {};
+    (p.wares || []).forEach(w => {
+      seen[w] = (seen[w] || 0) + 1;
+      if (seen[w] <= (before[w] || 0)) return;
+      const dest = document.querySelectorAll(
+        `[data-td-ware="${pi}:${w}"]`)[seen[w] - 1];
+      if (!dest) return;
+      const town = Object.entries(prev.boutiques || {})
+        .find(([, bt]) => bt.ware === w);
+      const from = (town && src.bout[town[0]]) ||
+        src.meeples[pi + ':merchant'];
+      if (from) FX.flyTo(dest,
+        {rect: from.rect, html: dest.outerHTML});
+    });
+    // Wave taken flies from its board slot to the player board.
+    ['pilgrim', 'merchant', 'artist'].forEach(ch => {
+      if (p.waves[ch] && p.waves[ch] !== q.waves[ch])
+        FX.flyTo(document.querySelector(
+          `[data-td-wave="${pi}:${ch}"]`), src.wavetok[ch]);
+    });
+    // New temple/garden marks and revealed paintings pop.
+    for (let t = (q.temple || 0) + 1; t <= Math.min(p.temple, 9); t++)
+      pop(`[data-td-mark="${pi}:temple:${t}"]`);
+    for (let t = (q.garden || 0) + 1; t <= Math.min(p.garden, 6); t++)
+      pop(`[data-td-mark="${pi}:garden:${t}"]`);
+    if (p.culture !== q.culture) pop(`[data-td-mark="${pi}:culture"]`);
+    (p.paintings || []).forEach((t, pj) => {
+      const was = (q.paintings || [])[pj] || {};
+      if (t.revealed && !was.revealed && !t.gifted)
+        pop(`[data-td-mark="${pi}:paint:${pj}"]`);
+    });
+  });
+}
+
 function tdRender() {
   const g = TDG.board;
   if (!g) return;
+  const flightSrc = TDG.anim ? tdCaptureSrc() : null;
   const turn = document.getElementById('tdTurn');
   const board = document.getElementById('tdBoard');
   const actions = document.getElementById('tdActions');
@@ -407,6 +487,8 @@ function tdRender() {
     if (!g.is_player) join.classList.remove('hidden');
     start.classList.remove('hidden');
     howto.classList.remove('hidden');
+    TDG.prevBoard = g;
+    TDG.anim = false;
     return;
   }
   const dice = ['pilgrim', 'merchant', 'artist'].map(ch =>
@@ -447,10 +529,10 @@ function tdRender() {
     const sameZone = g.players.length > 1 && g.players[1 - i] &&
       g.players[1 - i].artist_zone === p.artist_zone;
     const [sx, sy] = pTown || tdStationPos(g, p.pilgrim_pos);
-    html += tdMeeple(sx + (together ? 3 : 0), sy, col, 'pilgrim', p.name + ' Pilgrim @ station ' + p.pilgrim_pos + ' (' + (g.stations[p.pilgrim_pos] || '') + ')');
-    if (mTown) html += tdMeeple(mTown[0] - (together ? 3 : 0), mTown[1], col, 'merchant', p.name + ' Merchant @ ' + p.merchant_pos);
+    html += tdMeeple(sx + (together ? 3 : 0), sy, col, 'pilgrim', p.name + ' Pilgrim @ station ' + p.pilgrim_pos + ' (' + (g.stations[p.pilgrim_pos] || '') + ')', i + ':pilgrim');
+    if (mTown) html += tdMeeple(mTown[0] - (together ? 3 : 0), mTown[1], col, 'merchant', p.name + ' Merchant @ ' + p.merchant_pos, i + ':merchant');
     const zp = (g.zone_pos || [])[p.artist_zone];
-    if (zp) html += tdMeeple(zp[0] + (sameZone ? (i === 0 ? -2 : 2) : 0), zp[1] + 3, col, 'artist', p.name + ' Artist @ ' + ((g.zones[p.artist_zone] || {}).name || ''));
+    if (zp) html += tdMeeple(zp[0] + (sameZone ? (i === 0 ? -2 : 2) : 0), zp[1] + 3, col, 'artist', p.name + ' Artist @ ' + ((g.zones[p.artist_zone] || {}).name || ''), i + ':artist');
   });
   // FB-0028 / FB-0040 / FB-0041: the Hot Spring token itself, on the
   // board — always. It sits on its drawn place: the large dashed
@@ -477,7 +559,7 @@ function tdRender() {
     const pos = (g.wave_pos || {})[w.char];
     const idx = (TD_WAVE_IDX[w.char] || {})[w.side];
     if (!pos || idx === undefined) return;
-    html += '<span class="tdwavetok tdwave' + idx + '" style="top:' + pos[1].toFixed(1) +
+    html += '<span class="tdwavetok tdwave' + idx + '" data-td-wavetok="' + w.char + '" style="top:' + pos[1].toFixed(1) +
       '%;left:' + pos[0].toFixed(1) + '%;" title="' +
       escapeHtml(w.char + ': ' + tdWaveText(g, w.char, w.side)) + '"></span>';
   });
@@ -486,7 +568,7 @@ function tdRender() {
   Object.entries(g.boutiques || {}).forEach(([t, b]) => {
     const pp = (g.package_pos || {})[t] || (g.town_pos || {})[t];
     if (!pp) return;
-    html += '<span class="tdbout" style="top:' + pp[1].toFixed(1) + '%;left:' + pp[0].toFixed(1) +
+    html += '<span class="tdbout" data-td-bout="' + t + '" style="top:' + pp[1].toFixed(1) + '%;left:' + pp[0].toFixed(1) +
       '%;" title="Boutique ' + t + ': ' + b.ware + ' · ' + b.price + ' coins">' +
       tdWare(b.ware, b.price) + b.price + ' ' + tdCoin() + '</span>';
   });
@@ -540,7 +622,7 @@ function tdRender() {
       (p.color === 'purple' ? '🟣 ' : '🟢 ') + escapeHtml(p.name) + (p.npc ? ' 🤖' : '') +
       (me ? ' (you)' : '') + '</span><span class="score">' +
       (p.faith + p.commerce + p.culture) + ' pts</span></div>' +
-      '<div class="tdpboard' + (i === 1 ? ' pb1' : '') + '">' + tdSeatBoard(g, p, col) + '</div>' +
+      '<div class="tdpboard' + (i === 1 ? ' pb1' : '') + '">' + tdSeatBoard(g, p, col, i) + '</div>' +
       '<div class="small">⛩️ ' + p.temple + '×🌳 ' + p.garden + ' = ' + p.faith +
       ' · ' + tdGold() + ' ' + p.gold + ' slabs = ' + p.commerce +
       ' · 🎨 ' + p.gifted + '/10 = ' + p.culture +
@@ -552,6 +634,9 @@ function tdRender() {
   });
   html += '</div>';
   board.innerHTML = html;
+  if (flightSrc) tdFlights(g, flightSrc);
+  TDG.prevBoard = g;
+  TDG.anim = false;
   board.querySelectorAll('[data-tap]').forEach(el => el.addEventListener('click', () => {
     tdMove('choose', {value: el.dataset.tap});
   }));

@@ -1,5 +1,5 @@
 const HV_ = {chat_id: null, init: '', board: null, timer: null, sig: '',
-             replaying: false};
+             replaying: false, prevBoard: null, anim: false};
 // NPC replay ticks: a typical NPC step-chain is ~3 frames (flat
 // 700ms ticks), but a Fields placement chains plant/tend sub-choices
 // and back-to-back NPCs run past 8 frames (up to ~19 with 3 NPCs).
@@ -47,9 +47,11 @@ function hvSunSheetPos(art) {
   const col = (art || 0) % 5, row = Math.floor((art || 0) / 5);
   return `background-position:${col / 4 * 100}% ${(row / 3 * 100).toFixed(4)}%`;
 }
-function hvSunTile(tile, big) {
+function hvSunTile(tile, big, mark) {
   if (!tile) return '<span class="hv-sunblank">?</span>';
-  return `<span class="hv-sun${big ? ' hv-sunbig' : ''}" style="${hvSunSheetPos(tile.id)}"></span>`;
+  return `<span class="hv-sun${big ? ' hv-sunbig' : ''}"` +
+    (mark ? ` data-hv-mark="${mark}"` : '') +
+    ` style="${hvSunSheetPos(tile.id)}"></span>`;
 }
 function hvGairyTile(tile) {
   return `<span class="hv-sun hv-sunbig" title="${escapeHtml(tile.label || '')}" style="${hvSunSheetPos(tile.art)}"></span>`;
@@ -63,7 +65,7 @@ function hvGairyPanel(b) {
   const blocked = (ga.blocked || []).map(sid =>
     escapeHtml(HV_SPACE_SHORT[sid] || sid)).join(', ') || 'none yet';
   const revealed = (ga.revealed || []).map(hvGairyTile).join(' ');
-  return `<div class="hv-gairy"><span class="hv-sun hv-sunbig" title="Mayor Gairy" style="${hvSunSheetPos(11)}"></span>
+  return `<div class="hv-gairy" data-hv-gairy="1"><span class="hv-sun hv-sunbig" title="Mayor Gairy" style="${hvSunSheetPos(11)}"></span>
     <div><b>🐮 Mayor Gairy</b> (solo) — sunrise ${ga.sunrise ? ga.sunrise.value : '?'} ${hvSunTile(ga.sunrise)}
     · 🚜 ${ga.wheelbarrows_left}/${ga.wheelbarrows_total || 6} left<br>
     <small>Blocked: ${blocked}</small>${revealed ? `<div class="hv-gairytiles">${revealed}</div>` : ''}</div></div>`;
@@ -99,7 +101,7 @@ function hvWorkshopTiles(b, mini) {
   const tiles = (b.workshop || []).map((x, i) => {
     const act = hvWorkshopAct(b, i);
     const click = act ? ` hv-clickable" data-hv-act="${act}` : '';
-    const art = `<div class="hv-bldart${mini ? ' hv-bldartmini' : ''}" style="${hvSheetPos(hvBldArt(x), 10, 4)}" role="img" aria-label="${escapeHtml(x.name)}"></div>`;
+    const art = `<div class="hv-bldart${mini ? ' hv-bldartmini' : ''}" data-hv-ws="${escapeHtml(x.id)}" style="${hvSheetPos(hvBldArt(x), 10, 4)}" role="img" aria-label="${escapeHtml(x.name)}"></div>`;
     if (mini) return `<div class="hv-wsmini${click}" title="${escapeHtml(x.name)} — ${escapeHtml(x.desc || '')}">${art}<div>${escapeHtml(x.name)} · ${x.cost}🪙 · ${x.vp}VP</div></div>`;
     return `<div class="hv-wstile${click}" title="${escapeHtml(x.desc || '')}">${art}<b>${escapeHtml(x.name)}</b><span>${x.cost}🪙 · ${x.vp}VP</span><small>${escapeHtml(x.desc || '')}</small>${act ? '<span class="hv-tap">👆 tap to build</span>' : ''}</div>`;
   });
@@ -155,11 +157,11 @@ function hvWheelbarrows(b, part) {
     (occupants || []).forEach((pi, k) => {
       if (pi === 'gairy') {
         // FB-0271: Mayor Gairy's blocking wheelbarrow on the space.
-        out += `<div class="hv-wb hv-wbgairy" style="left:${pos[1] + k * 4}%;top:${pos[2]}%" title="Mayor Gairy blocked this space — ${escapeHtml(sid)}">🐮 Gairy</div>`;
+        out += `<div class="hv-wb hv-wbgairy" data-hv-wb="${escapeHtml(sid)}:gairy" style="left:${pos[1] + k * 4}%;top:${pos[2]}%" title="Mayor Gairy blocked this space — ${escapeHtml(sid)}">🐮 Gairy</div>`;
         return;
       }
       const pl = (b.players || [])[pi] || {};
-      out += `<div class="hv-wb" style="left:${pos[1] + k * 4}%;top:${pos[2]}%;background:${HV_PCOLORS[pi % 4]}" title="${escapeHtml(pl.name || '')} — ${escapeHtml(sid)}"><span class="hv-icon hv-worker${(pi % 4) + 1}"></span>${escapeHtml(pl.name || '')}</div>`;
+      out += `<div class="hv-wb" data-hv-wb="${escapeHtml(sid)}:${pi}" style="left:${pos[1] + k * 4}%;top:${pos[2]}%;background:${HV_PCOLORS[pi % 4]}" title="${escapeHtml(pl.name || '')} — ${escapeHtml(sid)}"><span class="hv-icon hv-worker${(pi % 4) + 1}"></span>${escapeHtml(pl.name || '')}</div>`;
     });
   });
   return out;
@@ -229,7 +231,7 @@ function hvCharCard(p) {
   return `<div class="hv-charwrap"><div class="hv-char" role="img" aria-label="${escapeHtml(name)}" title="${escapeHtml(name + ' — ' + ability + (text ? ': ' + text : ''))}" style="background-position:${x}% 0"></div><div class="hv-charname">${escapeHtml(p.name)}<br>${escapeHtml(name)}</div><div class="hv-charability"><b>${escapeHtml(ability)}</b><br>${escapeHtml(text)}</div></div>`;
 }
 
-function hvFarm(p, me) {
+function hvFarm(p, idx) {
   let cells = '';
   for (let r = 0; r < 6; r++) {
     for (let c = 0; c < 6; c++) {
@@ -253,7 +255,7 @@ function hvFarm(p, me) {
       // board — draw its real tile art spanning them from the anchor.
       const bld = kind === 'building' && cell.anchor
         ? `<div class="hv-bldfarm" style="${hvSheetPos(HV_BLD_ART[cell.building_id] || 0, 10, 4)}" role="img" aria-label="${escapeHtml(label)}"></div>` : '';
-      cells += `<div class="hv-plot hv-${kind}" style="left:${left}%;top:${top}%" title="${escapeHtml(label)}">${hvCrop(cell)}${forest}${bld}</div>`;
+      cells += `<div class="hv-plot hv-${kind}" data-hv-plot="${idx}:${r}:${c}" style="left:${left}%;top:${top}%" title="${escapeHtml(label)}">${hvCrop(cell)}${forest}${bld}</div>`;
     }
   }
   const farmClass = 'hv-farm hv-farm' + (p.index >= 0 && p.index < 4 ? String(p.index + 1) : '1');
@@ -278,14 +280,84 @@ function hvFarm(p, me) {
   return `<div class="${farmClass}"><div class="hv-farmname">${escapeHtml(p.name)}</div>${cells}${farmhouse}${tracks}</div>`;
 }
 
+// Placement flights: wheelbarrows fly from the player's summary
+// (Gairy's from his panel) onto the action space, sunrise tiles
+// fly from the display to the taker, buildings fly from the
+// Workshop onto the farm plot, crops pop as planted. Diff prev
+// vs new board; only own move + NPC/Gairy replay frames
+// (HV_.anim), never load/lobby/poll.
+function hvCaptureSrc() {
+  return {seats: FX.snap('[data-hv-player]', 'data-hv-player'),
+    gairy: FX.snap('[data-hv-gairy]', 'data-hv-gairy')['1'],
+    sun: FX.snap('[data-hv-mark]', 'data-hv-mark'),
+    ws: FX.snap('[data-hv-ws]', 'data-hv-ws')};
+}
+function hvFlights(b, src) {
+  const prev = HV_.prevBoard;
+  if (!prev || prev.phase === 'lobby' || b.phase === 'lobby') return;
+  if ((prev.players || []).length !== (b.players || []).length) return;
+  // Wheelbarrows placed on action spaces.
+  Object.entries(b.occupancy || {}).forEach(([sid, occupants]) => {
+    const before = new Set((prev.occupancy || {})[sid] || []);
+    (occupants || []).forEach(pi => {
+      if (before.has(pi)) return;
+      const dest = document.querySelector(
+        `[data-hv-wb="${sid}:${pi}"]`);
+      if (!dest) return;
+      const seat = pi === 'gairy' ? src.gairy : src.seats[pi];
+      if (seat) {
+        const d = dest.getBoundingClientRect();
+        FX.flyTo(dest, {rect: {
+          left: seat.rect.left + seat.rect.width / 2 - d.width / 2,
+          top: seat.rect.top + seat.rect.height / 2 - d.height / 2,
+          width: d.width, height: d.height},
+          html: dest.outerHTML});
+      }
+    });
+  });
+  (b.players || []).forEach((p, i) => {
+    const q = prev.players[i];
+    // Sunrise tile taken from the display.
+    const sunKey = t => t ? String(t.value !== undefined
+      ? t.value : t.id) : null;
+    if (p.sunrise && sunKey(p.sunrise) !== sunKey(q.sunrise)) {
+      const dest = document.querySelector(
+        `[data-hv-mark="sun-dest:${i}"]`);
+      FX.flyTo(dest, src.sun['sun:' + sunKey(p.sunrise)]);
+    }
+    // Farm plots: building built / crop planted / berries tended.
+    for (let r = 0; r < 6; r++) {
+      for (let c = 0; c < 6; c++) {
+        const cell = (p.board && p.board[r] && p.board[r][c]) || {};
+        const was = (q.board && q.board[r] && q.board[r][c]) || {};
+        if (cell.anchor === false) continue;
+        const dest = document.querySelector(
+          `[data-hv-plot="${i}:${r}:${c}"]`);
+        if (!dest) continue;
+        if (cell.kind === 'building' && was.kind !== 'building') {
+          const tile = src.ws[cell.building_id];
+          if (tile) FX.flyTo(dest,
+            {rect: tile.rect, html: dest.outerHTML});
+          else dest.classList.add('hv-anim-pop');
+        } else if (cell.kind === 'crop' && was.kind !== 'crop') {
+          dest.classList.add('hv-anim-pop');
+        } else if (cell.has_blueberry && !was.has_blueberry) {
+          dest.classList.add('hv-anim-pop');
+        }
+      }
+    }
+  });
+}
+
 function hvRender() {
   const b = HV_.board;
   if (!b) return;
   // Same anti-flicker guard as RVG (FB-0228): don't repaint the whole
   // board on every 3s poll when nothing changed.
   const sig = JSON.stringify(b);
-  if (sig === HV_.sig) return;
+  if (sig === HV_.sig) { HV_.anim = false; return; }
   HV_.sig = sig;
+  const flightSrc = HV_.anim ? hvCaptureSrc() : null;
   const turn = document.getElementById('hvTurn');
   const me = b.me || 0;
   const you = b.players && b.players[me];
@@ -307,7 +379,7 @@ function hvRender() {
 
   const players = document.getElementById('hvPlayers');
   players.innerHTML = (b.players || []).map((p, i) => {
-    const sun = hvSunTile(p.sunrise);
+    const sun = hvSunTile(p.sunrise, false, 'sun-dest:' + i);
     const s = p.summary || {};
     // FB-0253: summary like BGA's player board — character portrait,
     // sunrise tile, wheelbarrows left/total, fertilizer /9, water
@@ -321,7 +393,7 @@ function hvRender() {
     const seeds = [['wheat', 1], ['strawberry', 2], ['blueberry_bush', 3],
                    ['pumpkin', 4]]
       .map(([k, n]) => hvIcon('seed' + n, (p.seeds || {})[k] || 0)).join(' ');
-    return `<div class="hv-player ${i === b.current ? 'hv-active' : ''}">
+    return `<div class="hv-player ${i === b.current ? 'hv-active' : ''}" data-hv-player="${i}">
       <div class="hv-sumhead">${cid ? `<div class="hv-charmini" role="img" aria-label="${escapeHtml(cname)}" title="${escapeHtml(cname)}" style="background-position:${cx}% 100%"></div>` : '<div class="hv-charmini hv-charminiblank" role="img" aria-label="Character to choose">🎴</div>'}
       <div><b>${escapeHtml(p.name)}</b><br><small>${escapeHtml(cname)}</small></div> ${sun}</div>
       <div class="hv-res">${hvIcon('worker' + ((i % 4) + 1), p.wheelbarrows_left)}/${p.wheelbarrows_total || 3}
@@ -334,7 +406,9 @@ function hvRender() {
   }).join('');
 
   const board = document.getElementById('hvBoard');
-  const sunrow = (b.sunrise_display || []).map(t => hvSunTile(t)).join(' ');
+  const sunrow = (b.sunrise_display || []).map(t =>
+    hvSunTile(t, false,
+      'sun:' + (t.value !== undefined ? t.value : t.id))).join(' ');
   // FB-0248: building tiles ON the Workshop section of the board
   // (overlay on the right board part) and as readable cards below —
   // before, they were tiny text chips under the board and the
@@ -343,7 +417,7 @@ function hvRender() {
     <div class="hv-boardstrip"><div class="hv-boardpart"><img src="/assets/harvest/images/harvest-board-left.jpg" alt="General Store">${hvWheelbarrows(b, 'left')}${hvSpaceTargets(b, 'left')}</div><div class="hv-boardpart"><img src="/assets/harvest/images/harvest-board-center.jpg" alt="Fields">${hvWheelbarrows(b, 'center')}${hvSpaceTargets(b, 'center')}</div><div class="hv-boardpart"><img src="/assets/harvest/images/harvest-board-right.jpg" alt="Workshop">${hvWheelbarrows(b, 'right')}${hvSpaceTargets(b, 'right')}<div class="hv-wsoverlay">${hvWorkshopTiles(b, true)}</div></div></div>
     <div class="hv-marketrow"><b>🌅 Sunrise display:</b> ${sunrow || '—'}<div><b>🧺 Farmer's Market tiles:</b><div class="hv-wsrow">${hvMarketTiles(b)}</div></div></div>
     <div class="hv-workshop"><b>🔨 Workshop — available building tiles:</b><div class="hv-wsrow">${hvWorkshopTiles(b, false)}</div></div>
-    <div class="hv-farms">${(b.players || []).map(p => hvFarm(p, me)).join('')}</div>`;
+    <div class="hv-farms">${(b.players || []).map((p, i) => hvFarm(p, i)).join('')}</div>`;
 
   const actions = document.getElementById('hvActions');
   let html = '';
@@ -434,6 +508,9 @@ function hvRender() {
   if (lobby && !HV_.replaying) show('hvHowToOfficial'); else hide('hvHowToOfficial');
   const log = document.getElementById('hvLog');
   if (log) log.innerHTML = (b.log || []).map(x => escapeHtml(x)).join('<br>');
+  if (flightSrc) hvFlights(b, flightSrc);
+  HV_.prevBoard = b;
+  HV_.anim = false;
 }
 
 async function hvMove(action, extra) {
@@ -451,7 +528,9 @@ async function hvMove(action, extra) {
     hvReplay(r.npc_replay, r.game);
     return;
   }
-  if (r.game || r.board) { HV_.board = r.game || r.board; hvRender(); }
+  if (r.game || r.board) {
+    HV_.anim = true; HV_.board = r.game || r.board; hvRender();
+  }
   else hvRefresh();
 }
 
@@ -464,7 +543,7 @@ async function hvMove(action, extra) {
 function hvReplay(frames, finalBoard) {
   window.NPC_REPLAY.play(frames, finalBoard, {
     setBoard: b => { HV_.board = b; HV_.sig = ''; },
-    render: hvRender,
+    render: () => { HV_.anim = true; hvRender(); },
     maxTotalMs: HV_REPLAY_MAX_MS,
     onStart: () => { HV_.replaying = true; },
     onDone: () => { HV_.replaying = false; HV_.sig = ''; }

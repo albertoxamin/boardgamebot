@@ -1,7 +1,7 @@
 // Tornado Splash Mini App (synced, initData auto-login). Loaded by flip7.html router.
 
 const TS_HOW_TO_PLAY_URL = 'https://youtu.be/7iSZihL0nWw?si=5o_WTg3LRXG2ALzg';
-const TSV={user_id:0,chat_id:null,board:null,timer:null,init:'',sel:new Set(),boost:false,prevKey:'',prevAll:null,replaying:false};
+const TSV={user_id:0,chat_id:null,board:null,timer:null,init:'',sel:new Set(),boost:false,prevKey:'',prevAll:null,replaying:false,prevBoard:null,anim:false};
 // NPC replay ticks: one NPC turn is a single frame (boat pick, card
 // play or wait), so a replay only happens with back-to-back NPCs -
 // up to 4 in a 5-racer game, and more when the human has finished
@@ -60,14 +60,14 @@ async function tsMove(action,extra){
   // moves the ticks are showing.
   tsReplay(r.npc_replay,r.game,r.events||[]);return;}
  if(r.events)r.events.forEach(e=>tsLog(e));
- if(r.game){TSV.board=r.game; TSV.sel=new Set(); tsCleanSel(); tsRender();}}
+ if(r.game){TSV.anim=true; TSV.board=r.game; TSV.sel=new Set(); tsCleanSel(); tsRender();}}
 // NPC replay ticks: shared stepper (assets/shared/scripts/
 // npc-replay.js) ticks through the server's board snapshots of the
 // NPC turns; TSV.replaying locks input and suppresses the poll.
 function tsReplay(frames,finalBoard,events){
  window.NPC_REPLAY.play(frames,finalBoard,{
   setBoard:b=>{TSV.board=b;},
-  render:tsRender,
+  render:()=>{TSV.anim=true; tsRender();},
   maxTotalMs:TS_REPLAY_MAX_MS,
   onStart:()=>{TSV.replaying=true;TSV.sel=new Set();TSV.boost=false;},
   onDone:()=>{TSV.replaying=false;TSV.sel=new Set();tsCleanSel();
@@ -84,8 +84,48 @@ function tsMyTurn(b){
  // replay locks input until it settles.
  return b.phase==='playing'&&cur&&(cur.user_id===TSV.user_id||cur.npc)&&!TSV.replaying;
 }
+// Boat flights: a boat marker on each track slides via
+// FX.flyTo FLIP from its previous rect when the racer moves
+// (the fill bar alone jump-cut on the innerHTML rebuild);
+// a picked boat flies from the picker to the racer row, drawn
+// hand cards pop. Diff prev vs new board; only own move + NPC
+// replay frames (TSV.anim), never load/lobby/poll.
+function tsCaptureSrc(){
+ return {marks:FX.snap('[data-ts-boatmark]','data-ts-boatmark'),
+  boats:FX.snap('#tsActions [data-boat]','data-boat')};
+}
+function tsFlights(b,src){
+ let prev=TSV.prevBoard;
+ if(!prev||prev.phase==='lobby'||b.phase==='lobby')return;
+ if((prev.players||[]).length!==(b.players||[]).length)return;
+ (b.players||[]).forEach((p,i)=>{
+  let q=prev.players[i];
+  if(p.pos!==q.pos)
+   FX.flyTo(document.querySelector('[data-ts-boatmark="'+i+'"]'),
+    src.marks[i],650);
+  if(p.boat!=null&&q.boat==null){
+   let dest=document.querySelector('[data-ts-boatname="'+i+'"]');
+   let from=src.boats[p.boat];
+   if(dest&&from){let d=dest.getBoundingClientRect();
+    FX.flyTo(dest,{rect:{left:from.rect.left+from.rect.width/2-d.width/2,
+     top:from.rect.top+from.rect.height/2-d.height/2,
+     width:d.width,height:d.height},html:dest.outerHTML});}
+  }
+ });
+ // Cards drawn into my hand pop (only my hand is visible).
+ let count=list=>{let m={};(list||[]).forEach(c=>{
+  let k=c.kind+':'+c.spaces;m[k]=(m[k]||0)+1;});return m;};
+ let before=count(prev.my_hand),seen={};
+ (b.my_hand||[]).forEach(c=>{
+  let k=c.kind+':'+c.spaces;seen[k]=(seen[k]||0)+1;
+  if(seen[k]<=(before[k]||0))return;
+  let el=document.querySelectorAll('[data-ts-card="'+k+'"]')[seen[k]-1];
+  if(el)el.classList.add('ts-anim-pop');
+ });
+}
 function tsRender(){
  let b=TSV.board; if(!b)return;
+ let flightSrc=TSV.anim?tsCaptureSrc():null;
  let old=TSV.prevAll,oldCounts=old&&old.counts||{};
  let me=b.my_index!=null?b.players[b.my_index]:null;
  let cur=b.current_index!=null?b.players[b.current_index]:null;
@@ -121,9 +161,10 @@ function tsRender(){
   let cps=b.course.checkpoints.map(cp=>'<span class="tscp" style="left:'+Math.round(100*cp.space/b.course.length)+'%"></span>').join('');
   let cls='tsracer'+(i===b.current_index&&b.phase==='playing'?' current':'')+(i===b.my_index?' me':'');
   let right=(p.finished?'🏁 '+p.finish_rank+'/'+b.players.length:'')+(b.gp?' · <span data-fx-count="s:'+i+':points">'+p.points+'</span> pts':'')+' · 🃏<span data-fx-count="s:'+i+':hand">'+p.hand_count+'</span>';
-  return '<div class="'+cls+'"><div class="tsrhead"><span>'+escapeHtml(p.name)+(p.npc?' 🤖':'')+(p.boost_used?'':' ⚡')+'</span><span>'+right+'</span></div>'
-   +'<div class="tstrack"><div class="tsfill" style="width:'+pct+'%"></div>'+cps+'</div>'
-   +'<div class="small">'+(p.boat_name||'no boat yet')+' · space <span data-fx-count="s:'+i+':pos">'+p.pos+'</span>/'+b.course.length+' · checkpoints '+b.course.checkpoints.map(c=>c.space+c.dir[0]).join(' ')+'</div></div>';
+  return '<div class="'+cls+'" data-ts-racer="'+i+'"><div class="tsrhead"><span>'+escapeHtml(p.name)+(p.npc?' 🤖':'')+(p.boost_used?'':' ⚡')+'</span><span>'+right+'</span></div>'
+   +'<div class="tstrack"><div class="tsfill" style="width:'+pct+'%"></div>'+cps
+   +'<span class="tsboatmark" data-ts-boatmark="'+i+'" style="left:'+pct+'%">🛥️</span></div>'
+   +'<div class="small"><span data-ts-boatname="'+i+'">'+(p.boat_name||'no boat yet')+'</span> · space <span data-fx-count="s:'+i+':pos">'+p.pos+'</span>/'+b.course.length+' · checkpoints '+b.course.checkpoints.map(c=>c.space+c.dir[0]).join(' ')+'</div></div>';
  }).join('');
  let head='<div class="tsbar"><b>🌊 '+escapeHtml(b.course.name)+'</b> <span class="small">'+b.course.length+' spaces</span></div>';
  document.getElementById('tsBoard').innerHTML=specBar+head+rows;
@@ -131,7 +172,7 @@ function tsRender(){
  let handHtml='';
  if(b.phase==='playing'&&me){
   handHtml='<div class="tshand">'+(b.my_hand.length?b.my_hand.map((c,i)=>
-   '<div class="tscardwrap"><div class="tscard'+(TSV.sel.has(i)?' sel':'')+'" data-i="'+i+'">'+tsCard(c)+'</div><span class="tscarddesc">'+tsCardDesc(c)+'</span></div>').join(''):'<span class="small">Empty hand</span>')+'</div>'
+   '<div class="tscardwrap"><div class="tscard'+(TSV.sel.has(i)?' sel':'')+'" data-i="'+i+'" data-ts-card="'+c.kind+':'+c.spaces+'">'+tsCard(c)+'</div><span class="tscarddesc">'+tsCardDesc(c)+'</span></div>').join(''):'<span class="small">Empty hand</span>')+'</div>'
    +'<div class="small" style="text-align:center">Selected '+total+' / max '+cap+' spaces'+(TSV.boost?' · ⚡ boost':'')+' · tap cards to choose</div>';
  }
  document.getElementById('tsHand').innerHTML=handHtml;
@@ -180,6 +221,9 @@ function tsRender(){
   }
   if(old)FX.bump(document.getElementById('tsBoard'),'data-fx-count',oldCounts,tsCounts(b));
   TSV.prevAll={counts:tsCounts(b)};
+  if(flightSrc)tsFlights(b,flightSrc);
+  TSV.prevBoard=b;
+  TSV.anim=false;
 }
 document.getElementById('tsJoin').addEventListener('click',()=>tsMove('join'));
 document.getElementById('tsNpc').addEventListener('click',()=>tsMove('join_npc'));

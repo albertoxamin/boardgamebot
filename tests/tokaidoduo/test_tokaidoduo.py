@@ -161,9 +161,9 @@ def test_painting_tokens_use_bga_art():
     js = open(os.path.join(ROOT, "assets", "tokaidoduo", "scripts", "tokaidoduo.js"),
               encoding="utf-8").read()
     assert "zone_icon_emoji" not in js
-    assert "function tdPaintSlot(col, t, sx, sy)" in js
-    assert "tdPaintSlot(col, t, slot[0], slot[1])" in js
-    assert "if (idx >= 10 || t.gifted) return;" in js
+    assert "function tdPaintSlot(col, t, sx, sy, mark)" in js
+    assert "tdPaintSlot(col, t, slot[0], slot[1], pidx" in js
+    assert "if (idx2 >= 10 || t.gifted) return;" in js
     assert "tdgift" not in js and "gifted ?" not in js
     # the slots are the culture positions in reading order
     m = re.search(r"const TD_PAINT_SLOT = \[([^\]]*)\]\s*\n\s*\.map\(v => TD_CULTURE_POS\[v\]\);", js)
@@ -557,7 +557,7 @@ def test_miniapp_notices_a_new_version():
     assert "New version — reopen the Mini App" in js
     html = open(os.path.join(ROOT, "assets", "shared", "flip7.html"),
                 encoding="utf-8").read()
-    assert 'src="/assets/tokaidoduo/scripts/tokaidoduo.js?v=8"' in html
+    assert 'src="/assets/tokaidoduo/scripts/tokaidoduo.js?v=9"' in html
 
 
 def test_character_markers_use_bga_meeples_on_boutique_symbols():
@@ -741,8 +741,8 @@ def test_player_seats_use_bga_player_boards():
     # seats render the board strip (pb1 = bottom half for the 2nd seat)
     # with the markers on it, and the paintings live in the slots —
     # the old tdpaints strip under the seat is gone.
-    assert "'<div class=\"tdpboard' + (i === 1 ? ' pb1' : '') + '\">' + tdSeatBoard(g, p, col)" in js
-    assert "tdSeatBoard(g, p, col)" in js
+    assert "'<div class=\"tdpboard' + (i === 1 ? ' pb1' : '') + '\">' + tdSeatBoard(g, p, col, i)" in js
+    assert "tdSeatBoard(g, p, col, i)" in js
     assert "'<div class=\"tdpaints\">' + p.paintings.map(tdPaintTile)" not in js
     html = open(os.path.join(ROOT, "assets", "shared", "flip7.html"),
                 encoding="utf-8").read()
@@ -928,7 +928,7 @@ def test_player_board_shows_held_wave_tokens():
     assert "['pilgrim', 'merchant', 'artist'].forEach(ch => {" in js
     assert "(p.waves || {})[ch]" in js
     assert "TD_WAVE_SLOT[ch]" in js
-    assert "'<span class=\"tdwavep tdwave' + idx + '\" style=\"left:'" in js
+    assert "'<span class=\"tdwavep tdwave' + idx + '\" data-td-wave=\"'" in js
     # the board JSON already carries the held Waves per player
     bot = open(os.path.join(ROOT, "bot.py"),
                encoding="utf-8").read()

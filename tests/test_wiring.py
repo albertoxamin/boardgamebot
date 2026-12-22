@@ -909,7 +909,13 @@ class NpcTests(unittest.TestCase):
                          ("reforest", "rfFlights"),
                          ("cafebaras", "cbFlights"),
                          ("popcorn", "pcFlights"),
-                         ("fadenfroh", "ffFlights")):
+                         ("fadenfroh", "ffFlights"),
+                         ("agentavenue", "aaFlights"),
+                         ("coffeerush", "crFlights"),
+                         ("harvest", "hvFlights"),
+                         ("tokaidoduo", "tdFlights"),
+                         ("tornado", "tsFlights"),
+                         ("spots", "spFlights")):
             path = os.path.join(ROOT, "assets", game, "scripts",
                                 game + ".js")
             with open(path, encoding="utf-8") as handle:

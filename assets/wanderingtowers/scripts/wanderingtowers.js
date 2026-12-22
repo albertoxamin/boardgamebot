@@ -10,7 +10,8 @@
 // (green orange purple red blue yellow), die 6 cells; board = 4 BGA landscape
 // tiles assembled per BGA CSS transforms.
 const WT_ = {chat_id: null, init: '', board: null, timer: null,
-  pending: false, retry: null, sig: '', replaying: false};
+  pending: false, retry: null, sig: '', replaying: false,
+  prevBoard: null, animNext: false};
 const WT_REPLAY_MAX_MS = 9000;
 const WT_RULEBOOK_URL =
   'https://github.com/albertoxamin/boardgamebot/blob/main/assets/wanderingtowers/rulebook.pdf';
@@ -107,7 +108,7 @@ function wtGhosts(b) {
 
 function wtSpace(b, sp, ghosts) {
   const [x, y] = WT_POS[sp.space];
-  let html = `<div class="wt-space" style="left:${x}%;top:${y}%">`;
+  let html = `<div class="wt-space" data-wt-space="${sp.space}" style="left:${x}%;top:${y}%">`;
   if (sp.raven_space)
     html += `<div class="wt-shield" style="${wtStrip('shield', 0, 1)}" ` +
       'title="Raven space"></div>';
@@ -119,14 +120,14 @@ function wtSpace(b, sp, ghosts) {
   tiers.forEach(t => {
     const id = `tower${sp.space}_${t.tier}`;
     const act = wtCan(b, id) ? id : '';
-    html += `<div class="wt-tower${act ? ' wt-target' : ''}${wtActAttr(act)}" ` +
+    html += `<div class="wt-tower${act ? ' wt-target' : ''}${wtActAttr(act)}" data-wt-tower="${sp.space}:${t.tier}" ` +
       `style="${wtStrip('towers', t.raven ? 1 : 2, 3)};` +
       `bottom:${t.tier * 9}%" ` +
       `title="${t.raven ? 'Raven tower' : 'Tower'} — space ${sp.space + 1}` +
       `${tiers.length > 1 ? `, tier ${t.tier + 1}` : ''}"></div>`;
   });
   if (sp.ravenskeep)
-    html += `<div class="wt-tower wt-keep" ` +
+    html += `<div class="wt-tower wt-keep" data-wt-keep="${sp.space}" ` +
       `style="${wtStrip('towers', 0, 3)};bottom:${tiers.length * 9}%" ` +
       `title="Ravenskeep — space ${sp.space + 1}"></div>`;
   if ((sp.wizards || []).length) {
@@ -134,7 +135,7 @@ function wtSpace(b, sp, ghosts) {
       const id = 'wiz' + w.id;
       const act = wtCan(b, id) ? id : '';
       const owner = (b.players || [])[w.player] || {};
-      return `<div class="wt-wizard${act ? ' wt-target' : ''}${wtActAttr(act)}" ` +
+      return `<div class="wt-wizard${act ? ' wt-target' : ''}${wtActAttr(act)}" data-wt-wiz="${w.id}" ` +
         `style="${wtStrip('wizards', w.colour, 6)}" ` +
         `title="${escapeHtml(owner.name || '')}'s wizard — space ${sp.space + 1}"></div>`;
     }).join('') + '</div>';
@@ -162,10 +163,10 @@ function wtCentre(b) {
   html += `<div class="wt-card wt-card-sm" style="${wtStrip('cardback', 0, 1)}" ` +
     `title="Movement deck"><span class="wt-badge">${b.deck_count}</span></div>`;
   if (b.discard_top)
-    html += `<div class="wt-card wt-card-sm" style="${wtCardStyle(b.discard_top)}" ` +
+    html += `<div class="wt-card wt-card-sm" data-wt-discard="${b.discard_top}" style="${wtCardStyle(b.discard_top)}" ` +
       'title="Discard pile top"></div>';
   if (b.die)
-    html += `<div class="wt-die" style="${wtStrip('die', b.die - 1, 6)}" ` +
+    html += `<div class="wt-die" data-wt-die="${b.die}" style="${wtStrip('die', b.die - 1, 6)}" ` +
       `title="Die: ${b.die}"></div>`;
   html += '</div>';
   if (b.final_round && b.phase === 'play')
@@ -191,7 +192,7 @@ function wtHand(b, p) {
     const sel = ctx.hand_idx === i &&
       ['side', 'target'].includes(b.step);
     html += `<div class="wt-card${act ? ' wt-target' : ''}` +
-      `${sel ? ' wt-selected' : ''}${wtActAttr(act)}" ` +
+      `${sel ? ' wt-selected' : ''}${wtActAttr(act)}" data-wt-hand="${cid}" ` +
       `style="${wtCardStyle(cid)}" ` +
       `title="${escapeHtml(((b.cards || {})[String(cid)] || {}).label || '')}">` +
       '</div>';
@@ -202,7 +203,7 @@ function wtHand(b, p) {
 function wtPlayer(b, p, i) {
   const me = i === b.me && b.is_player !== false;
   const actor = b.phase === 'play' && i === b.actor;
-  let html = `<div class="wt-player${actor ? ' wt-current' : ''}">`;
+  let html = `<div class="wt-player${actor ? ' wt-current' : ''}" data-wt-player="${i}">`;
   html += '<div class="wt-phead">' +
     `<span class="wt-wizard wt-wizard-sm" ` +
     `style="${wtStrip('wizards', p.colour, 6)}"></span><b>` +
@@ -214,7 +215,7 @@ function wtPlayer(b, p, i) {
     `<span class="wt-pill">🃏 ${p.hand_count}</span></div>`;
   // Potion bottles: full then empty, in the player's colour.
   if (b.phase !== 'lobby') {
-    html += '<div class="wt-flasks">';
+    html += `<div class="wt-flasks" data-wt-flasks="${i}">`;
     for (let k = 0; k < p.flasks_full; k++)
       html += `<span class="wt-flask" style="${wtStrip('potions-full', p.colour, 6)}"></span>`;
     for (let k = 0; k < p.flasks_empty; k++)
@@ -261,12 +262,131 @@ function wtHint(b) {
   }
 }
 
+// Board-piece flights: wizards and tower tiers fly space ->
+// space, Ravenskeep likewise, the played card flies hand ->
+// discard (NPC: from its seat), drawn cards and filled flasks
+// pop, imprisoning a wizard flashes the tower.  Diff prev vs
+// new board, sources captured before the rebuild (Harmonies
+// pattern).  Only own-move and NPC-replay renders animate --
+// never load, lobby or poll.
+function wtCaptureSrc() {
+  const hand = {};
+  document.querySelectorAll('[data-wt-hand]').forEach(el => {
+    const cid = el.getAttribute('data-wt-hand');
+    const snap = FX.snapEl(el);
+    if (snap) (hand[cid] = hand[cid] || []).push(snap);
+  });
+  return {hand: hand,
+    wiz: FX.snap('[data-wt-wiz]', 'data-wt-wiz'),
+    towers: FX.snap('[data-wt-tower]', 'data-wt-tower'),
+    keep: FX.snap('[data-wt-keep]', 'data-wt-keep'),
+    seats: FX.snap('[data-wt-player]', 'data-wt-player')};
+}
+function wtFlights(b, src) {
+  const prev = WT_.prevBoard;
+  if (!prev || prev.phase === 'lobby' || b.phase === 'lobby') return;
+  const pop = el => {
+    if (el && !FX.reduced()) el.classList.add('wt-pop');
+  };
+  const flash = el => {
+    if (el && !FX.reduced()) el.classList.add('wt-flash');
+  };
+  const fly = (el, snap, i) => {
+    if (!el) return;
+    if (!snap && i !== undefined && src.seats[i])
+      snap = {rect: src.seats[i].rect, html: el.outerHTML};
+    if (!FX.flyTo(el, snap)) pop(el);
+  };
+  const wizSpace = board => {
+    const m = {};
+    (board.spaces || []).forEach(sp => {
+      (sp.wizards || []).forEach(w => { m[w.id] = sp.space; });
+    });
+    return m;
+  };
+  const beforeWiz = wizSpace(prev), afterWiz = wizSpace(b);
+  Object.entries(afterWiz).forEach(([id, space]) => {
+    const el = document.querySelector(`[data-wt-wiz="${id}"]`);
+    if (beforeWiz[id] === undefined) pop(el); // freed wizard
+    else if (beforeWiz[id] !== space) fly(el, src.wiz[id]);
+  });
+  // Imprisoned: hidden_count grew under a tower -- flash it.
+  (b.spaces || []).forEach(sp => {
+    const q = (prev.spaces || [])[sp.space] || {};
+    if ((sp.hidden_count || 0) > (q.hidden_count || 0))
+      flash(document.querySelector(
+        `[data-wt-space="${sp.space}"] .wt-tower`) ||
+        document.querySelector(`[data-wt-space="${sp.space}"]`));
+  });
+  // Tower tiers: match lost/gained tiers by raven flag (a move
+  // is one of each; a swap is two of each, cross-matched).
+  const lost = [], gained = [];
+  (b.spaces || []).forEach(sp => {
+    const q = (prev.spaces || [])[sp.space] || {};
+    const qT = q.towers || [], tT = sp.towers || [];
+    tT.forEach((t, tier) => {
+      if (!qT[tier] || !!qT[tier].raven !== !!t.raven)
+        gained.push({space: sp.space, tier: tier, raven: !!t.raven});
+    });
+    qT.forEach((t, tier) => {
+      if (!tT[tier] || !!tT[tier].raven !== !!t.raven)
+        lost.push({space: sp.space, tier: tier, raven: !!t.raven});
+    });
+  });
+  gained.forEach(g2 => {
+    const el = document.querySelector(
+      `[data-wt-tower="${g2.space}:${g2.tier}"]`);
+    const idx = lost.findIndex(l => l.raven === g2.raven &&
+      l.space !== g2.space);
+    const from = idx >= 0 ? lost.splice(idx, 1)[0] : null;
+    fly(el, from ? src.towers[from.space + ':' + from.tier] : null);
+  });
+  // Ravenskeep moved.
+  const keepSpace = board => {
+    const sp = (board.spaces || []).find(x => x.ravenskeep);
+    return sp ? sp.space : null;
+  };
+  const keepFrom = keepSpace(prev), keepTo = keepSpace(b);
+  if (keepTo !== null && keepFrom !== null && keepTo !== keepFrom)
+    fly(document.querySelector(`[data-wt-keep="${keepTo}"]`),
+        src.keep[keepFrom]);
+  // Played card: hand -> discard pile.
+  if (b.discard_top && b.discard_top !== prev.discard_top) {
+    const queue = src.hand[b.discard_top] || [];
+    fly(document.querySelector('[data-wt-discard]'),
+        queue.length ? queue.shift() : null, prev.actor);
+  }
+  (b.players || []).forEach((p, i) => {
+    const q = (prev.players || [])[i] || {};
+    if ((p.flasks_full || 0) > (q.flasks_full || 0))
+      pop(document.querySelector(`[data-wt-flasks="${i}"]`));
+    // Drawn cards pop into the viewer's hand.
+    const before = {};
+    (q.hand || []).forEach(cid => {
+      before[cid] = (before[cid] || 0) + 1;
+    });
+    (p.hand || []).forEach(cid => {
+      if (before[cid] > 0) { before[cid]--; return; }
+      const els = document.querySelectorAll(
+        `[data-wt-hand="${cid}"]`);
+      pop(els[els.length - 1]);
+    });
+  });
+  if (b.die && b.die !== prev.die)
+    pop(document.querySelector('[data-wt-die]'));
+}
+
 function wtRender() {
   const b = WT_.board;
   if (!b) return;
   const sig = JSON.stringify(b) + '|' + WT_.replaying;
-  if (sig === WT_.sig) return;
+  if (sig === WT_.sig) {
+    if (!WT_.replaying) WT_.animNext = false;
+    return;
+  }
   WT_.sig = sig;
+  const animate = WT_.animNext || WT_.replaying;
+  const flightSrc = animate ? wtCaptureSrc() : null;
   const curP = b.players[b.actor] || {};
   const cur = curP.name || '';
   const npcName = curP.npc ? cur : 'NPC';
@@ -336,6 +456,9 @@ function wtRender() {
   else hide('wtRematch');
   show('wtHowTo');
   show('wtRulebook');
+  if (animate) wtFlights(b, flightSrc);
+  WT_.prevBoard = b;
+  if (!WT_.replaying) WT_.animNext = false;
 }
 
 async function wtMove(action, extra) {
@@ -351,6 +474,7 @@ async function wtMove(action, extra) {
   } catch (e) { WT_.pending = false; wtLog('⛔ move failed'); return; }
   WT_.pending = false;
   if (r.error) wtLog('⛔ ' + r.error);
+  if (r.game) WT_.animNext = true; // own move / replay frames animate
   if (r.game && r.npc_replay && r.npc_replay.length > 2) {
     wtReplay(r.npc_replay, r.game); return;
   }
@@ -362,7 +486,7 @@ function wtReplay(frames, finalBoard) {
     setBoard: b => { WT_.board = b; },
     render: wtRender,
     maxTotalMs: WT_REPLAY_MAX_MS,
-    onStart: () => { WT_.replaying = true; },
+    onStart: () => { WT_.replaying = true; WT_.animNext = true; },
     onDone: () => { WT_.replaying = false; }});
 }
 async function wtRefresh() {

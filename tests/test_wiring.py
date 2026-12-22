@@ -889,7 +889,15 @@ class NpcTests(unittest.TestCase):
                          ("thecrew", "tcFlights"),
                          ("loveletter", "llFlights"),
                          ("carnuta", "caFlights"),
-                         ("citadelsduel", "cdFlights")):
+                         ("citadelsduel", "cdFlights"),
+                         # Batch B-BOARD (2026-12-22).
+                         ("azul", "azFlights"),
+                         ("biomos", "biFlights"),
+                         ("potionexplosion", "peFlights"),
+                         ("lodge", "ldFlights"),
+                         ("toybattle", "tbFlights"),
+                         ("rivervalleyglassworks", "rvgFlights"),
+                         ("wanderingtowers", "wtFlights")):
             path = os.path.join(ROOT, "assets", game, "scripts",
                                 game + ".js")
             with open(path, encoding="utf-8") as handle:
@@ -897,6 +905,23 @@ class NpcTests(unittest.TestCase):
             self.assertIn("FX.flyTo", js, game)
             self.assertIn("prevBoard", js, game)
             self.assertIn(fn, js, game)
+        # B-BOARD games gate flights to own-move / NPC-replay
+        # renders (animNext), never load/lobby/poll, and pop/flash
+        # with per-game scoped classes defined in the shared page.
+        for needle in (".az-pop", ".bi-pop", ".pe-pop", ".ld-pop",
+                       ".tb-pop", ".rv-pop", ".wt-pop",
+                       ".pe-flash", ".tb-flash", ".wt-flash"):
+            self.assertIn(needle, html)
+        for game in ("azul", "biomos", "potionexplosion", "lodge",
+                     "toybattle", "rivervalleyglassworks",
+                     "wanderingtowers"):
+            path = os.path.join(ROOT, "assets", game, "scripts",
+                                game + ".js")
+            with open(path, encoding="utf-8") as handle:
+                js = handle.read()
+            self.assertIn("animNext", js, game)
+            self.assertTrue("phase === 'lobby'" in js
+                            or "phase==='lobby'" in js, game)
 
 
 if __name__ == "__main__":

@@ -4,7 +4,8 @@
 // a Planetary Event hits, tap a glowing biome card to claim it.
 // Only the event choice and skip/cancel are buttons (<=5).
 const BI_ = {chat_id: null, init: '', board: null, timer: null,
-  pending: false, retry: null, sig: '', replaying: false};
+  pending: false, retry: null, sig: '', replaying: false,
+  prevBoard: null, animNext: false, poolMem: {}};
 const BI_REPLAY_MAX_MS = 7000;
 const BI_HOW_TO_PLAY_URL = 'https://www.youtube.com/watch?v=8qznTUd4ONQ';
 const BI_RULEBOOK_URL =
@@ -33,15 +34,15 @@ function biCanAct(b) { return !!(b.can_act && !BI_.replaying); }
 function biCan(b, id) { return !!(biCanAct(b) && biOption(b, id)); }
 
 // Terrain token disc from the BGA strip (5 cells).
-function biToken(terrain, act, cls, title) {
+function biToken(terrain, act, cls, title, data) {
   const idx = Math.max(0, BI_TERRAINS.indexOf(terrain));
   const click = act ? ` bi-clickable" data-bi-act="${escapeHtml(act)}` : '';
-  return `<div class="bi-token ${cls || ''}${click}" ` +
+  return `<div class="bi-token ${cls || ''}${click}" ${data || ''} ` +
     `style="background-position:${(idx / 4 * 100).toFixed(2)}% 0" ` +
     `title="${escapeHtml(title || terrain || '')}"></div>`;
 }
 // Biome card from the BGA sheets: basic 15x2, giant 10x1.
-function biCard(b, cid, act, cls) {
+function biCard(b, cid, act, cls, data) {
   if (cid === null || cid === undefined)
     return '<div class="bi-card bi-empty"></div>';
   const card = (b.cards || {})[String(cid)] || {};
@@ -57,7 +58,7 @@ function biCard(b, cid, act, cls) {
       `background-position:${(col / 14 * 100).toFixed(2)}% ${row * 100}%`;
   }
   const click = act ? ` bi-clickable" data-bi-act="${escapeHtml(act)}` : '';
-  return `<div class="bi-card ${cls || ''}${click}" style="${style}" ` +
+  return `<div class="bi-card ${cls || ''}${click}" ${data || ''} style="${style}" ` +
     `title="${escapeHtml(card.label || '')}"></div>`;
 }
 
@@ -82,7 +83,7 @@ function biPlanet(b, p, i) {
   const actor = b.phase === 'play' && i === b.actor;
   const mine = actor && biCanAct(b);
   const planetIdx = Math.max(0, BI_PLANETS.indexOf(p.planet));
-  let html = `<div class="bi-player${actor ? ' bi-current' : ''}">`;
+  let html = `<div class="bi-player${actor ? ' bi-current' : ''}" data-bi-player="${i}">`;
   const sc = p.score || {};
   html += `<div class="bi-phead"><b>${actor ? '▶️ ' : ''}` +
     `${escapeHtml(p.name)}${p.npc ? ' 🤖' : ''}${me ? ' (you)' : ''}</b>` +
@@ -95,7 +96,8 @@ function biPlanet(b, p, i) {
   // Moon, top-left as printed.
   const moonAct = mine && biCan(b, 'moon') ? 'moon' : '';
   html += '<div class="bi-moonwrap" style="left:4%;top:4%">' +
-    (p.moon ? biToken(p.moon, '', 'bi-moon', 'Moon: ' + p.moon)
+    (p.moon ? biToken(p.moon, '', 'bi-moon', 'Moon: ' + p.moon,
+        `data-bi-moon="${i}" data-bi-terrain="${escapeHtml(p.moon)}"`)
       : `<div class="bi-slot bi-moonslot${moonAct ? ' bi-ghost bi-clickable' : ''}"` +
         (moonAct ? ` data-bi-act="moon"` : '') +
         ' title="Moon space">🌙</div>') + '</div>';
@@ -116,7 +118,9 @@ function biPlanet(b, p, i) {
         biToken(tok, act,
           (fixed ? 'bi-fixedtok' : '') + (act ? ' bi-target' : '') +
           (picked ? ' bi-picked' : ''),
-          tok + (fixed ? ' (fixed space)' : '')) + '</div>';
+          tok + (fixed ? ' (fixed space)' : ''),
+          `data-bi-ring="${i}:${slot}" data-bi-terrain="${escapeHtml(tok)}"`) +
+        '</div>';
     } else if (fixed) {
       let act = '';
       if (mine && b.step === 'place' && biCan(b, 'fixed' + slot))
@@ -150,7 +154,8 @@ function biPlanet(b, p, i) {
   html += '</div>';
   if ((p.biomes || []).length) {
     html += '<div class="bi-claimed">' +
-      p.biomes.map(cid => biCard(b, cid, '', 'bi-card-sm')).join('') +
+      p.biomes.map(cid => biCard(b, cid, '', 'bi-card-sm',
+        `data-bi-claimed="${cid}"`)).join('') +
       '</div>';
   }
   return html + '</div>';
@@ -162,7 +167,7 @@ function biMarket(b) {
   (b.pool || []).forEach((tok, i) => {
     const act = biCan(b, 'take' + i) ? 'take' + i : '';
     html += biToken(tok, act, 'bi-pooltok' + (act ? ' bi-target' : ''),
-      'Take ' + tok);
+      'Take ' + tok, `data-bi-pool="${escapeHtml(tok)}"`);
   });
   if (!(b.pool || []).length) html += '<span class="bi-none">refilling…</span>';
   html += `<span class="bi-pouch" title="Cosmic Pouch">👝 ${
@@ -174,7 +179,8 @@ function biMarket(b) {
       const act = b.step === 'biome' && biCan(b, id) ? id : '';
       const claimable = (b.claimable || []).includes(kind + slot);
       h += biCard(b, cid, act,
-        (act ? 'bi-target' : '') + (claimable ? ' bi-claimable' : ''));
+        (act ? 'bi-target' : '') + (claimable ? ' bi-claimable' : ''),
+        `data-bi-market="${cid}" data-bi-mslot="${kind}${slot}"`);
     });
     return h + '</div>';
   };
@@ -182,12 +188,136 @@ function biMarket(b) {
   return html;
 }
 
+// Pool -> ring/moon flights and market -> claimed biome flights
+// (Harmonies pattern: diff prev vs new board, per-terrain source
+// queues captured before the rebuild; the pool token leaves the
+// DOM at the select step, so its snap is remembered in poolMem
+// for the place step).  Only own-move and NPC-replay renders
+// animate -- never load, lobby or poll.
+function biCaptureSrc() {
+  const pool = {};
+  document.querySelectorAll('[data-bi-pool]').forEach(el => {
+    const t = el.getAttribute('data-bi-pool');
+    const snap = FX.snapEl(el);
+    if (snap) {
+      (pool[t] = pool[t] || []).push(snap);
+      BI_.poolMem[t] = snap;
+    }
+  });
+  return {pool: pool,
+    ring: FX.snap('[data-bi-ring]', 'data-bi-ring'),
+    moon: FX.snap('[data-bi-moon]', 'data-bi-moon'),
+    market: FX.snap('[data-bi-market]', 'data-bi-market'),
+    seats: FX.snap('[data-bi-player]', 'data-bi-player')};
+}
+function biFlights(b, src) {
+  const prev = BI_.prevBoard;
+  if (!prev || prev.phase === 'lobby' || b.phase === 'lobby') return;
+  const pop = el => {
+    if (el && !FX.reduced()) el.classList.add('bi-pop');
+  };
+  const fly = (el, snap, i) => {
+    if (!el) return;
+    if (!snap && src.seats[i])
+      snap = {rect: src.seats[i].rect, html: el.outerHTML};
+    if (!FX.flyTo(el, snap)) pop(el);
+  };
+  const poolSnap = t => {
+    const q = src.pool[t] || [];
+    return q.length ? q.shift() : BI_.poolMem[t];
+  };
+  (b.players || []).forEach((p, i) => {
+    const q = (prev.players || [])[i] || {};
+    // Sources: ring/moon slots that lost their token (moonmove /
+    // event), queued per terrain.
+    const lost = {};
+    const noteLost = (terrain, snap) => {
+      if (terrain && snap) (lost[terrain] = lost[terrain] || []).push(snap);
+    };
+    const qRing = (q.fixed || []).concat(q.track || []);
+    const ring = (p.fixed || []).concat(p.track || []);
+    // Track insert/removal shifts slots; find the splice point so
+    // only the moved token animates, not every shifted neighbour.
+    const qTrack = q.track || [], track = p.track || [];
+    let splice = -1;
+    if (track.length !== qTrack.length) {
+      splice = 0;
+      while (splice < Math.min(track.length, qTrack.length) &&
+             track[splice] === qTrack[splice]) splice++;
+    }
+    if (q.moon && q.moon !== p.moon) noteLost(q.moon, src.moon[i]);
+    (q.fixed || []).forEach((tok, slot) => {
+      if (tok && tok !== (p.fixed || [])[slot])
+        noteLost(tok, src.ring[i + ':' + slot]);
+    });
+    if (splice >= 0 && track.length < qTrack.length)
+      noteLost(qTrack[splice], src.ring[i + ':' + (2 + splice)]);
+    else if (splice < 0)
+      qTrack.forEach((tok, k) => {
+        if (tok && tok !== track[k])
+          noteLost(tok, src.ring[i + ':' + (2 + k)]);
+      });
+    const srcFor = t => {
+      const lq = lost[t] || [];
+      return lq.length ? lq.shift() : poolSnap(t);
+    };
+    if (p.moon && p.moon !== q.moon)
+      fly(document.querySelector(`[data-bi-moon="${i}"]`),
+          srcFor(p.moon), i);
+    (p.fixed || []).forEach((tok, slot) => {
+      if (tok && tok !== (q.fixed || [])[slot])
+        fly(document.querySelector(`[data-bi-ring="${i}:${slot}"]`),
+            srcFor(tok), i);
+    });
+    if (splice >= 0 && track.length > qTrack.length) {
+      const slot = 2 + splice;
+      fly(document.querySelector(`[data-bi-ring="${i}:${slot}"]`),
+          srcFor(track[splice]), i);
+    } else if (splice < 0) {
+      track.forEach((tok, k) => {
+        if (tok && tok !== qTrack[k])
+          fly(document.querySelector(
+            `[data-bi-ring="${i}:${2 + k}"]`), srcFor(tok), i);
+      });
+    }
+    // Claimed biome flies from the market row.
+    const oldBiomes = new Set(q.biomes || []);
+    (p.biomes || []).filter(cid => !oldBiomes.has(cid))
+      .forEach(cid => fly(
+        document.querySelector(`[data-bi-claimed="${cid}"]`),
+        src.market[cid], i));
+  });
+  // Market refill and pool refill pop in.
+  ['basic', 'giant'].forEach(kind => {
+    (b[kind + '_market'] || []).forEach((cid, slot) => {
+      if (cid !== null && cid !== undefined &&
+          cid !== (prev[kind + '_market'] || [])[slot])
+        pop(document.querySelector(
+          `[data-bi-mslot="${kind}${slot}"]`));
+    });
+  });
+  const gained = (b.pool || []).length - (prev.pool || []).length;
+  if (gained > 0) {
+    const toks = document.querySelectorAll('[data-bi-pool]');
+    for (let k = Math.max(0, toks.length - gained);
+         k < toks.length; k++) pop(toks[k]);
+  }
+  // Select step: the chosen token's ghosts pop to show the choice.
+  if (prev.step === 'select' && b.step === 'place')
+    document.querySelectorAll('.bi-ghosttok').forEach(pop);
+}
+
 function biRender() {
   const b = BI_.board;
   if (!b) return;
   const sig = JSON.stringify(b) + '|' + BI_.replaying;
-  if (sig === BI_.sig) return;
+  if (sig === BI_.sig) {
+    if (!BI_.replaying) BI_.animNext = false;
+    return;
+  }
   BI_.sig = sig;
+  const animate = BI_.animNext || BI_.replaying;
+  const flightSrc = animate ? biCaptureSrc() : null;
   const curP = b.players[b.actor] || {};
   const cur = curP.name || '';
   const npcName = curP.npc ? cur : 'NPC';
@@ -264,6 +394,9 @@ function biRender() {
   else hide('biRematch');
   show('biHowTo');
   show('biRulebook');
+  if (animate) biFlights(b, flightSrc);
+  BI_.prevBoard = b;
+  if (!BI_.replaying) BI_.animNext = false;
 }
 
 async function biMove(action, extra) {
@@ -279,6 +412,7 @@ async function biMove(action, extra) {
   } catch (e) { BI_.pending = false; biLog('⛔ move failed'); return; }
   BI_.pending = false;
   if (r.error) biLog('⛔ ' + r.error);
+  if (r.game) BI_.animNext = true; // own move / replay frames animate
   if (r.game && r.npc_replay && r.npc_replay.length > 2) {
     biReplay(r.npc_replay, r.game); return;
   }
@@ -290,7 +424,7 @@ function biReplay(frames, finalBoard) {
     setBoard: b => { BI_.board = b; },
     render: biRender,
     maxTotalMs: BI_REPLAY_MAX_MS,
-    onStart: () => { BI_.replaying = true; },
+    onStart: () => { BI_.replaying = true; BI_.animNext = true; },
     onDone: () => { BI_.replaying = false; }});
 }
 async function biRefresh() {

@@ -861,6 +861,27 @@ class NpcTests(unittest.TestCase):
                             missing.append(f"{api} in {os.path.relpath(path, ROOT)}")
         self.assertEqual(sorted(set(missing)), [])
 
+    def test_hand_to_board_flight_wiring(self):
+        # 2026-12-22: FX.flyTo hand->board transition prototype.
+        # The shared helper lives inline in flip7.html; each wired
+        # game must capture sources before its rebuild and diff
+        # prev vs new board (never animate on load/poll).
+        with open(os.path.join(ROOT, "assets", "shared", "flip7.html"),
+                  encoding="utf-8") as handle:
+            html = handle.read()
+        for needle in ("flyTo(dest,snap", "snap(sel,attr)",
+                       "prefers-reduced-motion", ".fxflight{"):
+            self.assertIn(needle, html)
+        for game, fn in (("sevenwondersduel", "swFlights"),
+                         ("forestshuffle", "foFlights"),
+                         ("harmonies", "hmFlights")):
+            path = os.path.join(ROOT, "assets", game, "scripts",
+                                game + ".js")
+            with open(path, encoding="utf-8") as handle:
+                js = handle.read()
+            self.assertIn("FX.flyTo", js, game)
+            self.assertIn("prevBoard", js, game)
+            self.assertIn(fn, js, game)
 
 
 if __name__ == "__main__":

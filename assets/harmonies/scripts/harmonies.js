@@ -8,7 +8,8 @@
 // INTEGRATION-harmonies.md).
 const HM_ = {chat_id: null, init: '', board: null, timer: null,
   pending: false, retry: null, sig: '', replaying: false,
-  selColour: null, selCard: null};
+  selColour: null, selCard: null, prevBoard: null,
+  centralMem: {}};
 const HM_REPLAY_MAX_MS = 9000;
 // FB-0328/0329: tutorials Annalisa linked for the 🎥 buttons.
 const HM_HOW_TO_PLAY_URL = 'https://www.youtube.com/watch?v=9KnVmcKEg7I';
@@ -94,6 +95,7 @@ function hmCan(b, id) { return !!(hmCanAct(b) && hmOption(b, id)); }
 function hmToken(colour, cls, act) {
   const row = HM_TOKEN_ROW[colour] || 0;
   return `<span class="hm-token ${cls || ''}" title="${colour}" ` +
+    `data-hm-token="${colour}" ` +
     (act ? `data-hm-colour="${colour}" ` : '') +
     `style="background-position:0 ${(row / 5 * 100).toFixed(1)}%"></span>`;
 }
@@ -101,7 +103,7 @@ function hmToken(colour, cls, act) {
 function hmCard(b, cid, cls, act, badge, extra) {
   const idx = cid - 1, col = idx % 10, row = Math.floor(idx / 10);
   const data = (b.cards || {})[String(cid)] || {};
-  return `<div class="hm-card ${cls || ''}" ` +
+  return `<div class="hm-card ${cls || ''}" data-hm-cid="${cid}" ` +
     (act ? `data-hm-act="${escapeHtml(act)}" ` : '') +
     `title="${escapeHtml(data.name || ('Card ' + cid))}" ` +
     `style="background-position:${(col / 9 * 100).toFixed(2)}% ` +
@@ -124,6 +126,7 @@ function hmSanc(b, sid, complete, cls, act) {
 // Hex board: flat-top axial layout x=.75q, y=.866*(r+q/2), drawn
 // over the BGA personal-board art for the side.
 function hmHexBoard(b, p, opts) {
+  const pIdx = (opts && opts.player) || 0;
   opts = opts || {};
   const cells = b.cells || [];
   if (!cells.length) return '';
@@ -153,7 +156,8 @@ function hmHexBoard(b, p, opts) {
       '<span class="hm-stack">' +
       stack.map((colour, i) => {
         const row = HM_TOKEN_ROW[colour] || 0;
-        return `<span class="hm-token" style="bottom:` +
+        return `<span class="hm-token" data-hm-token="${colour}" ` +
+          `data-hm-stack="${pIdx}:${key}:${i}" style="bottom:` +
           `${(i * 17).toFixed(0)}%;background-position:0 ` +
           `${(row / 5 * 100).toFixed(1)}%"></span>`;
       }).join('') + '</span>' +
@@ -279,7 +283,7 @@ function hmPlayers(b) {
   const render = (p, i, mini) => {
     const actor = b.phase === 'play' && i === b.actor;
     const mine = i === meIdx && b.is_player;
-    let html = `<div class="hm-player${actor ? ' hm-current' : ''}">` +
+    let html = `<div class="hm-player${actor ? ' hm-current' : ''}" data-hm-player="${i}">` +
       `<div class="hm-phead"><b>${actor ? '▶️ ' : ''}` +
       `${escapeHtml(p.name)}${p.npc ? ' 🤖' : ''}` +
       `${mine ? ' (you)' : ''}</b>` +
@@ -289,7 +293,7 @@ function hmPlayers(b) {
       `</div><div class="hm-break">${hmBreakdown(p)} · ` +
       `${p.empty} empty</div>`;
     if (b.phase !== 'lobby')
-      html += hmHexBoard(b, p, {mini: mini,
+      html += hmHexBoard(b, p, {mini: mini, player: i,
         legal: actor && i === meIdx ? legal : {},
         cubeTargets: actor && i === meIdx ? cubeT : {}});
     html += hmPlayerCards(b, p, actor && i === meIdx && hmCanAct(b));
@@ -340,6 +344,80 @@ function hmActions(b) {
   return html;
 }
 
+// Pool->board flights: Central space -> hand (take), hand ->
+// hex stack (place; NPC placements fly from the remembered
+// Central token, else their seat), display card -> player cards.
+// Diff prev vs new board; tokens are fungible, so sources are
+// per-colour queues captured before the rebuild.
+function hmFlights(b, src) {
+  const prev = HM_.prevBoard;
+  if (!prev || prev.phase === 'lobby' || b.phase === 'lobby') return;
+  const take = (queue, colour) => {
+    const q = queue[colour] || [];
+    return q.length ? q.shift() : null;
+  };
+  // Placements: stack grew -> top token flies in.
+  (b.players || []).forEach((p, i) => {
+    const q = (prev.players || [])[i] || {};
+    Object.entries(p.board || {}).forEach(([key, stack]) => {
+      const before = ((q.board || {})[key] || []).length;
+      for (let idx = before; idx < stack.length; idx++) {
+        const colour = stack[idx];
+        const dest = document.querySelector(
+          `[data-hm-stack="${i}:${key}:${idx}"]`);
+        if (!dest) continue;
+        let snap = take(src.hand, colour) ||
+          take(src.central, colour) || HM_.centralMem[colour];
+        if (!snap) {
+          const seat = src.seats[i];
+          if (seat) snap = {rect: seat.rect, html: dest.outerHTML};
+        }
+        FX.flyTo(dest, snap);
+      }
+    });
+    // Card taken from display.
+    const oldCards = new Set(((q.cards || [])
+      .concat(q.done_cards || [])).map(e => e.id));
+    (p.cards || []).filter(e => !oldCards.has(e.id)).forEach(e => {
+      const dest = document.querySelector(
+        `[data-hm-player="${i}"] [data-hm-card="${e.id}"] .hm-card`);
+      FX.flyTo(dest, src.display[e.id]);
+    });
+  });
+  // Take: hand grew -> tokens fly Central -> hand.
+  const prevHand = (prev.turn || {}).hand || [];
+  const hand = (b.turn || {}).hand || [];
+  if (hand.length > prevHand.length) {
+    const counts = {};
+    prevHand.forEach(c => { counts[c] = (counts[c] || 0) + 1; });
+    const dests = [...document.querySelectorAll(
+      '.hm-hand [data-hm-token]')];
+    hand.forEach((colour, idx) => {
+      if (counts[colour] > 0) { counts[colour]--; return; }
+      FX.flyTo(dests[idx], take(src.central, colour));
+    });
+  }
+}
+function hmCaptureSrc() {
+  const queue = sel => {
+    const m = {};
+    document.querySelectorAll(sel).forEach(el => {
+      const c = el.getAttribute('data-hm-token');
+      const snap = FX.snapEl(el);
+      if (c && snap) (m[c] = m[c] || []).push(snap);
+    });
+    return m;
+  };
+  const central = queue('.hm-central [data-hm-token]');
+  Object.entries(central).forEach(([c, q]) => {
+    if (q.length) HM_.centralMem[c] = q[0];
+  });
+  return {central: central,
+    hand: queue('.hm-hand [data-hm-token]'),
+    display: FX.snap('#hmMain [data-hm-cid]', 'data-hm-cid'),
+    seats: FX.snap('[data-hm-player]', 'data-hm-player')};
+}
+
 function hmRender() {
   const b = HM_.board;
   if (!b) return;
@@ -351,6 +429,7 @@ function hmRender() {
   const sig = JSON.stringify(b) + '|' + HM_.replaying + '|' +
     HM_.selColour + '|' + HM_.selCard;
   if (sig === HM_.sig) return;
+  const flightSrc = hmCaptureSrc();
   // FB-0348: only remember the sig once rendering succeeded, so a
   // failed render can retry instead of staying blank.
   const curP = (b.players || [])[b.actor] || {};
@@ -392,6 +471,8 @@ function hmRender() {
     show('hmRematch'); else hide('hmRematch');
   show('hmHowTo'); show('hmHowToCrescendo'); show('hmRulebook');
   HM_.sig = sig;
+  hmFlights(b, flightSrc);
+  HM_.prevBoard = b;
 }
 
 async function hmMove(action, extra) {

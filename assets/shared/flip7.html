@@ -529,6 +529,7 @@ body.f7-skeuo #syncLog:empty{display:none}
 .fxbump{display:inline-block;animation:fxbump .5s ease-out}
 @keyframes fxbump{0%{transform:scale(1)}35%{transform:scale(1.6);color:#84cc16}100%{transform:scale(1)}}
 .fxfly{position:fixed;z-index:1002;border:1px solid #000;border-radius:8px;box-shadow:0 8px 22px #000b;pointer-events:none;transition:transform .65s cubic-bezier(.2,.8,.2,1),opacity .65s ease-in}
+.fxflight{position:fixed;z-index:1003;pointer-events:none;will-change:transform;box-shadow:0 8px 22px #000b}
 .fxpopup{position:fixed;left:50%;top:12%;transform:translateX(-50%);z-index:1003;background:#0f172a;border:2px solid #84cc16;border-radius:14px;padding:10px 14px;box-shadow:0 12px 34px #000c;pointer-events:none;text-align:center}
 .fxpopupin{animation:fxpopin .25s ease-out both}
 @keyframes fxpopin{from{opacity:0;transform:translateX(-50%) scale(.8)}to{opacity:1;transform:translateX(-50%) scale(1)}}
@@ -2763,6 +2764,42 @@ h1.azmyturn{color:#4ade80}
   <script>
 
 const FX={capture(sel,attr){let m={};document.querySelectorAll(sel).forEach(el=>{let k=el.getAttribute(attr);if(k!==null)m[k]=el.getBoundingClientRect();});return m;},
+ // Hand->board flight (2026-12-22): snap() captures rect+html of
+ // source elements BEFORE the innerHTML rebuild; after render the
+ // game diffs prev vs new board zones and calls flyTo(dest, snap)
+ // for each piece that changed zone.  The clone flies from the
+ // source rect to the destination rect (scaling to its size) while
+ // the real destination stays hidden, so there is no double image
+ // and the piece visibly travels hand/pool -> board.  Games keep
+ // a snap memory merged across renders (Castle Combo rectMem
+ // pattern) for sources that leave the DOM a step before landing
+ // (e.g. Forest Shuffle pay -> place).  Reduced motion: no flight.
+ reduced(){return !!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches);},
+ snapEl(el){if(!el)return null;let r=el.getBoundingClientRect();
+  if(!r.width||!r.height)return null;
+  return {rect:r,html:el.outerHTML};},
+ snap(sel,attr){let m={};document.querySelectorAll(sel).forEach(el=>{
+  let k=el.getAttribute(attr);if(k!==null&&!(k in m)){let s=FX.snapEl(el);if(s)m[k]=s;}});return m;},
+ flyTo(dest,snap,ms){if(!dest||!snap||!snap.rect||FX.reduced())return false;
+  let to=dest.getBoundingClientRect();if(!to.width||!to.height)return false;
+  let from=snap.rect,box=document.createElement('div');box.innerHTML=snap.html;
+  let el=box.firstElementChild;if(!el)return false;
+  el.removeAttribute('id');el.querySelectorAll('[id]').forEach(x=>x.removeAttribute('id'));
+  el.classList.add('fxflight');el.style.position='fixed';el.style.margin='0';
+  el.style.left=from.left+'px';el.style.top=from.top+'px';
+  el.style.width=from.width+'px';el.style.height=from.height+'px';
+  el.style.transformOrigin='center center';
+  let dur=ms||560;
+  el.style.transition='transform '+dur+'ms cubic-bezier(.25,.8,.25,1),opacity '+dur+'ms ease';
+  document.body.appendChild(el);
+  dest.style.visibility='hidden';
+  let dx=(to.left+to.width/2)-(from.left+from.width/2);
+  let dy=(to.top+to.height/2)-(from.top+from.height/2);
+  let sc=to.width/from.width;
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{
+   el.style.transform='translate('+dx+'px,'+dy+'px) scale('+sc+')';}));
+  setTimeout(()=>{el.remove();dest.style.visibility='';},dur+40);
+  return true;},
  fly(src,from,to,scale){if(!from||!to)return;let img=document.createElement('img');img.className='fxfly';img.src=src;
  let cx=from.left+from.width/2,cy=from.top+from.height/2,tx=to.left+to.width/2,ty=to.top+to.height/2;
  img.style.left=from.left+'px';img.style.top=from.top+'px';img.style.width=from.width+'px';img.style.height=from.height+'px';
@@ -2832,7 +2869,7 @@ window.PXSCROLL={
 <script data-cfasync="false" src="/assets/solstis/scripts/solstis.js?v=11"></script>
 <script data-cfasync="false" src="/assets/coffeerush/scripts/coffeerush.js?v=1"></script>
 <script data-cfasync="false" src="/assets/pointsalad/scripts/pointsalad.js?v=2"></script>
-<script data-cfasync="false" src="/assets/forestshuffle/scripts/forestshuffle.js?v=3"></script>
+<script data-cfasync="false" src="/assets/forestshuffle/scripts/forestshuffle.js?v=4"></script>
 <script data-cfasync="false" src="/assets/potionexplosion/scripts/potionexplosion.js?v=2"></script>
 <script data-cfasync="false" src="/assets/thecrew/scripts/thecrew.js?v=1"></script>
 <script data-cfasync="false" src="/assets/biomos/scripts/biomos.js?v=1"></script>
@@ -2841,12 +2878,12 @@ window.PXSCROLL={
 <script data-cfasync="false" src="/assets/resarcana/scripts/resarcana.js?v=1"></script>
 <script data-cfasync="false" src="/assets/seasaltpaper/scripts/seasaltpaper.js?v=1"></script>
 <script data-cfasync="false" src="/assets/reforest/scripts/reforest.js?v=1"></script>
-<script data-cfasync="false" src="/assets/harmonies/scripts/harmonies.js?v=2"></script>
+<script data-cfasync="false" src="/assets/harmonies/scripts/harmonies.js?v=3"></script>
 <script data-cfasync="false" src="/assets/parks/scripts/parks.js?v=1"></script>
 <script data-cfasync="false" src="/assets/citadelsduel/scripts/citadelsduel.js?v=1"></script>
 <script data-cfasync="false" src="/assets/finca/scripts/finca.js?v=2"></script>
 <script data-cfasync="false" src="/assets/loveletter/scripts/loveletter.js?v=1"></script>
-<script data-cfasync="false" src="/assets/sevenwondersduel/scripts/sevenwondersduel.js?v=2"></script>
+<script data-cfasync="false" src="/assets/sevenwondersduel/scripts/sevenwondersduel.js?v=3"></script>
 <script data-cfasync="false" src="/assets/pixies/scripts/pixies.js?v=1"></script>
 <script data-cfasync="false" src="/assets/shallowsea/scripts/shallowsea.js?v=4"></script>
 </body></html>

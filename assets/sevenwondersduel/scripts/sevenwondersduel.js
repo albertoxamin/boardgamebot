@@ -9,7 +9,7 @@
 // from a Tabletop Simulator workshop mod; see SW_ART below.
 const SW_ = {chat_id: null, init: '', board: null, timer: null,
   pending: false, retry: null, sig: '', replaying: false,
-  sel: null, wonderMode: false};
+  sel: null, wonderMode: false, prevBoard: null, snapMem: {}};
 const SW_REPLAY_MAX_MS = 9000;
 const SW_RULEBOOK_URL =
   'https://github.com/albertoxamin/boardgamebot/blob/main/assets/sevenwondersduel/rulebook.pdf';
@@ -93,7 +93,7 @@ function swArtStyle(sheet, id) {
 function swCard(b, cid, act, cls) {
   const m = swMeta(b, cid);
   const art = swArtStyle('cards', cid);
-  const open = `<div class="sw-card ${cls || ''}` +
+  const open = `<div class="sw-card ${cls || ''}" data-sw-cid="${escapeHtml(cid)}` +
     (act ? ' sw-clickable" data-sw-act="' +
       escapeHtml(act) : '') +
     `" title="${escapeHtml(m.label || cid)}"`;
@@ -239,7 +239,7 @@ function swDraft(b) {
   return '<div class="sw-draft">' + (b.draft_pool || []).map(w => {
     const m = (b.wonder_meta || {})[w] || {};
     const act = swCan(b, 'draft_' + w) ? 'draft_' + w : '';
-    return `<div class="sw-wonder${act ? ' sw-clickable sw-target' : ''}"` +
+    return `<div class="sw-wonder${act ? ' sw-clickable sw-target' : ''}" data-sw-wid="${escapeHtml(w)}"` +
       (act ? ` data-sw-act="${act}"` : '') +
       ` title="${escapeHtml(m.name || w)}">` +
       '<div class="sw-wart" style="' +
@@ -252,7 +252,7 @@ function swDraft(b) {
 function swPlayer(b, p, i) {
   const me = i === b.me && b.is_player !== false;
   const actor = b.phase === 'play' && i === b.actor;
-  let html = `<div class="sw-player${actor ? ' sw-current' : ''}">`;
+  let html = `<div class="sw-player${actor ? ' sw-current' : ''}" data-sw-player="${i}">`;
   html += '<div class="sw-phead">' +
     `<b>${actor ? '▶️ ' : ''}${escapeHtml(p.name)}` +
     `${p.npc ? ' 🤖' : ''}${me ? ' (you)' : ''}</b>` +
@@ -281,7 +281,8 @@ function swPlayer(b, p, i) {
       const can = act && swCan(b, act);
       return `<span class="sw-wchip${w.built ? ' sw-built' : ''}` +
         (w.removed ? ' sw-removed' : '') +
-        (can ? ' sw-clickable sw-target' : '') + '"' +
+        (can ? ' sw-clickable sw-target' : '') +
+        `" data-sw-wid="${escapeHtml(w.id)}"` +
         (can ? ` data-sw-act="${act}"` : '') +
         ` title="${escapeHtml(w.name)} · ` +
         `${escapeHtml(w.cost_label)} · ${w.vp}⭐">` +
@@ -352,6 +353,29 @@ function swBoardOption(id) {
     (id.startsWith('pick_') && /^\d+$/.test(id.slice(5)));
 }
 
+// Hand->board flights: pyramid card -> city, drafted Wonder ->
+// player wonders.  Diff prev vs new board; source snaps are
+// captured before the rebuild (snapMem keeps them a step longer).
+function swFlights(b, snaps) {
+  const prev = SW_.prevBoard;
+  if (!prev || prev.phase === 'lobby' || b.phase === 'lobby') return;
+  (b.players || []).forEach((p, i) => {
+    const q = (prev.players || [])[i] || {};
+    const oldCity = new Set(q.city || []);
+    (p.city || []).filter(cid => !oldCity.has(cid)).forEach(cid => {
+      const dest = document.querySelector(
+        `#swPlayers [data-sw-player="${i}"] .sw-city [data-sw-cid="${cid}"]`);
+      FX.flyTo(dest, snaps['c:' + cid]);
+    });
+    const oldW = new Set((q.wonders || []).map(w => w.id));
+    (p.wonders || []).filter(w => !oldW.has(w.id)).forEach(w => {
+      const dest = document.querySelector(
+        `#swPlayers [data-sw-player="${i}"] [data-sw-wid="${w.id}"]`);
+      FX.flyTo(dest, snaps['w:' + w.id]);
+    });
+  });
+}
+
 function swRender() {
   const b = SW_.board;
   if (!b) return;
@@ -359,6 +383,15 @@ function swRender() {
     JSON.stringify(SW_.sel) + '|' + SW_.wonderMode;
   if (sig === SW_.sig) return;
   SW_.sig = sig;
+  // Capture flight sources from the outgoing DOM.
+  Object.assign(SW_.snapMem,
+    Object.fromEntries(Object.entries(
+      FX.snap('#swMain [data-sw-cid]', 'data-sw-cid'))
+      .map(([k, v]) => ['c:' + k, v])),
+    Object.fromEntries(Object.entries(
+      FX.snap('#swMain [data-sw-wid]', 'data-sw-wid'))
+      .map(([k, v]) => ['w:' + k, v])));
+  const flightSnaps = SW_.snapMem;
   const curP = b.players[b.actor] || {};
   const cur = curP.name || '';
   const npcName = curP.npc ? cur : 'NPC';
@@ -459,6 +492,8 @@ function swRender() {
     hide('swHowToPantheon'); hide('swHowToAgora');
     hide('swRulebookPantheon'); hide('swRulebookAgora');
   }
+  swFlights(b, flightSnaps);
+  SW_.prevBoard = b;
 }
 
 async function swMove(action, extra) {

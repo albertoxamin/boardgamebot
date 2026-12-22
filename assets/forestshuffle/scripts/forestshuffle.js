@@ -1,5 +1,6 @@
 const FO_ = {chat_id: null, init: '', board: null, timer: null,
-  pending: false, retry: null, sig: '', replaying: false};
+  pending: false, retry: null, sig: '', replaying: false,
+  prevBoard: null, snapMem: {}};
 // NPC replay ticks: a Forest Shuffle NPC turn is several frames
 // (payment toggles, placement, effects); cap the whole replay.
 const FO_REPLAY_MAX_MS = 9000;
@@ -107,7 +108,7 @@ function foActAttr(act) {
 // A full card; act makes it tappable, zones (dweller halves in
 // hand) are tap targets overlaid on the halves.
 function foCard(b, cid, act, cls, badge, zones) {
-  return `<div class="fo-card ${cls || ''}${foActAttr(act)}" ` +
+  return `<div class="fo-card ${cls || ''}${foActAttr(act)}" data-fo-cid="${cid}" ` +
     `style="${foCardStyle(b, cid)}" ` +
     `title="${escapeHtml(foCardName(b, cid))}">` +
     (zones || '') +
@@ -132,8 +133,9 @@ function foBoard(b) {
   if (b.phase === 'lobby') return '';
   let html = '<div class="fo-clearing">';
   const deckAct = foCan(b, 'draw_deck') ? 'draw_deck' : '';
-  html += `<div class="fo-card fo-sz-clear${foActAttr(deckAct)}` +
-    `${deckAct ? ' fo-target' : ''}" style="${foBackStyle()}" ` +
+  html += `<div class="fo-card fo-sz-clear` +
+    `${deckAct ? ' fo-target' : ''}${foActAttr(deckAct)}" ` +
+    `data-fo-deck="1" style="${foBackStyle()}" ` +
     `title="Draw from the deck">` +
     `<span class="fo-badge">${b.deck_count}</span></div>`;
   html += `<div class="fo-winter" title="Winter cards found">` +
@@ -162,7 +164,7 @@ function foTree(b, tree, ti, interactive) {
       const [cid, half] = occupants[0];
       const names = occupants.map(([c, h]) =>
         ((b.cards || {})[String(c)] || {}).species[h]).join(', ');
-      inner = `<div class="fo-half fo-half-${slot}" ` +
+      inner = `<div class="fo-half fo-half-${slot}" data-fo-cid="${cid}" data-fo-half="${half}" ` +
         `style="${foHalfStyle(b, cid, half)}" ` +
         `title="${escapeHtml(names)}">` +
         (occupants.length > 1
@@ -233,7 +235,7 @@ function foHand(b, p) {
 function foPlayer(b, p, i) {
   const me = i === b.me && b.is_player !== false;
   const actor = b.phase === 'play' && i === b.actor;
-  let html = `<div class="fo-player${actor ? ' fo-current' : ''}">`;
+  let html = `<div class="fo-player${actor ? ' fo-current' : ''}" data-fo-player="${i}">`;
   html += '<div class="fo-phead"><b>' +
     `${actor ? '▶️ ' : ''}${escapeHtml(p.name)}` +
     `${p.npc ? ' 🤖' : ''}${me ? ' (you)' : ''}</b>` +
@@ -285,12 +287,63 @@ function foHint(b) {
   }
 }
 
+// Hand->board flights: hand card -> tree/dweller slot,
+// clearing/deck -> hand (draw), hand -> clearing (payment).
+// Zone diff prev vs new board; NPC hand is not rendered, so NPC
+// placements fly from their seat.  snapMem keeps source rects
+// across the pay -> place steps (card leaves hand before landing).
+function foZones(b) {
+  const z = {};
+  (b.clearing || []).forEach(cid => { z[cid] = 'clearing'; });
+  (b.players || []).forEach((p, i) => {
+    (p.hand || []).forEach(cid => { z[cid] = 'hand'; });
+    (p.forest || []).forEach(tree => {
+      if (tree.card !== undefined && tree.card !== null)
+        z[tree.card] = 'forest:' + i;
+      Object.values(tree.slots || {}).forEach(occ =>
+        (occ || []).forEach(([cid]) => { z[cid] = 'forest:' + i; }));
+    });
+  });
+  if (b.ctx && b.ctx.cid !== undefined && !(b.ctx.cid in z))
+    z[b.ctx.cid] = 'ctx';
+  return z;
+}
+function foFlights(b, snaps, seats, deckSnap) {
+  const prev = FO_.prevBoard;
+  if (!prev || prev.phase === 'lobby' || b.phase === 'lobby') return;
+  const before = foZones(prev), after = foZones(b);
+  Object.entries(after).forEach(([cid, zone]) => {
+    const was = before[cid];
+    if (was === zone) return;
+    const dest = document.querySelector(
+      zone === 'hand' ? `.fo-hand [data-fo-cid="${cid}"]`
+      : zone === 'clearing'
+        ? `.fo-clearing [data-fo-cid="${cid}"]`
+      : `[data-fo-player="${zone.split(':')[1]}"] ` +
+        `.fo-forest [data-fo-cid="${cid}"]`);
+    if (!dest) return;
+    let snap = snaps[cid];
+    if (zone === 'hand' && was !== 'clearing') snap = deckSnap || snap;
+    if (!snap && zone.startsWith('forest:')) {
+      const seat = seats[zone.split(':')[1]];
+      if (seat) snap = {rect: seat.rect, html: dest.outerHTML};
+    }
+    FX.flyTo(dest, snap);
+  });
+}
+
 function foRender() {
   const b = FO_.board;
   if (!b) return;
   const sig = JSON.stringify(b) + '|' + FO_.replaying;
   if (sig === FO_.sig) return;
   FO_.sig = sig;
+  // Capture flight sources from the outgoing DOM.
+  Object.assign(FO_.snapMem, FX.snap('[data-fo-cid]', 'data-fo-cid'));
+  const flightSnaps = FO_.snapMem;
+  const flightSeats = FX.snap('[data-fo-player]', 'data-fo-player');
+  const deckEl = document.querySelector('[data-fo-deck]');
+  const deckSnap = deckEl ? FX.snapEl(deckEl) : null;
   const curP = b.players[b.actor] || {};
   const cur = curP.name || '';
   const npcName = curP.npc ? cur : 'NPC';
@@ -359,6 +412,8 @@ function foRender() {
   else hide('foRematch');
   show('foHowTo');
   show('foRulebook');
+  foFlights(b, flightSnaps, flightSeats, deckSnap);
+  FO_.prevBoard = b;
 }
 
 async function foMove(action, extra) {

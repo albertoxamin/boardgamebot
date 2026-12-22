@@ -1,4 +1,4 @@
-const BFG = {user_id: 0, chat_id: null, board: null, timer: null, init: '', mode: null, replaying: false};
+const BFG = {user_id: 0, chat_id: null, board: null, timer: null, init: '', mode: null, replaying: false, prevBoard: null, snapMem: {}};
 // NPC replay ticks: one NPC turn is a handful of frames (flat 700ms
 // ticks), but back-to-back NPCs plus pending defences between them
 // can run well past 8. Cap the whole replay at this budget - the
@@ -104,20 +104,140 @@ function bfCard(card, clickable, attrs) {
 // itself (FB-0016).
 function bfCardCell(card, clickable, attrs) {
   const cap = '<b>' + escapeHtml(card.name) + '</b><br>' + escapeHtml(card.text || '');
-  return '<div class="bfcardwrap">' + bfCard(card, clickable, attrs) +
+  return '<div class="bfcardwrap" data-bf-cid="' + card.id + '">' +
+    bfCard(card, clickable, attrs) +
     '<div class="bfcap">' + cap + '</div></div>';
 }
 function bfShip(ship, clickable, attrs) {
   const sprite = ship.sprite || [9, 9];
   const cls = 'bfship' + (clickable ? ' bfclick' : '');
   // Ship sheet is 4 cols x 4 rows (background-size 400% 400%).
-  return '<div class="' + cls + '" style="background-position:' + (sprite[0] * 100 / 3) + '% ' +
+  return '<div class="' + cls + '" data-bf-shipid="' + ship.id +
+    '" style="background-position:' + (sprite[0] * 100 / 3) + '% ' +
     (sprite[1] * 100 / 3) + '%" title="' + escapeHtml(ship.name + ' Range ' + ship.range +
       ' · Cannons ' + ship.ammo + ' · Barrels ' + ship.barrels) + '" ' + (attrs || '') + '></div>';
 }
+function bfPop(el, delay) {
+  if (!el || FX.reduced() || !el.animate) return;
+  el.animate([{opacity: 0, transform: 'scale(.55)'},
+    {opacity: 1, transform: 'scale(1.12)', offset: .6},
+    {opacity: 1, transform: 'scale(1)'}],
+    {duration: 450, delay: delay || 0,
+     easing: 'cubic-bezier(.2,1.4,.4,1)'});
+}
+function bfSeatSnap(seat, dest) {
+  if (!seat || !dest) return null;
+  const r = seat.rect, d = dest.getBoundingClientRect();
+  return {rect: {left: r.left + 6, top: r.top + 6,
+    width: d.width, height: d.height}, html: dest.outerHTML};
+}
+
+// Hand->board flights: hand -> equipment list (equipment
+// played), ship row -> seat (ship taken), played/defence card
+// shrinks into the board centre (no discard pile is rendered),
+// deck -> hand on a draw.  Count diff prev vs new board (card
+// ids repeat across copies); own move + each NPC replay frame,
+// never load/lobby/poll (an unchanged poll diffs to nothing).
+// Only the actor's hand is rendered, so a card leaving an
+// unrendered hand (boarding steal etc.) cannot fly; equipment
+// gained that way flies from the seat.  A refilled ship row
+// and a new pending attack pop in.
+function bfIdCounts(cards) {
+  const m = {};
+  (cards || []).forEach(c => { if (c) m[c.id] = (m[c.id] || 0) + 1; });
+  return m;
+}
+function bfFlights(g, snaps, seats, deckSnap) {
+  const prev = BFG.prevBoard;
+  if (!prev || prev.phase === 'lobby' || g.phase === 'lobby') return;
+  const board = document.getElementById('bfBoard');
+  (g.players || []).forEach((p, i) => {
+    const q = (prev.players || [])[i] || {};
+    // Equipment gained flies from the hand (or the seat).
+    const eqBefore = bfIdCounts(q.equipment);
+    const eqSeen = {};
+    (p.equipment || []).forEach(c => {
+      eqSeen[c.id] = (eqSeen[c.id] || 0) + 1;
+      if (eqSeen[c.id] <= (eqBefore[c.id] || 0)) return;
+      const els = document.querySelectorAll(
+        `[data-bf-player="${i}"] [data-bf-eq="${c.id}"]`);
+      const dest = els[els.length - 1];
+      if (!dest) return;
+      const snap = snaps['hand:' + c.id] || bfSeatSnap(seats[i], dest);
+      if (!FX.flyTo(dest, snap)) bfPop(dest);
+    });
+    // Ship taken flies from the ship row into the seat.
+    const shipId = p.ship && p.ship.id;
+    if (shipId && shipId !== (q.ship && q.ship.id)) {
+      const dest = document.querySelector(`[data-bf-shipname="${i}"]`);
+      const snap = snaps['ship:' + shipId] ||
+        (dest && bfSeatSnap(seats[i], dest));
+      if (dest && !FX.flyTo(dest, snap)) bfPop(dest);
+    }
+    // Cards leaving a rendered hand (played/defended/discarded),
+    // other than equipment that landed above, shrink to centre.
+    const handBefore = bfIdCounts(q.hand);
+    const handAfter = bfIdCounts(p.hand);
+    const eqGained = {};
+    Object.keys(eqSeen).forEach(id => {
+      eqGained[id] = Math.max(0, eqSeen[id] - (eqBefore[id] || 0));
+    });
+    Object.keys(handBefore).forEach(id => {
+      const left = handBefore[id] - (handAfter[id] || 0) -
+        (eqGained[id] || 0);
+      for (let n = 0; n < left; n++) {
+        const snap = snaps['hand:' + id];
+        if (!snap || !board) continue;
+        const dot = document.createElement('span');
+        dot.style.cssText =
+          'display:inline-block;width:2px;height:2px;vertical-align:middle';
+        board.appendChild(dot);
+        if (!FX.flyTo(dot, snap)) dot.remove();
+        else setTimeout(() => dot.remove(), 700);
+      }
+    });
+  });
+  // Drawn into the rendered hand flies from the deck pill; a
+  // card gained without the deck shrinking (steal) pops in.
+  const actor = (g.legal || {}).actor;
+  const prevActorHand = bfIdCounts(
+    ((prev.players || [])[actor] || {}).hand);
+  const handSeen = {};
+  document.querySelectorAll('#bfHand [data-bf-cid]').forEach(el => {
+    const id = el.getAttribute('data-bf-cid');
+    handSeen[id] = (handSeen[id] || 0) + 1;
+    if (handSeen[id] <= (prevActorHand[id] || 0)) return;
+    const snap = deckSnap && g.deck_count < prev.deck_count
+      ? {rect: deckSnap.rect, html: el.outerHTML} : null;
+    if (!FX.flyTo(el, snap)) bfPop(el);
+  });
+  // Refilled ship row / new pending attack pop in.
+  const rowBefore = new Set((prev.ship_row || []).map(s => s && s.id));
+  (g.ship_row || []).forEach(s => {
+    if (!s || rowBefore.has(s.id)) return;
+    const dest = document.querySelector(
+      `#bfBoard [data-bf-shipid="${s.id}"]`);
+    if (dest) bfPop(dest);
+  });
+  if (g.pending && !prev.pending) {
+    const el = document.querySelector('[data-bf-pending]');
+    if (el) bfPop(el);
+  }
+}
+
 function bfRender() {
   const g = BFG.board;
   if (!g) return;
+  // Capture flight sources before the containers are cleared.
+  const scoped = (sel, attr, prefix) => Object.fromEntries(
+    Object.entries(FX.snap(sel, attr)).map(([k, v]) => [prefix + k, v]));
+  Object.assign(BFG.snapMem,
+    scoped('#bfHand [data-bf-cid]', 'data-bf-cid', 'hand:'),
+    scoped('#bfBoard [data-bf-shipid]', 'data-bf-shipid', 'ship:'));
+  const flightSnaps = BFG.snapMem;
+  const flightSeats = FX.snap('[data-bf-player]', 'data-bf-player');
+  const deckEl = document.querySelector('[data-bf-deck]');
+  const deckSnap = deckEl ? FX.snapEl(deckEl) : null;
   const turn = document.getElementById('bfTurn');
   const players = document.getElementById('bfPlayers');
   const board = document.getElementById('bfBoard');
@@ -147,25 +267,31 @@ function bfRender() {
       ' · Hourglass ' + g.hourglass + ' · ' + names + (canAct ? ' · <b>your move</b>' : '');
   }
   players.innerHTML = g.players.map((p, i) => '<div class="bfplayer' +
-    (i === g.actor && g.phase !== 'lobby' ? ' bfcurrent' : '') + '">' +
+    (i === g.actor && g.phase !== 'lobby' ? ' bfcurrent' : '') +
+    '" data-bf-player="' + i + '">' +
     '<b>' + escapeHtml(p.name) + '</b>' + (p.npc ? ' 🤖' : '') +
     '<span class="bfrole">' + escapeHtml((p.role && p.role.name) || 'Hidden') + '</span><br>' +
     escapeHtml((p.captain && p.captain.name) || '?') + ' / ' +
-    escapeHtml((p.ship && p.ship.name) || 'adrift') + '<br>' +
+    '<span data-bf-shipname="' + i + '" style="display:inline-block">' +
+    escapeHtml((p.ship && p.ship.name) || 'adrift') + '</span><br>' +
     '🛡 ' + p.barrels + '/' + p.max_barrels + ' · 💰 ' + p.doubloons + ' · 🃏 ' + p.hand_count +
-    ' · ⚙️ ' + p.equipment.map(c => escapeHtml(c.name)).join(', ') + '</div>').join('');
+    ' · ⚙️ ' + p.equipment.map(c =>
+      '<span data-bf-eq="' + c.id + '" style="display:inline-block">' +
+      escapeHtml(c.name) + '</span>').join(', ') + '</div>').join('');
   if (g.phase === 'lobby') {
     board.innerHTML = '<div class="bflobby">Join or add an NPC, then start. ' + names + '</div>';
     if (!g.is_player) join.classList.remove('hidden');
     if (g.players.length < (g.max_players || 8)) npc.classList.remove('hidden');
     start.classList.remove('hidden');
     howto.classList.remove('hidden');
+    BFG.prevBoard = g;
     return;
   }
   if (g.phase === 'game_end') {
     board.innerHTML = '<div class="bflobby">🏁 ' + escapeHtml(g.end_reason || 'Game over') + '<br>' +
       'Winner: ' + escapeHtml((g.winner_names || []).join(', ') || 'nobody') + '</div>';
     if (!BFG.replaying) rematch.classList.remove('hidden');
+    BFG.prevBoard = g;
     return;
   }
   const legal = g.legal || {};
@@ -176,11 +302,11 @@ function bfRender() {
   } else {
     html += (g.ship_row || []).map(s => bfShip(s, false)).join('');
   }
-  html += '<span class="bfpill">🃏 Deck ' + g.deck_count + '</span>';
+  html += '<span class="bfpill" data-bf-deck="1">🃏 Deck ' + g.deck_count + '</span>';
   html += '<span class="bfpill">🚢 Fleet ' + g.ship_deck_count + '</span></div>';
   if (g.pending) {
     const target = g.players[g.pending.target];
-    html += '<div class="bfpending">⚔️ ' + escapeHtml(g.players[g.pending.attacker].name) + ' → ' +
+    html += '<div class="bfpending" data-bf-pending="1">⚔️ ' + escapeHtml(g.players[g.pending.attacker].name) + ' → ' +
       escapeHtml(target.name) + ' · ' + (g.pending.kind === 'boarding' ? 'Boarding' : 'Shot') +
       (BFG.replaying ? ' · ⏳ ' + escapeHtml(target.name) + ' to choose…' : '') + '</div>';
   }
@@ -238,6 +364,8 @@ function bfRender() {
     if (legal.ability) actions.appendChild(mk('🔥 Extra Shot', () => bfMove('ability'), !canAct));
     if (legal.end) actions.appendChild(mk('✅ End turn', () => bfMove('end'), !canAct));
   }
+  bfFlights(g, flightSnaps, flightSeats, deckSnap);
+  BFG.prevBoard = g;
 }
 document.getElementById('bfJoin').addEventListener('click', () => bfMove('join'));
 document.getElementById('bfNpc').addEventListener('click', () => bfMove('npc'));

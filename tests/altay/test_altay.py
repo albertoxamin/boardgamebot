@@ -268,7 +268,7 @@ class AltayEngineTests(unittest.TestCase):
         self.assertIn("★ VP", js)
         with open(os.path.join(ROOT, "assets", "shared", "flip7.html"), encoding="utf-8") as f:
             html = f.read()
-        self.assertIn("altay.js?v=10", html)
+        self.assertIn("altay.js?v=11", html)
 
     def test_market_limits_and_costs(self):
         game, events = self.new_game()
@@ -645,7 +645,8 @@ class AltayEngineTests(unittest.TestCase):
         # Hint next to the buttons about playing hand cards first.
         self.assertIn("play cards from your hand first", js)
         # Tap target is the whole card incl. its caption.
-        self.assertIn('<div class="atcardwrap" \' + (attrs || \'\') + \'>', js)
+        self.assertIn('<div class="atcardwrap" data-al-cid="', js)
+        self.assertIn('" \' + (attrs || \'\') + \'>', js)
         self.assertIn('<div class="atachwrap" data-ach="', js)
         with open(os.path.join(ROOT, "assets", "shared", "flip7.html"), encoding="utf-8") as f:
             html = f.read()
@@ -670,7 +671,7 @@ class AltayEngineTests(unittest.TestCase):
         base = ROOT
         with open(os.path.join(ROOT, "assets", "shared", "flip7.html"), encoding="utf-8") as f:
             html = f.read()
-        self.assertIn('src="/assets/altay/scripts/altay.js?v=10"', html)
+        self.assertIn('src="/assets/altay/scripts/altay.js?v=11"', html)
         self.assertIn("url(/assets/altay/images/altay-markers.webp?v=", html)
         with open(os.path.join(ROOT, "assets", "altay", "scripts", "altay.js"), encoding="utf-8") as f:
             js = f.read()

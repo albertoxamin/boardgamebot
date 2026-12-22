@@ -874,7 +874,12 @@ class NpcTests(unittest.TestCase):
             self.assertIn(needle, html)
         for game, fn in (("sevenwondersduel", "swFlights"),
                          ("forestshuffle", "foFlights"),
-                         ("harmonies", "hmFlights")):
+                         ("harmonies", "hmFlights"),
+                         ("seasaltpaper", "ssFlights"),
+                         ("resarcana", "raFlights"),
+                         ("knarr", "knFlights"),
+                         ("altay", "alFlights"),
+                         ("blackflag", "bfFlights")):
             path = os.path.join(ROOT, "assets", game, "scripts",
                                 game + ".js")
             with open(path, encoding="utf-8") as handle:

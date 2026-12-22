@@ -1,4 +1,4 @@
-const KN_ = {chat_id: null, init: '', board: null, timer: null, pending: false, retry: null, sig: '', replaying: false};
+const KN_ = {chat_id: null, init: '', board: null, timer: null, pending: false, retry: null, sig: '', replaying: false, prevBoard: null, snapMem: {}};
 // NPC replay ticks: one NPC turn is ~4 frames (flat 700ms ticks),
 // but back-to-back NPCs in a 4-player game run to ~10. Cap the
 // whole replay at this budget - the shared stepper shrinks the
@@ -35,7 +35,7 @@ function knCard(card, act, cls) {
   if (!card) return '<div class="kn-card kn-empty"></div>';
   const idx = (card.color - 1) * 4 + card.gain;
   const click = act ? ` kn-clickable" data-kn-act="${escapeHtml(act)}` : '';
-  return `<div class="kn-card ${cls || ''}${click}" ` +
+  return `<div class="kn-card ${cls || ''}${click}" data-kn-card="${card.color}_${card.gain}" ` +
     `style="background-position:${(idx / 20 * 100).toFixed(2)}% 0" ` +
     `title="${knCardDesc(card)}"></div>`;
 }
@@ -78,7 +78,7 @@ function knDest(b, destId, act, cls) {
   const type = d.type === 1 ? 'Trading Lands' : 'Lands of Influence';
   const desc = `${type} — cost ${knCostWords(d)}, gain ${gain}, ` +
     `trade ${knTradeLabel(d)}`;
-  return `<div class="kn-destwrap"><div class="kn-dest ${cls || ''}${click}" ` +
+  return `<div class="kn-destwrap" data-kn-dest="${d.id}"><div class="kn-dest ${cls || ''}${click}" ` +
     `style="background-position:${d.type === 1 ? 0 : 100}% ${(row / 20 * 100).toFixed(2)}%" ` +
     `title="#${d.id}: ${desc}"></div>` +
     `<div class="kn-destlabel">#${d.id} ${cost} → ${gain}</div>` +
@@ -146,7 +146,7 @@ function knPlayer(b, p, i) {
   let crew = '<div class="kn-crew">';
   for (let color = 1; color <= 5; color++) {
     const cards = (p.crew || {})[String(color)] || [];
-    crew += `<div class="kn-column"><div class="kn-slotlabel" style="background-position:${(color - 1) / 4 * 100}% 0"></div>`;
+    crew += `<div class="kn-column" data-kn-col="${color}"><div class="kn-slotlabel" style="background-position:${(color - 1) / 4 * 100}% 0"></div>`;
     if (!cards.length) crew += '<div class="kn-card kn-empty kn-mini"></div>';
     crew += cards.map((card, j) => {
       const act = (me && b.step === 'explore_pay' && knCan(b, `pay${color}_${j}`))
@@ -165,7 +165,7 @@ function knPlayer(b, p, i) {
     ? '<div class="kn-section">🖐 Your hand — tap a Viking to recruit it</div><div class="kn-hand">' +
       p.hand.map((card, j) => knCardWithDesc(card, knCan(b, 'recruit' + j) ? 'recruit' + j : '')).join('') + '</div>'
     : `<div class="kn-line">🖐 Hand: ${p.hand_count} card${p.hand_count === 1 ? '' : 's'}</div>`;
-  return `<div class="kn-player${b.phase === 'play' && i === b.current ? ' kn-current' : ''}">` +
+  return `<div class="kn-player${b.phase === 'play' && i === b.current ? ' kn-current' : ''}" data-kn-player="${i}">` +
     `<div class="kn-phead"><b>${b.phase === 'play' && i === b.current ? '▶️ ' : ''}${escapeHtml(p.name)}${p.npc ? ' 🤖' : ''}${me ? ' (you)' : ''}</b>` +
     `<span class="kn-pill">${knIcon('vp')} ${p.score} VP</span>` +
     `<span class="kn-pill">${knIcon('reputation')} rep ${p.reputation} (+${p.reputation_vp}/turn)</span>` +
@@ -176,12 +176,135 @@ function knPlayer(b, p, i) {
     crew + hand + '</div>';
 }
 
+function knPop(el, delay) {
+  if (!el || FX.reduced() || !el.animate) return;
+  el.animate([{opacity: 0, transform: 'scale(.55)'},
+    {opacity: 1, transform: 'scale(1.12)', offset: .6},
+    {opacity: 1, transform: 'scale(1)'}],
+    {duration: 450, delay: delay || 0,
+     easing: 'cubic-bezier(.2,1.4,.4,1)'});
+}
+function knSeatSnap(seat, dest) {
+  if (!seat || !dest) return null;
+  const r = seat.rect, d = dest.getBoundingClientRect();
+  return {rect: {left: r.left + 6, top: r.top + 6,
+    width: d.width, height: d.height}, html: dest.outerHTML};
+}
+
+// Hand->board flights.  Viking cards have no id (colour+gain,
+// duplicates exist), so this diffs counts per zone instead of
+// tracking individual cards: hand -> crew column (recruit),
+// board row -> hand (recruit pick), face-up destination ->
+// owned row (explore), crew paid away shrinks into the seat
+// head (no discard pile is rendered), a refilled board slot
+// pops in.  Own move + each NPC replay frame; never
+// load/lobby/poll (an unchanged poll diffs to nothing).  An
+// NPC's hand is not rendered, so NPC recruits fly from their
+// seat; a blind Viking into the crew does the same.
+function knKey(c) { return c ? c.color + '_' + c.gain : ''; }
+function knCounts(cards) {
+  const m = {};
+  (cards || []).forEach(c => { const k = knKey(c); m[k] = (m[k] || 0) + 1; });
+  return m;
+}
+function knFlights(b, snaps, seats) {
+  const prev = KN_.prevBoard;
+  if (!prev || prev.phase === 'lobby' || b.phase === 'lobby') return;
+  const me = b.me || 0;
+  const prevMe = (prev.players || [])[me] || {};
+  const myHandBefore = knCounts(prevMe.hand);
+  const myHandAfter = knCounts(((b.players || [])[me] || {}).hand);
+  const boardBefore = knCounts(prev.board);
+  (b.players || []).forEach((p, i) => {
+    const q = (prev.players || [])[i] || {};
+    // Crew columns: appended cards are the new recruits.
+    for (let color = 1; color <= 5; color++) {
+      const oldCol = (q.crew || {})[String(color)] || [];
+      const newCol = (p.crew || {})[String(color)] || [];
+      const els = document.querySelectorAll(
+        `[data-kn-player="${i}"] [data-kn-col="${color}"] .kn-card`);
+      for (let j = oldCol.length; j < newCol.length; j++) {
+        const dest = els[j];
+        if (!dest) continue;
+        const key = knKey(newCol[j]);
+        let snap = null;
+        if (i === me && (myHandBefore[key] || 0) > (myHandAfter[key] || 0))
+          snap = snaps['hand:' + key];
+        if (!snap) snap = knSeatSnap(seats[i], dest);
+        if (!FX.flyTo(dest, snap)) knPop(dest);
+      }
+      // Paid away for a destination: shrink into the seat head.
+      const gone = knCounts(oldCol), kept = knCounts(newCol);
+      Object.keys(gone).forEach(key => {
+        for (let n = kept[key] || 0; n < gone[key]; n++) {
+          const snap = snaps['crew:' + i + ':' + key];
+          const head = document.querySelector(
+            `[data-kn-player="${i}"] .kn-phead`);
+          if (!snap || !head) continue;
+          const dot = document.createElement('span');
+          dot.style.cssText =
+            'display:inline-block;width:2px;height:2px;vertical-align:middle';
+          head.appendChild(dot);
+          if (!FX.flyTo(dot, snap)) dot.remove();
+          else setTimeout(() => dot.remove(), 700);
+        }
+      });
+    }
+    // Explored destinations fly from the face-up rows.
+    const oldDests = new Set(q.destinations || []);
+    (p.destinations || []).filter(id => !oldDests.has(id))
+      .forEach(id => {
+        const dest = document.querySelector(
+          `[data-kn-player="${i}"] .kn-owned [data-kn-dest="${id}"]`);
+        if (dest && !FX.flyTo(dest, snaps['dest:' + id])) knPop(dest);
+      });
+  });
+  // Recruit pick: board row -> my hand; refilled slot pops in.
+  Object.keys(myHandAfter).forEach(key => {
+    if ((myHandAfter[key] || 0) <= (myHandBefore[key] || 0)) return;
+    const els = document.querySelectorAll(
+      `[data-kn-player="${me}"] .kn-hand [data-kn-card="${key}"]`);
+    const dest = els[els.length - 1];
+    if (!dest) return;
+    const snap = boardBefore[key] ? snaps['board:' + key] : null;
+    if (!FX.flyTo(dest, snap)) knPop(dest);
+  });
+  (b.board || []).forEach((card, slot) => {
+    const was = (prev.board || [])[slot];
+    if (!card || knKey(was) === knKey(card)) return;
+    const els = document.querySelectorAll(
+      '#knMain .kn-boardrow [data-kn-card]');
+    if (els[slot]) knPop(els[slot]);
+  });
+}
+
 function knRender() {
   const b = KN_.board;
   if (!b) return;
   const sig = JSON.stringify(b) + '|' + KN_.replaying;
   if (sig === KN_.sig) return;
   KN_.sig = sig;
+  // Capture flight sources from the outgoing DOM (zone-scoped:
+  // the same colour+gain can sit in hand, board row and crew).
+  const scoped = (sel, prefix) => Object.fromEntries(
+    Object.entries(FX.snap(sel, 'data-kn-card'))
+      .map(([k, v]) => [prefix + k, v]));
+  Object.assign(KN_.snapMem,
+    scoped('#knPlayers .kn-hand [data-kn-card]', 'hand:'),
+    scoped('#knMain .kn-boardrow [data-kn-card]', 'board:'),
+    Object.fromEntries(Object.entries(
+      FX.snap('#knMain [data-kn-dest]', 'data-kn-dest'))
+      .map(([k, v]) => ['dest:' + k, v])));
+  document.querySelectorAll('[data-kn-player]').forEach(pl => {
+    const i = pl.getAttribute('data-kn-player');
+    pl.querySelectorAll('.kn-crew [data-kn-card]').forEach(el => {
+      const k = 'crew:' + i + ':' + el.getAttribute('data-kn-card');
+      const s = FX.snapEl(el);
+      if (s) KN_.snapMem[k] = s;
+    });
+  });
+  const flightSnaps = KN_.snapMem;
+  const flightSeats = FX.snap('[data-kn-player]', 'data-kn-player');
   const curP = b.players[b.current] || {};
   const cur = curP.name || '';
   const npcName = curP.npc ? cur : 'NPC';
@@ -240,6 +363,8 @@ function knRender() {
   if (b.phase === 'game_end' && !KN_.replaying) show('knRematch');
   else hide('knRematch');
   if (lobby) show('knHowTo'); else hide('knHowTo');
+  knFlights(b, flightSnaps, flightSeats);
+  KN_.prevBoard = b;
 }
 
 async function knMove(action, extra) {

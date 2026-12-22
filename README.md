@@ -1340,9 +1340,7 @@ mode included. Card data and art were extracted from BGA into
 `assets/harmonies/`, the cover at
 `assets/shared/images/covers/harmonies.jpg`, BGA sources at
 `sources/harmonies/bga/`, and the rulebook is saved at
-`assets/harmonies/rulebook.pdf`. Tutorials:
-https://www.youtube.com/watch?v=9KnVmcKEg7I (base) and
-https://www.youtube.com/watch?v=7pVYzpq6Wh0 (Crescendo).
+`assets/harmonies/rulebook.pdf`.
 
 Rules notes: Nature's Spirit cards are not implemented; see the
 `harmonies.py` docstring for the full simplification list.
@@ -1371,8 +1369,7 @@ Card data and art were extracted from BGA
 into `assets/parks/`, the cover at
 `assets/shared/images/covers/parks.jpg`, BGA sources at
 `sources/parks/bga/`, and the rulebook is saved at
-`assets/parks/rulebook.pdf`. Tutorial:
-https://www.youtube.com/watch?v=J8tr_h1S2EY
+`assets/parks/rulebook.pdf`.
 
 Rules notes: canteen-token benefits are a representative set
 (the token faces are not on any BGA sheet), payments auto-resolve

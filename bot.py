@@ -69,7 +69,7 @@ STATE_FILE = os.environ.get("FLIP7_STATE") or os.path.join(
 #                     -> legacy Telegram HTML5 Game; currently unused (no
 #                     /play command sends a game message)
 WEB_URL = os.environ.get("FLIP7_WEB_URL", "")
-WEB_VER = 200
+WEB_VER = 201
 GAME_URL = os.environ.get("FLIP7_GAME_URL", "")
 GAME_SHORT_NAME = os.environ.get("FLIP7_GAME_SHORT_NAME", "")
 # Mini App assets: per-game scripts in assets/<game>/scripts/, per-game
@@ -11581,6 +11581,18 @@ def harmonies_board_json(g, viewer_id=None):
         harmonies_render(g, [])
     return _harmonies_board_json(g, viewer_id)
 
+def harmonies_mygames(state, uid):
+    # FB-0348: one broken saved game must not break mygames (and
+    # blank the Mini App) for every other Harmonies game.
+    games = []
+    for g in state.get("harmonies", {}).values():
+        try:
+            if any(p["user_id"] == uid for p in g["players"]):
+                games.append(harmonies_board_json(g, uid))
+        except Exception:
+            continue
+    return games
+
 
 def _harmonies_board_json(g, viewer_id=None):
     """Pure board snapshot, no NPC unstick (replay frames)."""
@@ -17694,8 +17706,7 @@ def start_web_server(state):
                 if uid is None:
                     return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
                 with STATE_LOCK:
-                    games = [harmonies_board_json(g, uid) for g in state.get("harmonies", {}).values()
-                             if any(p["user_id"] == uid for p in g["players"])]
+                    games = harmonies_mygames(state, uid)
                 return self._send(200, {"ok": True, "games": games})
             if u.path == "/api/harmonies/game":
                 q = urllib.parse.parse_qs(u.query)

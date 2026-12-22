@@ -351,7 +351,8 @@ function hmRender() {
   const sig = JSON.stringify(b) + '|' + HM_.replaying + '|' +
     HM_.selColour + '|' + HM_.selCard;
   if (sig === HM_.sig) return;
-  HM_.sig = sig;
+  // FB-0348: only remember the sig once rendering succeeded, so a
+  // failed render can retry instead of staying blank.
   const curP = (b.players || [])[b.actor] || {};
   const cur = curP.name || '';
   const h1 = document.querySelector('h1');
@@ -390,6 +391,7 @@ function hmRender() {
   if (b.phase === 'game_end' && !HM_.replaying && b.is_player)
     show('hmRematch'); else hide('hmRematch');
   show('hmHowTo'); show('hmHowToCrescendo'); show('hmRulebook');
+  HM_.sig = sig;
 }
 
 async function hmMove(action, extra) {
@@ -426,13 +428,25 @@ async function hmRefresh() {
     '&init_data=' + encodeURIComponent(HM_.init);
   let r;
   try { r = await hmApi('/api/harmonies/game' + q); }
-  catch (e) { hmSchedule(); return; }
-  if (r.game) { HM_.board = r.game; hmRender(); }
-  else hmSchedule();
+  catch (e) { hmLoadError(); return; }
+  if (r.game) {
+    HM_.board = r.game;
+    try { hmRender(); } catch (e) { hmLoadError(); }
+  } else hmLoadError();
 }
 function hmSchedule() {
   if (HM_.retry) clearTimeout(HM_.retry);
   HM_.retry = setTimeout(hmLoad, 5000);
+}
+// FB-0348: never leave a blank panel. Any load failure shows a
+// message and retries, instead of an empty Mini App.
+function hmLoadError() {
+  if (!HM_.board) {
+    hmStyles();
+    document.getElementById('hmTurn').textContent =
+      '🦁 Harmonies — ⏳ caricamento… riprovo tra pochi secondi.';
+  }
+  hmSchedule();
 }
 async function hmSelect(chat_id) {
   if (!chat_id) return;
@@ -454,32 +468,42 @@ async function hmLoad() {
       document.getElementById('harmonies').classList.contains('hidden'))
     return;
   HM_.init = tg.init;
+  if (!HM_.board) {
+    hmStyles();
+    document.getElementById('hmTurn').textContent =
+      '🦁 Harmonies — ⏳ caricamento…';
+  }
   const qp = new URLSearchParams(location.search);
   const pref = hmChatId(tg.start) || hmChatId(qp.get('app')) ||
     parseInt(qp.get('chat_id'), 10) || hmChatId(tg.chat_instance);
-  let r;
+  // FB-0348: a failed mygames call (e.g. one broken saved game)
+  // must not blank the panel — fall through to the direct
+  // game/create lookup for this chat, and retry on failure.
+  let mine = [];
   try {
-    r = await hmApi('/api/harmonies/mygames?init_data=' +
+    const r = await hmApi('/api/harmonies/mygames?init_data=' +
       encodeURIComponent(tg.init));
-  } catch (e) { hmSchedule(); return; }
-  const mine = r.games || [];
+    mine = r.games || [];
+  } catch (e) { mine = []; }
   const pick = mine.find(g => g.chat_id === pref) ||
     mine.find(g => g.phase !== 'game_end') || mine[0];
-  if (pick) await hmSelect(pick.chat_id || pref);
-  else if (pref) {
-    const spec = await hmApi('/api/harmonies/game?chat_id=' +
-      encodeURIComponent(pref) + '&init_data=' +
-      encodeURIComponent(tg.init));
-    if (spec.ok) await hmSelect(pref);
-    else {
-      const cr = await hmApi('/api/harmonies/create', {method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({init_data: tg.init, chat_id: pref})});
-      if (cr.game) await hmSelect(cr.game.chat_id || pref);
-      else hmLog('⛔ ' + (cr.error || 'create failed'));
-    }
-  } else document.getElementById('hmTurn').textContent =
-    'Send /harmonies in a chat to start.';
+  try {
+    if (pick) await hmSelect(pick.chat_id || pref);
+    else if (pref) {
+      const spec = await hmApi('/api/harmonies/game?chat_id=' +
+        encodeURIComponent(pref) + '&init_data=' +
+        encodeURIComponent(tg.init));
+      if (spec.ok) await hmSelect(pref);
+      else {
+        const cr = await hmApi('/api/harmonies/create', {method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({init_data: tg.init, chat_id: pref})});
+        if (cr.game) await hmSelect(cr.game.chat_id || pref);
+        else hmLoadError();
+      }
+    } else document.getElementById('hmTurn').textContent =
+      'Send /harmonies in a chat to start.';
+  } catch (e) { hmLoadError(); }
 }
 function hmOpen(url) {
   try {

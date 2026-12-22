@@ -264,5 +264,17 @@ class EndAndNpcTests(unittest.TestCase):
         self.assertGreater(H.scores(g)[0], 0)
 
 
+class MygamesTests(unittest.TestCase):
+    def test_broken_saved_game_does_not_blank_mygames(self):
+        # FB-0348: one corrupt saved game must not break the
+        # mygames list (and blank the Mini App) for the others.
+        import bot as BOT
+        good = H.new_game(-100, 42, "Ada")
+        broken = {"chat_id": -200, "players": [{"user_id": 42}]}
+        state = {"harmonies": {"-200": broken, "-100": good}}
+        games = BOT.harmonies_mygames(state, 42)
+        self.assertEqual([g["chat_id"] for g in games], [-100])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -605,7 +605,7 @@ class FlowTests(unittest.TestCase):
         js = open(os.path.join(ROOT, "assets", "fadenfroh", "scripts", "fadenfroh.js")).read()
         self.assertIn("if (!g.is_player) join.classList.remove('hidden')", js)
         self.assertIn("if (g.is_player) start.classList.remove('hidden')", js)
-        self.assertIn("if (g.phase === 'game_end') { rematch.classList.remove('hidden'); return; }", js)
+        self.assertIn("rematch.classList.remove('hidden'); finish(); return;", js)
         self.assertIn("g.goals[k] !== undefined", js)
 
 

@@ -1,4 +1,4 @@
-const CBG={chat_id:null,init:'',board:null,timer:null,picks:[],sig:'',replaying:false};
+const CBG={chat_id:null,init:'',board:null,timer:null,picks:[],sig:'',replaying:false,prevBoard:null,snapMem:{},sigFull:''};
 // NPC replay ticks: an NPC turn is ~3 frames (opening, Add/Serve,
 // Refill) at the flat 700ms tick, and even three back-to-back NPCs
 // stay around 7 frames, so no maxTotalMs cap is needed here.
@@ -77,7 +77,7 @@ function cbCard(c,opts){
 }
 function cbMini(c){
  if(!c)return '';
- return '<div class="cbcard cbmini" title="'+escapeHtml(c.name||'')+'"><img loading="lazy" src="'+cbArt(c)+'" alt="">'+
+ return '<div class="cbcard cbmini" data-card="'+c.id+'" title="'+escapeHtml(c.name||'')+'"><img loading="lazy" src="'+cbArt(c)+'" alt="">'+
   '<div class="cbmeta"><div class="cbname">'+escapeHtml((c.name||'').split(' ')[0])+'</div></div></div>';
 }
 function cbButton(label,fn,cls){
@@ -150,8 +150,53 @@ function cbDisplayCard(c,i,selectable){
  return cbCard(c,{cost:c.cost,score:score,cls:picked?'pick':'',note:note}).replace(
   'data-card="'+c.id+'"','data-card="'+c.id+'" data-slot="'+i+'"'+(selectable?' style="cursor:pointer"':''));
 }
+// Display/hand->café flights: an Added card flies hand->gallery
+// (NPC hand unrendered: from their seat), a served guest flies
+// hand->regulars, refilled hand cards fly display->hand, and
+// display refills pop in (no deck rendered).  Diff prev vs new
+// board; the full sig guard stops poll re-renders animating.
+function cbFlights(g,snaps,seats){
+ const prev=CBG.prevBoard;
+ if(!prev||prev.phase!=='play'||g.phase!=='play')return;
+ const count=(list,id)=>(list||[]).filter(c=>c.id===id).length;
+ g.players.forEach((p,i)=>{
+  const q=(prev.players||[])[i]||{};
+  const old=(q.cafe||[]).concat(q.regulars||[]);
+  const seen={};
+  (p.cafe||[]).concat(p.regulars||[]).forEach(c=>{
+   const nth=seen[c.id]||0;seen[c.id]=nth+1;
+   if(nth<count(old,c.id))return;
+   const dest=document.querySelectorAll(
+    '[data-cb-player="'+i+'"] .cbgallery [data-card="'+c.id+'"]')[nth];
+   if(!dest)return;
+   let snap=snaps[c.id];
+   if(!snap&&seats[i])snap={rect:seats[i].rect,html:dest.outerHTML};
+   FX.flyTo(dest,snap);
+  });
+ });
+ const oldHand=new Set((prev.hand_cards||[]).map(c=>c.id));
+ (g.hand_cards||[]).filter(c=>!oldHand.has(c.id)).forEach(c=>{
+  FX.flyTo(document.querySelector(
+   '#cbPlayers .cbhand [data-card="'+c.id+'"]'),snaps[c.id]);
+ });
+ const oldDisp=new Set((prev.display||[]).map(c=>c.id));
+ (g.display||[]).filter(c=>!oldDisp.has(c.id)).forEach(c=>{
+  const el=document.querySelector(
+   '#cbDisplay [data-card="'+c.id+'"]');
+  if(el)el.classList.add('cb-pop');
+ });
+}
 function cbRender(){
  const g=CBG.board;if(!g)return;
+ const sigFull=JSON.stringify(g)+'|'+CBG.replaying+'|'+CBG.picks.join(',');
+ if(sigFull===CBG.sigFull)return;
+ CBG.sigFull=sigFull;
+ Object.assign(CBG.snapMem,
+  FX.snap('#cbDisplay [data-card]','data-card'),
+  FX.snap('#cbGuests [data-card]','data-card'),
+  FX.snap('#cbPlayers .cbhand [data-card]','data-card'));
+ const flightSnaps=CBG.snapMem;
+ const flightSeats=FX.snap('[data-cb-player]','data-cb-player');
  const turn=document.getElementById('cbTurn'),disp=document.getElementById('cbDisplay'),
   guests=document.getElementById('cbGuests'),players=document.getElementById('cbPlayers'),
   actions=document.getElementById('cbActions'),join=document.getElementById('cbJoin'),
@@ -174,7 +219,7 @@ function cbRender(){
  else turn.innerHTML='☕ '+(canAct?'<b>Your move</b>':'Waiting')+' · '+names;
  if(g.phase==='lobby'){disp.innerHTML='';guests.innerHTML='';players.innerHTML='';
   if(!g.is_player)join.classList.remove('hidden');
-  npc.classList.remove('hidden');start.classList.remove('hidden');howto.classList.remove('hidden');return;}
+  npc.classList.remove('hidden');start.classList.remove('hidden');howto.classList.remove('hidden');CBG.prevBoard=g;return;}
  if(g.phase==='game_end'){
   let h='<div class="cbsec">Final scores</div><div class="cbscore">';
   const rows=g.players.map((p,i)=>({p,i,s:(g.scores||{})[p.user_id]||{total:0}})).sort((a,b)=>b.s.total-a.s.total);
@@ -182,19 +227,19 @@ function cbRender(){
    h+='<div>'+(win?'👑 ':'')+escapeHtml(p.name)+': <b>'+s.total+'</b> — café '+s.cafe+
     ' + regulars '+s.regulars+' + guests '+s.guests+' + coins '+s.coins+'</div>';});
   h+='</div>';disp.innerHTML=h;guests.innerHTML='';players.innerHTML='';
-  if(!CBG.replaying)rematch.classList.remove('hidden');return;}
+  if(!CBG.replaying)rematch.classList.remove('hidden');CBG.prevBoard=g;return;}
  let dh='<div class="cbsec">🃏 Display — tap cards to refill</div><div class="cbrow">';
  (g.display||[]).forEach((c,i)=>{dh+=cbDisplayCard(c,i,canAct&&g.turn_stage==='refill');});
  dh+='</div>';disp.innerHTML=dh;
  let gh='<div class="cbsec">⭐ Special Guests — 6 points each at game end</div><div class="cbrow">';
- (g.guests||[]).forEach(c=>{gh+='<div class="cbguest"><img loading="lazy" src="'+cbArt(c)+'" alt="">'+
+ (g.guests||[]).forEach(c=>{gh+='<div class="cbguest" data-card="'+c.id+'"><img loading="lazy" src="'+cbArt(c)+'" alt="">'+
   '<div><div class="cbname">'+escapeHtml(c.name)+'</div><div class="cbtxt">'+escapeHtml(c.text||'')+'</div></div></div>';});
  gh+='</div>';guests.innerHTML=gh;
  players.innerHTML=g.players.map((p,i)=>{
   const counts=p.counts||{food:{},decor:{}};
   const food=Object.entries(counts.food||{}).filter(([k,v])=>v).map(([k,v])=>CB_FOOD[k]+v).join(' ');
   const dec=Object.entries(counts.decor||{}).filter(([k,v])=>v).map(([k,v])=>CB_DECOR[k]+v).join(' ');
-  let h='<div class="cbplayer '+(i===g.actor?'turn':'')+'"><div class="cbname">'+escapeHtml(p.name)+
+  let h='<div class="cbplayer '+(i===g.actor?'turn':'')+'" data-cb-player="'+i+'"><div class="cbname">'+escapeHtml(p.name)+
    (p.npc?' 🤖':'')+' — '+p.coins+'\u{1F4B0} · ⭐'+(p.regulars||[]).length+' · 🖐'+p.hand_count+'</div>'+
    '<div class="cbtxt">'+[food,dec].filter(Boolean).join(' · ')+'</div>'+
    '<div class="cbgallery">'+cbMini(p.counter)+(p.cafe||[]).map(cbMini).join('')+
@@ -223,6 +268,8 @@ function cbRender(){
  } else if(canAct&&g.turn_stage==='extra_add'){
   actions.appendChild(cbButton('🖐️ Skip extra Add',()=>cbMove('refill',{})));
  }
+ cbFlights(g,flightSnaps,flightSeats);
+ CBG.prevBoard=g;
 }
 document.getElementById('cbJoin').addEventListener('click',()=>cbMove('join'));
 document.getElementById('cbNpc').addEventListener('click',()=>cbMove('join_npc'));

@@ -1,5 +1,6 @@
 const RF_ = {chat_id: null, init: '', board: null, timer: null,
-  pending: false, retry: null, sig: '', replaying: false};
+  pending: false, retry: null, sig: '', replaying: false,
+  prevBoard: null, snapMem: {}};
 const RF_REPLAY_MAX_MS = 9000;
 // FB-0327: tutorial Annalisa linked for the 🎥 How to play button.
 const RF_HOW_TO_PLAY_URL = 'https://www.youtube.com/watch?v=4JURx7RLZa8';
@@ -68,6 +69,7 @@ function rfPlantCard(b, cid, act, cls, badge) {
     `${c.cost_star ? '*' : ''}, ⭐${c.value}, ${c.height}m ${traits}. ` +
     `${c.effect || ''}`;
   return `<div class="rf-card ${cls || ''}${rfActAttr(act)}" ` +
+    `data-rf-cid="${cid}" ` +
     `style="${rfPlantStyle(cid)}" title="${escapeHtml(title)}">` +
     `<div class="rf-effect rf-effect-${c.effect_kind || 'played'}">` +
     `${escapeHtml(c.effect || '')}</div>` +
@@ -86,7 +88,7 @@ function rfVisitorCard(b, vid, cls, badge) {
   const v = rfVisitor(b, vid);
   const title = `${v.name || 'Visitor'} (⭐${v.value || 5}) — ` +
     `${v.goal || ''}`;
-  return `<div class="rf-card ${cls || ''}" ` +
+  return `<div class="rf-card ${cls || ''}" data-rf-vid="${vid}" ` +
     `style="${rfVisitorStyle(vid)}" title="${escapeHtml(title)}">` +
     `<div class="rf-visitor-name">${escapeHtml(v.name || '')}</div>` +
     `<div class="rf-visitor-goal">${escapeHtml(v.goal || '')}</div>` +
@@ -110,7 +112,7 @@ function rfBoard(b) {
   const deckAct = rfCan(b, 'draw_deck') ? 'draw_deck'
     : rfCan(b, 'gather') ? 'rf_gather_deck' : '';
   html += rfBackCard(deckAct,
-    'rf-sz-nursery' + (deckAct ? ' rf-target' : ''),
+    'rf-sz-nursery rf-deck' + (deckAct ? ' rf-target' : ''),
     String(b.deck_count));
   (b.nursery || []).forEach((cid, i) => {
     if (cid === null || cid === undefined) {
@@ -133,7 +135,7 @@ function rfBoard(b) {
 
 // One region space: the stack fanned so understory strips and
 // stored energy stay visible, top plant full-size.
-function rfSpace(b, p, space, interactive) {
+function rfSpace(b, p, space, interactive, pi) {
   const stack = (p.region || [])[space] || [];
   const placeId = 'space_' + space;
   const ghost = interactive && rfCan(b, placeId) ? placeId : '';
@@ -148,7 +150,10 @@ function rfSpace(b, p, space, interactive) {
         .some(x => x[0] === space && x[1] === i);
       inner += `<div class="rf-stackcard" style="${offset}">` +
         rfBackCard(act, 'rf-sz-region' + (act ? ' rf-target' : '') +
-          (paid ? ' rf-selected' : ''), '🔋') + '</div>';
+          (paid ? ' rf-selected' : ''), '🔋')
+          .replace('class="rf-card',
+            `data-rf-energy="${pi}:${space}:${i}" class="rf-card`) +
+        '</div>';
     } else {
       inner += `<div class="rf-stackcard" style="${offset}">` +
         rfPlantCard(b, entry.card, '',
@@ -167,12 +172,13 @@ function rfSpace(b, p, space, interactive) {
     inner + '</div>';
 }
 
-function rfRegion(b, p, interactive) {
+function rfRegion(b, p, interactive, pi) {
   const rows = [[0], [1, 2], [3, 4, 5]];
   const labels = ['⛰️', '🏔️', '🌿'];
   return '<div class="rf-region">' + rows.map((row, r) =>
     `<div class="rf-row"><span class="rf-rowlabel">${labels[r]}</span>` +
-    row.map(space => rfSpace(b, p, space, interactive)).join('') +
+    row.map(space => rfSpace(b, p, space, interactive, pi))
+      .join('') +
     '</div>').join('') + '</div>';
 }
 
@@ -205,7 +211,8 @@ function rfHand(b, p) {
 function rfPlayer(b, p, i) {
   const me = i === b.me && b.is_player !== false;
   const actor = b.phase === 'play' && i === b.actor;
-  let html = `<div class="rf-player${actor ? ' rf-current' : ''}">`;
+  let html = `<div class="rf-player${actor ? ' rf-current' : ''}"` +
+    ` data-rf-player="${i}">`;
   const bd = p.breakdown || {};
   html += '<div class="rf-phead"><b>' +
     `${actor ? '▶️ ' : ''}${escapeHtml(p.name)}` +
@@ -218,7 +225,7 @@ function rfPlayer(b, p, i) {
   if (b.phase === 'lobby') return html + '</div>';
   const interactive = me && rfCanAct(b) &&
     ['place', 'pay'].includes(b.step);
-  html += rfRegion(b, p, interactive);
+  html += rfRegion(b, p, interactive, i);
   if ((p.visitors || []).length)
     html += '<div class="rf-visitors">' +
       p.visitors.map(vid => rfVisitorCard(b, vid, 'rf-sz-visitor'))
@@ -257,12 +264,80 @@ function rfHint(b) {
   }
 }
 
+// Nursery/hand->region flights: gathered plants fly nursery->
+// hand (deck->hand from the deck back), planted plants fly
+// hand->region space (NPC hand unrendered: from their seat),
+// visitors fly goals->player, nursery refills fly from the
+// deck, stored energy pops.  Diff prev vs new board.
+function rfZones(b) {
+  const z = {};
+  (b.nursery || []).forEach(cid => {
+    if (cid !== null && cid !== undefined) z[cid] = 'nursery';
+  });
+  (b.players || []).forEach((p, i) => {
+    (p.hand || []).forEach(cid => { z[cid] = 'hand:' + i; });
+    (p.region || []).forEach(stack =>
+      (stack || []).forEach(e => {
+        if (e.card !== undefined) z[e.card] = 'region:' + i;
+      }));
+  });
+  return z;
+}
+function rfFlights(b, snaps, deckSnap, seats) {
+  const prev = RF_.prevBoard;
+  if (!prev || prev.phase === 'lobby' || b.phase === 'lobby') return;
+  const before = rfZones(prev), after = rfZones(b);
+  Object.entries(after).forEach(([cid, zone]) => {
+    const was = before[cid];
+    if (was === zone) return;
+    const i = zone.split(':')[1];
+    const dest = document.querySelector(
+      zone === 'nursery' ? `.rf-nursery [data-rf-cid="${cid}"]`
+      : zone.startsWith('hand:')
+        ? `[data-rf-player="${i}"] .rf-hand [data-rf-cid="${cid}"]`
+      : `[data-rf-player="${i}"] .rf-region [data-rf-cid="${cid}"]`);
+    if (!dest) return;
+    let snap = snaps[cid];
+    if (was === undefined) snap = deckSnap || snap;
+    if (!snap && zone.startsWith('region:') && seats[i])
+      snap = {rect: seats[i].rect, html: dest.outerHTML};
+    if (!FX.flyTo(dest, snap)) dest.classList.add('rf-pop');
+  });
+  (b.players || []).forEach((p, i) => {
+    const q = (prev.players || [])[i] || {};
+    const oldV = new Set(q.visitors || []);
+    (p.visitors || []).filter(v => !oldV.has(v)).forEach(vid => {
+      FX.flyTo(document.querySelector(
+        `[data-rf-player="${i}"] [data-rf-vid="${vid}"]`),
+        snaps['v:' + vid]);
+    });
+    // Stored energy newly tucked under a plant pops in.
+    (p.region || []).forEach((stack, space) => {
+      const oldStack = (q.region || [])[space] || [];
+      (stack || []).forEach((e, idx) => {
+        if (e.energy && !(oldStack[idx] || {}).energy) {
+          const el = document.querySelector(
+            `[data-rf-energy="${i}:${space}:${idx}"]`);
+          if (el) el.classList.add('rf-pop');
+        }
+      });
+    });
+  });
+}
+
 function rfRender() {
   const b = RF_.board;
   if (!b) return;
   const sig = JSON.stringify(b) + '|' + RF_.replaying;
   if (sig === RF_.sig) return;
   RF_.sig = sig;
+  Object.assign(RF_.snapMem, FX.snap('[data-rf-cid]', 'data-rf-cid'));
+  Object.entries(FX.snap('.rf-goals [data-rf-vid]', 'data-rf-vid'))
+    .forEach(([k, v]) => { RF_.snapMem['v:' + k] = v; });
+  const flightSnaps = RF_.snapMem;
+  const deckEl = document.querySelector('.rf-deck');
+  const deckSnap = deckEl ? FX.snapEl(deckEl) : null;
+  const flightSeats = FX.snap('[data-rf-player]', 'data-rf-player');
   const curP = b.players[b.actor] || {};
   const cur = curP.name || '';
   const npcName = curP.npc ? cur : 'NPC';
@@ -331,6 +406,8 @@ function rfRender() {
   else hide('rfRematch');
   show('rfHowTo');
   show('rfRulebook');
+  rfFlights(b, flightSnaps, deckSnap, flightSeats);
+  RF_.prevBoard = b;
 }
 
 async function rfMove(action, extra) {

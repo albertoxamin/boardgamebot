@@ -11,7 +11,7 @@
 // spritesheet.webp (1430x918), BGA release 251002-1138.
 const FI_ = {chat_id: null, init: '', board: null, timer: null,
   pending: false, retry: null, sig: '', replaying: false,
-  regionSel: null};
+  regionSel: null, prevBoard: null};
 const FI_REPLAY_MAX_MS = 9000;
 // FB-0334: tutorial Annalisa linked for the 🎥 How to play button.
 const FI_HOW_TO_PLAY_URL = 'https://www.youtube.com/watch?v=5gRZJLbiwms';
@@ -77,7 +77,7 @@ function fiCanAct(b) {
 function fiCan(b, id) { return !!(fiCanAct(b) && fiOption(b, id)); }
 function fiFoods(food) {
   const parts = FI_FOODS.filter(f => (food || {})[f]).map(f =>
-    '<span class="fi-fooditem">' +
+    '<span class="fi-fooditem" data-fi-food="' + f + '">' +
     fiSpr('w_' + FI_FOOD_CODE[f], 'fi-food-spr', f) +
     '<b>×' + food[f] + '</b></span>');
   return parts.join(' ') || '—';
@@ -128,7 +128,8 @@ function fiWindmill(b) {
       const y = 50 + 40 * Math.sin(rad) +
         off * Math.cos(rad) * 0.55;
       const color = (b.players[pi] || {}).color_name || 'blue';
-      html += '<span class="fi-farmer" style="left:' + x +
+      html += '<span class="fi-farmer" data-fi-farmer="' + pi +
+        '" data-fi-blade="' + i + '" style="left:' + x +
         '%;top:' + y + '%;' + fiSprStyle('f_' + color) +
         '" title="' + escapeHtml((b.players[pi] || {}).name || '') +
         '"></span>';
@@ -171,10 +172,12 @@ function fiRegions(b) {
     if (r.closed) {
       html += fiSpr('w-finca', 'fi-wooden', r.name + ' closed');
     } else {
-      html += '<span class="fi-req" style="' +
+      html += '<span class="fi-req" data-fi-tile="' + r.top +
+        '" style="' +
         fiSprStyle(top.sprite || 'rx') + '"></span>' +
         '<span class="fi-stack">×' + r.stack_count + '</span>' +
-        '<span class="fi-finca-spr" style="' +
+        '<span class="fi-finca-spr" data-fi-finca-src="' +
+        escapeHtml(r.finca_sprite || 'fx2') + '" style="' +
         fiSprStyle(r.finca_sprite || 'fx2') + '"></span>';
     }
     html += '<span class="fi-region-name">' +
@@ -186,7 +189,8 @@ function fiRegions(b) {
 function fiPlayer(b, p, i) {
   const me = i === b.me && b.is_player !== false;
   const actor = b.phase === 'play' && i === b.actor;
-  let html = `<div class="fi-player${actor ? ' fi-current' : ''}">`;
+  let html = `<div class="fi-player${actor ? ' fi-current' : ''}"` +
+    ` data-fi-player="${i}">`;
   html += '<div class="fi-phead">' +
     fiSpr('f_' + (p.color_name || 'blue'), 'fi-pfarmer') +
     `<b>${actor ? '▶️ ' : ''}${escapeHtml(p.name)}` +
@@ -204,11 +208,13 @@ function fiPlayer(b, p, i) {
   if ((p.tiles || []).length || (p.finca_sprites || []).length)
     html += '<div class="fi-tiles">' + (p.tiles || []).map(t => {
       const tile = (b.tiles || {})[String(t)] || {};
-      return '<span class="fi-req-small" title="' +
+      return '<span class="fi-req-small" data-fi-tile="' + t +
+        '" title="' +
         escapeHtml(tile.label || '') + '" style="' +
         fiSprStyle(tile.sprite || 'rx') + '"></span>';
     }).join('') + (p.finca_sprites || []).map(sp =>
-      '<span class="fi-finca-small" title="finca 5⭐" style="' +
+      '<span class="fi-finca-small" data-fi-finca="' +
+      escapeHtml(sp) + '" title="finca 5⭐" style="' +
       fiSprStyle(sp) + '"></span>').join('') + '</div>';
   if (me && (p.actions || []).length) {
     html += '<div class="fi-actiontiles">' + p.actions.map(a => {
@@ -247,6 +253,70 @@ function fiHint(b) {
     'where it lands), or a community to deliver.';
 }
 
+// Windmill->farm flights: a farmer flies blade->blade (or from
+// their seat when first placed), a delivered request tile flies
+// community->player, a won finca flies region->player, and
+// gained food pops in the player's store.  Diff prev vs new
+// board, never load/lobby/poll.
+function fiFlights(b, src) {
+  const prev = FI_.prevBoard;
+  if (!prev || prev.phase === 'lobby' || b.phase === 'lobby') return;
+  const count = (list, v) => (list || []).filter(x => x === v).length;
+  // Farmers: sources are blades where that player lost one.
+  (b.players || []).forEach((p, pi) => {
+    const sources = [];
+    for (let blade = 0; blade < 12; blade++) {
+      const lost = count((prev.farmers || [])[blade], pi) -
+        count((b.farmers || [])[blade], pi);
+      for (let k = 0; k < lost; k++) {
+        const q = src.farmers[pi + ':' + blade] || [];
+        if (q.length) sources.push(q.shift());
+      }
+    }
+    for (let blade = 0; blade < 12; blade++) {
+      const before = count((prev.farmers || [])[blade], pi);
+      const gained = count((b.farmers || [])[blade], pi) - before;
+      const dests = document.querySelectorAll(
+        `[data-fi-farmer="${pi}"][data-fi-blade="${blade}"]`);
+      for (let k = 0; k < gained; k++) {
+        const dest = dests[before + k];
+        if (!dest) continue;
+        let snap = sources.shift();
+        if (!snap && src.seats[pi])
+          snap = {rect: src.seats[pi].rect, html: dest.outerHTML};
+        FX.flyTo(dest, snap);
+      }
+    }
+    // Delivered tiles / won fincas / gained food.
+    const q = (prev.players || [])[pi] || {};
+    const flyNew = (oldList, newList, attr, snaps) => {
+      const seen = {};
+      (newList || []).forEach(v => {
+        const nth = seen[v] || 0;
+        seen[v] = nth + 1;
+        if (nth < count(oldList, v)) return;
+        const dest = document.querySelectorAll(
+          `[data-fi-player="${pi}"] [${attr}="${v}"]`)[nth];
+        if (!dest) return;
+        let snap = snaps[v];
+        if (!snap && src.seats[pi])
+          snap = {rect: src.seats[pi].rect, html: dest.outerHTML};
+        FX.flyTo(dest, snap);
+      });
+    };
+    flyNew(q.tiles, p.tiles, 'data-fi-tile', src.tiles);
+    flyNew(q.finca_sprites, p.finca_sprites, 'data-fi-finca',
+           src.fincaSrc);
+    FI_FOODS.forEach(f => {
+      if (((p.food || {})[f] || 0) > ((q.food || {})[f] || 0)) {
+        const el = document.querySelector(
+          `[data-fi-player="${pi}"] [data-fi-food="${f}"]`);
+        if (el) el.classList.add('fi-pop');
+      }
+    });
+  });
+}
+
 function fiRender() {
   const b = FI_.board;
   if (!b) return;
@@ -254,6 +324,17 @@ function fiRender() {
     '|' + FI_.regionSel;
   if (sig === FI_.sig) return;
   FI_.sig = sig;
+  const flightSrc = {farmers: {},
+    tiles: FX.snap('#fiMain [data-fi-tile]', 'data-fi-tile'),
+    fincaSrc: FX.snap('[data-fi-finca-src]', 'data-fi-finca-src'),
+    seats: FX.snap('[data-fi-player]', 'data-fi-player')};
+  document.querySelectorAll('[data-fi-farmer]').forEach(el => {
+    const key = el.getAttribute('data-fi-farmer') + ':' +
+      el.getAttribute('data-fi-blade');
+    const snap = FX.snapEl(el);
+    if (snap) (flightSrc.farmers[key] =
+      flightSrc.farmers[key] || []).push(snap);
+  });
   const curP = b.players[b.actor] || {};
   const cur = curP.name || '';
   const npcName = curP.npc ? cur : 'NPC';
@@ -340,6 +421,8 @@ function fiRender() {
   else hide('fiRematch');
   show('fiHowTo');
   show('fiRulebook');
+  fiFlights(b, flightSrc);
+  FI_.prevBoard = b;
 }
 
 async function fiMove(action, extra) {

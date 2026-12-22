@@ -1,4 +1,4 @@
-const FF = {chat_id: null, init: '', board: null, timer: null, me: 0, placeCard: null, placeKey: '', placeMode: 'c1', soloPick: [], soloKey: '', replaying: false};
+const FF = {chat_id: null, init: '', board: null, timer: null, me: 0, placeCard: null, placeKey: '', placeMode: 'c1', soloPick: [], soloKey: '', replaying: false, prevBoard: null, snapMem: {}, sig: ''};
 // NPC replay ticks: a lone material take is one frame, but an NPC
 // left alone in the market (or back-to-back NPCs) shops and stitches
 // for a dozen frames. Cap the whole replay at this budget - the
@@ -160,7 +160,10 @@ function ffTurnStyle() {
     '.ffsolo-pick{display:inline-flex;border-radius:3px;cursor:pointer}' +
     '.ffsolo-pick.on{outline:2px solid #f59e0b;outline-offset:1px;box-shadow:0 0 0 2px #f59e0b55}' +
     '.fftake{display:inline-block;margin-top:6px;background:#f59e0b;color:#111;' +
-    'border-radius:999px;padding:7px 14px;font-size:13px;font-weight:900;cursor:pointer}';
+    'border-radius:999px;padding:7px 14px;font-size:13px;font-weight:900;cursor:pointer}' +
+    '.ff-pop{animation:ffPop .45s ease-out}' +
+    '@keyframes ffPop{0%{opacity:0;scale:.4}60%{opacity:1;scale:1.15}100%{scale:1}}' +
+    '@media (prefers-reduced-motion: reduce){.ff-pop{animation:none}}';
   if (document.head) document.head.appendChild(s);
 }
 function ffIsMyTurn(g) {
@@ -180,8 +183,8 @@ function ffCardTitle(cid) {
 }
 function ffCardHtml(cid) {
   const id = Number(cid);
-  return '<span class="ffcard" title="' + escapeHtml(ffCardTitle(id)) + '" style="' +
-    ffHalfStyle(id, 0) + '"></span><span class="ffcard" title="' +
+  return '<span class="ffcard" data-ff-half="' + id + ':0" title="' + escapeHtml(ffCardTitle(id)) + '" style="' +
+    ffHalfStyle(id, 0) + '"></span><span class="ffcard" data-ff-half="' + id + ':1" title="' +
     escapeHtml(ffCardTitle(id)) + '" style="' + ffHalfStyle(id, 1) + '"></span>';
 }
 function ffHalfStyle(id, h) {
@@ -244,7 +247,9 @@ function ffRowHtml(row, ghosts) {
     } else {
       style = ffHalfStyle(h.id, h.h); label = ffCardTitle(h.id);
     }
-    return '<span class="' + cls + '" style="left:' + ((h.col - min) * 46) + 'px;' + style +
+    const half = (!h.needle && !h.start)
+      ? ' data-ff-half="' + h.id + ':' + h.h + '"' : '';
+    return '<span class="' + cls + '"' + half + ' style="left:' + ((h.col - min) * 46) + 'px;' + style +
       '" title="' + escapeHtml(label + ' @ column ' + h.col) + '"></span>';
   });
   // FB-0126: the ghost is the button — it sits exactly where the card
@@ -338,10 +343,95 @@ function ffRenderKeep(g, actions, pend) {
     actions.appendChild(tile);
   });
 }
+// Market->rows flights: a taken offer flies market->stitch
+// hand, stitched halves fly hand/market->row (NPC hand
+// unrendered: from their seat), materials fly pile->player,
+// new offers pop in, a placed needle pops.  Diff prev vs new
+// board; sig guard stops poll/selection re-renders.
+function ffFlights(g, snaps, piles, seats) {
+  const prev = FF.prevBoard;
+  if (!prev || prev.phase === 'lobby' || g.phase === 'lobby') return;
+  const seatSnap = (i, dest) => {
+    const seat = seats[i];
+    if (!seat || !dest) return null;
+    return {rect: {left: seat.rect.left, top: seat.rect.top,
+      width: 44, height: 63}, html: dest.outerHTML};
+  };
+  const offerCards = b => ((b.market || {}).offers || []).flat();
+  const prevOffers = new Set(offerCards(prev));
+  const prevPending = new Set(
+    ((prev.pending || {}).cards || []).map(Number));
+  // Taken offer -> stitch/keep hand (both halves).
+  (((g.pending || {}).cards) || []).map(Number)
+    .filter(cid => !prevPending.has(cid) && prevOffers.has(cid))
+    .forEach(cid => {
+      [0, 1].forEach(h => {
+        FX.flyTo(document.querySelector(
+          '#ffActions [data-ff-half="' + cid + ':' + h + '"]'),
+          snaps[cid + ':' + h]);
+      });
+    });
+  g.players.forEach((p, i) => {
+    const q = (prev.players || [])[i] || {};
+    const oldHalves = new Set();
+    (q.rows || []).flat().forEach(h => {
+      if (!h.needle && !h.start) oldHalves.add(h.id + ':' + h.h);
+    });
+    (p.rows || []).flat().forEach(h => {
+      if (h.needle || h.start) return;
+      const key = h.id + ':' + h.h;
+      if (oldHalves.has(key)) return;
+      const dest = document.querySelector(
+        '[data-ff-player="' + i + '"] .ffrow ' +
+        '[data-ff-half="' + key + '"]');
+      FX.flyTo(dest, snaps[key] || seatSnap(i, dest));
+    });
+    const oldNeedles = (q.rows || []).flat()
+      .filter(h => h.needle).length;
+    const needles = (p.rows || []).flat()
+      .filter(h => h.needle).length;
+    if (needles > oldNeedles) {
+      const els = document.querySelectorAll(
+        '[data-ff-player="' + i + '"] .ffneedle');
+      const el = els[els.length - 1];
+      if (el) el.classList.add('ff-pop');
+    }
+    [['thread', p.threads, q.threads],
+     ['needle', p.needles, q.needles],
+     ['thimble', p.thimble ? 1 : 0, q.thimble ? 1 : 0]
+    ].forEach(([kind, now, was]) => {
+      if ((now || 0) <= (was || 0)) return;
+      FX.flyTo(document.querySelector(
+        '[data-ff-player="' + i + '"] [data-ff-mat="' + kind + '"]'),
+        piles[kind]);
+    });
+  });
+  // New market offers pop in (round deal / refill).
+  offerCards(g).filter(cid => !prevOffers.has(cid))
+    .forEach(cid => {
+      const el = document.querySelector(
+        '#ffMarket [data-ff-half="' + cid + ':0"]');
+      if (el) el.classList.add('ff-pop');
+    });
+}
 function ffRender() {
   const g = FF.board;
   if (!g) return;
   ffTurnStyle();
+  const sig = JSON.stringify(g) + '|' + FF.replaying + '|' +
+    FF.placeCard + '|' + FF.placeMode + '|' + FF.soloPick.join(',');
+  if (sig === FF.sig) return;
+  FF.sig = sig;
+  Object.assign(FF.snapMem,
+    FX.snap('#ffMarket [data-ff-half]', 'data-ff-half'),
+    FX.snap('#ffActions [data-ff-half]', 'data-ff-half'));
+  const flightSnaps = FF.snapMem;
+  const flightPiles = FX.snap('[data-mat]', 'data-mat');
+  const flightSeats = FX.snap('[data-ff-player]', 'data-ff-player');
+  const finish = () => {
+    ffFlights(g, flightSnaps, flightPiles, flightSeats);
+    FF.prevBoard = g;
+  };
   const turn = document.getElementById('ffTurn');
   const goals = document.getElementById('ffGoals');
   const market = document.getElementById('ffMarket');
@@ -489,9 +579,11 @@ function ffRender() {
         });
       }
     }
-    return '<div class="ffplayer' + (active ? ' ffturn' : '') + '"><b>' + escapeHtml(p.name) +
-      '</b> · ' + p.score + ' VP · 🧵' + p.threads + ' 🪡' + p.needles +
-      (p.thimble ? ' 🟘' : '') + ' · hand ' + p.supply_count + badge +
+    return '<div class="ffplayer' + (active ? ' ffturn' : '') + '" data-ff-player="' + i + '"><b>' + escapeHtml(p.name) +
+      '</b> · ' + p.score + ' VP · <span data-ff-mat="thread">🧵' + p.threads +
+      '</span> <span data-ff-mat="needle">🪡' + p.needles + '</span>' +
+      (p.thimble ? ' <span data-ff-mat="thimble">🟘</span>' : '') +
+      ' · hand ' + p.supply_count + badge +
       '<div>' + p.rows.map((row, ri) => ffRowHtml(row, rowGhosts[ri])).join('') + '</div></div>';
   }).join('');
   players.querySelectorAll('[data-place]').forEach(el =>
@@ -504,10 +596,13 @@ function ffRender() {
     if (!g.is_player) join.classList.remove('hidden');
     if (g.is_player) start.classList.remove('hidden');
     howto.classList.remove('hidden');
+    finish();
     return;
   }
-  if (g.phase === 'game_end' && FF.replaying) return; // rematch after ticks
-  if (g.phase === 'game_end') { rematch.classList.remove('hidden'); return; }
+  if (g.phase === 'game_end' && FF.replaying) { finish(); return; }
+  if (g.phase === 'game_end') {
+    rematch.classList.remove('hidden'); finish(); return;
+  }
   if (FF.replaying) {
     // The NPC is answering its own choice; show who, no buttons.
     if (g.pending && actorP) {
@@ -516,11 +611,12 @@ function ffRender() {
       hint.textContent = '⏳ ' + actorP.name + ' to choose… 🤖 NPC is playing… tap to skip';
       actions.appendChild(hint);
     }
+    finish();
     return;
   }
-  if (!g.can_act) return;
+  if (!g.can_act) { finish(); return; }
   if (!g.pending || g.pending.kind !== 'place') { FF.placeCard = null; FF.placeKey = ''; }
-  if (g.phase === 'shopping') return;
+  if (g.phase === 'shopping') { finish(); return; }
   const pend = g.pending;
   if (pend && pend.kind === 'place' && (pend.cards || []).length) {
     ffRenderPlace(g, actions, pend);
@@ -536,6 +632,7 @@ function ffRender() {
       actions.appendChild(ffButton(o.label, () => ffMove('choice', {value: o.value})));
     });
   }
+  finish();
 }
 document.getElementById('ffJoin').addEventListener('click', () => ffMove('join'));
 document.getElementById('ffNpc').addEventListener('click', () => ffMove('join_npc'));

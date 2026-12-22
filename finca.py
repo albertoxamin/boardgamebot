@@ -39,17 +39,17 @@ first to collect request tiles of every value 1-6 takes the
 top bonus tile (7, then 6, 5, 4, 3); a second set earns
 another.
 
-Honest approximations: BGA keeps the exact tile library
-server-side (the table page needs a login), so the 42 request
-tiles are rebuilt symmetrically (7 per value 1-6; per value
-one tile per food plus a same-kind/all-foods special, see
-_build_tiles) and the 10 finca tiles as 6 single-food, 3
-disjoint pairs and the donkey tile.  Majority counts use the
-tile's printed foods (a same-kind tile counts the food paid).
+Board and components are the real BGA art (FB-0344/FB-0345,
+table 966801409, release 251002-1138; the table itself needs
+a login, but the theme board/spritesheet are public -- see
+sources/finca/bga/).  The 34 distinct request-tile faces and
+the 10 finca-tile faces are read off that spritesheet exactly
+(see _build_tiles); BGA keeps per-face copy counts
+server-side, so duplicates are chosen to keep 7 tiles per
+value 1-6 (42 total).  Majority counts use the tile's
+printed foods (a same-kind tile counts the food paid).
 Gust of Wind replaces the move action, and Double Move is
-offered after a move; the other two start a delivery.  Board
-art is drawn in CSS/emoji -- no BGA sprite sheet was publicly
-reachable, only the box art (the cover).
+offered after a move; the other two start a delivery.
 """
 import copy
 import random
@@ -70,46 +70,90 @@ ACTION_LABEL = {"double": "🔁 Double Move",
                 "large": "🫏 Large Donkey Cart (10)",
                 "discount": "➖ Resource Discount"}
 BONUS_STACK = [7, 6, 5, 4, 3]     # top first
-PLAYER_COLORS = ("🔴", "🟡", "🔵", "🟢", "🟣")
+# BGA farmer colours, in sprite order.
+PLAYER_COLORS = ("🔵", "🟢", "🩷", "🟣", "🟡")
+PLAYER_COLOR_NAMES = ("blue", "green", "pink", "purple",
+                      "yellow")
+
+
+# Real request-tile faces from the BGA spritesheet
+# (sprite r1-r34 in assets/finca/images/spritesheet.webp):
+# (sprite, value, req).  Values 1-3 are one food repeated,
+# 4 is 2+2 (plus 4-of-a-kind crates), 5 is 3+2 (plus crates),
+# 6 is 6-of-a-kind crates or 1 of each.
+_TILE_FACES = (
+    # value 1: 1 of one food
+    ("r21", 1, {"fig": 1}), ("r20", 1, {"almond": 1}),
+    ("r1", 1, {"fish": 1}), ("r19", 1, {"orange": 1}),
+    ("r2", 1, {"grape": 1}), ("r18", 1, {"lemon": 1}),
+    # value 2: 2 of one food
+    ("r15", 2, {"fig": 2}), ("r14", 2, {"almond": 2}),
+    ("r16", 2, {"fish": 2}), ("r13", 2, {"orange": 2}),
+    ("r17", 2, {"grape": 2}), ("r12", 2, {"lemon": 2}),
+    # value 3: 3 of one food
+    ("r9", 3, {"fig": 3}), ("r22", 3, {"almond": 3}),
+    ("r10", 3, {"fish": 3}), ("r23", 3, {"orange": 3}),
+    ("r11", 3, {"grape": 3}), ("r8", 3, {"lemon": 3}),
+    # value 4: 2+2 pairs, plus 4 of a kind
+    ("r6", 4, {"fig": 2, "almond": 2}),
+    ("r4", 4, {"orange": 2, "almond": 2}),
+    ("r5", 4, {"fish": 2, "grape": 2}),
+    ("r25", 4, {"grape": 2, "orange": 2}),
+    ("r7", 4, {"lemon": 2, "fig": 2}),
+    ("r24", 4, {"lemon": 2, "fish": 2}),
+    ("r3", 4, {"any": 4}),
+    # value 5: 3+2, plus 5 of a kind
+    ("r29", 5, {"fig": 3, "fish": 2}),
+    ("r31", 5, {"almond": 3, "grape": 2}),
+    ("r34", 5, {"fish": 3, "almond": 2}),
+    ("r30", 5, {"orange": 3, "fig": 2}),
+    ("r32", 5, {"grape": 3, "lemon": 2}),
+    ("r33", 5, {"lemon": 3, "orange": 2}),
+    ("r28", 5, {"any": 5}),
+    # value 6: 6 of a kind, 1 of each
+    ("r26", 6, {"any": 6}),
+    ("r27", 6, {"all": 1}),
+)
 
 
 def _build_tiles():
-    """42 request tiles: 7 of each value 1-6.
-
-    Per value, one tile per food (rotating a second food in)
-    plus a special: same-kind for 1-5, one-of-each for 6.
-    req maps food -> count, or {"any": n} / {"all": 1}.
+    """42 request tiles: the 34 real BGA faces above, with
+    duplicates (copy counts are server-side on BGA) chosen to
+    keep 7 tiles of each value 1-6: one extra single-food
+    tile at values 1-3 (rotating fig/almond/fish) and the
+    two 6-faces repeated to 7 (4x 1-of-each, 3x 6-of-a-kind).
     """
     tiles = {}
     tid = 0
-    for value in range(1, 7):
-        for i, food in enumerate(FOODS):
-            nxt = FOODS[(i + 1) % 6]
-            if value == 1:
-                req = {food: 1}
-            elif value == 2:
-                req = {food: 2}
-            elif value == 3:
-                req = {food: 2, nxt: 1}
-            elif value == 4:
-                req = {food: 2, nxt: 2}
-            elif value == 5:
-                req = {food: 3, nxt: 2}
-            else:
-                req = {food: 3, nxt: 3}
-            tid += 1
-            tiles[tid] = {"value": value, "req": req}
+    for sprite, value, req in _TILE_FACES:
         tid += 1
-        req = {"all": 1} if value == 6 else {"any": value}
-        tiles[tid] = {"value": value, "req": req}
+        tiles[tid] = {"value": value, "req": dict(req),
+                      "sprite": sprite}
+    # Duplicates, in value order, ids 35-42.
+    for sprite, value, req in (
+            _TILE_FACES[0],    # extra 1 fig
+            _TILE_FACES[7],    # extra 2 almonds
+            _TILE_FACES[14],   # extra 3 fish
+            _TILE_FACES[33], _TILE_FACES[32], _TILE_FACES[33],
+            _TILE_FACES[32], _TILE_FACES[33]):
+        tid += 1
+        tiles[tid] = {"value": value, "req": dict(req),
+                      "sprite": sprite}
     return tiles
 
 
 TILES = _build_tiles()
-# 10 finca tiles: 6 single-food, 3 disjoint pairs, 1 donkey.
-FINCA_TILES = ([[f] for f in FOODS]
-               + [[FOODS[i], FOODS[i + 1]] for i in (0, 2, 4)]
-               + [["donkey"]])
+# 10 finca tiles, exactly as printed (sprites f1-f10):
+# 6 single-food, 3 pairs, 1 donkey.
+FINCA_TILES = (["fig"], ["lemon", "fish"], ["fish"], ["lemon"],
+               ["grape"], ["orange"], ["fig", "almond"],
+               ["orange", "grape"], ["donkey"], ["almond"])
+FINCA_SPRITES = {tuple(f): f"f{i + 1}"
+                 for i, f in enumerate(FINCA_TILES)}
+
+
+def finca_sprite(foods):
+    return FINCA_SPRITES.get(tuple(foods or ()), "fx2")
 
 
 def tile_label(tid):
@@ -676,7 +720,7 @@ def render_text(g):
 def _tile_meta(tid):
     t = TILES[tid]
     return {"id": tid, "value": t["value"], "req": dict(t["req"]),
-            "label": tile_label(tid)}
+            "sprite": t["sprite"], "label": tile_label(tid)}
 
 
 def state_for_player(g, viewer_index):
@@ -693,6 +737,7 @@ def state_for_player(g, viewer_index):
         regions.append({"name": r["name"], "top": top,
                         "stack_count": len(r["stack"]),
                         "finca": r["finca"], "closed": r["closed"],
+                        "finca_sprite": finca_sprite(r["finca"]),
                         "finca_label": finca_label(r["finca"])
                         if r["finca"] else None})
     players = []
@@ -701,9 +746,13 @@ def state_for_player(g, viewer_index):
         players.append({
             "name": p["name"], "user_id": p["user_id"],
             "npc": bool(p.get("npc")), "score": totals[i],
-            "color": PLAYER_COLORS[i], "food": dict(p["food"]),
+            "color": PLAYER_COLORS[i],
+            "color_name": PLAYER_COLOR_NAMES[i],
+            "food": dict(p["food"]),
             "carts": p["carts"], "tiles": list(p["tiles"]),
             "fincas": [list(f) for f in p["fincas"]],
+            "finca_sprites": [finca_sprite(f)
+                              for f in p["fincas"]],
             "bonus": list(p["bonus"]), "actions": list(p["actions"]),
             "delivered": dict(p["delivered"])})
     return {

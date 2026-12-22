@@ -1,10 +1,14 @@
-// Finca Mini App (FB-0334).  Prefix fi (checked against every
-// other game script's callback/JS prefix -- fi was free).
-// Board is the UI: tap a windmill blade to place/move/gust a
-// farmer (a 👻 ghost marks where a move lands), tap a
-// community to deliver its request tile, tap your action
-// tiles to use them.  The only chips are finish/end and, when
-// a delivery can be paid several ways, the payment choices.
+// Finca Mini App (FB-0334, real BGA board/components
+// FB-0344/FB-0345).  Prefix fi (checked against every other
+// game script's callback/JS prefix -- fi was free).
+// Board is the UI: tap a windmill blade (real blade wedges
+// on the BGA wheel) to place/move/gust a farmer (a 👻 ghost
+// marks where a move lands), tap a community on the Mallorca
+// board to deliver its request tile, tap your action tiles
+// to use them.  The only chips are finish/end and, when a
+// delivery can be paid several ways, the payment choices.
+// Art: assets/finca/images/board.webp (1300x641) and
+// spritesheet.webp (1430x918), BGA release 251002-1138.
 const FI_ = {chat_id: null, init: '', board: null, timer: null,
   pending: false, retry: null, sig: '', replaying: false,
   regionSel: null};
@@ -19,6 +23,37 @@ const FI_EMOJI = {fig: '🍈', almond: '🌰', fish: '🐟',
 const FI_ACTION = {double: '🔁 Double Move',
   gust: '🌬️ Gust of Wind', large: '🫏 Large Cart (10)',
   discount: '➖ Discount'};
+const FI_FOOD_CODE = {fig: 'i', almond: 'a', fish: 'f',
+  orange: 'o', grape: 'g', lemon: 'l'};
+const FI_ACTION_SPRITE = {double: 'exp3', gust: 'exp4',
+  large: 'exp2', discount: 'exp1'};
+// Sprite cells [x, y, w, h] in spritesheet.webp, from the
+// BGA client CSS (sources/finca/bga/finca.css).
+const FI_SPRITES = {donkey:[0,0,160,227],e3:[160,0,110,108],e4:[270,0,110,108],e5:[380,0,110,108],e6:[490,0,110,108],e7:[600,0,110,108],exp1_blue:[710,0,80,80],exp1_green:[790,0,80,80],exp1_pink:[870,0,80,80],exp1_purple:[710,80,80,80],exp1_yellow:[790,80,80,80],exp2_blue:[870,80,80,80],exp2_green:[160,160,80,80],exp2_pink:[240,160,80,80],exp2_purple:[320,160,80,80],exp2_yellow:[400,160,80,80],exp3_blue:[480,160,80,80],exp3_green:[560,160,80,80],exp3_pink:[640,160,80,80],exp3_purple:[720,160,80,80],exp3_yellow:[800,160,80,80],exp4_blue:[0,240,80,80],exp4_green:[80,240,80,80],exp4_pink:[160,240,80,80],exp4_purple:[240,240,80,80],exp4_yellow:[320,240,80,80],f1:[880,160,65,65],f10:[880,225,65,65],f2:[400,290,65,65],f3:[465,290,65,65],f4:[530,290,65,65],f5:[595,290,65,65],f6:[660,290,65,65],f7:[725,290,65,65],f8:[790,290,65,65],f9:[855,290,65,65],f_blue:[0,355,56,56],f_green:[56,355,56,56],f_pink:[112,355,56,56],f_purple:[168,355,56,56],f_yellow:[224,355,56,56],fx2:[280,355,65,65],m_a:[345,355,130,209],m_f:[475,355,130,209],m_g:[605,355,130,209],m_i:[735,355,130,209],m_l:[0,564,130,209],m_o:[130,564,130,209],'mini-donkey':[865,355,80,113],r1:[0,468,90,90],r10:[90,468,90,90],r11:[180,468,90,90],r12:[865,468,90,90],r13:[865,558,90,90],r14:[260,648,90,90],r15:[350,648,90,90],r16:[440,648,90,90],r17:[530,648,90,90],r18:[620,648,90,90],r19:[710,648,90,90],r2:[800,648,90,90],r20:[260,738,90,90],r21:[350,738,90,90],r22:[440,738,90,90],r23:[530,738,90,90],r24:[620,738,90,90],r25:[710,738,90,90],r26:[800,738,90,90],r27:[0,828,90,90],r28:[90,828,90,90],r29:[180,828,90,90],r3:[270,828,90,90],r30:[360,828,90,90],r31:[450,828,90,90],r32:[540,828,90,90],r33:[630,828,90,90],r34:[720,828,90,90],r4:[810,828,90,90],r5:[950,0,90,90],r6:[950,90,90,90],r7:[945,180,90,90],r8:[945,270,90,90],r9:[945,360,90,90],r_a:[270,450,32,32],r_donkey:[302,450,32,32],r_f:[955,450,32,32],r_g:[987,450,32,32],r_i:[270,482,32,32],r_l:[302,482,32,32],r_o:[955,482,32,32],rx:[955,514,90,90],'w-finca':[955,604,50,50],w_a:[890,654,46,46],w_f:[936,654,46,46],w_g:[982,654,46,46],w_i:[890,700,46,46],w_l:[936,700,46,46],w_mini_a:[1019,450,23,23],w_mini_f:[1019,473,23,23],w_mini_g:[260,604,23,23],w_mini_i:[283,604,23,23],w_mini_l:[306,604,23,23],w_mini_o:[329,604,23,23],w_o:[982,700,46,46],wheel:[1040,0,390,390]};
+const FI_SHEET_W = 1430, FI_SHEET_H = 918;
+// Region request-tile centres on board.webp, % of board size,
+// at each community's banner/house (engine REGIONS order).
+const FI_REGION_POS = [[32, 41], [37, 61], [60, 81], [69, 57],
+  [87, 44], [78, 17], [59, 14], [66, 33], [47, 36], [13, 41]];
+
+function fiSprStyle(name) {
+  const c = FI_SPRITES[name];
+  if (!c) return '';
+  const [x, y, w, h] = c;
+  return 'background-image:url(/assets/finca/images/spritesheet.webp);' +
+    'background-repeat:no-repeat;' +
+    'background-size:' + (FI_SHEET_W / w * 100) + '% ' +
+    (FI_SHEET_H / h * 100) + '%;background-position:' +
+    (FI_SHEET_W > w ? x / (FI_SHEET_W - w) * 100 : 0) + '% ' +
+    (FI_SHEET_H > h ? y / (FI_SHEET_H - h) * 100 : 0) + '%;' +
+    'aspect-ratio:' + w + '/' + h + ';';
+}
+function fiSpr(name, cls, title) {
+  return '<span class="fi-spr ' + (cls || '') + '" style="' +
+    fiSprStyle(name) + '"' +
+    (title ? ' title="' + escapeHtml(title) + '"' : '') +
+    '></span>';
+}
 
 function fiLog(s) {
   const e = document.getElementById('fiLog');
@@ -41,9 +76,13 @@ function fiCanAct(b) {
 }
 function fiCan(b, id) { return !!(fiCanAct(b) && fiOption(b, id)); }
 function fiFoods(food) {
-  return FI_FOODS.filter(f => (food || {})[f])
-    .map(f => FI_EMOJI[f] + '×' + food[f]).join(' ') || '—';
+  const parts = FI_FOODS.filter(f => (food || {})[f]).map(f =>
+    '<span class="fi-fooditem">' +
+    fiSpr('w_' + FI_FOOD_CODE[f], 'fi-food-spr', f) +
+    '<b>×' + food[f] + '</b></span>');
+  return parts.join(' ') || '—';
 }
+
 function fiTile(b, tid) {
   const t = (b.tiles || {})[String(tid)] || {};
   return t.label || (tid ? '🎫' : '—');
@@ -51,6 +90,10 @@ function fiTile(b, tid) {
 
 // The windmill: 12 blades in a circle, donkey icons on the
 // two dividing lines (after blades 6 and 12 in 1-based terms).
+// The windmill: BGA wheel sprite with the 12 real blade
+// wedges (m_<food>) rotated around it.  Blade i sits at
+// 15+i*30 degrees so the wheel's donkey-cart diameter lines
+// up with the dividing lines after blades 5 and 11.
 function fiWindmill(b) {
   if (b.phase === 'lobby') return '';
   const ghosts = {};
@@ -62,54 +105,80 @@ function fiWindmill(b) {
       ghosts[dest] = true;
     }
   });
-  let html = '<div class="fi-mill"><div class="fi-hub">🫏×' +
-    b.carts_supply + '</div>';
+  let html = '<div class="fi-mill" style="' +
+    fiSprStyle('wheel') + '">';
   for (let i = 0; i < 12; i++) {
-    const angle = i * 30 - 90;
-    const x = 50 + 42 * Math.cos(angle * Math.PI / 180);
-    const y = 50 + 42 * Math.sin(angle * Math.PI / 180);
+    const angle = 15 + i * 30;
     let act = '';
     ['place:', 'move:', 'gust:'].forEach(pre => {
       if (fiCan(b, pre + i)) act = pre + i;
     });
-    const farmers = (b.farmers[i] || [])
-      .map(pi => (b.players[pi] || {}).color || '⚪').join('');
     html += `<div class="fi-blade${act ? ' fi-clickable fi-target' : ''}` +
       `${ghosts[i] ? ' fi-ghost' : ''}" ` +
       (act ? `data-fi-act="${act}" ` : '') +
-      `style="left:${x}%;top:${y}%" title="Blade ${i + 1}">` +
-      `<span class="fi-blade-food">${FI_EMOJI[b.blades[i]]}</span>` +
-      `<span class="fi-blade-farmers">${farmers}` +
-      `${ghosts[i] ? '👻' : ''}</span></div>`;
-    if (i === 5 || i === 11) {
-      const a2 = (i + 0.5) * 30 - 90;
-      const x2 = 50 + 50 * Math.cos(a2 * Math.PI / 180);
-      const y2 = 50 + 50 * Math.sin(a2 * Math.PI / 180);
-      html += `<span class="fi-donkey" style="left:${x2}%;top:${y2}%"` +
-        ' title="Cross for a donkey cart">🫏</span>';
+      `style="transform:translate(-50%,0) rotate(${angle - 90}deg);` +
+      fiSprStyle('m_' + FI_FOOD_CODE[b.blades[i]]) +
+      `" title="Blade ${i + 1}: ${b.blades[i]}"></div>`;
+    // Farmers standing on this blade, around its outer end.
+    const rad = angle * Math.PI / 180;
+    (b.farmers[i] || []).forEach((pi, k) => {
+      const off = (k - ((b.farmers[i].length - 1) / 2)) * 7;
+      const x = 50 + 40 * Math.cos(rad) -
+        off * Math.sin(rad) * 0.55;
+      const y = 50 + 40 * Math.sin(rad) +
+        off * Math.cos(rad) * 0.55;
+      const color = (b.players[pi] || {}).color_name || 'blue';
+      html += '<span class="fi-farmer" style="left:' + x +
+        '%;top:' + y + '%;' + fiSprStyle('f_' + color) +
+        '" title="' + escapeHtml((b.players[pi] || {}).name || '') +
+        '"></span>';
+    });
+    if (ghosts[i]) {
+      const x = 50 + 46 * Math.cos(rad);
+      const y = 50 + 46 * Math.sin(rad);
+      html += '<span class="fi-ghostmark" style="left:' + x +
+        '%;top:' + y + '%">👻</span>';
     }
   }
+  html += '<div class="fi-hub">' +
+    fiSpr('mini-donkey', 'fi-hub-donkey', 'donkey carts') +
+    '<b>×' + b.carts_supply + '</b></div>';
   return html + '</div>';
 }
 
+// Mallorca board (board.webp) with each community's real
+// request tile and finca tile on its banner; tap to deliver.
 function fiRegions(b) {
-  if (b.phase === 'lobby') return '';
-  let html = '<div class="fi-regions">';
+  if (b.phase === 'lobby') return '<div class="fi-map"></div>';
+  let html = '<div class="fi-map">';
   (b.regions || []).forEach((r, i) => {
     const opts = (b.pending_options || [])
       .filter(o => o.id.startsWith('deliver:' + i + ':'));
     const act = fiCanAct(b) && opts.length === 1 ? opts[0].id : '';
     const sel = fiCanAct(b) && opts.length > 1 ? 'sel:' + i : '';
+    const [x, y] = FI_REGION_POS[i] || [50, 50];
+    const top = (b.tiles || {})[String(r.top)] || {};
     html += `<div class="fi-region${r.closed ? ' fi-closed' : ''}` +
       `${act || sel ? ' fi-clickable fi-target' : ''}` +
       `${FI_.regionSel === i ? ' fi-selected' : ''}" ` +
-      (act || sel ? `data-fi-act="${act || sel}" ` : '') + '>' +
-      `<b>${escapeHtml(r.name)}</b> ` +
-      (r.closed ? '🏡'
-        : `<span class="fi-tile">${escapeHtml(fiTile(b, r.top))}</span>` +
-          ` <span class="fi-stack">×${r.stack_count}</span>` +
-          `<div class="fi-finca">🏡 ${escapeHtml(r.finca_label || '')} 5⭐</div>`) +
-      '</div>';
+      (act || sel ? `data-fi-act="${act || sel}" ` : '') +
+      `style="left:${x}%;top:${y}%" ` +
+      `title="${escapeHtml(r.name)}` +
+      (r.closed ? ' — closed'
+        : ': ' + escapeHtml(top.label || '') +
+          ' (stack ×' + r.stack_count + '), finca ' +
+          escapeHtml(r.finca_label || '')) + '">';
+    if (r.closed) {
+      html += fiSpr('w-finca', 'fi-wooden', r.name + ' closed');
+    } else {
+      html += '<span class="fi-req" style="' +
+        fiSprStyle(top.sprite || 'rx') + '"></span>' +
+        '<span class="fi-stack">×' + r.stack_count + '</span>' +
+        '<span class="fi-finca-spr" style="' +
+        fiSprStyle(r.finca_sprite || 'fx2') + '"></span>';
+    }
+    html += '<span class="fi-region-name">' +
+      escapeHtml(r.name) + '</span></div>';
   });
   return html + '</div>';
 }
@@ -119,31 +188,42 @@ function fiPlayer(b, p, i) {
   const actor = b.phase === 'play' && i === b.actor;
   let html = `<div class="fi-player${actor ? ' fi-current' : ''}">`;
   html += '<div class="fi-phead">' +
-    `<b>${actor ? '▶️ ' : ''}${p.color} ${escapeHtml(p.name)}` +
+    fiSpr('f_' + (p.color_name || 'blue'), 'fi-pfarmer') +
+    `<b>${actor ? '▶️ ' : ''}${escapeHtml(p.name)}` +
     `${p.npc ? ' 🤖' : ''}${me ? ' (you)' : ''}</b>` +
     `<span class="fi-pill">⭐ ${p.score}</span>` +
-    `<span class="fi-pill">🫏×${p.carts}</span>` +
-    `<span class="fi-pill">🎫×${(p.tiles || []).length}</span>` +
-    `<span class="fi-pill">🏡×${(p.fincas || []).length}</span>` +
+    '<span class="fi-pill fi-cartpill">' +
+    fiSpr('mini-donkey', 'fi-cart-spr', 'donkey carts') +
+    '×' + p.carts + '</span>' +
     (p.bonus || []).map(v =>
-      `<span class="fi-pill">🎁${v}⭐</span>`).join('') +
+      '<span class="fi-bonus" title="bonus ' + v + '" style="' +
+      fiSprStyle('e' + v) + '"></span>').join('') +
     '</div>';
   if (b.phase === 'lobby') return html + '</div>';
   html += `<div class="fi-food">${fiFoods(p.food)}</div>`;
-  if ((p.tiles || []).length)
-    html += '<div class="fi-tiles">' + p.tiles.map(t =>
-      `<span class="fi-tile">${escapeHtml(fiTile(b, t))}</span>`)
-      .join(' ') + '</div>';
+  if ((p.tiles || []).length || (p.finca_sprites || []).length)
+    html += '<div class="fi-tiles">' + (p.tiles || []).map(t => {
+      const tile = (b.tiles || {})[String(t)] || {};
+      return '<span class="fi-req-small" title="' +
+        escapeHtml(tile.label || '') + '" style="' +
+        fiSprStyle(tile.sprite || 'rx') + '"></span>';
+    }).join('') + (p.finca_sprites || []).map(sp =>
+      '<span class="fi-finca-small" title="finca 5⭐" style="' +
+      fiSprStyle(sp) + '"></span>').join('') + '</div>';
   if (me && (p.actions || []).length) {
     html += '<div class="fi-actiontiles">' + p.actions.map(a => {
       const id = 'act:' + a;
       const act = fiCan(b, id) ? id : '';
       return `<span class="fi-actiontile${act ? ' fi-clickable fi-target' : ''}"` +
         (act ? ` data-fi-act="${act}"` : '') + '>' +
-        FI_ACTION[a] + '</span>';
+        fiSpr(FI_ACTION_SPRITE[a] + '_' + (p.color_name || 'blue'),
+              'fi-action-spr') +
+        escapeHtml(FI_ACTION[a]) + '</span>';
     }).join('') + '</div>';
   } else if ((p.actions || []).length) {
-    html += `<div class="fi-food">🎴×${p.actions.length}</div>`;
+    html += '<div class="fi-actiontiles">' + p.actions.map(a =>
+      fiSpr(FI_ACTION_SPRITE[a] + '_' + (p.color_name || 'blue'),
+            'fi-action-spr', FI_ACTION[a])).join('') + '</div>';
   }
   return html + '</div>';
 }

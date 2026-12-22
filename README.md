@@ -813,6 +813,8 @@ App: board button = `?startapp=solstis<chat>` (private chats use
 
 ## Coffee Rush (2-4 players)
 
+BGG: https://boardgamegeek.com/boardgame/377061/coffee-rush
+
 A digital adaptation of *Coffee Rush* (Euijin Han, Korea
 Boardgames, 2023) — move your meeple on the 4x4 ingredient board
 collecting ingredients, pour them into your 3 cups and complete
@@ -824,8 +826,8 @@ completed orders to activate an upgrade (Double Meeples, Diagonal
 Movement, Double Corners, Double Specialties; effects stack). The
 café closes when the 80-card order deck runs out or someone reaches
 5 penalties; finish the round, then score completed +1, upgrade
-+2, penalty -1. Card/board art was extracted from the BGA table
-(966087061) into `assets/coffeerush/`, the cover at
++2, penalty -1. Card/board art was extracted from BGA into
+`assets/coffeerush/`, the cover at
 `assets/shared/images/covers/coffeerush.jpg`, BGA sources at
 `sources/coffeerush/bga/`, and the rulebook is saved at
 `assets/coffeerush/rulebook.pdf`.
@@ -847,13 +849,15 @@ board button = `?startapp=coffeerush<chat>` (private chats use
 
 ## Point Salad (2-6 players)
 
+BGG: https://boardgamegeek.com/boardgame/274960/point-salad
+
 A digital adaptation of *Point Salad* (Molly Johnson, Robert
 Melvin & Shawn Stankewich, Flatout Games / AEG, 2019) — draft
 1 point card or 2 veggies each turn, flip point cards into veggies,
 and score every point card against your whole salad. The 108
 double-sided cards (18 each of cabbage, carrot, lettuce, onion,
 pepper, tomato, each with a unique scoring condition) and the
-card/icon art were extracted from the BGA table (966123179) into
+card/icon art were extracted from BGA into
 `assets/pointsalad/`, the cover at
 `assets/shared/images/covers/pointsalad.jpg`, BGA sources at
 `sources/pointsalad/bga/`, and the AEG rulebook is saved at
@@ -879,14 +883,16 @@ board button = `?startapp=pointsalad<chat>` (private chats use
 
 ## Forest Shuffle (2-5 players)
 
+BGG: https://boardgamegeek.com/boardgame/391163/forest-shuffle
+
 A digital adaptation of *Forest Shuffle* (Kosch, Lookout Games,
 2023) — draw 2 cards or play 1, paying its cost into the clearing;
 trees take forest dwellers on their four sides (split cards show
 one half), bonuses trigger when every payment card matches the
 tree symbol, and the third winter card ends the game. The 161-card
 deck (66 trees, 48 top/bottom and 44 left/right split cards, 3
-winter), species data and card/board art were extracted from the
-BGA table (965893393) into `assets/forestshuffle/`, the cover at
+winter), species data and card/board art were extracted from BGA
+into `assets/forestshuffle/`, the cover at
 `assets/shared/images/covers/forestshuffle.jpg`, BGA sources at
 `sources/forestshuffle/bga/`, and the rulebook is saved at
 `assets/forestshuffle/rulebook.pdf`.
@@ -909,14 +915,16 @@ tests in `tests/forestshuffle/test_forestshuffle.py`.
 
 ## Potion Explosion (2-4 players)
 
+BGG: https://boardgamegeek.com/boardgame/180974/potion-explosion
+
 A digital adaptation of *Potion Explosion* (Stefano Castelli,
 Andrea Crespi & Lorenzo Silva, Horrible Guild, 2015) — take a
 marble from the 5-track dispenser, chain explosions when matching
 colours collide, fill potion recipes, drink completed potions for
 their powers, and earn Skill tokens (3 of a kind / 5 different).
 The 64 potion tiles (8 kinds, 4 recipes each in 2 copies; 6 kinds
-per game), marbles and dispenser art were extracted from the BGA
-table (966616741) into `assets/potionexplosion/`, the cover at
+per game), marbles and dispenser art were extracted from BGA into
+`assets/potionexplosion/`, the cover at
 `assets/shared/images/covers/potionexplosion.jpg`, BGA sources at
 `sources/potionexplosion/bga/`, and the rulebook is saved at
 `assets/potionexplosion/rulebook.pdf`.
@@ -942,12 +950,14 @@ Mini App: board button = `?startapp=potionexplosion<chat>`
 
 ## Citadels Duel (2 players)
 
+BGG: https://boardgamegeek.com/boardgame/462402/citadels-duel
+
 A digital adaptation of *Citadels Duel* (Guillaume Montiage &
 Manuel Rozoy, after Bruno Faidutti's *Citadels*, Z-Man, 2026)
 — draft characters (keep 2, pass 2, discard 1), resolve them
 1-9 (Assassin to Queen), then Expansion, building ONE shared
 4x4 city where each tile's side shows who controls it. Art
-was extracted from the BGA table (966476730) into
+was extracted from BGA into
 `assets/citadelsduel/`, the cover at
 `assets/shared/images/covers/citadelsduel.jpg`, BGA sources at
 `sources/citadelsduel/bga/`, and the rulebook is saved at
@@ -971,6 +981,8 @@ Mini App: board button = `?startapp=citadelsduel<chat>`
 
 ## Finca (2-5 players)
 
+BGG: https://boardgamegeek.com/boardgame/40628/finca
+
 A digital adaptation of *Finca* (Wolfgang Sentker & Ralf zur
 Linde, 2024 Pandasaurus edition) — First Harvest placement on
 the 12-blade windmill, then move a farmer clockwise as many
@@ -980,18 +992,20 @@ communities; emptying a community awards its 5-point finca
 tile by delivered majority, and the last wooden finca ends
 the game. Lobby toggles switch the two mini-expansions:
 Action Tiles (Double Move, Gust of Wind, Large Donkey Cart,
-Resource Discount) and Bonus Tiles (1-6 set bonus). Box art
-was extracted from BGA (table 966533160) into
-`sources/finca/bga/`, the cover at
-`assets/shared/images/covers/finca.jpg`, and the rulebook is
-saved at `assets/finca/rulebook.pdf`.
+Resource Discount) and Bonus Tiles (1-6 set bonus). The
+Mallorca board and every component (request/finca/action/
+bonus tiles, windmill blades and wheel, food tokens,
+farmers, donkey carts) are the real BGA art, extracted from
+the public theme assets for release 251002-1138 into
+`sources/finca/bga/`, served from `assets/finca/images/`;
+the cover is at `assets/shared/images/covers/finca.jpg`, and
+the rulebook is saved at `assets/finca/rulebook.pdf`.
 
-Rules notes: BGA keeps the exact tile library server-side,
-so the 42 request tiles are rebuilt symmetrically (7 per
-value) and the 10 finca tiles as 6 single-food, 3 pairs and
-the donkey tile; majority counts use the tile's printed
-foods. The board is drawn in CSS/emoji (no public BGA sprite
-sheet).
+Rules notes: the 34 distinct request-tile faces and 10
+finca-tile faces are read off the BGA spritesheet exactly;
+per-face copy counts are server-side on BGA, so duplicates
+keep 7 request tiles per value 1-6 (42 total). Majority
+counts use the tile's printed foods.
 
 Text commands: `/finca`, `/finca_join`, `/finca_join_npc`,
 `/finca_start`, `/finca_act <action_id>`, `/finca_cancel`,
@@ -1002,13 +1016,15 @@ tests in `tests/finca/test_finca.py`.
 
 ## Love Letter (2-6 players)
 
+BGG: https://boardgamegeek.com/boardgame/277085/love-letter
+
 A digital adaptation of *Love Letter* (Seiji Kanai, 2019 Z-Man
 edition) — hold one secret card, draw and play one each turn,
 and be the last suitor standing or hold the card closest to
 the Princess when the deck runs out. Spy/Guard/Priest/Baron/
 Handmaid/Prince/Chancellor/King/Countess/Princess, favour
 tokens to 6/5/4/3/3 by player count. Card art was extracted
-from the BGA table (966585494) into `assets/loveletter/`, the
+from BGA into `assets/loveletter/`, the
 cover at `assets/shared/images/covers/loveletter.jpg`, BGA
 sources at `sources/loveletter/bga/`, and the rulebook is
 saved at `assets/loveletter/rulebook.pdf` (Premium Edition
@@ -1024,14 +1040,16 @@ tests in `tests/loveletter/test_loveletter.py`.
 
 ## 7 Wonders Duel (2 players)
 
+BGG: https://boardgamegeek.com/boardgame/173346/7-wonders-duel
+
 A digital adaptation of *7 Wonders Duel* (Antoine Bauza &
 Bruno Cathala, Repos Production, 2015) with lobby toggles for
 the **Pantheon** and **Agora** expansions: Wonder draft, three
 Age structures, trading, chains, Progress tokens, military /
 scientific supremacy or civilian victory — plus Divinities and
 Grand Temples (Pantheon) and Senators, Conspiracies, Decrees
-and political supremacy (Agora). Material was extracted from
-the BGA table (966665112) into `assets/sevenwondersduel/` and
+and political supremacy (Agora). Material was extracted from BGA into
+`assets/sevenwondersduel/` and
 `sources/sevenwondersduel/bga/`; the BGA client/card sprites
 need a login, so Mini App card faces are the real cards sliced
 from a Tabletop Simulator mod (FB-0341; provenance and build
@@ -1040,7 +1058,7 @@ at `assets/shared/images/covers/sevenwondersduel.jpg`, official
 rulebooks at `assets/sevenwondersduel/rulebook.pdf`,
 `rulebook-pantheon.pdf` and `rulebook-agora.pdf`, with 🎥 How to
 play tutorials for the base game and both expansions in the
-lobby (BGG: https://boardgamegeek.com/boardgame/173346/7-wonders-duel).
+lobby.
 
 Rules notes: card list/chains/guilds/progress/divinities/
 decrees/conspiracies follow the published rules. Printed-only
@@ -1062,12 +1080,14 @@ Mini App: board button = `?startapp=sevenwondersduel<chat>`
 
 ## Pixies (2-5 players, 2-6 with an expansion)
 
+BGG: https://boardgamegeek.com/boardgame/411875/pixies
+
 A digital adaptation of *Pixies* (Johannes Goupy, Bombyx, 2024)
 with the Flower Power and Piccoli Giganti (Little Giants)
 expansions as lobby toggles — draft revealed cards into your
 3x3 area by number, validate by stacking, and score spirals,
 crosses and your largest colour zone over 3 rounds. Card art
-was extracted from the BGA table (966640618) into
+was extracted from BGA into
 `assets/pixies/`, the cover at
 `assets/shared/images/covers/pixies.jpg`, BGA sources at
 `sources/pixies/bga/`, and the rulebook is saved at
@@ -1082,6 +1102,8 @@ Engine: `pixies.py`; tests in `tests/pixies/test_pixies.py`.
 
 ## The Crew (2-5 players)
 
+BGG: https://boardgamegeek.com/boardgame/284083/the-crew-the-quest-for-planet-nine
+
 A digital adaptation of *The Crew: The Quest for Planet Nine*
 (Thomas Sing, Kosmos, 2019) — co-operative trick-taking missions
 with limited communication: win tricks to complete your task
@@ -1089,8 +1111,8 @@ cards in the order the tokens demand, signal one card per mission
 (highest/lowest/only of its suit), and use the distress signal
 when a mission looks impossible. 2 players get JARVIS, a third
 open hand the commander plays. Missions 1-15 of the logbook are
-implemented. Card/task art was extracted from the BGA table
-(966413368) into `assets/thecrew/`, the cover at
+implemented. Card/task art was extracted from BGA into `assets/thecrew/`,
+the cover at
 `assets/shared/images/covers/thecrew.jpg`, BGA sources at
 `sources/thecrew/bga/`, and the rulebook is saved at
 `assets/thecrew/rulebook.pdf`.
@@ -1098,7 +1120,7 @@ implemented. Card/task art was extracted from the BGA table
 Rules notes: missions 1-15 only (the campaign ends after mission
 15); order tokens, communication and the distress signal follow
 the logbook. Note the attached rulebook PDF is the *Mission Deep
-Sea* rulebook (the successor game Annalisa linked) — core rules
+Sea* rulebook — core rules
 are shared with Planet Nine, but its missions differ.
 
 Text commands: `/thecrew`, `/thecrew_join`, `/thecrew_join_npc`,
@@ -1110,13 +1132,15 @@ board button = `?startapp=thecrew<chat>` (private chats use
 
 ## Biomos (2-4 players)
 
+BGG: https://boardgamegeek.com/boardgame/362700/biomos
+
 A digital adaptation of *Biomos* (Gricha German, Subverti / North
 Star Games, 2023) — draft terrain tokens from a shared pool of 5,
 slide them into your planet's ring (12-token track + 2 fixed
 spaces + Moon), trigger Planetary Events, and claim basic/giant
 biome cards whose exact terrain sequence appears around your ring.
-Card patterns/points and art were extracted from the BGA table
-(966466495) into `assets/biomos/`, the cover at
+Card patterns/points and art were extracted from BGA into `assets/biomos/`,
+the cover at
 `assets/shared/images/covers/biomos.jpg`, BGA sources at
 `sources/biomos/bga/`, and the North Star rulebook is saved at
 `assets/biomos/rulebook.pdf`.
@@ -1139,12 +1163,14 @@ board button = `?startapp=biomos<chat>` (private chats use
 
 ## Carnuta (2-4 players)
 
+BGG: https://boardgamegeek.com/boardgame/457386/carnuta
+
 A digital adaptation of *Carnuta* (Yohan Goh, Hope S. Hwang &
 Gary Kim, Repos Production, 2026) — two actions a turn (take a
 card, play a card paying Sun/Moon runes, take runes, flip
 runes), Padlocks unlock at 4/8 cards, bonus ingredients at
 6/10, and an 11th card triggers the final round. Card/board
-art was extracted from the BGA table (966567122) into
+art was extracted from BGA into
 `assets/carnuta/`, the cover at
 `assets/shared/images/covers/carnuta.jpg`, BGA sources at
 `sources/carnuta/bga/`, and the rulebook is saved at
@@ -1167,13 +1193,15 @@ tests in `tests/carnuta/test_carnuta.py`.
 
 ## Wandering Towers (2-6 players)
 
+BGG: https://boardgamegeek.com/boardgame/355483/wandering-towers
+
 A digital adaptation of *Wandering Towers* (Wolfgang Kramer &
 Michael Kiesling, Abacusspiele / Capstone, 2022) — play 2 movement
 cards a turn to move your visible wizards or any tower around the
 16-space ring, imprison wizards under landing towers to fill your
 potion bottles, cast spells, and get every wizard into Ravenskeep.
 Card/tower/spell/wizard/potion art and the landscape tiles were
-extracted from the BGA table (965755357) into
+extracted from BGA into
 `assets/wanderingtowers/`, the cover at
 `assets/shared/images/covers/wanderingtowers.jpg`, BGA sources at
 `sources/wanderingtowers/bga/`, and the Capstone rulebook is saved
@@ -1198,14 +1226,16 @@ tests in `tests/wanderingtowers/test_wanderingtowers.py`.
 
 ## Res Arcana (2-4 players, 2-5 with an expansion)
 
+BGG: https://boardgamegeek.com/boardgame/262712/res-arcana
+
 A digital adaptation of *Res Arcana* (Thomas Lehmann, Sand Castle
 Games, 2019) with the *Lux et Tenebrae* and *Perlae Imperii*
 expansions as lobby toggles — draft 8 artifacts, choose a mage,
 collect essences each round and take one action per turn (play an
 artifact, claim a monument or Place of Power, discard, use a
 power, pass) racing to 10 VP (13 with Perlae; pearls are worth
-1 VP each). Card data and art were extracted from the BGA table
-(966579704) into `assets/resarcana/`, the cover at
+1 VP each). Card data and art were extracted from BGA into
+`assets/resarcana/`, the cover at
 `assets/shared/images/covers/resarcana.jpg`, BGA sources at
 `sources/resarcana/bga/`, and the three rulebooks are saved at
 `assets/resarcana/rulebook.pdf`, `rulebook-lux.pdf` and
@@ -1228,6 +1258,8 @@ Engine: `resarcana.py`; tests in
 
 ## Sea Salt and Paper (2-4 players)
 
+BGG: https://boardgamegeek.com/boardgame/367220/sea-salt-and-paper
+
 A digital adaptation of *Sea Salt and Paper* (Bruno Cathala &
 Théo Rivière, Bombyx, 2022) with the *Extra Salt* and *Extra
 Pepper* expansions as lobby toggles — draw from the deck or a
@@ -1235,8 +1267,7 @@ discard pile, play origami duos for effects (crab, boat, fish,
 swimmer+shark), collect shells/octopuses/penguins/sailors and
 mermaids, and call STOP or LAST CHANCE at 7+ points, racing to
 40/35/30 points (placing all 4 mermaids wins instantly).
-BGG: https://boardgamegeek.com/boardgame/367220/sea-salt-and-paper
-Card data and art were extracted from the BGA table (966103884)
+Card data and art were extracted from BGA
 into `assets/seasaltpaper/`, the cover at
 `assets/shared/images/covers/seasaltpaper.jpg`, BGA sources at
 `sources/seasaltpaper/bga/`, and the three rulebooks are saved at
@@ -1259,6 +1290,8 @@ in `tests/seasaltpaper/test_seasaltpaper.py`.
 
 ## Reforest (1-4 players)
 
+BGG: https://boardgamegeek.com/boardgame/387276/reforest
+
 A digital adaptation of *Reforest: Plants of the Pacific Northwest
 Coast* (Sebastien Bernier-Wong, Firestarter Games, 2024) — gather
 plants or play one into your 6-space region (high 1 / middle 2 /
@@ -1266,7 +1299,7 @@ low 3), covering shorter plants for a succession discount;
 shade-intolerant covered plants become stored energy. Three
 rounds end when the plant deck empties and award an animal
 visitor to the best habitat. The 91 plant and 10 visitor cards
-and art were extracted from the BGA table (966446550) into
+and art were extracted from BGA into
 `assets/reforest/`, the cover at
 `assets/shared/images/covers/reforest.jpg`, BGA sources at
 `sources/reforest/bga/`, and the rulebook is saved at
@@ -1293,6 +1326,8 @@ chats use `?app=reforest`). Engine: `reforest.py`; tests in
 
 ## Harmonies (1-4 players)
 
+BGG: https://boardgamegeek.com/boardgame/414317/harmonies
+
 A digital adaptation of *Harmonies* (Johan Benvenuto, Libellud,
 2024) with the *Pulse* and *Crescendo* expansions as lobby
 toggles — take the 3 tokens from a Central space and stack them
@@ -1301,8 +1336,8 @@ take Animal cards and place cubes when a habitat matches, and
 score landscapes plus completed cards. Lobby options: board side
 (A/B, plus C/D with Crescendo), Pulse and Crescendo (Crescendo
 switches Sanctuaries + Whispers + boards C/D on together). Solo
-mode included. Card data and art were extracted from the BGA
-table (966641630) into `assets/harmonies/`, the cover at
+mode included. Card data and art were extracted from BGA into
+`assets/harmonies/`, the cover at
 `assets/shared/images/covers/harmonies.jpg`, BGA sources at
 `sources/harmonies/bga/`, and the rulebook is saved at
 `assets/harmonies/rulebook.pdf`. Tutorials:
@@ -1321,7 +1356,9 @@ Mini App: board button = `?startapp=harmonies<chat>` (private
 chats use `?app=harmonies`). Engine: `harmonies.py`; tests in
 `tests/harmonies/test_harmonies.py`.
 
-## Parks (2-5 players)
+## Parks (1-5 players)
+
+BGG: https://boardgamegeek.com/boardgame/437306/parks-second-edition
 
 A digital adaptation of *Parks* 2nd edition (Henry Audubon,
 Keymaster Games, 2025) — two hikers each hike the trail over
@@ -1330,8 +1367,7 @@ filling Canteens, taking Photos and visiting National Parks;
 complete your Passion card for a bonus. Lobby options: choose
 your Passion card (deal 2, keep 1) instead of random assignment,
 camping mode (Campsite actions) and the Teddy Ranger automa.
-BGG: https://boardgamegeek.com/boardgame/437306/parks-second-edition
-Card data and art were extracted from the BGA table (966063393)
+Card data and art were extracted from BGA
 into `assets/parks/`, the cover at
 `assets/shared/images/covers/parks.jpg`, BGA sources at
 `sources/parks/bga/`, and the rulebook is saved at

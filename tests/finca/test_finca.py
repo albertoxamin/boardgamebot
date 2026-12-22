@@ -33,6 +33,17 @@ class TestFinca(unittest.TestCase):
                 sum(1 for t in FI.TILES.values()
                     if t["value"] == v), 7)
         self.assertEqual(len(FI.FINCA_TILES), 10)
+        # Real BGA faces (FB-0344/FB-0345): 34 distinct
+        # request sprites, finca sprites f1-f10 in order.
+        self.assertEqual(
+            len({t["sprite"] for t in FI.TILES.values()}), 34)
+        self.assertEqual(FI.TILES[1]["sprite"], "r21")   # 1 fig
+        self.assertEqual(FI.TILES[25]["req"], {"any": 4})
+        self.assertEqual(FI.TILES[34]["req"], {"all": 1})
+        self.assertEqual(
+            [FI.finca_sprite(f) for f in FI.FINCA_TILES],
+            [f"f{i}" for i in range(1, 11)])
+        self.assertIn(["lemon", "fish"], FI.FINCA_TILES)
 
     def test_setup_by_players(self):
         for n, farmers, wooden, supply in (
@@ -157,7 +168,7 @@ class TestFinca(unittest.TestCase):
         p = FI.new_player(1, "A")
         p["food"]["fig"] = 5
         self.assertEqual(FI.payments(p, 1, 6, True), [])
-        self.assertTrue(FI.payments(p, 8, 6, True))
+        self.assertTrue(FI.payments(p, 13, 6, True))  # 3 figs
 
     def test_bonus_set(self):
         g = place_all(make(2, bonus=True))
@@ -165,7 +176,7 @@ class TestFinca(unittest.TestCase):
         p = g["players"][idx]
         p["tiles"] = [1, 8, 15, 22, 29]       # values 1-5
         region = g["regions"][0]
-        region["stack"] = [36, 36]            # value 6
+        region["stack"] = [34, 34]            # 1 of each, value 6
         for f in FI.FOODS:
             p["food"][f] = 9
         p["carts"] = 1

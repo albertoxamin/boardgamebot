@@ -1,4 +1,4 @@
-const TBG = {user_id: 0, chat_id: null, board: null, timer: null, init: '', selected: null, replaying: false};
+const TBG = {user_id: 0, chat_id: null, board: null, timer: null, init: '', selected: null, replaying: false, prevBoard: null, animNext: false, rackMem: {}};
 // NPC replay ticks: a plain NPC placement/draw is 2 frames (no
 // replay); ticks only show when a pending chain follows (captain
 // extra placement, jumbo, recall), typically 3-5 frames - flat
@@ -106,6 +106,7 @@ async function tbMove(action, extra) {
     method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)
   });
   if (r.error) tbLog('⛔ ' + r.error);
+  if (r.game) TBG.animNext = true; // own move / replay frames animate
   if (r.game && r.npc_replay && r.npc_replay.length > 2) {
     // Events log after the replay: the log would spoil the very
     // placements the ticks are showing.
@@ -122,7 +123,7 @@ function tbReplay(frames, finalBoard, events) {
   window.NPC_REPLAY.play(frames, finalBoard, {
     setBoard: b => { TBG.board = b; },
     render: tbRender,
-    onStart: () => { TBG.replaying = true; TBG.selected = null; },
+    onStart: () => { TBG.replaying = true; TBG.animNext = true; TBG.selected = null; },
     onDone: () => {
       TBG.replaying = false;
       TBG.selected = null;
@@ -130,12 +131,12 @@ function tbReplay(frames, finalBoard, events) {
     }
   });
 }
-function tbTile(type, owner, extraClass) {
+function tbTile(type, owner, extraClass, data) {
   const col = ((Number(type) || 1) - 1) % 12;
   const row = Number(owner) === 1 ? 100 : 0;
   const name = escapeHtml(TBG.board.troop_names[type] || type);
   const ab = escapeHtml(tbAbility(type));
-  return '<span class="tbtile ' + (extraClass || '') + '" style="background-position:' +
+  return '<span class="tbtile ' + (extraClass || '') + '" ' + (data || '') + ' style="background-position:' +
          (col / 11 * 100) + '% ' + row + '%" title="' + name + (ab ? ' — ' + ab : '') +
          '"></span>';
 }
@@ -152,7 +153,7 @@ function tbBase(b, data, g) {
   const cls = 'tbbase' + (legal || isTarget ? ' tblegal' : '') + (data.special ? ' tbspecial' : '') +
               (placeable || isTarget ? ' tbplaceable' : '');
   let inner = '';
-  if (top) inner = tbTile(top.type, top.owner, 'tbonboard') +
+  if (top) inner = tbTile(top.type, top.owner, 'tbonboard', 'data-tb-top="' + b + '"') +
     (data.height > 1 ? '<span class="tbheight">' + data.height + '</span>' : '');
   else inner = '<span class="tbemptybase">' + (data.special ? '★' : '') + '</span>';
   if (String(b) === '1' || String(b) === '41') inner += '<span class="tbhq">HQ ' + b + '</span>';
@@ -171,7 +172,7 @@ function tbMedal(m, data) {
   const bg = claimed ? 'background-position:0 0' : 'background-position:100% 0';
   const cls = 'tbmedal' + (claimed ? ' tbclaimed tb' + (Number(owner) === 0 ? 'blue' : 'red')
                                    : ' tbunclaimed');
-  return '<span class="' + cls + '" style="top:' + data.top + '%;left:' + data.left + '%;' + bg +
+  return '<span class="' + cls + '" data-tb-medal="' + m + '" style="top:' + data.top + '%;left:' + data.left + '%;' + bg +
          '" title="Medal ' + m + ': ' + (claimed ? 'claimed by ' +
          escapeHtml((TBG.board.players[owner] || {}).name || '') : 'unclaimed') + '"></span>';
 }
@@ -200,16 +201,104 @@ function tbRack(p, me, g, idx) {
           escapeHtml(g.troop_names[type] || type) + ' — ' + escapeHtml(tbAbility(type)) + '">' +
           tbTile(type, idx) + '</button>'
         : '<span class="track">' + tbTile(type, idx) + '</span>';
-      tiles.push('<span class="tbtoy' + sel + '">' + inner +
+      tiles.push('<span class="tbtoy' + sel + '" data-tb-rack="' + idx + ':' + type + '">' + inner +
         '<span class="tbtoyname">' + escapeHtml(g.troop_names[type] || type) + '</span>' +
         '<span class="tbtoyability">' + escapeHtml(tbAbility(type)) + '</span></span>');
     }
   }
   return tiles.join('');
 }
+// Rack -> base flights: a placed troop flies from the viewer's
+// rack (or, for the NPC whose rack types are hidden, from its
+// rack row) onto its base; drawn troops pop into the rack, a
+// recalled troop flies back, a discarded one flashes its base.
+// Diff prev vs new board, sources captured before the rebuild
+// (Harmonies pattern).  Only own-move and NPC-replay renders
+// animate -- never load, lobby or poll.
+function tbCaptureSrc() {
+  const rack = {};
+  document.querySelectorAll('[data-tb-rack]').forEach(el => {
+    const k = el.getAttribute('data-tb-rack');
+    const snap = FX.snapEl(el.querySelector('.tbtile') || el);
+    if (snap) {
+      (rack[k] = rack[k] || []).push(snap);
+      TBG.rackMem[k] = snap;
+    }
+  });
+  return {rack: rack,
+    tops: FX.snap('[data-tb-top]', 'data-tb-top'),
+    rows: FX.snap('[data-tb-rackrow]', 'data-tb-rackrow')};
+}
+function tbFlights(g, src) {
+  const prev = TBG.prevBoard;
+  if (!prev || prev.phase === 'lobby' || g.phase === 'lobby') return;
+  const pop = el => {
+    if (el && !FX.reduced()) el.classList.add('tb-pop');
+  };
+  const flash = el => {
+    if (el && !FX.reduced()) el.classList.add('tb-flash');
+  };
+  Object.entries(g.bases || {}).forEach(([b, d]) => {
+    const q = (prev.bases || {})[b] || {};
+    const top = d.top, qTop = q.top;
+    const same = top && qTop && top.type === qTop.type &&
+      top.owner === qTop.owner && d.height === q.height;
+    if (top && !same) {
+      const el = document.querySelector(`[data-tb-top="${b}"]`);
+      const queue = src.rack[top.owner + ':' + top.type] || [];
+      let snap = queue.length ? queue.shift()
+        : TBG.rackMem[top.owner + ':' + top.type];
+      if (!snap && src.rows[top.owner] && el)
+        snap = {rect: src.rows[top.owner].rect, html: el.outerHTML};
+      if (el && !FX.flyTo(el, snap)) pop(el);
+    } else if (qTop && (!top || d.height < q.height)) {
+      // Jumbo discard / recall: the base flashes where it left.
+      flash(document.querySelector(`[data-base="${b}"]`));
+    }
+  });
+  (g.players || []).forEach((p, i) => {
+    const q = (prev.players || [])[i] || {};
+    if ((p.rack_count || 0) <= (q.rack_count || 0)) return;
+    // Rack grew: draw pops in; a recall flies back from its base.
+    const before = {};
+    (q.rack || []).forEach(t => { before[t] = (before[t] || 0) + 1; });
+    let shown = 0;
+    (p.rack || []).forEach(type => {
+      if (before[type] > 0) { before[type]--; return; }
+      shown++;
+      const els = document.querySelectorAll(
+        `[data-tb-rack="${i}:${type}"]`);
+      const el = els[els.length - 1];
+      if (!el) return;
+      const recalled = Object.entries(prev.bases || {}).find(
+        ([b, d]) => d.top && d.top.owner === i &&
+          d.top.type === type &&
+          (((g.bases || {})[b] || {}).height || 0) < d.height);
+      const snap = recalled ? src.tops[recalled[0]] : null;
+      if (!snap || !FX.flyTo(el.querySelector('.tbtile') || el, snap))
+        pop(el);
+    });
+    if (!shown)
+      pop(document.querySelector(`[data-tb-rackrow="${i}"]`));
+  });
+  Object.entries(g.medal_spots || {}).forEach(([m, d]) => {
+    const q = (prev.medal_spots || {})[m] || {};
+    if (d.owner !== null && d.owner !== undefined &&
+        d.owner !== q.owner)
+      pop(document.querySelector(`[data-tb-medal="${m}"]`));
+  });
+}
+function tbFinish(g, animate, src) {
+  if (animate) tbFlights(g, src);
+  TBG.prevBoard = g;
+  if (!TBG.replaying) TBG.animNext = false;
+}
+
 function tbRender() {
   const g = TBG.board;
   if (!g) return;
+  const animate = TBG.animNext || TBG.replaying;
+  const flightSrc = animate ? tbCaptureSrc() : null;
   tbInjectStyle();
   const turn = document.getElementById('tbTurn');
   const board = document.getElementById('tbBoard');
@@ -294,6 +383,7 @@ function tbRender() {
     if (!g.is_player) join.classList.remove('hidden');
     start.classList.remove('hidden');
     howto.classList.remove('hidden');
+    tbFinish(g, animate, flightSrc);
     return;
   }
   if (g.phase === 'game_end' && !TBG.replaying) rematch.classList.remove('hidden');
@@ -312,10 +402,10 @@ function tbRender() {
         : '';
       const rowCls = 'tbackrow' + (p.is_current ? ' tbcurrent' : '') +
                      (isMe && !myTurn && g.phase === 'play' ? ' tbnotmine' : '');
-      html += '<div class="' + rowCls + '">' +
+      html += '<div class="' + rowCls + '" data-tb-player="' + i + '">' +
               '<div class="tbhead">' + (i === 0 ? '🔵 ' : '🔴 ') + escapeHtml(p.name) +
               (p.npc ? ' 🤖' : '') + ' · 🎒' + p.rack_count + ' · 📦' + p.reserve +
-              ' · 🗑' + p.discard + badge + '</div><div class="tbrack">' + tbRack(p, isMe, g, i) + '</div>' +
+              ' · 🗑' + p.discard + badge + '</div><div class="tbrack" data-tb-rackrow="' + i + '">' + tbRack(p, isMe, g, i) + '</div>' +
               // FB-0096 (c): say so on the viewer's own row while waiting,
               // including during the NPC's pending choice.
               (isMe && !myTurn && g.phase === 'play'
@@ -407,6 +497,7 @@ function tbRender() {
       }
     }
   }
+  tbFinish(g, animate, flightSrc);
 }
 document.getElementById('tbJoin').addEventListener('click', () => tbMove('join'));
 document.getElementById('tbStart').addEventListener('click', () => tbMove('start'));

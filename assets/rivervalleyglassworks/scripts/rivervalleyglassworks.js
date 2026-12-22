@@ -1,4 +1,4 @@
-const RVG_ = {chat_id: null, init: '', board: null, timer: null, pending: false, retry: null, sig: '', replaying: false};
+const RVG_ = {chat_id: null, init: '', board: null, timer: null, pending: false, retry: null, sig: '', replaying: false, prevBoard: null, animNext: false, gemMem: {}};
 // NPC replay ticks: one place-&-gather NPC turn is ~6 frames
 // (opening + place/gem/one-or-second/tile/gather sub-steps, flat
 // 700ms ticks), but back-to-back NPCs multiply it - a median ~11
@@ -40,10 +40,12 @@ function rvgGemPos(piece) {
   return 'background-position:' + (col / 9 * 100).toFixed(3) + '% ' + (row / 5 * 100).toFixed(3) + '%';
 }
 
-function rvgGem(piece, act) {
+function rvgGem(piece, act, data) {
   if (!piece) return '';
   const click = act ? ` rv-clickable" data-rv-act="${escapeHtml(act)}` : '';
-  return `<span class="rv-gem${click}" style="${rvgGemPos(piece)}" title="${escapeHtml(piece.color)} ${escapeHtml(piece.shape)}"></span>`;
+  return `<span class="rv-gem${click}" ${data || ''} ` +
+    `data-rv-gem="${escapeHtml(piece.color)}:${escapeHtml(piece.shape)}" ` +
+    `style="${rvgGemPos(piece)}" title="${escapeHtml(piece.color)} ${escapeHtml(piece.shape)}"></span>`;
 }
 
 function rvgOptionEnabled(b, id) {
@@ -88,9 +90,9 @@ function rvgRiver(b) {
     // FB-0239: tile/board art via CSS classes, not inline dynamic URLs —
     // web_assets only serves assets referenced literally, so tile${si}.png
     // inline 404'd and the river tiles never showed their BGA art.
-    return `<div class="rv-tile rv-tile${si} ${cls}${act}">
+    return `<div class="rv-tile rv-tile${si} ${cls}${act}" data-rv-tile="${i}">
       <span class="rv-tilelabel">${i + 1}</span>
-      <div class="rv-gems">${(t.gems || []).map(g => rvgGem(g)).join('')}</div>
+      <div class="rv-gems">${(t.gems || []).map((g, k) => rvgGem(g, null, `data-rv-rgem="${i}:${k}"`)).join('')}</div>
     </div>`;
   }).join('');
 }
@@ -101,7 +103,7 @@ function rvgLake(b) {
                rvgOptionEnabled(b, 'draw'))
     ? ' rv-clickable" data-rv-act="draw' : '';
   return `<div class="rv-lakebox${act}" style="background-image:url(/assets/rivervalleyglassworks/lake.png)">
-    <div class="rv-lakegems">${(b.lake || []).map(g => rvgGem(g)).join('')}</div>
+    <div class="rv-lakegems">${(b.lake || []).map((g, k) => rvgGem(g, null, `data-rv-lgem="${k}"`)).join('')}</div>
   </div>`;
 }
 
@@ -128,27 +130,155 @@ function rvgGlassworks(p, i) {
       // on the printed indent.
       const left = (RVG_BOARD_CX[bi] + c * RVG_BOARD_PX[bi] - 2.3613).toFixed(3);
       const top = (RVG_BOARD_CY[bi] + (4 - r) * RVG_BOARD_PY[bi] - 3.8377).toFixed(3);
-      gems += `<span class="rv-gem rv-boardgem" style="left:${left}%;top:${top}%;${rvgGemPos(gem)}" title="${escapeHtml(gem.color)} ${escapeHtml(gem.shape)}"></span>`;
+      gems += `<span class="rv-gem rv-boardgem" data-rv-board="${i}:${c}:${r}" data-rv-gem="${escapeHtml(gem.color)}:${escapeHtml(gem.shape)}" style="left:${left}%;top:${top}%;${rvgGemPos(gem)}" title="${escapeHtml(gem.color)} ${escapeHtml(gem.shape)}"></span>`;
     });
   }
   const overflow = (p.overflow || []).length
-    ? `<div class="rv-overflow">${(p.overflow || []).map(rvgGem).join('')}</div>` : '';
+    ? `<div class="rv-overflow">${(p.overflow || []).map((g, k) => rvgGem(g, null, `data-rv-overflow="${i}:${k}"`)).join('')}</div>` : '';
   return `<div class="rv-board rv-board${bi}">${gems}${overflow}</div>`;
 }
 
 function rvgPlayer(p, b, i) {
   const sc = p.score || {};
-  return `<div class="rv-player ${i === b.current ? 'rv-active' : ''}">
+  return `<div class="rv-player ${i === b.current ? 'rv-active' : ''}" data-rv-player="${i}">
     <div class="rv-handlabel">${i === b.first_player ? '<img class="rv-firstplayer" src="/assets/rivervalleyglassworks/first-player.png" alt="First player" title="First player"> ' : ''}${escapeHtml(p.name)}'s hand (max 5)${p.npc ? ' 🤖' : ''}</div>
     <div class="rv-hand">${(p.satchel || []).map((gem, gi) =>
       // FB-0246: tap a hand piece to choose it (pick_gem/pick_second),
       // so the whole turn can be played on the board.
       rvgGem(gem, i === b.me && rvgOptionEnabled(b, 'g' + gi)
-        ? 'g' + gi : null)).join('') || '<span class="rv-hint">empty</span>'}</div>
+        ? 'g' + gi : null, `data-rv-hand="${i}:${gi}"`)).join('') || '<span class="rv-hint">empty</span>'}</div>
     <div class="rv-handlabel">${escapeHtml(p.name)}'s glassworks</div>
     ${rvgGlassworks(p, i)}
     <div class="rv-line">Glass on board: ${p.inventory}/17 · Overflow: ${(p.overflow || []).length} × -3 · Score so far: ${sc.total || 0} (rows ${sc.rows || 0} + cols ${sc.columns || 0})</div>
   </div>`;
+}
+
+// Satchel <-> river/lake/glassworks flights: the placed piece
+// flies hand -> river tile, gathered pieces fly tile/lake ->
+// satchel, and at turn end the satchel empties into the
+// glassworks.  Gems are fungible per colour:shape, so sources
+// are per-key queues captured before the rebuild and matched
+// against zone multiset diffs (Harmonies pattern).  Only
+// own-move and NPC-replay renders animate -- never load, lobby
+// or poll.
+function rvgKey(gem) { return gem.color + ':' + gem.shape; }
+function rvgQueue(sel) {
+  const m = {};
+  document.querySelectorAll(sel).forEach(el => {
+    const k = el.getAttribute('data-rv-gem');
+    const snap = FX.snapEl(el);
+    if (k && snap) {
+      (m[k] = m[k] || []).push(snap);
+      RVG_.gemMem[k] = snap;
+    }
+  });
+  return m;
+}
+function rvgCaptureSrc() {
+  const hands = {};
+  document.querySelectorAll('[data-rv-hand]').forEach(el => {
+    const i = el.getAttribute('data-rv-hand').split(':')[0];
+    const k = el.getAttribute('data-rv-gem');
+    const snap = FX.snapEl(el);
+    if (snap) {
+      hands[i] = hands[i] || {};
+      (hands[i][k] = hands[i][k] || []).push(snap);
+      RVG_.gemMem[k] = snap;
+    }
+  });
+  return {hands: hands, river: rvgQueue('[data-rv-rgem]'),
+    lake: rvgQueue('[data-rv-lgem]'),
+    seats: FX.snap('[data-rv-player]', 'data-rv-player')};
+}
+function rvgDiff(before, after) {
+  // {gained: [keys], lost: [keys]} multiset diff of gem lists.
+  const counts = {};
+  (before || []).forEach(g => {
+    const k = rvgKey(g); counts[k] = (counts[k] || 0) + 1;
+  });
+  const gained = [];
+  (after || []).forEach(g => {
+    const k = rvgKey(g);
+    if (counts[k] > 0) counts[k]--; else gained.push(k);
+  });
+  const lost = [];
+  Object.entries(counts).forEach(([k, n]) => {
+    for (let i = 0; i < n; i++) lost.push(k);
+  });
+  return {gained: gained, lost: lost};
+}
+function rvgFlights(b, src) {
+  const prev = RVG_.prevBoard;
+  if (!prev || prev.phase === 'lobby' || b.phase === 'lobby') return;
+  const pop = el => {
+    if (el && !FX.reduced()) el.classList.add('rv-pop');
+  };
+  const take = (queue, k) => {
+    const q = (queue || {})[k] || [];
+    return q.length ? q.shift() : null;
+  };
+  const fly = (el, snap, i) => {
+    if (!el) return;
+    if (!snap && i !== undefined && src.seats[i])
+      snap = {rect: src.seats[i].rect, html: el.outerHTML};
+    if (!FX.flyTo(el, snap)) pop(el);
+  };
+  const actor = prev.current !== null && prev.current !== undefined
+    ? prev.current : b.current;
+  const satchel = (b.players || []).map((p, i) =>
+    rvgDiff(((prev.players || [])[i] || {}).satchel, p.satchel));
+  // Placed on the river: satchel losses that appear on a tile.
+  const placed = {};
+  ((satchel[actor] || {}).lost || []).forEach(k => {
+    placed[k] = (placed[k] || 0) + 1;
+  });
+  (b.river || []).forEach((t, ti) => {
+    const d = rvgDiff(((prev.river || [])[ti] || {}).gems, t.gems);
+    d.gained.forEach(k => {
+      const els = [...document.querySelectorAll(
+        `[data-rv-tile="${ti}"] [data-rv-gem="${k}"]`)];
+      const el = els[els.length - 1];
+      if (placed[k] > 0) {
+        placed[k]--;
+        fly(el, take(src.hands[actor], k) || RVG_.gemMem[k], actor);
+      } else pop(el); // refill
+    });
+  });
+  // Lake refill pops; gathered/drawn pieces fly to the satchel.
+  const lakeDiff = rvgDiff(prev.lake, b.lake);
+  (b.players || []).forEach((p, i) => {
+    satchel[i].gained.forEach(k => {
+      const els = [...document.querySelectorAll(
+        `[data-rv-hand^="${i}:"][data-rv-gem="${k}"]`)];
+      fly(els[els.length - 1],
+          take(src.river, k) || take(src.lake, k) || RVG_.gemMem[k],
+          i);
+    });
+    // Glassworks + overflow: satchel empties onto the board.
+    (p.glassworks || []).forEach((col, c) => {
+      const qCol = (((prev.players || [])[i] || {})
+        .glassworks || [])[c] || {};
+      const before = (qCol.gems || []).length;
+      (col.gems || []).forEach((gem, r) => {
+        if (r < before) return;
+        const k = rvgKey(gem);
+        fly(document.querySelector(`[data-rv-board="${i}:${c}:${r}"]`),
+            take(src.hands[i], k) || RVG_.gemMem[k], i);
+      });
+    });
+    const qOver = ((prev.players || [])[i] || {}).overflow || [];
+    (p.overflow || []).forEach((gem, k2) => {
+      if (k2 < qOver.length) return;
+      const k = rvgKey(gem);
+      fly(document.querySelector(`[data-rv-overflow="${i}:${k2}"]`),
+          take(src.hands[i], k) || RVG_.gemMem[k], i);
+    });
+  });
+  lakeDiff.gained.forEach(k => {
+    const els = [...document.querySelectorAll(
+      `[data-rv-lgem][data-rv-gem="${k}"]`)];
+    pop(els[els.length - 1]);
+  });
 }
 
 function rvgRender() {
@@ -159,8 +289,13 @@ function rvgRender() {
   // flicker. Skip the render when the board is identical (Artichokes
   // sig pattern).
   const sig = JSON.stringify(b);
-  if (sig === RVG_.sig) return;
+  if (sig === RVG_.sig) {
+    if (!RVG_.replaying) RVG_.animNext = false;
+    return;
+  }
   RVG_.sig = sig;
+  const animate = RVG_.animNext || RVG_.replaying;
+  const flightSrc = animate ? rvgCaptureSrc() : null;
   const turn = document.getElementById('rvTurn');
   const me = b.me || 0;
   const cur = (b.current !== null && b.current !== undefined) ? (b.players[b.current] || {}).name : '';
@@ -208,6 +343,9 @@ function rvgRender() {
   if (lobby && b.is_player) show('rvStart'); else hide('rvStart');
   if (b.phase === 'game_end' && !RVG_.replaying) show('rvRematch'); else hide('rvRematch');
   if (lobby) show('rvHowTo'); else hide('rvHowTo');
+  if (animate) rvgFlights(b, flightSrc);
+  RVG_.prevBoard = b;
+  if (!RVG_.replaying) RVG_.animNext = false;
 }
 
 async function rvgMove(action, extra) {
@@ -219,6 +357,7 @@ async function rvgMove(action, extra) {
   catch (e) { RVG_.pending = false; rvgLog('⛔ move failed'); return; }
   RVG_.pending = false;
   if (r.error) rvgLog('⛔ ' + r.error);
+  if (r.game) RVG_.animNext = true; // own move / replay frames animate
   if (r.game && r.npc_replay && r.npc_replay.length > 2) {
     // No event deferral needed: the log rides inside each frame's
     // board, growing as the NPC acts, so it cannot spoil ahead.
@@ -240,7 +379,7 @@ function rvgReplay(frames, finalBoard) {
     // pre-move board, and - worse - the final render (same board as
     // the last frame, but buttons must come back). Reset it at both
     // ends of the replay.
-    onStart: () => { RVG_.replaying = true; RVG_.sig = ''; },
+    onStart: () => { RVG_.replaying = true; RVG_.animNext = true; RVG_.sig = ''; },
     onDone: () => { RVG_.replaying = false; RVG_.sig = ''; }});
 }
 

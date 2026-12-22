@@ -1,4 +1,4 @@
-const LDG={chat_id:null,init:'',board:null,timer:null,sel:null,why:null,whyGuest:null,replaying:false};
+const LDG={chat_id:null,init:'',board:null,timer:null,sel:null,why:null,whyGuest:null,replaying:false,prevBoard:null,animNext:false,tileMem:{},guestMem:{}};
 // NPC replay ticks: one Lodge NPC turn is ~3-4 frames (build, guests,
 // end), but back-to-back NPCs run to ~11. Cap the whole replay at
 // this budget - the shared stepper shrinks the per-frame tick to
@@ -61,6 +61,7 @@ async function ldMove(action,extra){
  const body=Object.assign({chat_id:LDG.chat_id,action:action,init_data:LDG.init},extra||{});
  const r=await ldApi('/api/lodge/move',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
  if(r.error)ldLog('⛔ '+r.error);
+ if(r.game)LDG.animNext=true; // own move / replay frames animate
  if(r.game&&r.npc_replay&&r.npc_replay.length>2){
   // Events log after the replay: the log would spoil the very
   // builds/guests the ticks are showing.
@@ -76,7 +77,7 @@ function ldReplay(frames,finalBoard,events){
   setBoard:b=>{LDG.board=b;},
   render:ldRender,
   maxTotalMs:LDG_REPLAY_MAX_MS,
-  onStart:()=>{LDG.replaying=true;LDG.sel=null;LDG.why=null;LDG.whyGuest=null;},
+  onStart:()=>{LDG.replaying=true;LDG.animNext=true;LDG.sel=null;LDG.why=null;LDG.whyGuest=null;},
   onDone:()=>{LDG.replaying=false;
    (events||[]).forEach(e=>ldLog(e));}});}
 function ldAmenityInfo(n){
@@ -190,16 +191,19 @@ function ldValidateSel(groups){
  if(LDG.sel&&ldTargetsForSel(groups).length===0)LDG.sel=null;
 }
 function ldTapTileOpts(groups,tile){
- if(!groups||tile===null||tile===undefined)return null;
- if(!groups.build[tile])return null;
+ if(tile===null||tile===undefined)return null;
+ const mark='data-ld-dtile="'+tile+'"';
+ if(!groups||!groups.build[tile])return {attrs:mark};
  const sel=LDG.sel&&LDG.sel.kind==='build'&&LDG.sel.tile===tile;
- return {cls:'ldtap'+(sel?' ldsel':''),attrs:'data-ldtile="'+tile+'"'};
+ return {cls:'ldtap'+(sel?' ldsel':''),attrs:'data-ldtile="'+tile+'" '+mark};
 }
 function ldTapGuestOpts(groups,source,gid){
- if(!groups||gid===null||gid===undefined||LDG.replaying)return null;
+ if(gid===null||gid===undefined)return null;
+ const mark='data-ld-guest="'+source+':'+gid+'"';
+ if(!groups||LDG.replaying)return {attrs:mark};
  if(groups.guests[source+':'+gid]){
   const sel=LDG.sel&&LDG.sel.kind==='guest'&&LDG.sel.source===source&&LDG.sel.guest===gid;
-  return {cls:'ldtap'+(sel?' ldsel':''),attrs:'data-ldguest="'+source+':'+gid+'"'};
+  return {cls:'ldtap'+(sel?' ldsel':''),attrs:'data-ldguest="'+source+':'+gid+'" '+mark};
  }
  // FB-0210: before building, no place_guest option exists, so guests
  // rendered with no data-ldguest at all — tapping one did nothing and
@@ -209,9 +213,9 @@ function ldTapGuestOpts(groups,source,gid){
  // tap instead of leaving them dead. Spectators/non-actors get null
  // here because can_act is false for them.
  const b=LDG.board;
- if(!b||!b.can_act||!b.turn)return null;
+ if(!b||!b.can_act||!b.turn)return {attrs:mark};
  if(!b.turn.built)
-  return {cls:'ldtap',attrs:'data-ldguest="'+source+':'+gid+'" data-ldwhy="build"'};
+  return {cls:'ldtap',attrs:'data-ldguest="'+source+':'+gid+'" data-ldwhy="build" '+mark};
  // FB-0214: after building, a guest with no legal rooms did the same
  // thing — no data-ldguest, dead tap, no explanation — and Annalisa
  // reported she couldn't place the guest during her turn even though
@@ -219,14 +223,82 @@ function ldTapGuestOpts(groups,source,gid){
  // colours, and from one starting room plus one built room most guests
  // don't fit (in 200 simulated fresh games, no guest fit at all in
  // 68%). Keep it tappable and explain what pair it needs on tap.
- return {cls:'ldtap',attrs:'data-ldguest="'+source+':'+gid+'" data-ldwhy="notargets"'};
+ return {cls:'ldtap',attrs:'data-ldguest="'+source+':'+gid+'" data-ldwhy="notargets" '+mark};
 }
 function ldButton(label,fn){
  const b=document.createElement('button');b.type='button';b.className='primary';b.textContent=label;
  b.addEventListener('click',fn);return b;
 }
+// Display -> lodge flights: built room/amenity tile and placed
+// guest fly from the display (or valet) into the lodge cell;
+// display refills pop in.  Diff prev vs new board with sources
+// captured before the rebuild (Harmonies pattern).  Only own-move
+// and NPC-replay renders animate -- never load, lobby or poll.
+function ldCaptureSrc(){
+ const tiles=FX.snap('[data-ld-dtile]','data-ld-dtile');
+ Object.entries(tiles).forEach(([t,snap])=>{LDG.tileMem[t]=snap;});
+ const guests={};
+ document.querySelectorAll('[data-ld-guest]').forEach(el=>{
+  const gid=el.getAttribute('data-ld-guest').split(':')[1];
+  const snap=FX.snapEl(el);
+  if(snap&&!(gid in guests)){guests[gid]=snap;LDG.guestMem[gid]=snap;}});
+ return {tiles:tiles,guests:guests,
+  seats:FX.snap('[data-ld-player]','data-ld-player')};
+}
+function ldFlights(g,src){
+ const prev=LDG.prevBoard;
+ if(!prev||prev.phase==='lobby'||g.phase==='lobby')return;
+ const pop=el=>{if(el&&!FX.reduced())el.classList.add('ld-pop');};
+ const fly=(el,snap,i)=>{
+  if(!el)return;
+  if(!snap&&src.seats[i])snap={rect:src.seats[i].rect,html:el.outerHTML};
+  if(!FX.flyTo(el,snap))pop(el);};
+ const cellMap=p=>{
+  const m={};
+  (p.floors||[]).forEach((cells,f)=>(cells||[]).forEach(c=>{
+   m[(f+1)+':'+c.slot]=c;}));
+  return m;};
+ (g.players||[]).forEach((p,i)=>{
+  const q=(prev.players||[])[i]||{};
+  const before=cellMap(q);
+  Object.entries(cellMap(p)).forEach(([key,c])=>{
+   const old=before[key];
+   if(!old||old.tile!==c.tile)
+    fly(document.querySelector('[data-ld-cell="'+i+':'+key+'"]'),
+        src.tiles[c.tile]||LDG.tileMem[c.tile],i);
+   else if(c.guest&&(!old.guest||old.guest.id!==c.guest.id))
+    fly(document.querySelector('[data-ld-cellguest="'+i+':'+key+'"]'),
+        src.guests[c.guest.id]||LDG.guestMem[c.guest.id],i);
+  });
+  // A guest taken into the valet flies there from the display.
+  if(p.valet&&(!q.valet||q.valet.id!==p.valet.id))
+   fly(document.querySelector('[data-ld-valet="'+i+'"] .ldguest'),
+       src.guests[p.valet.id],i);
+ });
+ // Display refill (build/refresh) pops in.
+ const oldTiles=new Set();
+ ((prev.display||{}).rooms||[]).forEach(row=>(row||[])
+  .forEach(r=>{if(r)oldTiles.add(r.tile);}));
+ ((prev.display||{}).amenities||[])
+  .forEach(a=>{if(a)oldTiles.add(a.tile);});
+ document.querySelectorAll('[data-ld-dtile]').forEach(el=>{
+  if(!oldTiles.has(parseInt(el.getAttribute('data-ld-dtile'),10)))
+   pop(el);});
+ const oldGuests=new Set(((prev.display||{}).guests||[])
+  .filter(Boolean).map(gu=>gu.id));
+ document.querySelectorAll('#ldDisplay [data-ld-guest]').forEach(el=>{
+  const gid=parseInt(el.getAttribute('data-ld-guest').split(':')[1],10);
+  if(!oldGuests.has(gid))pop(el);});
+}
+function ldFinish(g,animate,src){
+ if(animate)ldFlights(g,src);
+ LDG.prevBoard=g;
+ if(!LDG.replaying)LDG.animNext=false;
+}
 function ldRender(){
  const g=LDG.board;if(!g)return;
+ const animate=LDG.animNext||LDG.replaying;
+ const flightSrc=animate?ldCaptureSrc():null;
  // Frames say the NPC is to act (can_act is true: a human may play
  // its seat); while replaying there are no options at all - no tap
  // targets, ghosts or buttons - until the ticks settle.
@@ -283,9 +355,9 @@ function ldRender(){
    // FB-0203: the actor's legal destinations for the current selection.
    const myTargets=(i===g.actor)?ldTargetsForSel(groups):[];
    const targetByKey={};myTargets.forEach(o=>{targetByKey[o.params.floor+':'+o.params.slot]=o.code;});
-   let ph='<div class="ldplayer"><b>'+escapeHtml(p.name)+'</b>'+(i===g.actor?' · <b>turn</b>':'')+
+   let ph='<div class="ldplayer" data-ld-player="'+i+'"><b>'+escapeHtml(p.name)+'</b>'+(i===g.actor?' · <b>turn</b>':'')+
     ' · 🚶'+p.guest_total+' · floor bonus '+p.floor_bonus+' · amenity '+p.amenity_points+
-    ' · 🏆'+p.score+' · 🔄'+p.refresh_tokens+' · valet '+ldGuest(p.valet,(i===g.actor)?ldTapGuestOpts(groups,'valet',p.valet&&p.valet.id):null)+'<div>';
+    ' · 🏆'+p.score+' · 🔄'+p.refresh_tokens+' · valet <span data-ld-valet="'+i+'">'+ldGuest(p.valet,(i===g.actor)?ldTapGuestOpts(groups,'valet',p.valet&&p.valet.id):{attrs:'data-ld-guest="valet:'+(p.valet&&p.valet.id)+'"'})+'</span><div>';
    // FB-0213: the lodge is a tower — F1 at the bottom, F4 at the top
    // (the video had F1 on top). Iterate floors top-down so the first
    // rendered row is F4 and the last is F1, as on BGA.
@@ -307,7 +379,7 @@ function ldRender(){
      const c=bySlot[s];
      const code=targetByKey[(f+1)+':'+s];
      if(!c)ph+=code?'<span class="ldempty ldghost" data-ldcode="'+code+'"></span>':'<span class="ldempty"></span>';
-     else ph+='<span class="ldcell'+(code?' ldghost" data-ldcode="'+code:'')+'">'+ldTile(c,f+1)+ldGuest(c.guest)+'</span>';
+     else ph+='<span class="ldcell'+(code?' ldghost" data-ldcode="'+code:'')+'" data-ld-cell="'+i+':'+(f+1)+':'+s+'">'+ldTile(c,f+1)+ldGuest(c.guest,c.guest?{attrs:'data-ld-cellguest="'+i+':'+(f+1)+':'+s+'"'}:null)+'</span>';
     }
     ph+='</div>';
    }
@@ -360,10 +432,12 @@ function ldRender(){
    if(!g.is_player)join.classList.remove('hidden');
    npc.classList.remove('hidden');start.classList.remove('hidden');
    howto.classList.remove('hidden');}
+  ldFinish(g,animate,flightSrc);
   return;
  }
- if(g.phase==='game_end'){if(!LDG.replaying)rematch.classList.remove('hidden');return;}
- if(!g.can_act||LDG.replaying)return;
+ if(g.phase==='game_end'){if(!LDG.replaying)rematch.classList.remove('hidden');
+  ldFinish(g,animate,flightSrc);return;}
+ if(!g.can_act||LDG.replaying){ldFinish(g,animate,flightSrc);return;}
  // FB-0203: build and guest-placement options are tap-to-place on the
  // board now, not buttons — only refresh and End turn stay here.
  const hint=document.createElement('div');hint.className='ldhint';
@@ -388,6 +462,7 @@ function ldRender(){
  else if(g.turn&&g.turn.built)hint.textContent='No guest fits your rooms right now — a guest needs two empty adjacent rooms of its colours.';
  if(hint.textContent)actions.appendChild(hint);
  groups.other.forEach(o=>actions.appendChild(ldButton(o.label,()=>ldMove('move',{code:o.code}))));
+ ldFinish(g,animate,flightSrc);
 }
 document.getElementById('ldJoin').addEventListener('click',()=>ldMove('join'));
 document.getElementById('ldNpc').addEventListener('click',()=>ldMove('join_npc'));

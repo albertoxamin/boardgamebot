@@ -2,7 +2,8 @@
 
 const AZ_HOW_TO_PLAY_URL = 'https://youtu.be/byHjDCxF5WU?si=aTYP9yfTQMTcqRXY';
 const AZ = {user_id: 0, chat_id: null, board: null, timer: null, init: '',
-            pick: null, pickKey: '', replaying: false};
+            pick: null, pickKey: '', replaying: false,
+            prevBoard: null, animNext: false, srcMem: {}};
 // NPC replay ticks: one NPC turn is 3 frames (to-move, drafted,
 // placed) at flat 700ms ticks, but back-to-back NPCs and a
 // round-ending placement (placed / wall-tiled / next round dealt,
@@ -72,6 +73,7 @@ async function azMove(action, extra) {
     method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)
   });
   if (r.error) azLog('⛔ ' + r.error);
+  if (r.game) AZ.animNext = true; // own move / replay frames animate
   if (r.game && r.npc_replay && r.npc_replay.length > 2) {
     // Events log after the replay: the log would spoil the very
     // draft/placement the ticks are showing.
@@ -89,7 +91,7 @@ function azReplay(frames, finalBoard, events) {
     setBoard: b => { AZ.board = b; },
     render: azRender,
     maxTotalMs: AZ_REPLAY_MAX_MS,
-    onStart: () => { AZ.replaying = true; AZ.pick = null; },
+    onStart: () => { AZ.replaying = true; AZ.animNext = true; AZ.pick = null; },
     onDone: () => { AZ.replaying = false;
                     (events || []).forEach(e => azLog(e)); }
   });
@@ -124,12 +126,14 @@ const AZ_WALL_X = [387, 456, 525, 593, 661, 731];
 const AZ_ROWS = [5, 76, 143, 213, 282, 351];
 const AZ_FLOOR_X = [8, 61, 114, 167, 220, 273, 326, 379];
 const AZ_FLOOR_Y = [400, 480];
-function azPos(x0, y0, x1, y1, tile, extraCls) {
+function azPos(x0, y0, x1, y1, tile, extraCls, destKey) {
   const left = ((x0 + 3) / AZ_BW * 100).toFixed(2);
   const top = ((y0 + 3) / AZ_BH * 100).toFixed(2);
   const w = ((x1 - x0 - 6) / AZ_BW * 100).toFixed(2);
   const h = ((y1 - y0 - 6) / AZ_BH * 100).toFixed(2);
-  return '<span class="azpos' + (extraCls ? ' ' + extraCls : '') + '" style="left:' + left + '%;top:' + top +
+  return '<span class="azpos' + (extraCls ? ' ' + extraCls : '') + '"' +
+         (destKey ? ' data-az-dest="' + destKey + '"' : '') +
+         ' style="left:' + left + '%;top:' + top +
          '%;width:' + w + '%;height:' + h + '%">' + azTile(tile) + '</span>';
 }
 function azZone(x0, y0, x1, y1, row, label) {
@@ -147,12 +151,14 @@ function azPlayer(p, b, idx) {
   p.pattern.forEach((line, i) => {
     line.forEach((t, j) => {
       const c = 4 - j;
-      tiles += azPos(AZ_COLS[c], AZ_ROWS[i], AZ_COLS[c + 1], AZ_ROWS[i + 1], t);
+      tiles += azPos(AZ_COLS[c], AZ_ROWS[i], AZ_COLS[c + 1], AZ_ROWS[i + 1], t,
+                     '', 'pat:' + idx + ':' + i + ':' + j);
     });
   });
   for (let r = 0; r < 5; r++) for (let c = 0; c < 5; c++) {
     const t = p.wall[r][c];
-    if (t) tiles += azPos(AZ_WALL_X[c], AZ_ROWS[r], AZ_WALL_X[c + 1], AZ_ROWS[r + 1], t);
+    if (t) tiles += azPos(AZ_WALL_X[c], AZ_ROWS[r], AZ_WALL_X[c + 1], AZ_ROWS[r + 1], t,
+                          '', 'wall:' + idx + ':' + r + ':' + c);
   }
   p.floor.forEach((t, j) => {
     // Floor slots are taller than wide; keep the tile square, centred
@@ -160,7 +166,7 @@ function azPlayer(p, b, idx) {
     const x0 = AZ_FLOOR_X[j], x1 = AZ_FLOOR_X[j + 1];
     const side = x1 - x0 - 6;
     const y0 = AZ_FLOOR_Y[0] + (AZ_FLOOR_Y[1] - AZ_FLOOR_Y[0] - side) / 2 - 3;
-    tiles += azPos(x0, y0, x1, y0 + side + 6, t);
+    tiles += azPos(x0, y0, x1, y0 + side + 6, t, '', 'floor:' + idx + ':' + j);
   });
   // Tap-to-place: when this player has just picked tiles, the legal
   // pattern lines and the floor line become tappable on their own
@@ -195,16 +201,152 @@ function azPlayer(p, b, idx) {
                     AZ_FLOOR_X[AZ_FLOOR_X.length - 1] + 53, AZ_FLOOR_Y[1], -1,
                     '🧹 Floor');
   }
-  return '<div class="azplayer' + (p.is_current ? ' azcurrent' : '') + '">' +
+  return '<div class="azplayer' + (p.is_current ? ' azcurrent' : '') +
+    '" data-az-player="' + idx + '">' +
     '<div class="azhead"><span>' + escapeHtml(p.name) + (p.npc ? ' 🤖' : '') +
     (p.winner ? ' 🏆' : '') +
     (p.is_current && b.phase === 'draft' ? ' <span class="azturnbadge">👉 TURNO</span>' : '') +
     '</span><span class="azscore">' + p.score + ' pts</span></div>' +
     '<div class="azboard">' + tiles + '</div></div>';
 }
+function azPendingTiles(b) {
+  return b.pending.tiles.map((t, i) =>
+      '<span data-az-pend="' + i + '">' + azTile(t) + '</span>').join('') +
+    (b.pending.marker
+      ? '<span data-az-pend="marker">' + azTile('first') + '</span>' : '');
+}
+
+// Factory/centre -> picked row -> pattern line/floor flights, and
+// pattern -> wall at round-end tiling (Harmonies pattern: diff
+// prev vs new board, per-colour source queues captured before the
+// rebuild).  Only own-move and NPC-replay renders animate
+// (AZ.animNext / AZ.replaying) -- never load, lobby or poll.
+function azQueue(sel) {
+  const m = {};
+  document.querySelectorAll(sel).forEach(el => {
+    const img = el.querySelector('.aztile') || el;
+    const c = img.getAttribute && img.getAttribute('alt');
+    const snap = FX.snapEl(el);
+    if (c && snap) (m[c] = m[c] || []).push(snap);
+  });
+  return m;
+}
+function azCaptureSrc() {
+  const factory = azQueue('#azBoard .azfac:not(.azcenter) .aztile');
+  const centre = azQueue('#azBoard .azcenter [data-az-centre]');
+  Object.entries(factory).forEach(([c, q]) => {
+    if (q.length) AZ.srcMem[c] = q[0];
+  });
+  Object.entries(centre).forEach(([c, q]) => {
+    if (q.length && !AZ.srcMem[c]) AZ.srcMem[c] = q[0];
+  });
+  return {factory: factory, centre: centre,
+    pending: azQueue('#azOpts [data-az-pend]'),
+    cells: FX.snap('[data-az-dest]', 'data-az-dest'),
+    seats: FX.snap('[data-az-player]', 'data-az-player')};
+}
+function azFlights(b, src) {
+  const prev = AZ.prevBoard;
+  if (!prev || prev.phase === 'lobby' || b.phase === 'lobby') return;
+  const take = (queue, c) => {
+    const q = queue[c] || [];
+    return q.length ? q.shift() : null;
+  };
+  const dest = key => document.querySelector(
+    '[data-az-dest="' + key + '"]');
+  const fly = (el, c, i) => {
+    if (!el) return;
+    let snap = take(src.pending, c) || take(src.factory, c) ||
+      take(src.centre, c) || AZ.srcMem[c];
+    // The picked row sits below every board, often off-screen:
+    // start the clone at the actor's board header instead so the
+    // placement flight is visible arriving.
+    if (snap && snap.rect.top > window.innerHeight && src.seats[i])
+      snap = {rect: {left: src.seats[i].rect.left + 10,
+                     top: src.seats[i].rect.top + 10,
+                     width: 22, height: 22},
+              html: snap.html};
+    if (!snap && src.seats[i])
+      snap = {rect: src.seats[i].rect, html: el.outerHTML};
+    if (!FX.flyTo(el, snap) && !FX.reduced())
+      el.classList.add('az-pop');
+  };
+  // Draft: a pending pick appeared -- its tiles fly in from the
+  // factory/centre they were taken from; the factory leftovers
+  // that slid into the centre fly there too.
+  if (!prev.pending && b.pending) {
+    const facLoss = {};
+    (prev.factories || []).forEach((f, fi) => {
+      const before = {};
+      (f.tiles || []).forEach(t => { before[t] = (before[t] || 0) + 1; });
+      (((b.factories || [])[fi] || {}).tiles || [])
+        .forEach(t => { before[t]--; });
+      Object.entries(before).forEach(([t, n]) => {
+        if (n > 0) facLoss[t] = (facLoss[t] || 0) + n;
+      });
+    });
+    const fromFac = facLoss[b.pending.color] > 0;
+    b.pending.tiles.forEach((t, i) => {
+      const el = document.querySelector('[data-az-pend="' + i + '"]');
+      const snap = fromFac ? take(src.factory, t)
+                           : take(src.centre, t);
+      if (el && !FX.flyTo(el, snap || AZ.srcMem[t]) && !FX.reduced())
+        el.classList.add('az-pop');
+    });
+    if (b.pending.marker) {
+      const el = document.querySelector('[data-az-pend="marker"]');
+      if (el) FX.flyTo(el, take(src.centre, 'first'));
+    }
+    const prevCentre = {};
+    ((prev.center || {}).tiles || [])
+      .forEach(t => { prevCentre[t] = (prevCentre[t] || 0) + 1; });
+    ((b.center || {}).tiles || []).forEach((t, ci) => {
+      if (prevCentre[t] > 0) { prevCentre[t]--; return; }
+      const el = document.querySelector(
+        '[data-az-centre="' + ci + '"]');
+      if (el) FX.flyTo(el, take(src.factory, t) || AZ.srcMem[t]);
+    });
+  }
+  // Placement + wall tiling, per player.
+  (b.players || []).forEach((p, i) => {
+    const q = (prev.players || [])[i] || {};
+    (p.pattern || []).forEach((line, r) => {
+      const before = ((q.pattern || [])[r] || []).length;
+      for (let j = before; j < line.length; j++)
+        fly(dest('pat:' + i + ':' + r + ':' + j), line[j], i);
+    });
+    const floorBefore = (q.floor || []).length;
+    (p.floor || []).forEach((t, j) => {
+      if (j >= floorBefore) fly(dest('floor:' + i + ':' + j), t, i);
+    });
+    (p.wall || []).forEach((row, r) => {
+      row.forEach((t, c) => {
+        if (!t || ((q.wall || [])[r] || [])[c]) return;
+        const el = dest('wall:' + i + ':' + r + ':' + c);
+        const qLine = (q.pattern || [])[r] || [];
+        const snap = src.cells['pat:' + i + ':' + r + ':' +
+                               (qLine.length - 1)];
+        if (el && !FX.flyTo(el, snap) && !FX.reduced())
+          el.classList.add('az-pop');
+      });
+    });
+  });
+  // New round dealt: factory tiles pop in (no source to fly from).
+  if (b.round !== prev.round && !FX.reduced())
+    document.querySelectorAll('#azBoard .azfac .aztile')
+      .forEach(el => el.classList.add('az-pop'));
+}
+function azFinish(b, animate, src) {
+  if (animate) azFlights(b, src);
+  AZ.prevBoard = b;
+  if (!AZ.replaying) AZ.animNext = false;
+}
+
 function azRender() {
   const b = AZ.board;
   if (!b) return;
+  const animate = AZ.animNext || AZ.replaying;
+  const flightSrc = animate ? azCaptureSrc() : null;
   const turn = document.getElementById('azTurn');
   const board = document.getElementById('azBoard');
   const opts = document.getElementById('azOpts');
@@ -229,6 +371,7 @@ function azRender() {
       b.players.map(p => '<div class="azplayer"><div class="azhead">' + escapeHtml(p.name) + '</div></div>').join('');
     if (!b.is_player && !AZ.replaying) join.classList.remove('hidden');
     if (!AZ.replaying) { start.classList.remove('hidden'); howto.classList.remove('hidden'); }
+    azFinish(b, animate, flightSrc);
     return;
   }
   const head = '🔷 Round ' + b.round + ' · bag ' + b.bag + ' · lid ' + b.lid +
@@ -242,6 +385,7 @@ function azRender() {
       (winNames.length === 1 ? ' wins the game!' : ' win the game!');
     board.innerHTML = b.players.map((p, i) => azPlayer(p, b, i)).join('');
     if (!AZ.replaying) rematch.classList.remove('hidden');
+    azFinish(b, animate, flightSrc);
     return;
   }
   const cur = b.players[b.current];
@@ -277,9 +421,11 @@ function azRender() {
   const centerSel = picking && AZ.pick && AZ.pick.source === 'center';
   const centerCls = 'azfac azcenter' + (picking && centerAvail.length ? ' azpick' : '') +
     (centerSel ? ' azsel' : '');
-  const centerTiles = (b.center.marker ? azTile('first') : '') +
-    b.center.tiles.map(t => centerSel && centerAvail.indexOf(t) >= 0
-      ? azPickTile(t, 'center', 0) : azTile(t)).join('');
+  const centerTiles = (b.center.marker
+      ? '<span data-az-centre="marker">' + azTile('first') + '</span>' : '') +
+    b.center.tiles.map((t, ci) => '<span data-az-centre="' + ci + '">' +
+      (centerSel && centerAvail.indexOf(t) >= 0
+        ? azPickTile(t, 'center', 0) : azTile(t)) + '</span>').join('');
   const centerHtml = '<div class="' + centerCls + '" data-az-src="center" data-az-index="0">' +
     (centerTiles || '<span class="small">empty</span>') + '</div>';
   board.innerHTML = '<div class="table aztable"><div class="small">FACTORIES</div><div>' + (facs || '<span class="small">empty</span>') +
@@ -290,13 +436,11 @@ function azRender() {
     // who picked what, no tap hint and no ghost rows.
     opts.innerHTML = '<div class="small">' +
       escapeHtml(cur ? cur.name : '🤖 NPC') + ' picked: ' +
-      b.pending.tiles.map(azTile).join('') +
-      (b.pending.marker ? azTile('first') : '') + ' — placing…</div>';
+      azPendingTiles(b) + ' — placing…</div>';
   } else if (b.can_act && b.pending && !AZ.replaying) {
     // No Line/Floor buttons: tap a highlighted line (or the floor line)
     // on your own board — the ghosts show where the tiles land.
-    opts.innerHTML = '<div class="small">Picked: ' + b.pending.tiles.map(azTile).join('') +
-      (b.pending.marker ? azTile('first') : '') +
+    opts.innerHTML = '<div class="small">Picked: ' + azPendingTiles(b) +
       ' — tap a highlighted line on your board, or the floor line.</div>';
   } else if (b.can_act && !AZ.replaying) {
     if (AZ.pick) {
@@ -307,6 +451,7 @@ function azRender() {
       opts.innerHTML = '<div class="small">Tap a factory or the center, then tap a tile.</div>';
     }
   }
+  azFinish(b, animate, flightSrc);
 }
 (function azStart() {
   if (!document.getElementById('azBoard')) return;

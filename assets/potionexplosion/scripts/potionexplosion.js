@@ -1,5 +1,6 @@
 const PE_ = {chat_id: null, init: '', board: null, timer: null,
-  pending: false, retry: null, sig: '', replaying: false};
+  pending: false, retry: null, sig: '', replaying: false,
+  prevBoard: null, animNext: false, trackMem: {}};
 // FB-0318: tutorial Annalisa linked for the 🎥 How to play button.
 const PE_HOW_TO_PLAY_URL = 'https://www.youtube.com/watch?v=3jDdSsfCTRQ';
 // NPC replay ticks: one NPC turn is many frames (drink, pick, each
@@ -31,16 +32,40 @@ function peOption(b, id) {
 }
 function peCanAct(b) { return !!(b.can_act && !PE_.replaying); }
 function peCan(b, id) { return !!(peCanAct(b) && peOption(b, id)); }
-function peMarble(colour, cls, act) {
+function peMarble(colour, cls, act, data) {
   const col = PE_MARBLE_COL[colour] || 0;
   const click = act ? ` pe-clickable" data-pe-act="${escapeHtml(act)}` : '';
-  return `<span class="pe-marble ${cls || ''}${click}" ` +
+  return `<span class="pe-marble ${cls || ''}${click}" ${data || ''} ` +
     `style="background-position:${(col / 5 * 100).toFixed(2)}% 0" ` +
     `title="${escapeHtml(PE_COLOUR_LABEL[colour] || colour)}"></span>`;
 }
 function peRecipeText(tile) {
   return Object.entries(tile.recipe || {})
     .map(([c, n]) => `${n}× ${c}`).join(', ');
+}
+// Which colour shows on each hole (null = empty).  Prismatic Joy
+// can fill a hole with the wrong colour; spares show on the first
+// still-empty holes.  Shared by the render and the flight diff.
+function peShownHoles(tile, filled) {
+  const filledByColour = {};
+  (filled || []).forEach(c => {
+    filledByColour[c] = (filledByColour[c] || 0) + 1;
+  });
+  const shown = (tile.hole_pos || []).map(h => {
+    if (filledByColour[h[0]] > 0) {
+      filledByColour[h[0]]--;
+      return h[0];
+    }
+    return null;
+  });
+  const spares = [];
+  Object.entries(filledByColour).forEach(([c, n]) => {
+    for (let i = 0; i < n; i++) spares.push(c);
+  });
+  shown.forEach((c, i) => {
+    if (!c && spares.length) shown[i] = spares.shift();
+  });
+  return shown;
 }
 // One potion tile from the sprite sheet. filled = colours placed
 // on its holes (brewing); completed uses the flipped cell.
@@ -53,26 +78,12 @@ function pePotion(b, uid, opts) {
     ? ` pe-clickable" data-pe-act="${escapeHtml(opts.act)}` : '';
   let holes = '';
   if (!opts.completed && tile.hole_pos) {
-    const filledByColour = {};
-    (opts.filled || []).forEach(c => {
-      filledByColour[c] = (filledByColour[c] || 0) + 1;
-    });
-    // Prismatic Joy can fill a hole with the wrong colour; show
-    // spares on the first still-empty holes.
-    const shown = tile.hole_pos.map(h => {
-      if (filledByColour[h[0]] > 0) {
-        filledByColour[h[0]]--;
-        return h[0];
-      }
-      return null;
-    });
-    const spares = [];
-    Object.entries(filledByColour).forEach(([c, n]) => {
-      for (let i = 0; i < n; i++) spares.push(c);
-    });
-    shown.forEach((c, i) => { if (!c && spares.length) shown[i] = spares.shift(); });
+    const shown = peShownHoles(tile, opts.filled);
     holes = tile.hole_pos.map((h, i) => shown[i]
-      ? `<span class="pe-hole-marble" style="left:${(h[1] * 100).toFixed(1)}%;` +
+      ? `<span class="pe-hole-marble" ` +
+        (opts.holeKey
+          ? `data-pe-hole="${opts.holeKey}:${i}" ` : '') +
+        `style="left:${(h[1] * 100).toFixed(1)}%;` +
         `top:${(h[2] * 100).toFixed(1)}%;` +
         `background-position:${((PE_MARBLE_COL[shown[i]] || 0) / 5 * 100).toFixed(2)}% 0"></span>`
       : '').join('');
@@ -81,7 +92,7 @@ function pePotion(b, uid, opts) {
     `needs ${peRecipeText(tile)}. ${tile.power || ''}` +
     (opts.used ? ' (used)' : '');
   return `<div class="pe-potion ${opts.cls || ''}` +
-    `${opts.used ? ' pe-used' : ''}${click}" ` +
+    `${opts.used ? ' pe-used' : ''}${click}" ${opts.data || ''} ` +
     `style="background-position:${(cell[0] / 15 * 100).toFixed(3)}% ` +
     `${(cell[1] / 7 * 100).toFixed(3)}%" ` +
     `title="${escapeHtml(title)}">${holes}` +
@@ -100,7 +111,8 @@ function peDispenser(b) {
       const act = peCan(b, id) ? id : '';
       const reserve = pos >= 8;
       html += peMarble(track[pos],
-        (act ? 'pe-target' : '') + (reserve ? ' pe-reserve' : ''), act);
+        (act ? 'pe-target' : '') + (reserve ? ' pe-reserve' : ''), act,
+        `data-pe-track="${t}:${pos}" data-pe-colour="${track[pos]}"`);
     }
     html += `<div class="pe-track-label">${t + 1}</div></div>`;
   });
@@ -121,13 +133,16 @@ function peBoard(b) {
     return '<div class="pe-draft">' + (b.draft_row || []).map(uid => {
       const id = 'draft_' + uid;
       const act = peCan(b, id) ? id : '';
-      return pePotion(b, uid, {act, cls: act ? 'pe-target' : ''});
+      return pePotion(b, uid, {act, cls: act ? 'pe-target' : '',
+        data: `data-pe-draft="${uid}"`});
     }).join('') + '</div>';
   }
   let html = peDispenser(b);
   if ((b.hand || []).length) {
     html += '<div class="pe-hand">In hand: ' +
-      b.hand.map(c => peMarble(c, 'pe-marble-sm')).join('') + '</div>';
+      b.hand.map((c, i) => peMarble(c, 'pe-marble-sm', '',
+        `data-pe-hand="${i}" data-pe-colour="${c}"`)).join('') +
+      '</div>';
   }
   return html;
 }
@@ -136,7 +151,7 @@ function pePlayer(b, p, i) {
   const me = i === (b.me || 0) && b.is_player;
   const actor = b.phase !== 'lobby' && b.phase !== 'game_end' &&
     i === b.actor;
-  let html = `<div class="pe-player${actor ? ' pe-current' : ''}">`;
+  let html = `<div class="pe-player${actor ? ' pe-current' : ''}" data-pe-player="${i}">`;
   html += `<div class="pe-phead"><b>${actor ? '▶️ ' : ''}` +
     `${escapeHtml(p.name)}${p.npc ? ' 🤖' : ''}${me ? ' (you)' : ''}</b>` +
     `<span class="pe-pill">⭐ ${p.score}</span>` +
@@ -159,11 +174,14 @@ function pePlayer(b, p, i) {
       if (opt) act = opt.id;
     }
     return pePotion(b, brew.uid,
-      {filled: brew.filled, act, cls: act ? 'pe-target' : ''});
+      {filled: brew.filled, act, cls: act ? 'pe-target' : '',
+       holeKey: i + ':' + burner,
+       data: `data-pe-brew="${i}:${brew.uid}"`});
   }).join('') +
     '<div class="pe-pool"><div class="pe-pool-label">pool</div>' +
     ((p.pool || []).length
-      ? p.pool.map(c => peMarble(c, 'pe-marble-sm')).join('')
+      ? p.pool.map((c, k) => peMarble(c, 'pe-marble-sm', '',
+          `data-pe-pool="${i}:${k}" data-pe-colour="${c}"`)).join('')
       : '<span class="pe-none">—</span>') +
     '</div></div>';
   if ((p.completed || []).length) {
@@ -171,7 +189,8 @@ function pePlayer(b, p, i) {
       const id = 'drink_' + c.uid;
       const act = actor && peCan(b, id) ? id : '';
       return pePotion(b, c.uid, {completed: true, used: c.used, act,
-        cls: 'pe-potion-sm' + (act ? ' pe-target' : '')});
+        cls: 'pe-potion-sm' + (act ? ' pe-target' : ''),
+        data: `data-pe-done="${i}:${c.uid}"`});
     }).join('') + '</div>';
   }
   html += '</div>';
@@ -203,12 +222,130 @@ function peHint(b) {
   }
 }
 
+// Dispenser -> hand -> potion-hole flights, with an explosion
+// flash when a pick collects extra marbles (Harmonies pattern:
+// diff prev vs new board, per-colour source queues captured
+// before the rebuild).  Only own-move and NPC-replay renders
+// animate -- never load, lobby or poll.
+function peQueue(sel) {
+  const m = {};
+  document.querySelectorAll(sel).forEach(el => {
+    const c = el.getAttribute('data-pe-colour');
+    const snap = FX.snapEl(el);
+    if (c && snap) (m[c] = m[c] || []).push(snap);
+  });
+  return m;
+}
+function peCaptureSrc() {
+  const track = peQueue('[data-pe-track]');
+  Object.entries(track).forEach(([c, q]) => {
+    if (q.length) PE_.trackMem[c] = q[0];
+  });
+  return {track: track, hand: peQueue('[data-pe-hand]'),
+    pool: peQueue('[data-pe-pool]'),
+    draft: FX.snap('[data-pe-draft]', 'data-pe-draft'),
+    brew: FX.snap('[data-pe-brew]', 'data-pe-brew'),
+    seats: FX.snap('[data-pe-player]', 'data-pe-player')};
+}
+function peFlights(b, src) {
+  const prev = PE_.prevBoard;
+  if (!prev || prev.phase === 'lobby' || b.phase === 'lobby') return;
+  const pop = el => {
+    if (el && !FX.reduced()) el.classList.add('pe-pop');
+  };
+  const take = (queue, c) => {
+    const q = queue[c] || [];
+    return q.length ? q.shift() : null;
+  };
+  const fly = (el, snap, i) => {
+    if (!el) return;
+    if (!snap && i !== undefined && src.seats[i])
+      snap = {rect: src.seats[i].rect, html: el.outerHTML};
+    if (!FX.flyTo(el, snap)) pop(el);
+  };
+  // Pick (plus explosion): hand grew, marbles fly off the tracks.
+  const prevHand = {};
+  (prev.hand || []).forEach(c => {
+    prevHand[c] = (prevHand[c] || 0) + 1;
+  });
+  let gained = 0;
+  (b.hand || []).forEach((c, i) => {
+    if (prevHand[c] > 0) { prevHand[c]--; return; }
+    gained++;
+    fly(document.querySelector(`[data-pe-hand="${i}"]`),
+        take(src.track, c) || PE_.trackMem[c], b.actor);
+  });
+  if (gained > 1 && !FX.reduced()) {
+    // Explosion: more than the picked marble came off the tracks.
+    const disp = document.querySelector('.pe-dispenser');
+    if (disp) disp.classList.add('pe-flash');
+  }
+  // Track refill: a track that grew pops its new top marble(s).
+  (b.tracks || []).forEach((track, t) => {
+    const before = ((prev.tracks || [])[t] || []).length;
+    for (let pos = before; pos < track.length; pos++)
+      pop(document.querySelector(`[data-pe-track="${t}:${pos}"]`));
+  });
+  (b.players || []).forEach((p, i) => {
+    const q = (prev.players || [])[i] || {};
+    // Allocation: newly filled holes fly in from hand / pool.
+    (p.brewing || []).forEach((brew, burner) => {
+      if (!brew) return;
+      const qBrew = (q.brewing || [])[burner];
+      const tile = (b.potions || {})[String(brew.uid)] || {};
+      if (!qBrew || qBrew.uid !== brew.uid) {
+        // Drafted / replacement potion flies in or pops.
+        fly(document.querySelector(
+              `[data-pe-brew="${i}:${brew.uid}"]`),
+            src.draft[brew.uid], i);
+        return;
+      }
+      const before = peShownHoles(tile, qBrew.filled);
+      peShownHoles(tile, brew.filled).forEach((c, hole) => {
+        if (c && !before[hole])
+          fly(document.querySelector(
+                `[data-pe-hole="${i}:${burner}:${hole}"]`),
+              take(src.hand, c) || take(src.pool, c) ||
+                PE_.trackMem[c], i);
+      });
+    });
+    // Pool grew: marble allocated to the pool flies from hand.
+    const qPool = {};
+    (q.pool || []).forEach(c => { qPool[c] = (qPool[c] || 0) + 1; });
+    (p.pool || []).forEach((c, k) => {
+      if (qPool[c] > 0) { qPool[c]--; return; }
+      fly(document.querySelector(`[data-pe-pool="${i}:${k}"]`),
+          take(src.hand, c) || take(src.track, c) ||
+            PE_.trackMem[c], i);
+    });
+    // Completed potion flies from its burner; drinking pops it.
+    const qDone = {};
+    (q.completed || []).forEach(c => { qDone[c.uid] = c; });
+    (p.completed || []).forEach(c => {
+      const el = document.querySelector(
+        `[data-pe-done="${i}:${c.uid}"]`);
+      if (!qDone[c.uid]) fly(el, src.brew[i + ':' + c.uid], i);
+      else if (c.used && !qDone[c.uid].used) pop(el);
+    });
+  });
+  // Draft row refill pops.
+  (b.draft_row || []).forEach((uid, k) => {
+    if (uid !== (prev.draft_row || [])[k])
+      pop(document.querySelector(`[data-pe-draft="${uid}"]`));
+  });
+}
+
 function peRender() {
   const b = PE_.board;
   if (!b) return;
   const sig = JSON.stringify(b) + '|' + PE_.replaying;
-  if (sig === PE_.sig) return;
+  if (sig === PE_.sig) {
+    if (!PE_.replaying) PE_.animNext = false;
+    return;
+  }
   PE_.sig = sig;
+  const animate = PE_.animNext || PE_.replaying;
+  const flightSrc = animate ? peCaptureSrc() : null;
   const curP = b.players[b.actor] || {};
   const cur = curP.name || '';
   const npcName = curP.npc ? cur : 'NPC';
@@ -274,6 +411,9 @@ function peRender() {
   else hide('peRematch');
   show('peHowTo');
   show('peRulebook');
+  if (animate) peFlights(b, flightSrc);
+  PE_.prevBoard = b;
+  if (!PE_.replaying) PE_.animNext = false;
 }
 
 async function peMove(action, extra) {
@@ -289,6 +429,7 @@ async function peMove(action, extra) {
   } catch (e) { PE_.pending = false; peLog('⛔ move failed'); return; }
   PE_.pending = false;
   if (r.error) peLog('⛔ ' + r.error);
+  if (r.game) PE_.animNext = true; // own move / replay frames animate
   if (r.game && r.npc_replay && r.npc_replay.length > 2) {
     peReplay(r.npc_replay, r.game); return;
   }
@@ -300,7 +441,7 @@ function peReplay(frames, finalBoard) {
     setBoard: b => { PE_.board = b; },
     render: peRender,
     maxTotalMs: PE_REPLAY_MAX_MS,
-    onStart: () => { PE_.replaying = true; },
+    onStart: () => { PE_.replaying = true; PE_.animNext = true; },
     onDone: () => { PE_.replaying = false; }});
 }
 async function peRefresh() {

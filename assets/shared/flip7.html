@@ -1523,6 +1523,8 @@ h1.azmyturn{color:#4ade80}
 .tc-chip{width:36px;height:36px;border-radius:50%}
 .tc-chip-on{background:#ffd166;color:#000;font-weight:800}
 @media (prefers-reduced-motion:reduce){.tc-card,.tc-task{transition:none!important}}
+.tc-pop{animation:tc-pop .45s ease}@keyframes tc-pop{0%{transform:scale(.55)}60%{transform:scale(1.12)}100%{transform:scale(1)}}
+@media (prefers-reduced-motion:reduce){.tc-pop{animation:none!important}}
 
 /* Biomos (FB-0313) - paste into flip7.html <style>. Root div
    biomos.biboard with biTurn, biMain, biPlayers, biActions, biLog
@@ -1626,6 +1628,8 @@ h1.azmyturn{color:#4ade80}
 #caLog{font-size:12px;opacity:.85;white-space:pre-wrap;margin-top:4px}
 @media (max-width:600px){.ca-sz-market{width:52px;height:77px}.ca-sz-hand{width:60px;height:89px}}
 @media (prefers-reduced-motion:reduce){.ca-card{transition:none!important}}
+.ca-pop{animation:ca-pop .45s ease}@keyframes ca-pop{0%{transform:scale(.55)}60%{transform:scale(1.12)}100%{transform:scale(1)}}
+@media (prefers-reduced-motion:reduce){.ca-pop{animation:none!important}}
 
 /* Wandering Towers (FB-0312) - paste into flip7.html <style>.
    Root div wanderingtowers.wtboard with wtTurn, wtMain,
@@ -1882,6 +1886,8 @@ h1.azmyturn{color:#4ade80}
 .cd-actbtn:disabled{opacity:.45;cursor:default}
 #cdLog{font-size:12px;opacity:.85;white-space:pre-wrap;margin-top:4px}
 @media (prefers-reduced-motion:reduce){.cd-tile,.cd-char{transition:none!important}}
+.cd-pop{animation:cd-pop .45s ease}@keyframes cd-pop{0%{transform:scale(.55)}60%{transform:scale(1.12)}100%{transform:scale(1)}}
+@media (prefers-reduced-motion:reduce){.cd-pop{animation:none!important}}
 /* Finca (FB-0334, real BGA board/components FB-0344/FB-0345).
    Root div finca.fiboard with fiTurn, fiMain, fiPlayers,
    fiActions, fiLog and fiJoin/fiNpc/fiStart/fiRematch/
@@ -1971,6 +1977,8 @@ h1.azmyturn{color:#4ade80}
 #llLog{font-size:12px;opacity:.85;white-space:pre-wrap;margin-top:4px}
 @media (max-width:600px){.ll-sz-hand{width:72px;height:98px}.ll-sz-ref{width:30px;height:41px}}
 @media (prefers-reduced-motion:reduce){.ll-card{transition:none!important}}
+.ll-pop{animation:ll-pop .45s ease}@keyframes ll-pop{0%{transform:scale(.55)}60%{transform:scale(1.12)}100%{transform:scale(1)}}
+@media (prefers-reduced-motion:reduce){.ll-pop{animation:none!important}}
 /* 7 Wonders Duel (FB-0336) - paste into flip7.html <style>.
    Root div sevenwondersduel.swboard with swTurn, swMain,
    swPlayers, swActions, swLog and swJoin/swNpc/swStart/
@@ -2884,18 +2892,18 @@ window.PXSCROLL={
 <script data-cfasync="false" src="/assets/pointsalad/scripts/pointsalad.js?v=3"></script>
 <script data-cfasync="false" src="/assets/forestshuffle/scripts/forestshuffle.js?v=4"></script>
 <script data-cfasync="false" src="/assets/potionexplosion/scripts/potionexplosion.js?v=2"></script>
-<script data-cfasync="false" src="/assets/thecrew/scripts/thecrew.js?v=1"></script>
+<script data-cfasync="false" src="/assets/thecrew/scripts/thecrew.js?v=2"></script>
 <script data-cfasync="false" src="/assets/biomos/scripts/biomos.js?v=1"></script>
-<script data-cfasync="false" src="/assets/carnuta/scripts/carnuta.js?v=1"></script>
+<script data-cfasync="false" src="/assets/carnuta/scripts/carnuta.js?v=2"></script>
 <script data-cfasync="false" src="/assets/wanderingtowers/scripts/wanderingtowers.js?v=1"></script>
 <script data-cfasync="false" src="/assets/resarcana/scripts/resarcana.js?v=1"></script>
 <script data-cfasync="false" src="/assets/seasaltpaper/scripts/seasaltpaper.js?v=1"></script>
 <script data-cfasync="false" src="/assets/reforest/scripts/reforest.js?v=1"></script>
 <script data-cfasync="false" src="/assets/harmonies/scripts/harmonies.js?v=3"></script>
 <script data-cfasync="false" src="/assets/parks/scripts/parks.js?v=1"></script>
-<script data-cfasync="false" src="/assets/citadelsduel/scripts/citadelsduel.js?v=1"></script>
+<script data-cfasync="false" src="/assets/citadelsduel/scripts/citadelsduel.js?v=2"></script>
 <script data-cfasync="false" src="/assets/finca/scripts/finca.js?v=2"></script>
-<script data-cfasync="false" src="/assets/loveletter/scripts/loveletter.js?v=1"></script>
+<script data-cfasync="false" src="/assets/loveletter/scripts/loveletter.js?v=2"></script>
 <script data-cfasync="false" src="/assets/sevenwondersduel/scripts/sevenwondersduel.js?v=3"></script>
 <script data-cfasync="false" src="/assets/pixies/scripts/pixies.js?v=1"></script>
 <script data-cfasync="false" src="/assets/shallowsea/scripts/shallowsea.js?v=4"></script>

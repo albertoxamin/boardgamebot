@@ -884,7 +884,12 @@ class NpcTests(unittest.TestCase):
                          ("leaves", "lvFlights"),
                          ("fellowship", "ftrFlights"),
                          ("fliptoons", "ftFlights"),
-                         ("pointsalad", "psFlights")):
+                         ("pointsalad", "psFlights"),
+                         # Batch C-CARD (2026-12-22).
+                         ("thecrew", "tcFlights"),
+                         ("loveletter", "llFlights"),
+                         ("carnuta", "caFlights"),
+                         ("citadelsduel", "cdFlights")):
             path = os.path.join(ROOT, "assets", game, "scripts",
                                 game + ".js")
             with open(path, encoding="utf-8") as handle:

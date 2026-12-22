@@ -7,7 +7,7 @@
 const SH_ = {chat_id: null, init: '', board: null, timer: null,
   pending: false, retry: null, sig: '', replaying: false,
   selTile: null, selFish: null, selBubble: null, selComplete: null,
-  rot: 0, lion: 0};
+  rot: 0, lion: 0, prevSnap: null, anim: null};
 const SH_REPLAY_MAX_MS = 9000;
 const SH_HOW_TO_PLAY_URL = 'https://www.youtube.com/watch?v=hCP9PgfgWh0';
 const SH_RULEBOOK_URL =
@@ -112,6 +112,70 @@ function shLegalBubbles(b, p) {
   return [...out];
 }
 
+// Animation diff: snapshot the visible board and compare with the
+// previous render, so only newly placed/completed/refilled elements
+// animate -- never on initial load, in the lobby, or on a poll /
+// selection re-render of an unchanged board.  NPC replay frames diff
+// frame-to-frame, so each NPC step animates as it lands.
+function shSnapshot(b) {
+  const snap = {phase: b.phase, players: [], pools: {}};
+  (b.players || []).forEach(p => {
+    const tiles = {};
+    Object.entries(p.tiles || {}).forEach(([s, t]) => {
+      tiles[s] = t.kind + ':' + t.id + ':' + (t.done ? 1 : 0)
+        + ':' + (t.fish || '');
+    });
+    snap.players.push({tiles: tiles, fish: Object.assign({},
+      p.fish || {}), total: (p.breakdown || {}).total || 0,
+      shells: p.shells || 0});
+  });
+  ['coral', 'sealife'].forEach(pool => {
+    snap.pools[pool] = ((b.pools || {})[pool] || [])
+      .map(t => t ? t.kind + ':' + t.id : '');
+  });
+  snap.pools.fish = ((b.pools || {}).fish || []).map(c => c || '');
+  return snap;
+}
+function shAnimDiff(b) {
+  const anim = {tiles: new Set(), done: new Set(),
+    coralFish: new Set(), bubbles: new Set(), poolTiles: new Set(),
+    poolFish: new Set(), pills: new Set(), shells: new Set()};
+  const prev = SH_.prevSnap;
+  const snap = shSnapshot(b);
+  SH_.animSnap = snap;
+  if (!prev || prev.phase === 'lobby' || b.phase === 'lobby'
+      || prev.players.length !== snap.players.length)
+    return anim;
+  snap.players.forEach((p, i) => {
+    const q = prev.players[i];
+    Object.entries(p.tiles).forEach(([s, v]) => {
+      const key = i + ':' + s;
+      if (!(s in q.tiles)) anim.tiles.add(key);
+      else if (q.tiles[s].split(':')[2] === '0'
+          && v.split(':')[2] === '1') anim.done.add(key);
+      if (v.split(':')[3]
+          && (!(s in q.tiles) || !q.tiles[s].split(':')[3]))
+        anim.coralFish.add(key);
+    });
+    Object.entries(p.fish).forEach(([key, color]) => {
+      if (q.fish[key] !== color) anim.bubbles.add(i + ':' + key);
+    });
+    if (p.total !== q.total) anim.pills.add(i);
+    if (p.shells !== q.shells) anim.shells.add(i);
+  });
+  ['coral', 'sealife'].forEach(pool => {
+    snap.pools[pool].forEach((v, idx) => {
+      if (v && v !== (prev.pools[pool] || [])[idx])
+        anim.poolTiles.add(pool + ':' + idx);
+    });
+  });
+  snap.pools.fish.forEach((v, idx) => {
+    if (v && v !== (prev.pools.fish || [])[idx])
+      anim.poolFish.add(idx);
+  });
+  return anim;
+}
+
 function shPools(b) {
   if (b.phase === 'lobby' || b.phase === 'game_end') return '';
   const can = shCanAct(b);
@@ -131,7 +195,8 @@ function shPools(b) {
       cells.join('') + '</div>';
   };
   row('coral', (b.pools.coral || []).map((t, i) => t
-    ? `<div class="sh-pooltile${can && b.step === 'select'
+    ? `<div class="sh-pooltile${SH_.anim.poolTiles.has('coral:' + i)
+        ? ' sh-anim-pool' : ''}${can && b.step === 'select'
         ? ' sh-clickable' : ''}${SH_.selTile
         && SH_.selTile.pool === 'coral' && SH_.selTile.idx === i
         ? ' sh-selected' : ''}" style="${shTileStyle(t)}"` +
@@ -141,12 +206,14 @@ function shPools(b) {
     : '<div class="sh-pooltile sh-empty"></div>'));
   row('fish', (b.pools.fish || []).map((c, i) => c
     ? `<div class="sh-poolfish">${shFishHtml(c,
+        (SH_.anim.poolFish.has(i) ? 'sh-anim-pool ' : '') +
         (can && b.step === 'select' ? 'sh-clickable' : '') +
         (SH_.selFish === i ? ' sh-selected' : ''),
         can && b.step === 'select' ? 'selfish_' + i : '')}</div>`
     : '<div class="sh-poolfish"></div>'));
   row('sealife', (b.pools.sealife || []).map((t, i) => t
-    ? `<div class="sh-pooltile${can && (b.step === 'select'
+    ? `<div class="sh-pooltile${SH_.anim.poolTiles.has('sealife:' + i)
+        ? ' sh-anim-pool' : ''}${can && (b.step === 'select'
         || b.phase === 'draft') ? ' sh-clickable' : ''}${SH_.selTile
         && SH_.selTile.pool === 'sealife' && SH_.selTile.idx === i
         ? ' sh-selected' : ''}" style="${shTileStyle(t)}"` +
@@ -206,10 +273,14 @@ function shOcean(b, p, i) {
     const isCompletable = completable.includes(s);
     let inner = '';
     if (tile) {
-      inner = `<div class="sh-tile" style="${shTileStyle(tile)};` +
+      const akey = i + ':' + s;
+      inner = `<div class="sh-tile${SH_.anim.tiles.has(akey)
+          ? ' sh-anim-tile' : ''}${SH_.anim.done.has(akey)
+          ? ' sh-anim-done' : ''}" style="${shTileStyle(tile)};` +
         `transform:rotate(${(tile.rot || 0) * 90}deg)" title="` +
         `${escapeHtml(shTileLabel(b, tile))}"></div>`;
-      if (tile.fish) inner += shFishHtml(tile.fish, 'sh-oncoral');
+      if (tile.fish) inner += shFishHtml(tile.fish, 'sh-oncoral'
+        + (SH_.anim.coralFish.has(akey) ? ' sh-anim-fish' : ''));
     } else if (isTarget && ghostTile) {
       inner = `<div class="sh-tile sh-ghost" style="` +
         `${shTileStyle(ghostTile)};transform:rotate(${SH_.rot * 90}` +
@@ -218,7 +289,8 @@ function shOcean(b, p, i) {
     const act = isTarget
       ? (b.phase === 'draft' ? `draftspace_${s}` : `tile_${s}`)
       : isCompletable ? `complete_${s}` : '';
-    html += `<div class="sh-space${isTarget ? ' sh-target' : ''}` +
+    html += `<div class="sh-space${SH_.anim.done.has(i + ':' + s)
+        ? ' sh-anim-flash' : ''}${isTarget ? ' sh-target' : ''}` +
       `${isCompletable ? ' sh-completable' : ''}` +
       `${SH_.selComplete === s ? ' sh-selected' : ''}` +
       `${act ? ' sh-clickable' : ''}" style="left:${x}%;top:${y}%"` +
@@ -236,7 +308,9 @@ function shOcean(b, p, i) {
     }
     html += `<div class="sh-bubble${SH_.selBubble === key
       ? ' sh-selected' : ''}" style="left:${x}%;top:${y}%">` +
-      shFishHtml(color, act ? 'sh-clickable' : '', act) + '</div>';
+      shFishHtml(color, (act ? 'sh-clickable ' : '')
+        + (SH_.anim.bubbles.has(i + ':' + key)
+          ? 'sh-anim-fish' : ''), act) + '</div>';
   });
   bubbleTargets.forEach(key => {
     const [bx, by] = key.split(',').map(Number);
@@ -268,12 +342,15 @@ function shPlayer(b, p, i) {
     `<b>${actor ? '▶️ ' : ''}${escapeHtml(p.name)}` +
     `${p.npc ? ' 🤖' : ''}${mine ? ' (you)' : ''}</b>` +
     `<span class="sh-pill">${p.tile_count || 0}/18 Tiles</span>` +
-    `<span class="sh-pill">${'🐚'.repeat(p.shells || 0) || '0🐚'}` +
+    `<span class="sh-pill${SH_.anim.shells.has(i)
+        ? ' sh-anim-pill' : ''}">${'🐚'.repeat(p.shells || 0)
+        || '0🐚'}` +
     `</span>` +
     (b.solo ? `<span class="sh-pill">🦁 ${p.lionfish || 0}</span>`
       : '') +
     (b.phase !== 'lobby'
-      ? `<span class="sh-pill" title="Tiles ${bd.tiles || 0} · ` +
+      ? `<span class="sh-pill${SH_.anim.pills.has(i)
+          ? ' sh-anim-pill' : ''}" title="Tiles ${bd.tiles || 0} · ` +
         `🟠 ${bd.orange || 0} · 🔵 ${bd.blue || 0} · differing ` +
         `${bd.differing || 0} · Fish ${bd.incomplete_fish || 0}">` +
         `~${bd.total || 0} VP</span>` : '') +
@@ -321,6 +398,7 @@ function shRender() {
     + JSON.stringify([SH_.selTile, SH_.selFish, SH_.selBubble,
       SH_.selComplete, SH_.rot, SH_.lion]);
   if (sig === SH_.sig) return;
+  SH_.anim = shAnimDiff(b);
   // FB-0352: only remember the sig once rendering succeeded, so a
   // failed render can retry instead of staying blank.
   const curP = b.players[b.actor] || {};
@@ -428,6 +506,7 @@ function shRender() {
   show('shHowTo');
   show('shRulebook');
   SH_.sig = sig;
+  SH_.prevSnap = SH_.animSnap;
 }
 
 function shLionSuffix(cost) {

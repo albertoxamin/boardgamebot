@@ -366,7 +366,11 @@ class MiniAppLoadTests(unittest.TestCase):
         html = open(os.path.join(
             root, "assets", "shared", "flip7.html")).read()
         self.assertIn("flip7.js?v=50", html)
-        self.assertIn("shallowsea.js?v=2", html)
+        self.assertIn("shallowsea.js?v=3", html)
+        # Placement animations: diff-based, reduced-motion safe.
+        self.assertIn("shAnimDiff", js)
+        self.assertIn("@keyframes shTileIn", html)
+        self.assertIn("prefers-reduced-motion", html)
 
 
 if __name__ == "__main__":

@@ -2106,8 +2106,26 @@ h1.azmyturn{color:#4ade80}
 .sh-hint{font-size:13.5px;margin:6px 2px 4px}
 .sh-chip{background:#0e6b8a;color:#fff;border:1px solid #7fd4e8;border-radius:9px;padding:7px 10px;margin:3px 4px 3px 0;font-size:13px;cursor:pointer}
 #shLog{font-size:12px;opacity:.85;white-space:pre-wrap;margin-top:4px}
+/* Placement animations: classes added only to elements that changed
+   since the previous board (diff in shallowsea.js), so polls and
+   selection re-renders never re-animate.  scale/translate properties
+   (not transform) so a tile's inline rotate() is preserved. */
+@keyframes shTileIn{0%{opacity:0;scale:.3;translate:0 -22%}60%{opacity:1;scale:1.13;translate:0 2%}100%{opacity:1;scale:1;translate:0 0}}
+@keyframes shFishIn{0%{opacity:0;scale:.4;translate:-55% -35%}60%{opacity:1;scale:1.18;translate:4% 3%}100%{opacity:1;scale:1;translate:0 0}}
+@keyframes shPoolIn{0%{opacity:0;scale:.55;translate:0 -26%}100%{opacity:1;scale:1;translate:0 0}}
+@keyframes shDoneFlip{0%{scale:.08 1;filter:brightness(1.9) drop-shadow(0 0 9px #7cfc00)}100%{scale:1 1;filter:drop-shadow(1px 2px 2px rgba(0,0,0,.5))}}
+@keyframes shDoneFlash{0%{box-shadow:0 0 0 0 rgba(124,252,0,.85)}100%{box-shadow:0 0 0 16px rgba(124,252,0,0)}}
+@keyframes shPillPulse{0%{scale:1}40%{scale:1.35;background:#ffd166;color:#083244}100%{scale:1}}
+@keyframes shCompletePulse{0%,100%{box-shadow:0 0 0 0 rgba(124,252,0,.0)}50%{box-shadow:0 0 12px 3px rgba(124,252,0,.75)}}
+.sh-anim-tile{animation:shTileIn .55s ease-out}
+.sh-anim-fish{animation:shFishIn .5s ease-out}
+.sh-anim-pool{animation:shPoolIn .45s ease-out}
+.sh-anim-done{animation:shDoneFlip .6s ease-out}
+.sh-anim-flash{border-radius:18%;animation:shDoneFlash .8s ease-out}
+.sh-anim-pill{display:inline-block;animation:shPillPulse .6s ease-out}
+.sh-completable{animation:shCompletePulse 1.1s ease-in-out infinite}
 @media (max-width:600px){.sh-fish{width:32px;height:20px}.sh-ecocard{width:44px;height:62px}}
-@media (prefers-reduced-motion:reduce){.sh-clickable{transition:none!important}}
+@media (prefers-reduced-motion:reduce){.sh-clickable{transition:none!important}.sh-anim-tile,.sh-anim-fish,.sh-anim-pool,.sh-anim-done,.sh-anim-flash,.sh-anim-pill,.sh-completable{animation:none!important}}
 </style></head><body>
 <h1>🎴 Flip 7</h1>
 <button id="guideBtn" class="guide-btn hidden" type="button" aria-label="How to play">?</button>
@@ -2830,5 +2848,5 @@ window.PXSCROLL={
 <script data-cfasync="false" src="/assets/loveletter/scripts/loveletter.js?v=1"></script>
 <script data-cfasync="false" src="/assets/sevenwondersduel/scripts/sevenwondersduel.js?v=2"></script>
 <script data-cfasync="false" src="/assets/pixies/scripts/pixies.js?v=1"></script>
-<script data-cfasync="false" src="/assets/shallowsea/scripts/shallowsea.js?v=2"></script>
+<script data-cfasync="false" src="/assets/shallowsea/scripts/shallowsea.js?v=3"></script>
 </body></html>

@@ -6,7 +6,7 @@
 // lobby toggles are buttons.
 const SS_ = {chat_id: null, init: '', board: null, timer: null,
   pending: false, retry: null, sig: '', replaying: false,
-  selected: [], discardPick: null};
+  selected: [], discardPick: null, prevBoard: null, snapMem: {}};
 const SS_REPLAY_MAX_MS = 7000;
 // FB-0330: tutorial + rulebooks Annalisa attached.
 const SS_HOW_TO_PLAY_URL = 'https://www.youtube.com/watch?v=oxz2BEAAaR8';
@@ -46,14 +46,14 @@ function ssCard(b, cid, act, cls, badge) {
     : `${(card.col / 9 * 100).toFixed(2)}% ${(card.row / 5 * 100).toFixed(2)}%`;
   const click = act ? ` ss-clickable" data-ss-act="${escapeHtml(act)}` : '';
   const sel = SS_.selected.includes(cid) ? ' ss-selected' : '';
-  return `<div class="ss-card ${salt ? 'ss-salt' : 'ss-base'} ${cls || ''}${sel}${click}" ` +
+  return `<div class="ss-card ${salt ? 'ss-salt' : 'ss-base'} ${cls || ''}${sel}${click}" data-ss-cid="${cid}" ` +
     `style="background-position:${pos}" title="${escapeHtml(card.label || '')}">` +
     (badge ? `<span class="ss-badge">${escapeHtml(badge)}</span>` : '') +
     '</div>';
 }
 function ssBack(act, cls, badge) {
   const click = act ? ` ss-clickable" data-ss-act="${escapeHtml(act)}` : '';
-  return `<div class="ss-card ss-back ${cls || ''}${click}" title="Deck">` +
+  return `<div class="ss-card ss-back ${cls || ''}${click}" data-ss-back="1" title="Deck">` +
     (badge ? `<span class="ss-badge">${escapeHtml(badge)}</span>` : '') +
     '</div>';
 }
@@ -138,7 +138,7 @@ function ssCentre(b) {
 function ssPlayer(b, p, i) {
   const me = i === (b.me || 0) && b.is_player;
   const actor = b.phase === 'play' && i === b.actor;
-  let html = `<div class="ss-player${actor ? ' ss-current' : ''}">`;
+  let html = `<div class="ss-player${actor ? ' ss-current' : ''}" data-ss-player="${i}">`;
   const targetAct = (ssCan(b, 'target' + i) ? 'target' + i : '');
   html += `<div class="ss-phead${targetAct ? ' ss-clickable ss-target-head" data-ss-act="' + targetAct : ''}">` +
     `<b>${actor ? '▶️ ' : ''}${escapeHtml(p.name)}${p.npc ? ' 🤖' : ''}` +
@@ -221,6 +221,67 @@ function ssHint(b) {
     `<span class="ss-left">Round ${b.round} · first to ${b.target}</span></p>`;
 }
 
+function ssPop(el, delay) {
+  if (!el || FX.reduced() || !el.animate) return;
+  el.animate([{opacity: 0, transform: 'scale(.55)'},
+    {opacity: 1, transform: 'scale(1.12)', offset: .6},
+    {opacity: 1, transform: 'scale(1)'}],
+    {duration: 450, delay: delay || 0,
+     easing: 'cubic-bezier(.2,1.4,.4,1)'});
+}
+function ssSeatSnap(seat, dest) {
+  if (!seat || !dest) return null;
+  const r = seat.rect, d = dest.getBoundingClientRect();
+  return {rect: {left: r.left + 6, top: r.top + 6,
+    width: d.width, height: d.height}, html: dest.outerHTML};
+}
+
+// Hand->board flights: hand -> played duo/trio, deck -> drawn
+// pair, drawn -> hand / discard pile, discard top -> hand,
+// played pair stolen across seats.  Zone diff prev vs new board
+// (own move + each NPC replay frame; never load/lobby/poll -
+// the sig guard returns on an unchanged poll).  An NPC's hand is
+// not rendered, so NPC played cards fly from their seat and an
+// NPC discard pops on the pile.  snapMem keeps source rects for
+// cards that leave the DOM a step before landing (crab/lobster
+// picks).  Pop-in where no source was ever rendered (steal).
+function ssZones(b) {
+  const z = {};
+  (b.discards || []).forEach((pile, i) => {
+    if (pile && pile.top !== null && pile.top !== undefined)
+      z[pile.top] = 'discard:' + i;
+  });
+  const priv = b.private || {};
+  (priv.drawn || []).forEach(cid => { z[cid] = 'drawn'; });
+  (b.players || []).forEach((p, i) => {
+    (p.played || []).forEach(grp =>
+      (grp || []).forEach(cid => { z[cid] = 'played:' + i; }));
+    if (p.hand) p.hand.forEach(cid => { z[cid] = 'hand:' + i; });
+  });
+  return z;
+}
+function ssFlights(b, snaps, seats, deckSnap) {
+  const prev = SS_.prevBoard;
+  if (!prev || prev.phase === 'lobby' || b.phase === 'lobby') return;
+  const before = ssZones(prev), after = ssZones(b);
+  Object.entries(after).forEach(([cid, zone]) => {
+    if (before[cid] === zone) return;
+    const seatIdx = zone.split(':')[1];
+    const dest = document.querySelector(
+      zone.startsWith('played:')
+        ? `#ssPlayers [data-ss-player="${seatIdx}"] .ss-played [data-ss-cid="${cid}"]`
+      : zone.startsWith('hand:')
+        ? `#ssPlayers [data-ss-player="${seatIdx}"] .ss-hand [data-ss-cid="${cid}"]`
+      : `#ssMain [data-ss-cid="${cid}"]`);
+    if (!dest) return;
+    let snap = snaps[cid];
+    if (!snap && zone === 'drawn') snap = deckSnap;
+    if (!snap && zone.startsWith('played:'))
+      snap = ssSeatSnap(seats[seatIdx], dest);
+    if (!FX.flyTo(dest, snap)) ssPop(dest);
+  });
+}
+
 function ssRender() {
   const b = SS_.board;
   if (!b) return;
@@ -228,6 +289,12 @@ function ssRender() {
     SS_.selected.join(',') + '|' + SS_.discardPick;
   if (sig === SS_.sig) return;
   SS_.sig = sig;
+  // Capture flight sources from the outgoing DOM.
+  Object.assign(SS_.snapMem, FX.snap('[data-ss-cid]', 'data-ss-cid'));
+  const flightSnaps = SS_.snapMem;
+  const flightSeats = FX.snap('[data-ss-player]', 'data-ss-player');
+  const deckEl = document.querySelector('#ssMain [data-ss-back]');
+  const deckSnap = deckEl ? FX.snapEl(deckEl) : null;
   const curP = b.players[b.actor] || {};
   const cur = curP.name || '';
   const h1 = document.querySelector('h1');
@@ -292,6 +359,8 @@ function ssRender() {
   else hide('ssRematch');
   show('ssHowTo'); show('ssRulebook');
   show('ssRulebookSalt'); show('ssRulebookPepper');
+  ssFlights(b, flightSnaps, flightSeats, deckSnap);
+  SS_.prevBoard = b;
 }
 
 // Hand-card selection: when the selected set exactly matches a

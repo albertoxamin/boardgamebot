@@ -8,7 +8,8 @@
 // appear under it when it has several). Lobby expansion toggles
 // are big on/off buttons on the board (Annalisa's request).
 const RA_ = {chat_id: null, init: '', board: null, timer: null,
-  pending: false, sig: '', replaying: false, sel: null, selComp: null};
+  pending: false, sig: '', replaying: false, sel: null, selComp: null,
+  prevBoard: null, snapMem: {}};
 const RA_REPLAY_MAX_MS = 9000;
 const RA_RULEBOOK_URL =
   'https://github.com/albertoxamin/boardgamebot/blob/main/assets/resarcana/rulebook.pdf';
@@ -82,7 +83,8 @@ function raCardHtml(b, cid, act, cls, badge) {
   const c = raCard(b, cid);
   return '<div class="ra-card ' + (cls || '') +
     (act ? ' ra-clickable" data-ra-act="' + escapeHtml(act) : '') +
-    '" style="' + raCardStyle(b, cid) + '" title="' +
+    '" data-ra-cid="' + cid + '" style="' + raCardStyle(b, cid) +
+    '" title="' +
     escapeHtml(c.name || '') + '">' +
     (badge ? '<span class="ra-badge">' + escapeHtml(badge) + '</span>' : '') +
     '</div>';
@@ -163,7 +165,8 @@ function raBoard(b) {
 function raPlayer(b, p, i) {
   const me = i === b.me && b.is_player !== false;
   const actor = b.phase === 'play' && i === b.actor;
-  let html = '<div class="ra-player' + (actor ? ' ra-current' : '') + '">';
+  let html = '<div class="ra-player' + (actor ? ' ra-current' : '') +
+    '" data-ra-player="' + i + '">';
   html += '<div class="ra-phead"><b>' + (actor ? '▶️ ' : '') +
     escapeHtml(p.name) + (p.npc ? ' 🤖' : '') + (me ? ' (you)' : '') +
     (i === b.first ? ' 👑' : '') + (p.passed ? ' ⏭️' : '') + '</b>' +
@@ -250,6 +253,81 @@ function raHint(b) {
   }
 }
 
+function raPop(el, delay) {
+  if (!el || FX.reduced() || !el.animate) return;
+  el.animate([{opacity: 0, transform: 'scale(.55)'},
+    {opacity: 1, transform: 'scale(1.12)', offset: .6},
+    {opacity: 1, transform: 'scale(1)'}],
+    {duration: 450, delay: delay || 0,
+     easing: 'cubic-bezier(.2,1.4,.4,1)'});
+}
+function raSeatSnap(seat, dest) {
+  if (!seat || !dest) return null;
+  const r = seat.rect, d = dest.getBoundingClientRect();
+  return {rect: {left: r.left + 6, top: r.top + 6,
+    width: d.width, height: d.height}, html: dest.outerHTML};
+}
+
+// Hand->board flights: hand -> components (play), pack -> hand
+// (draft), mage choice -> components, monument/Place/item
+// supply -> components (and a swapped-out item back to supply),
+// hand -> essence pool (discard for essences: the clone shrinks
+// into the pool, there is no discard pile on the board).
+// Zone diff prev vs new board; own move + each NPC replay frame,
+// never load/lobby/poll (sig guard).  NPC hands are hidden, so
+// an NPC's played artifact flies from their seat; a card drawn
+// from the deck pops into the hand.
+function raZones(b) {
+  const z = {};
+  (b.places_up || []).forEach(cid => { z[cid] = 'centre'; });
+  (b.monuments_up || []).forEach(cid => { z[cid] = 'centre'; });
+  (b.items_supply || []).forEach(cid => { z[cid] = 'centre'; });
+  (b.players || []).forEach((p, i) => {
+    if (p.mage) z[p.mage] = 'comp:' + i;
+    if (p.item) z[p.item] = 'comp:' + i;
+    (p.components || []).forEach(cid => { z[cid] = 'comp:' + i; });
+    (p.scrolls || []).forEach(cid => { z[cid] = 'comp:' + i; });
+    (p.pack || []).forEach(cid => { z[cid] = 'pack:' + i; });
+    (p.mage_choices || []).forEach(cid => { z[cid] = 'magepick:' + i; });
+    (p.hand || []).forEach(cid => { z[cid] = 'hand:' + i; });
+  });
+  return z;
+}
+function raFlights(b, snaps, seats) {
+  const prev = RA_.prevBoard;
+  if (!prev || prev.phase === 'lobby' || b.phase === 'lobby') return;
+  const before = raZones(prev), after = raZones(b);
+  let popDelay = 0;
+  Object.entries(after).forEach(([cid, zone]) => {
+    if (before[cid] === zone) return;
+    const seatIdx = zone.split(':')[1];
+    const dest = document.querySelector(
+      zone.startsWith('comp:')
+        ? `#raPlayers [data-ra-player="${seatIdx}"] .ra-comps [data-ra-cid="${cid}"]`
+      : zone === 'centre' ? `#raMain [data-ra-cid="${cid}"]`
+      : `#raPlayers [data-ra-player="${seatIdx}"] .ra-hand [data-ra-cid="${cid}"]`);
+    if (!dest) return;
+    let snap = snaps[cid];
+    if (!snap && zone.startsWith('comp:'))
+      snap = raSeatSnap(seats[seatIdx], dest);
+    if (!FX.flyTo(dest, snap)) raPop(dest, (popDelay += 70));
+  });
+  // Discarded for essences: in a hand before, nowhere now.
+  Object.entries(before).forEach(([cid, zone]) => {
+    if (!zone.startsWith('hand:') || cid in after) return;
+    const snap = snaps[cid];
+    const pool = document.querySelector(
+      `#raPlayers [data-ra-player="${zone.split(':')[1]}"] .ra-pool`);
+    if (!snap || !pool) return;
+    const dot = document.createElement('span');
+    dot.style.cssText =
+      'display:inline-block;width:2px;height:2px;vertical-align:middle';
+    pool.appendChild(dot);
+    if (!FX.flyTo(dot, snap)) dot.remove();
+    else setTimeout(() => dot.remove(), 700);
+  });
+}
+
 function raRender() {
   const b = RA_.board;
   if (!b) return;
@@ -257,6 +335,10 @@ function raRender() {
     RA_.sel + '|' + RA_.selComp;
   if (sig === RA_.sig) return;
   RA_.sig = sig;
+  // Capture flight sources from the outgoing DOM.
+  Object.assign(RA_.snapMem, FX.snap('[data-ra-cid]', 'data-ra-cid'));
+  const flightSnaps = RA_.snapMem;
+  const flightSeats = FX.snap('[data-ra-player]', 'data-ra-player');
   const curP = b.players[b.actor] || {};
   const cur = curP.name || '';
   const h1 = document.querySelector('h1');
@@ -320,6 +402,8 @@ function raRender() {
   if (b.phase === 'game_end' && !RA_.replaying) show('raRematch');
   else hide('raRematch');
   show('raRulebook'); show('raRulebookLux'); show('raRulebookPea');
+  raFlights(b, flightSnaps, flightSeats);
+  RA_.prevBoard = b;
 }
 
 async function raMove(action, extra) {

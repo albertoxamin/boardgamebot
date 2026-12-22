@@ -1,4 +1,4 @@
-const ATG = {user_id: 0, chat_id: null, board: null, timer: null, init: '', mode: null, msgs: [], webVer: null, newVer: false, verAt: 0, replaying: false};
+const ATG = {user_id: 0, chat_id: null, board: null, timer: null, init: '', mode: null, msgs: [], webVer: null, newVer: false, verAt: 0, replaying: false, prevBoard: null, snapMem: {}};
 // NPC replay ticks: an Altay NPC turn is ~9 moves (median 10 frames),
 // so flat 700ms ticks would run ~7s. Cap the whole replay at this
 // budget instead - the shared stepper shrinks the per-frame tick to
@@ -142,7 +142,13 @@ function alCard(card, clickable, attrs) {
   const y = Number((card.sprite || [0, 0])[1]) * 100 / (sea ? 18 : 14);
   const cls = 'atcard' + (clickable ? ' atclick' : '');
   const extra = attrs || '';
-  return '<div class="' + cls + '" style="background-position:' + x + '% ' + y +
+  // Art inline (not just the #altay-scoped CSS) so an FX.flyTo
+  // clone appended to <body> still shows the card face.
+  const art = sea
+    ? 'background-image:url(/assets/altay/images/altay-seafarers-actions.webp);background-size:1100% 1900%;'
+    : 'background-image:url(/assets/altay/images/altay-actions.webp);background-size:1000% 1500%;';
+  return '<div class="' + cls + '" style="width:62px;height:87px;' + art +
+    'background-position:' + x + '% ' + y +
     '%" title="' + escapeHtml(card.name + ' — ' + (card.text || '')) + '" ' + extra + '></div>';
 }
 // Card + a caption with its name and effect text: title tooltips never
@@ -154,8 +160,13 @@ function alCardCell(card, clickable, attrs, who) {
   // FB-0022: the tap target is the whole card incl. its caption — the
   // data-* attribute used to sit on the card image only, so tapping the
   // name/effect text under it did nothing.
-  return '<div class="atcardwrap" ' + (attrs || '') + '>' + alCard(card, clickable) +
-    '<div class="atcap">' + cap + '</div></div>';
+  return '<div class="atcardwrap" data-al-cid="' + escapeHtml(card.id) +
+    '" style="width:74px;display:flex;flex-direction:column;' +
+    'align-items:center;gap:2px" ' + (attrs || '') + '>' +
+    alCard(card, clickable) +
+    '<div class="atcap" style="font-size:10px;line-height:1.25;' +
+    'text-align:center;color:#cbd5e1;word-break:break-word">' +
+    cap + '</div></div>';
 }
 function alAch(ach, index) {
   const sea = !!(ATG.board && ATG.board.seafarers);
@@ -197,7 +208,7 @@ function alRegion(region, g) {
     // across its neighbours and every chip showed two half-tokens mashed
     // together. The number is printed on the shield, so no text on top.
     const col = Math.min(2, Math.max(0, region.marker.value - 1));
-    html += '<span class="atmarkerchip" style="background-position:' + (col * 100 / 2) +
+    html += '<span class="atmarkerchip" data-al-marker="1" style="background-position:' + (col * 100 / 2) +
       '% 0"></span>';
   }
   if (region.vp) html += '<span class="atvp" style="top:-9px;left:70%">★' + region.vp + '</span>';
@@ -206,7 +217,12 @@ function alRegion(region, g) {
     // altay-tokens.webp (via alFactionStyle), not a plain coloured
     // square — the icon is what identifies the settlement on the map.
     html += '<span class="atsettles">' + region.settlements.map(s =>
-      '<span class="atsettle" style="' + alFactionStyle(s.faction) + '"></span>').join('') + '</span>';
+      '<span class="atsettle" data-al-settle="' + s.owner +
+      // Art inline so the FX.flyTo clone shows the token too.
+      '" style="display:inline-block;width:20px;height:26px;' +
+      'background-image:url(/assets/altay/images/altay-tokens.webp);' +
+      'background-size:400% 100%;' + alFactionStyle(s.faction) +
+      '"></span>').join('') + '</span>';
   }
   return html + '</div>';
 }
@@ -249,9 +265,146 @@ function alWhy(mode) {
   }
   return '';
 }
+function alPop(el, delay) {
+  if (!el || FX.reduced() || !el.animate) return;
+  el.animate([{opacity: 0, transform: 'scale(.55)'},
+    {opacity: 1, transform: 'scale(1.12)', offset: .6},
+    {opacity: 1, transform: 'scale(1)'}],
+    {duration: 450, delay: delay || 0,
+     easing: 'cubic-bezier(.2,1.4,.4,1)'});
+}
+function alSeatSnap(seat, dest) {
+  if (!seat || !dest) return null;
+  const r = seat.rect, d = dest.getBoundingClientRect();
+  return {rect: {left: r.left + 6, top: r.top + 6,
+    width: d.width, height: d.height}, html: dest.outerHTML};
+}
+
+// Hand->board flights: hand -> played-this-turn row, played
+// row -> inventory/discard at end of turn, market -> discard
+// when bought, reserve -> region when a settlement is built
+// (or captured).  New hand cards (draw), refilled market cards,
+// conquest markers and completed achievements pop in.
+// Count diff prev vs new board (card ids repeat across copies);
+// own move + each NPC replay frame, never load/lobby/poll (an
+// unchanged poll diffs to nothing).  An NPC's hand is not
+// rendered, so NPC played cards fly from their seat.
+function alIdCounts(cards) {
+  const m = {};
+  (cards || []).forEach(c => { if (c) m[c.id] = (m[c.id] || 0) + 1; });
+  return m;
+}
+function alFlyAway(snap, target, delay) {
+  if (!snap || !target) return;
+  const go = () => {
+    const dot = document.createElement('span');
+    dot.style.cssText =
+      'display:inline-block;width:2px;height:2px;vertical-align:middle';
+    target.appendChild(dot);
+    if (!FX.flyTo(dot, snap)) dot.remove();
+    else setTimeout(() => dot.remove(), 700);
+  };
+  if (delay) setTimeout(go, delay); else go();
+}
+function alFlights(g, snaps, seats) {
+  const prev = ATG.prevBoard;
+  if (!prev || prev.phase === 'lobby' || g.phase === 'lobby') return;
+  const inv = document.getElementById('ayInv');
+  // Played row is rendered in player order; index into it.
+  const playedEls = document.querySelectorAll('#ayInv [data-al-cid]');
+  const flat = [];
+  (g.players || []).forEach((p, i) =>
+    (p.played || []).forEach(c => flat.push([i, c])));
+  const prevPlayed = (prev.players || []).map(p => alIdCounts(p.played));
+  const seen = {};
+  flat.forEach(([i, c], idx) => {
+    const k = i + ':' + c.id;
+    seen[k] = (seen[k] || 0) + 1;
+    if (seen[k] <= ((prevPlayed[i] || {})[c.id] || 0)) return;
+    const dest = playedEls[idx];
+    if (!dest) return;
+    let snap = i === g.me ? snaps['hand:' + c.id] : null;
+    if (!snap) snap = alSeatSnap(seats[i], dest);
+    if (!FX.flyTo(dest, snap)) alPop(dest);
+  });
+  (prev.players || []).forEach((q, i) => {
+    const now = alIdCounts(((g.players || [])[i] || {}).played);
+    Object.keys(prevPlayed[i]).forEach(id => {
+      for (let n = now[id] || 0; n < prevPlayed[i][id]; n++)
+        alFlyAway(snaps['played:' + id], inv, n * 90);
+    });
+    // Bought from the market: flies to the discard/inventory.
+    const oldBought = new Set(q.bought || []);
+    (((g.players || [])[i] || {}).bought || [])
+      .filter(id => !oldBought.has(id))
+      .forEach(id => alFlyAway(snaps['market:' + id], inv));
+  });
+  // Drawn into my hand / refilled market: pop in, staggered.
+  const me = g.players[g.me] || {}, prevMe = prev.players[prev.me] || {};
+  const handBefore = alIdCounts(prevMe.hand);
+  const handSeen = {};
+  let delay = 0;
+  document.querySelectorAll('#ayHand [data-al-cid]').forEach(el => {
+    const id = el.getAttribute('data-al-cid');
+    handSeen[id] = (handSeen[id] || 0) + 1;
+    if (handSeen[id] > (handBefore[id] || 0))
+      alPop(el, (delay += 70));
+  });
+  const marketBefore = new Set((prev.market || []).map(c => c && c.id));
+  (g.market || []).forEach(c => {
+    if (!c || marketBefore.has(c.id)) return;
+    const dest = document.querySelector(
+      `#ayMarket [data-al-cid="${c.id}"]`);
+    if (dest) alPop(dest);
+  });
+  // Settlements built/captured and conquest markers.
+  (g.regions || []).forEach((r, ri) => {
+    const q = (prev.regions || [])[ri] || {};
+    const countBy = list => {
+      const m = {};
+      (list || []).forEach(s => { m[s.owner] = (m[s.owner] || 0) + 1; });
+      return m;
+    };
+    const was = countBy(q.settlements), now = countBy(r.settlements);
+    const regionEl = document.querySelector(
+      `#ayBoard [data-region="${r.id}"]`);
+    if (!regionEl) return;
+    Object.keys(now).forEach(owner => {
+      if (now[owner] <= (was[owner] || 0)) return;
+      const els = regionEl.querySelectorAll(
+        `[data-al-settle="${owner}"]`);
+      const dest = els[els.length - 1];
+      if (dest && !FX.flyTo(dest, alSeatSnap(seats[owner], dest)))
+        alPop(dest);
+    });
+    if (r.marker && (!q.marker || q.marker.value !== r.marker.value)) {
+      const chip = regionEl.querySelector('[data-al-marker]');
+      if (chip) alPop(chip);
+    }
+  });
+  // Achievement completed by the viewer pops.
+  (g.achievements || []).forEach((a, ai) => {
+    const q = (prev.achievements || [])[ai] || {};
+    const idx = g.me === null || g.me === undefined ? 0 : g.me;
+    if (!(a.done || [])[idx] || (q.done || [])[idx]) return;
+    const dest = document.querySelector(`#ayAch [data-ach="${a.id}"]`);
+    if (dest) alPop(dest);
+  });
+}
+
 function alRender() {
   const g = ATG.board;
   if (!g) return;
+  // Capture flight sources before the containers are cleared.
+  const scoped = (sel, prefix) => Object.fromEntries(
+    Object.entries(FX.snap(sel, 'data-al-cid'))
+      .map(([k, v]) => [prefix + k, v]));
+  Object.assign(ATG.snapMem,
+    scoped('#ayHand [data-al-cid]', 'hand:'),
+    scoped('#ayMarket [data-al-cid]', 'market:'),
+    scoped('#ayInv [data-al-cid]', 'played:'));
+  const flightSnaps = ATG.snapMem;
+  const flightSeats = FX.snap('[data-al-player]', 'data-al-player');
   const turn = document.getElementById('ayTurn');
   const players = document.getElementById('ayPlayers');
   const board = document.getElementById('ayBoard');
@@ -289,7 +442,8 @@ function alRender() {
   }
   if (ATG.newVer) turn.innerHTML += ' · 🔄 <b>New version — reopen the Mini App</b>';
   players.innerHTML = g.players.map((p, i) => '<div class="atplayer' +
-    (i === g.current && g.phase !== 'lobby' ? ' atcurrent' : '') + '">' +
+    (i === g.current && g.phase !== 'lobby' ? ' atcurrent' : '') +
+    '" data-al-player="' + i + '">' +
     '<span class="atfaction" style="' + alFactionStyle(p.faction) + '"></span>' +
     '<b>' + escapeHtml(p.name) + '</b> · ' + escapeHtml(p.faction_name) + ' · ' + p.score + ' VP<br>' +
     '<span class="atres">' + alResources(p) + '</span> · 🃏 ' + p.hand_count +
@@ -311,6 +465,7 @@ function alRender() {
     start.classList.remove('hidden');
     howto.classList.remove('hidden');
     howtoSea.classList.remove('hidden');
+    ATG.prevBoard = g;
     return;
   }
   if (g.phase === 'over' && !ATG.replaying) rematch.classList.remove('hidden');
@@ -490,6 +645,8 @@ function alRender() {
     if (!canAct) return;
     alMove('develop', {achievement: el.dataset.ach});
   }));
+  alFlights(g, flightSnaps, flightSeats);
+  ATG.prevBoard = g;
 }
 document.getElementById('ayJoin').addEventListener('click', () => alMove('join'));
 document.getElementById('ayNpc').addEventListener('click', () => alMove('npc'));

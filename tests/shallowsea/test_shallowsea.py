@@ -339,5 +339,35 @@ class NpcTests(unittest.TestCase):
                          "Cryptic Coloration")
 
 
+class MiniAppLoadTests(unittest.TestCase):
+    def test_broken_saved_game_does_not_blank_mygames(self):
+        # FB-0352: one corrupt saved game must not break the
+        # mygames list (and blank the Mini App) for the others.
+        import bot as BOT
+        good = SH.new_game(-100, 42, "Ada")
+        broken = {"chat_id": -200, "players": [{"user_id": 42}]}
+        state = {"shallowsea": {"-200": broken, "-100": good}}
+        games = BOT.shallowsea_mygames(state, 42)
+        self.assertEqual([g["chat_id"] for g in games], [-100])
+
+    def test_loader_unhides_own_panel_and_never_blanks(self):
+        # FB-0352: a stale cached flip7.js router has no
+        # shallowsea branch, so shallowsea.js must unhide its
+        # own panel; load failures show a retry message.
+        import os
+        root = os.path.join(os.path.dirname(__file__), "..", "..")
+        js = open(os.path.join(
+            root, "assets", "shallowsea", "scripts",
+            "shallowsea.js")).read()
+        self.assertIn(
+            "getElementById('shallowsea').classList.remove('hidden')",
+            js)
+        self.assertIn("shLoadError", js)
+        html = open(os.path.join(
+            root, "assets", "shared", "flip7.html")).read()
+        self.assertIn("flip7.js?v=50", html)
+        self.assertIn("shallowsea.js?v=2", html)
+
+
 if __name__ == "__main__":
     unittest.main()

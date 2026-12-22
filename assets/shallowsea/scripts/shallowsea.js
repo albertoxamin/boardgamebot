@@ -321,7 +321,8 @@ function shRender() {
     + JSON.stringify([SH_.selTile, SH_.selFish, SH_.selBubble,
       SH_.selComplete, SH_.rot, SH_.lion]);
   if (sig === SH_.sig) return;
-  SH_.sig = sig;
+  // FB-0352: only remember the sig once rendering succeeded, so a
+  // failed render can retry instead of staying blank.
   const curP = b.players[b.actor] || {};
   const cur = curP.name || '';
   const npcName = curP.npc ? cur : 'NPC';
@@ -426,6 +427,7 @@ function shRender() {
   else hide('shEnd');
   show('shHowTo');
   show('shRulebook');
+  SH_.sig = sig;
 }
 
 function shLionSuffix(cost) {
@@ -467,13 +469,24 @@ async function shRefresh() {
     '&init_data=' + encodeURIComponent(SH_.init);
   let r;
   try { r = await shApi('/api/shallowsea/game' + q); }
-  catch (e) { shSchedule(); return; }
-  if (r.game) { SH_.board = r.game; shRender(); }
-  else shSchedule();
+  catch (e) { shLoadError(); return; }
+  if (r.game) {
+    SH_.board = r.game;
+    try { shRender(); } catch (e) { shLoadError(); }
+  } else shLoadError();
 }
 function shSchedule() {
   if (SH_.retry) clearTimeout(SH_.retry);
   SH_.retry = setTimeout(shLoad, 5000);
+}
+// FB-0352: never leave a blank panel. Any load failure shows a
+// message and retries, instead of an empty Mini App.
+function shLoadError() {
+  if (!SH_.board) {
+    document.getElementById('shTurn').textContent =
+      '🐠 Shallow Sea — ⏳ caricamento… riprovo tra pochi secondi.';
+  }
+  shSchedule();
 }
 async function shSelect(chat_id) {
   if (!chat_id) return;
@@ -484,44 +497,64 @@ async function shSelect(chat_id) {
 }
 async function shLoad() {
   const tg = tgInit();
-  if (!tg.id) {
-    document.getElementById('shTurn').textContent =
-      'Open as Telegram Mini App via the bot link.';
-    return;
-  }
   const route = String(tg.start ||
     new URLSearchParams(location.search).get('app') || '');
   if (!route.startsWith('shallowsea') &&
       document.getElementById('shallowsea').classList
         .contains('hidden'))
     return;
+  // FB-0352: show our own panel even if a stale cached flip7.js
+  // (router without the shallowsea branch) is what loaded -- that
+  // left the panel hidden and the Mini App looking empty.
+  document.getElementById('shallowsea').classList.remove('hidden');
+  const synced = document.getElementById('synced');
+  if (synced) synced.classList.add('hidden');
+  document.body.classList.remove('f7-skeuo');
+  try { guideKey = 'shallowsea'; } catch (e) {}
+  const rb = document.getElementById('rulebookBtn');
+  if (rb) rb.href = SH_RULEBOOK_URL;
+  if (!tg.id) {
+    document.getElementById('shTurn').textContent =
+      'Open as Telegram Mini App via the bot link.';
+    return;
+  }
   SH_.init = tg.init;
+  if (!SH_.board) {
+    document.getElementById('shTurn').textContent =
+      '🐠 Shallow Sea — ⏳ caricamento…';
+  }
   const qp = new URLSearchParams(location.search);
   const pref = shChatId(tg.start) || shChatId(qp.get('app')) ||
     parseInt(qp.get('chat_id'), 10) || shChatId(tg.chat_instance);
-  let r;
+  // FB-0352: a failed mygames call must not blank the panel --
+  // fall through to the direct game/create lookup for this chat.
+  let mine = [];
   try {
-    r = await shApi('/api/shallowsea/mygames?init_data=' +
+    const r = await shApi('/api/shallowsea/mygames?init_data=' +
       encodeURIComponent(tg.init));
-  } catch (e) { shSchedule(); return; }
-  const mine = r.games || [];
+    mine = r.games || [];
+  } catch (e) { mine = []; }
   const pick = mine.find(g => g.chat_id === pref) ||
     mine.find(g => g.phase !== 'game_end') || mine[0];
-  if (pick) await shSelect(pick.chat_id || pref);
-  else if (pref) {
-    const spec = await shApi('/api/shallowsea/game?chat_id=' +
-      encodeURIComponent(pref) + '&init_data=' +
-      encodeURIComponent(tg.init));
-    if (spec.ok) await shSelect(pref);
-    else {
-      const cr = await shApi('/api/shallowsea/create', {method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({init_data: tg.init, chat_id: pref})});
-      if (cr.game) await shSelect(cr.game.chat_id || pref);
-      else shLog('⛔ ' + (cr.error || 'create failed'));
-    }
-  } else document.getElementById('shTurn').textContent =
-    'Send /shallowsea in a chat to start.';
+  try {
+    if (pick) await shSelect(pick.chat_id || pref);
+    else if (pref) {
+      const spec = await shApi('/api/shallowsea/game?chat_id=' +
+        encodeURIComponent(pref) + '&init_data=' +
+        encodeURIComponent(tg.init));
+      if (spec.ok) await shSelect(pref);
+      else {
+        const cr = await shApi('/api/shallowsea/create',
+          {method: 'POST',
+           headers: {'Content-Type': 'application/json'},
+           body: JSON.stringify({init_data: tg.init,
+             chat_id: pref})});
+        if (cr.game) await shSelect(cr.game.chat_id || pref);
+        else shLoadError();
+      }
+    } else document.getElementById('shTurn').textContent =
+      'Send /shallowsea in a chat to start.';
+  } catch (e) { shLoadError(); }
 }
 function shOpen(url) {
   try {

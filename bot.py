@@ -70,7 +70,7 @@ STATE_FILE = os.environ.get("FLIP7_STATE") or os.path.join(
 #                     -> legacy Telegram HTML5 Game; currently unused (no
 #                     /play command sends a game message)
 WEB_URL = os.environ.get("FLIP7_WEB_URL", "")
-WEB_VER = 202
+WEB_VER = 203
 GAME_URL = os.environ.get("FLIP7_GAME_URL", "")
 GAME_SHORT_NAME = os.environ.get("FLIP7_GAME_SHORT_NAME", "")
 # Mini App assets: per-game scripts in assets/<game>/scripts/, per-game
@@ -13183,6 +13183,19 @@ def shallowsea_board_json(g, viewer_id=None):
     return _shallowsea_board_json(g, viewer_id)
 
 
+def shallowsea_mygames(state, uid):
+    # FB-0352: one broken saved game must not break mygames (and
+    # blank the Mini App) for every other Shallow Sea game.
+    games = []
+    for g in state.get("shallowsea", {}).values():
+        try:
+            if any(p["user_id"] == uid for p in g["players"]):
+                games.append(shallowsea_board_json(g, uid))
+        except Exception:
+            continue
+    return games
+
+
 def _shallowsea_board_json(g, viewer_id=None):
     """Pure board snapshot, no NPC unstick (replay frames)."""
     me = next((i for i, p in enumerate(g["players"])
@@ -18142,8 +18155,7 @@ def start_web_server(state):
                 if uid is None:
                     return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
                 with STATE_LOCK:
-                    games = [shallowsea_board_json(g, uid) for g in state.get("shallowsea", {}).values()
-                             if any(p["user_id"] == uid for p in g["players"])]
+                    games = shallowsea_mygames(state, uid)
                 return self._send(200, {"ok": True, "games": games})
             if u.path == "/api/shallowsea/game":
                 q = urllib.parse.parse_qs(u.query)

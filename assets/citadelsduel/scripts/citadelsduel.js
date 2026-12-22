@@ -7,7 +7,8 @@
 // gold/discount (<=5) plus lobby/guide controls.
 const CD_ = {chat_id: null, init: '', board: null, timer: null,
   pending: false, retry: null, sig: '', replaying: false,
-  srcSel: null, charSel: [], discount: false};
+  srcSel: null, charSel: [], discount: false,
+  prevBoard: null, snapMem: {}};
 const CD_REPLAY_MAX_MS = 9000;
 const CD_HOW_TO_PLAY_URL =
   'https://www.youtube.com/watch?v=mHgnjtbtsnE';
@@ -60,14 +61,14 @@ function cdMeta(b, did) {
   return (b.districts || {})[String(did)] || {};
 }
 // One district tile; owner 0=white side, 1=black side.
-function cdTile(b, did, owner, act, cls, badge) {
+function cdTile(b, did, owner, act, cls, badge, tag) {
   const m = cdMeta(b, did);
   const cell = m.cell || [0, 0];
   const pos = [cell[0], cell[1] + (owner === 1 ? 4 : 0)];
   return `<div class="cd-tile ${cls || ''}` +
     (act ? ' cd-clickable" data-cd-act="' + escapeHtml(act)
          : '') +
-    `" style="${cdSprite(CD_SHEETS.districts, pos, 8, 8)}" ` +
+    `" ${tag || ''} style="${cdSprite(CD_SHEETS.districts, pos, 8, 8)}" ` +
     `title="${escapeHtml(m.name || '')} · ${m.cost}🪙` +
     `${m.text ? ' · ' + escapeHtml(m.text) : ''}">` +
     (badge ? `<span class="cd-badge">${badge}</span>` : '') +
@@ -123,9 +124,11 @@ function cdCity(b) {
         let badge = cell.gold ? '🪙' + cell.gold : '';
         html += '<div class="cd-cell">' +
           cdTile(b, cell.id, cell.owner, act,
-                 act ? 'cd-target' : '', badge) +
+                 act ? 'cd-target' : '', badge,
+                 'data-cd-city="' + key + '"') +
           (b.guard === key
-            ? `<span class="cd-guard" style="background-` +
+            ? `<span class="cd-guard" data-cd-cid="guard" ` +
+              `style="background-` +
               `image:url(${CD_SHEETS.guard})" ` +
               'title="King\'s Guard"></span>' : '') +
           '</div>';
@@ -160,7 +163,8 @@ function cdRow(b) {
       buildable ? 'src:' + src : '',
       'cd-sz-row' + (buildable ? ' cd-target' : '') +
       (CD_.srcSel === src ? ' cd-selected' : ''),
-      '×' + stack.count);
+      '×' + stack.count,
+      'data-cd-cid="row:' + stack.top + '" data-cd-rowtile="' + i + '"');
   });
   html += '</div>';
   const me = (b.players || [])[b.me] || {};
@@ -183,7 +187,9 @@ function cdRow(b) {
         cls += ' cd-target' +
           (CD_.srcSel === src ? ' cd-selected' : '');
       }
-      html += cdTile(b, did, b.me === 1 ? 1 : 0, act, cls);
+      html += cdTile(b, did, b.me === 1 ? 1 : 0, act, cls, '',
+        'data-cd-cid="uniq:' + did + '" data-cd-zone="' +
+        (draw ? 'unique_draw' : 'unique') + '"');
     });
     html += '</div>';
   }
@@ -227,7 +233,8 @@ function cdPlayers(b) {
     .map((p, i) => {
       const turn = b.actor === i &&
         !['lobby', 'game_end'].includes(b.phase);
-      return `<span class="cd-pill${turn ? ' cd-turn' : ''}">` +
+      return `<span class="cd-pill${turn ? ' cd-turn' : ''}"` +
+        ` data-cd-player="${i}">` +
         `${i === 0 ? '⚪' : '⚫'} ${turn ? '▶️ ' : ''}` +
         `${escapeHtml(p.name)}${p.npc ? ' 🤖' : ''}` +
         `${i === b.me && b.is_player ? ' (you)' : ''} ` +
@@ -270,6 +277,67 @@ function cdHint(b) {
   if (kind === 'wish') return '🌠 Pay 1🪙 to build again?';
   return '';
 }
+// Hand->board flights: district row / Unique -> new city cell
+// (build), row -> Unique (take), King's Guard -> its new cell.
+// Diff prev vs new board; an NPC building from their hidden
+// Unique flies from their seat pill.  Row refills and gold
+// changes pop in place.  Character draft keep/discard has no
+// rendered destination, so it does not animate.  Never on
+// load/lobby (prevBoard null / lobby) or an unchanged poll
+// (sig guard in cdRender).
+function cdFlights(b, snaps, seats) {
+  const prev = CD_.prevBoard;
+  if (!prev || prev.phase === 'lobby' || b.phase === 'lobby') return;
+  const prevCity = prev.city || {}, city = b.city || {};
+  const prevMe = (prev.players || [])[prev.me] || {};
+  const me = (b.players || [])[b.me] || {};
+  const prevRowTops = (prev.row || []).map(s => s.top);
+  Object.entries(city).forEach(([key, cell]) => {
+    const dest = document.querySelector(
+      '[data-cd-city="' + key + '"]');
+    if (!dest) return;
+    if (!(key in prevCity)) {
+      let snap = null;
+      if ((prevMe.unique || []).includes(cell.id) &&
+          !(me.unique || []).includes(cell.id))
+        snap = snaps['uniq:' + cell.id] || null;
+      if (!snap && prevRowTops.includes(cell.id))
+        snap = snaps['row:' + cell.id] || null;
+      if (!snap && cell.owner !== b.me && seats[cell.owner])
+        snap = {rect: seats[cell.owner].rect, html: dest.outerHTML};
+      if (!FX.flyTo(dest, snap)) dest.classList.add('cd-pop');
+    } else if ((prevCity[key].gold || 0) !== (cell.gold || 0)) {
+      dest.classList.add('cd-pop');
+    }
+  });
+  (me.unique || []).forEach(did => {
+    if ((prevMe.unique || []).includes(did)) return;
+    const dest = document.querySelector(
+      '[data-cd-zone="unique"][data-cd-cid="uniq:' + did + '"]');
+    if (!dest) return;
+    let snap = null;
+    if ((prevMe.unique_draw || []).includes(did))
+      snap = snaps['uniq:' + did] || null;
+    else if (prevRowTops.includes(did))
+      snap = snaps['row:' + did] || null;
+    if (!FX.flyTo(dest, snap)) dest.classList.add('cd-pop');
+  });
+  (b.row || []).forEach((stack, i) => {
+    const was = (prev.row || [])[i] || {};
+    if (was.top && stack.top && was.top !== stack.top &&
+        stack.count < was.count) {
+      const el = document.querySelector(
+        '[data-cd-rowtile="' + i + '"]');
+      if (el) el.classList.add('cd-pop');
+    }
+  });
+  if (b.guard && prev.guard !== b.guard) {
+    const dest = document.querySelector('[data-cd-cid="guard"]');
+    if (dest && !FX.flyTo(dest, prev.guard ? snaps.guard : null))
+      dest.classList.add('cd-pop');
+  }
+}
+
 function cdRender() {
   const b = CD_.board;
   if (!b) return;
@@ -278,6 +346,10 @@ function cdRender() {
     CD_.discount;
   if (sig === CD_.sig) return;
   CD_.sig = sig;
+  // Capture flight sources from the outgoing DOM.
+  Object.assign(CD_.snapMem, FX.snap('[data-cd-cid]', 'data-cd-cid'));
+  const flightSnaps = CD_.snapMem;
+  const flightSeats = FX.snap('[data-cd-player]', 'data-cd-player');
   const curP = (b.players || [])[b.actor] || {};
   const cur = curP.name || '';
   const h1 = document.querySelector('h1');
@@ -371,6 +443,8 @@ function cdRender() {
   else hide('cdRematch');
   show('cdHowTo');
   show('cdRulebook');
+  cdFlights(b, flightSnaps, flightSeats);
+  CD_.prevBoard = b;
 }
 async function cdMove(action, extra) {
   if (CD_.pending || CD_.replaying) return;

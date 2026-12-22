@@ -8,7 +8,7 @@
 // flip/sickle/pass chips (<=5) plus lobby/guide controls.
 const CA_ = {chat_id: null, init: '', board: null, timer: null,
   pending: false, retry: null, sig: '', replaying: false,
-  saltSel: null};
+  saltSel: null, prevBoard: null, snapMem: {}};
 const CA_REPLAY_MAX_MS = 9000;
 // FB-0320: tutorial Annalisa linked for the 🎥 How to play button.
 const CA_HOW_TO_PLAY_URL = 'https://www.youtube.com/watch?v=RmPbgdqa9yA';
@@ -81,13 +81,13 @@ function caCardMeta(b, cid) {
 // One card face, mirroring BGA's makeCard: rune cost icons on
 // top, ingredient reminder bottom-left (twice for a double),
 // points bottom-right.
-function caCard(b, cid, act, cls) {
+function caCard(b, cid, act, cls, tag) {
   const m = caCardMeta(b, cid);
   const cell = CA_CARD_CELL[m.ingredient] || [0, 0];
   const sheet = m.side === 'starter' ? CA_SHEETS.cards : CA_SHEETS.buy;
   let html = `<div class="ca-card ${cls || ''}` +
     (act ? ' ca-clickable" data-ca-act="' + escapeHtml(act) : '') +
-    `" style="${caSprite(sheet, cell, 6, 2)}" ` +
+    `" ${tag || ''} style="${caSprite(sheet, cell, 6, 2)}" ` +
     `title="${escapeHtml(m.label || 'Card')}">`;
   if ((m.cost || []).length)
     html += '<div class="ca-cost">' +
@@ -109,9 +109,9 @@ function caCard(b, cid, act, cls) {
   if (pts) html += `<div class="ca-points">${pts}</div>`;
   return html + '</div>';
 }
-function caBack(side, count, cls) {
+function caBack(side, count, cls, tag) {
   const cell = CA_CARD_CELL[side] || [0, 0];
-  return `<div class="ca-card ${cls || ''}" ` +
+  return `<div class="ca-card ${cls || ''}" ${tag || ''} ` +
     `style="${caSprite(CA_SHEETS.cards, cell, 6, 2)}" ` +
     `title="${side} deck">` +
     `<span class="ca-badge">${count}</span></div>`;
@@ -129,7 +129,8 @@ function caMarket(b) {
   let html = '<div class="ca-market">';
   ['day', 'night'].forEach(side => {
     html += '<div class="ca-row">' +
-      caBack(side, (b.deck_counts || {})[side] || 0, 'ca-sz-market');
+      caBack(side, (b.deck_counts || {})[side] || 0, 'ca-sz-market',
+        'data-ca-deck="' + side + '"');
     (b.market[side] || []).forEach(cid => {
       if (cid === null || cid === undefined) {
         html += '<div class="ca-card ca-sz-market ca-empty"></div>';
@@ -138,7 +139,8 @@ function caMarket(b) {
       const id = 'take_' + cid;
       const act = caCan(b, id) ? id : '';
       html += caCard(b, cid, act,
-        'ca-sz-market' + (act ? ' ca-target' : ''));
+        'ca-sz-market' + (act ? ' ca-target' : ''),
+        'data-ca-cid="' + cid + '" data-ca-zone="market"');
     });
     html += '</div>';
   });
@@ -182,7 +184,9 @@ function caTableau(b, p, i) {
       (act ? ` data-ca-act="${act}" title="Salt lands here"` : '') +
       '>' + entries.map((e, k) =>
         caCard(b, e.card, '',
-          'ca-sz-tableau' + (k ? ' ca-stacked' : ''))).join('') +
+          'ca-sz-tableau' + (k ? ' ca-stacked' : ''),
+          'data-ca-cid="' + e.card + '" data-ca-zone="tableau"')
+        ).join('') +
       `<div class="ca-colcount">${caIcon(ing, 'ca-icon-pt')}` +
       `×${(p.counts || {})[ing] || 0}` +
       ((p.score_by || {})[ing]
@@ -212,7 +216,8 @@ function caHand(b, p) {
       }
     }
     if (act) cls += ' ca-target';
-    html += caCard(b, cid, act, cls);
+    html += caCard(b, cid, act, cls,
+      'data-ca-cid="' + cid + '" data-ca-zone="hand"');
   });
   // Other players' hands are card backs.
   if (!(p.hand || []).length && p.hand_count)
@@ -224,7 +229,8 @@ function caPlayer(b, p, i) {
   const me = i === b.me && b.is_player !== false;
   const actor = b.phase === 'play' && i === b.actor;
   const boardCell = [[0, 0], [1, 0], [0, 1], [1, 1]][i % 4];
-  let html = `<div class="ca-player${actor ? ' ca-current' : ''}">`;
+  let html = `<div class="ca-player${actor ? ' ca-current' : ''}"` +
+    ` data-ca-player="${i}">`;
   html += '<div class="ca-phead">' +
     `<span class="ca-boardart" style="` +
     `${caSprite(CA_SHEETS.boards, boardCell, 2, 2)}"></span>` +
@@ -241,7 +247,7 @@ function caPlayer(b, p, i) {
     '</div>';
   if (b.phase === 'lobby') return html + '</div>';
   // Rune board: six spaces, padlocks on the locked ones.
-  html += '<div class="ca-runes">';
+  html += '<div class="ca-runes" data-ca-runes="' + i + '">';
   (p.runes || []).forEach((r, s) => {
     if (s >= 6 - (p.padlocks || 0))
       html += `<span class="ca-slot" title="Padlocked">` +
@@ -268,6 +274,56 @@ function caHint(b) {
     'runes to take runes.';
 }
 
+// Hand->board flights: market -> hand (take), hand -> tableau
+// column (play, Salt included), deck -> market (refill).
+// Zone diff prev vs new board; other hands are backs, so NPC
+// plays fly from their seat (an NPC take shows as the refill).
+// Discards leave to an unrendered pile, so they just vanish.
+// Rune gains pop the rune board.  Never on load/lobby
+// (prevBoard null / lobby) or an unchanged poll (sig guard).
+function caZones(b) {
+  const z = {};
+  ['day', 'night'].forEach(side =>
+    ((b.market || {})[side] || []).forEach(cid => {
+      if (cid !== null && cid !== undefined) z[cid] = 'market:' + side;
+    }));
+  (b.players || []).forEach((p, i) => {
+    (p.hand || []).forEach(cid => { z[cid] = 'hand:' + i; });
+    (p.tableau || []).forEach(e => { z[e.card] = 'tableau:' + i; });
+  });
+  return z;
+}
+function caFlights(b, snaps, seats, decks) {
+  const prev = CA_.prevBoard;
+  if (!prev || prev.phase === 'lobby' || b.phase === 'lobby') return;
+  const before = caZones(prev), after = caZones(b);
+  Object.entries(after).forEach(([cid, zone]) => {
+    const was = before[cid];
+    if (was === zone) return;
+    const kind = zone.split(':')[0];
+    if (kind === 'hand' && !(was || '').startsWith('market')) return;
+    const dest = document.querySelector(
+      '[data-ca-zone="' + kind + '"][data-ca-cid="' + cid + '"]');
+    if (!dest) return;
+    let snap = was !== undefined ? snaps[cid] : null;
+    if (kind === 'market' && was === undefined)
+      snap = decks[zone.split(':')[1]] || null;
+    if (!snap && kind === 'tableau') {
+      const seat = seats[zone.split(':')[1]];
+      if (seat) snap = {rect: seat.rect, html: dest.outerHTML};
+    }
+    if (!FX.flyTo(dest, snap)) dest.classList.add('ca-pop');
+  });
+  (b.players || []).forEach((p, i) => {
+    const pp = (prev.players || [])[i] || {};
+    const filled = q => (q.runes || []).filter(Boolean).length;
+    if (filled(p) > filled(pp)) {
+      const el = document.querySelector('[data-ca-runes="' + i + '"]');
+      if (el) el.classList.add('ca-pop');
+    }
+  });
+}
+
 function caRender() {
   const b = CA_.board;
   if (!b) return;
@@ -275,6 +331,11 @@ function caRender() {
     '|' + CA_.saltSel;
   if (sig === CA_.sig) return;
   CA_.sig = sig;
+  // Capture flight sources from the outgoing DOM.
+  Object.assign(CA_.snapMem, FX.snap('[data-ca-cid]', 'data-ca-cid'));
+  const flightSnaps = CA_.snapMem;
+  const flightSeats = FX.snap('[data-ca-player]', 'data-ca-player');
+  const flightDecks = FX.snap('[data-ca-deck]', 'data-ca-deck');
   const curP = b.players[b.actor] || {};
   const cur = curP.name || '';
   const npcName = curP.npc ? cur : 'NPC';
@@ -344,6 +405,8 @@ function caRender() {
   else hide('caRematch');
   show('caHowTo');
   show('caRulebook');
+  caFlights(b, flightSnaps, flightSeats, flightDecks);
+  CA_.prevBoard = b;
 }
 
 async function caMove(action, extra) {

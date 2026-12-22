@@ -1,6 +1,6 @@
 const TC_ = {chat_id: null, init: '', board: null, timer: null,
   pending: false, retry: null, sig: '', replaying: false,
-  commMode: false};
+  commMode: false, prevBoard: null, snapMem: {}};
 // NPC replay ticks: shared stepper, cap the whole replay here.
 const TC_REPLAY_MAX_MS = 7000;
 // FB-0319: tutorial Annalisa linked for the 🎥 How to play button.
@@ -46,18 +46,18 @@ function tcPos(card) {
   const row = card >= 36 ? card - 36 : Math.floor(card / 9);
   return (col / 10 * 100) + '% ' + (row / 3 * 100) + '%';
 }
-function tcCard(card, act, cls) {
+function tcCard(card, act, cls, tag) {
   const click = act ? ' tc-clickable" data-tc-act="' + escapeHtml(act) : '';
   return '<div class="tc-card ' + (cls || '') + click +
-    '" style="background-position:' + tcPos(card) + '" title="' +
+    '" ' + (tag || '') + ' style="background-position:' + tcPos(card) + '" title="' +
     (card === null || card === undefined ? 'card back'
       : escapeHtml(tcLabel(card))) + '"></div>';
 }
 function tcIsDs(b) { return b && b.mode === 'deepsea'; }
-function tcDsTask(task, act) {
+function tcDsTask(task, act, tag) {
   const click = act ? ' tc-clickable" data-tc-act="' + escapeHtml(act) : '';
   return '<div class="tc-dstask' + (task.done ? ' tc-done' : '') + click +
-    '" title="' + escapeHtml(task.text || '') + '"' +
+    '" ' + (tag || '') + ' title="' + escapeHtml(task.text || '') + '"' +
     ' style="width:104px;min-height:64px;background:linear-gradient(160deg,#0b3556,#06223c);' +
     'border:1px solid #3d7ea6;border-radius:8px;padding:5px 6px;flex:none;position:relative;' +
     'box-shadow:0 1px 4px #0009;color:#eaf6ff;font-size:12px;line-height:1.25">' +
@@ -69,14 +69,14 @@ function tcDsTask(task, act) {
       ? '<div>🔮 predicted ' + task.prediction + '</div>' : '') +
     (task.done ? '<span class="tc-check">✓</span>' : '') + '</div>';
 }
-function tcTask(task, act) {
+function tcTask(task, act, tag) {
   const tok = task.token
     ? '<span class="tc-token" style="background-position:' +
       tcTokenPos(task.token) + '" title="order token ' +
       escapeHtml(task.token) + '"></span>' : '';
   const click = act ? ' tc-clickable" data-tc-act="' + escapeHtml(act) : '';
   return '<div class="tc-task' + (task.done ? ' tc-done' : '') + click +
-    '" style="background-position:' + tcPos(task.card) + '" title="Task: win ' +
+    '" ' + (tag || '') + ' style="background-position:' + tcPos(task.card) + '" title="Task: win ' +
     escapeHtml(tcLabel(task.card)) + '">' + tok +
     (task.done ? '<span class="tc-check">✓</span>' : '') + '</div>';
 }
@@ -123,8 +123,10 @@ function tcMain(b) {
         escapeHtml((b.players[b.actor] || {}).name || '') + ' picks' : '') +
       '</div><div class="tc-row">' +
       b.unassigned.map(t => ds
-        ? tcDsTask(t, tcCan(b, 'dstask' + t.id) ? 'dstask' + t.id : '')
-        : tcTask(t, tcCan(b, 'task' + t.card) ? 'task' + t.card : '')).join('') +
+        ? tcDsTask(t, tcCan(b, 'dstask' + t.id) ? 'dstask' + t.id : '',
+            'data-tc-cid="dstask' + t.id + '" data-tc-zone="unassigned"')
+        : tcTask(t, tcCan(b, 'task' + t.card) ? 'task' + t.card : '',
+            'data-tc-cid="task' + t.card + '" data-tc-zone="unassigned"')).join('') +
       '</div></div>';
   }
   html += '<div class="tc-zone tc-trick"><div class="tc-zlabel">Trick ' +
@@ -133,7 +135,9 @@ function tcMain(b) {
     '<div class="tc-row">' +
     ((b.trick || []).length
       ? b.trick.map(t => '<div class="tc-trickcard">' +
-          tcCard(t.card, '', 'tc-card-lg') + '<div class="tc-tname">' +
+          tcCard(t.card, '', 'tc-card-lg',
+            'data-tc-cid="' + t.card + '" data-tc-zone="trick"') +
+          '<div class="tc-tname">' +
           escapeHtml((b.players[t.player] || {}).name || '') +
           '</div></div>').join('')
       : '<div class="tc-none">' +
@@ -145,7 +149,8 @@ function tcMain(b) {
     html += '<div class="tc-zone"><div class="tc-zlabel">Last trick — won by ' +
       escapeHtml((b.players[b.last_winner] || {}).name || '') +
       '</div><div class="tc-row">' +
-      b.last_trick.map(t => tcCard(t.card, '', 'tc-card-sm')).join('') +
+      b.last_trick.map(t => tcCard(t.card, '', 'tc-card-sm',
+        'data-tc-cid="' + t.card + '" data-tc-zone="last"')).join('') +
       '</div></div>';
   }
   return html;
@@ -154,7 +159,8 @@ function tcMain(b) {
 function tcPlayer(b, p, i) {
   const me = i === (b.me || 0) && b.is_player;
   const actor = b.phase === 'play' && i === b.actor;
-  let html = '<div class="tc-player' + (actor ? ' tc-current' : '') + '">';
+  let html = '<div class="tc-player' + (actor ? ' tc-current' : '') +
+    '" data-tc-player="' + i + '">';
   html += '<div class="tc-phead"><b>' + (actor ? '▶️ ' : '') +
     escapeHtml(p.name) + (p.npc ? ' 🤖' : '') + (me ? ' (you)' : '') +
     '</b>' +
@@ -168,11 +174,16 @@ function tcPlayer(b, p, i) {
     '</div>';
   if ((p.tasks || []).length) {
     html += '<div class="tc-row">' +
-      p.tasks.map(t => tcIsDs(b) ? tcDsTask(t, '') : tcTask(t, '')).join('') + '</div>';
+      p.tasks.map(t => tcIsDs(b)
+        ? tcDsTask(t, '', 'data-tc-cid="dstask' + t.id +
+            '" data-tc-zone="tasks"')
+        : tcTask(t, '', 'data-tc-cid="task' + t.card +
+            '" data-tc-zone="tasks"')).join('') + '</div>';
   }
   if (p.comm) {
     html += '<div class="tc-commrow">📡 ' +
-      tcCard(p.comm.card, '', 'tc-card-sm') +
+      tcCard(p.comm.card, '', 'tc-card-sm',
+        'data-tc-comm="' + i + '"') +
       '<span class="tc-pill">' +
       (b.dead_zone ? 'dead zone — token in the middle'
         : tcIsDs(b) && b.comm_mode === 'currents'
@@ -190,11 +201,13 @@ function tcPlayer(b, p, i) {
   if (p.hand) {
     html += '<div class="tc-row tc-hand">' + p.hand.map(card => {
       if (commCards.includes(card))
-        return tcCard(card, 'comm' + card, 'tc-target');
+        return tcCard(card, 'comm' + card, 'tc-target',
+          'data-tc-cid="' + card + '" data-tc-zone="hand"');
       const act = actor && tcCan(b, 'play' + card) ? 'play' + card : '';
       const dim = actor && b.step === 'trick' && !act && tcCanAct(b)
         ? ' tc-dim' : '';
-      return tcCard(card, act, (act ? 'tc-target' : '') + dim);
+      return tcCard(card, act, (act ? 'tc-target' : '') + dim,
+        'data-tc-cid="' + card + '" data-tc-zone="hand"');
     }).join('') + '</div>';
     if (p.jarvis && p.hidden_count) {
       html += '<div class="tc-hint">+ ' + p.hidden_count +
@@ -208,12 +221,81 @@ function tcPlayer(b, p, i) {
   return html + '</div>';
 }
 
+// Hand->board flights: hand -> trick, trick -> last-trick row,
+// unassigned task -> player's tasks, distress pass into a hand.
+// Zone diff prev vs new board; other crew hands are backs, so
+// their plays fly from their seat.  Task done / comm revealed
+// pop in place.  Never on load/lobby (prevBoard null / lobby)
+// or an unchanged poll (sig guard in tcRender).
+function tcZones(b) {
+  const z = {};
+  (b.unassigned || []).forEach(t => {
+    z[tcIsDs(b) ? 'dstask' + t.id : 'task' + t.card] = 'unassigned';
+  });
+  (b.players || []).forEach((p, i) => {
+    (p.tasks || []).forEach(t => {
+      z[tcIsDs(b) ? 'dstask' + t.id : 'task' + t.card] = 'tasks:' + i;
+    });
+    (p.hand || []).forEach(c => { z[c] = 'hand:' + i; });
+  });
+  (b.last_trick || []).forEach(t => { z[t.card] = 'last:' + t.player; });
+  (b.trick || []).forEach(t => { z[t.card] = 'trick:' + t.player; });
+  return z;
+}
+function tcFlights(b, snaps, seats) {
+  const prev = TC_.prevBoard;
+  if (!prev || prev.phase === 'lobby' || b.phase === 'lobby') return;
+  const before = tcZones(prev), after = tcZones(b);
+  Object.entries(after).forEach(([cid, zone]) => {
+    const was = before[cid];
+    if (was === zone) return;
+    const kind = zone.split(':')[0];
+    if (kind === 'tasks' && was !== 'unassigned') return;
+    if (kind === 'last' && !(was || '').startsWith('trick')) return;
+    if (kind === 'hand' && prev.step !== 'distress' &&
+        !(was || '').startsWith('hand')) return;
+    if (kind === 'unassigned') return;
+    const dest = document.querySelector(
+      '[data-tc-zone="' + kind + '"][data-tc-cid="' + cid + '"]');
+    if (!dest) return;
+    // Snap only when the card was somewhere last frame (ids
+    // recycle each mission; a stale snap would fly from nowhere).
+    let snap = was !== undefined ? snaps[cid] : null;
+    if (!snap && (kind === 'trick' || kind === 'last')) {
+      const seat = seats[zone.split(':')[1]];
+      if (seat) snap = {rect: seat.rect, html: dest.outerHTML};
+    }
+    if (!FX.flyTo(dest, snap)) dest.classList.add('tc-pop');
+  });
+  (b.players || []).forEach((p, i) => {
+    const pp = (prev.players || [])[i] || {};
+    (p.tasks || []).forEach(t => {
+      const key = tcIsDs(b) ? 'dstask' + t.id : 'task' + t.card;
+      const was = (pp.tasks || []).find(x =>
+        (tcIsDs(b) ? 'dstask' + x.id : 'task' + x.card) === key);
+      if (t.done && was && !was.done) {
+        const el = document.querySelector(
+          '[data-tc-zone="tasks"][data-tc-cid="' + key + '"]');
+        if (el) el.classList.add('tc-pop');
+      }
+    });
+    if (p.comm && !(pp.comm && pp.comm.card === p.comm.card)) {
+      const el = document.querySelector('[data-tc-comm="' + i + '"]');
+      if (el) el.classList.add('tc-pop');
+    }
+  });
+}
+
 function tcRender() {
   const b = TC_.board;
   if (!b) return;
   const sig = JSON.stringify(b) + '|' + TC_.replaying + '|' + TC_.commMode;
   if (sig === TC_.sig) return;
   TC_.sig = sig;
+  // Capture flight sources from the outgoing DOM.
+  Object.assign(TC_.snapMem, FX.snap('[data-tc-cid]', 'data-tc-cid'));
+  const flightSnaps = TC_.snapMem;
+  const flightSeats = FX.snap('[data-tc-player]', 'data-tc-player');
   if (!(b.comm_options || []).length) TC_.commMode = false;
   const curP = b.players[b.actor] || {};
   const cur = curP.name || '';
@@ -335,6 +417,8 @@ function tcRender() {
   else hide('tcRematch');
   if (lobby) show('tcHowTo'); else hide('tcHowTo');
   show('tcRulebook');
+  tcFlights(b, flightSnaps, flightSeats);
+  TC_.prevBoard = b;
 }
 
 async function tcMove(action, extra) {

@@ -6,7 +6,8 @@
 // keep / bottom them for the Chancellor.  No action buttons
 // at all; only lobby/guide controls.
 const LL_ = {chat_id: null, init: '', board: null, timer: null,
-  pending: false, retry: null, sig: '', replaying: false};
+  pending: false, retry: null, sig: '', replaying: false,
+  prevBoard: null, snapMem: {}};
 const LL_REPLAY_MAX_MS = 9000;
 // FB-0335: tutorial Annalisa linked for the 🎥 How to play button.
 const LL_HOW_TO_PLAY_URL = 'https://www.youtube.com/watch?v=WAiI7G3QdOU';
@@ -48,15 +49,15 @@ function llSprite(cell) {
     'background-size:500% 300%;' +
     `background-position:${cell[0] / 4 * 100}% ${cell[1] / 2 * 100}%;`;
 }
-function llCard(b, value, act, cls) {
+function llCard(b, value, act, cls, tag) {
   const m = (b.cards || {})[String(value)] || {};
   return `<div class="ll-card ${cls || ''}` +
     (act ? ' ll-clickable" data-ll-act="' + escapeHtml(act) : '') +
-    `" style="${llSprite(LL_CELL[value] || LL_CELL.back)}" ` +
+    `" ${tag || ''} style="${llSprite(LL_CELL[value] || LL_CELL.back)}" ` +
     `title="${escapeHtml((value + ' ' + (m.name || '')))}"></div>`;
 }
-function llBack(count, cls) {
-  return `<div class="ll-card ${cls || ''}" ` +
+function llBack(count, cls, tag) {
+  return `<div class="ll-card ${cls || ''}" ${tag || ''} ` +
     `style="${llSprite(LL_CELL.back)}" title="deck">` +
     (count !== undefined
       ? `<span class="ll-badge">${count}</span>` : '') + '</div>';
@@ -68,7 +69,7 @@ function llBack(count, cls) {
 function llMain(b) {
   if (b.phase === 'lobby') return '';
   let html = '<div class="ll-centre"><div class="ll-row">' +
-    llBack(b.deck_count, 'll-sz-deck') +
+    llBack(b.deck_count, 'll-sz-deck', 'data-ll-deck="1"') +
     '<div class="ll-centre-note">Round ' + b.round +
     '<br>first to ' + b.tokens_to_win + ' ❤️</div>';
   (b.faceup_burn || []).forEach(v => {
@@ -118,7 +119,7 @@ function llPlayer(b, p, i) {
   let html = `<div class="ll-player${actor ? ' ll-current' : ''}` +
     `${p.in_round ? '' : ' ll-out'}` +
     `${targetAct ? ' ll-clickable ll-target-seat" data-ll-act="' +
-      targetAct : ''}">`;
+      targetAct : ''}" data-ll-player="${i}">`;
   html += '<div class="ll-phead"><b>' + (actor ? '▶️ ' : '') +
     escapeHtml(p.name) + (p.npc ? ' 🤖' : '') +
     (me ? ' (you)' : '') + '</b>' +
@@ -130,7 +131,8 @@ function llPlayer(b, p, i) {
   // Public discard pile, in order.
   if ((p.discard || []).length) {
     html += '<div class="ll-discards">' +
-      p.discard.map(v => llCard(b, v, '', 'll-sz-discard')).join('') +
+      p.discard.map((v, k) => llCard(b, v, '', 'll-sz-discard',
+        'data-ll-discard="' + i + ':' + k + '"')).join('') +
       '</div>';
   }
   // Own hand face up (tap to play/keep/bottom); others' backs.
@@ -146,7 +148,8 @@ function llPlayer(b, p, i) {
       }
       if (act) cls += ' ll-target';
       else if (llCanAct(b) && b.step === 'play') cls += ' ll-dim';
-      return llCard(b, v, act, cls);
+      return llCard(b, v, act, cls,
+        'data-ll-cid="hand:' + v + '" data-ll-hand="' + v + ':' + k + '"');
     }).join('') + '</div>';
   } else if (p.hand_count) {
     html += '<div class="ll-hand">' +
@@ -176,12 +179,72 @@ function llHint(b) {
   return '';
 }
 
+// Hand->board flights: a card appended to a discard pile flies
+// from the discarder's hand (own hand is face-up; others fly
+// from their seat), and a card gained into the viewer's hand
+// flies from the deck (King swap: from the target's seat).
+// Cards are values with duplicates, so discards diff by list
+// suffix and hand gains by multiset.  snapMem keeps the played
+// card's hand rect across the target/guard steps.  Never on
+// load/lobby/new round (prevBoard/round guards) or an
+// unchanged poll (sig guard in llRender).
+function llFlights(b, snaps, seats, deckSnap) {
+  const prev = LL_.prevBoard;
+  if (!prev || prev.phase === 'lobby' || b.phase === 'lobby' ||
+      prev.round !== b.round) return;
+  const prevMe = (prev.players || [])[prev.me] || {};
+  (b.players || []).forEach((p, i) => {
+    const pd = ((prev.players || [])[i] || {}).discard || [];
+    const nd = p.discard || [];
+    if (nd.length <= pd.length ||
+        !pd.every((v, k) => nd[k] === v)) return;
+    for (let k = pd.length; k < nd.length; k++) {
+      const v = nd[k];
+      const dest = document.querySelector(
+        '[data-ll-discard="' + i + ':' + k + '"]');
+      if (!dest) continue;
+      let snap = null;
+      if (i === b.me && ((prevMe.hand || []).includes(v) ||
+          prev.pending_card === v))
+        snap = snaps['hand:' + v] || null;
+      if (!snap && seats[i])
+        snap = {rect: seats[i].rect, html: dest.outerHTML};
+      if (!FX.flyTo(dest, snap)) dest.classList.add('ll-pop');
+    }
+  });
+  const me = (b.players || [])[b.me] || {};
+  const before = [...(prevMe.hand || [])];
+  (me.hand || []).forEach((v, k) => {
+    const at = before.indexOf(v);
+    if (at >= 0) { before.splice(at, 1); return; }
+    const dest = document.querySelector(
+      '[data-ll-hand="' + v + ':' + k + '"]');
+    if (!dest) return;
+    let snap = deckSnap;
+    if (prev.pending_card === 7 && prev.pending_target !== null &&
+        prev.pending_target !== undefined && seats[prev.pending_target])
+      snap = {rect: seats[prev.pending_target].rect,
+              html: dest.outerHTML};
+    if (!FX.flyTo(dest, snap)) dest.classList.add('ll-pop');
+  });
+  if ((b.peeks || []).length > (prev.peeks || []).length) {
+    const els = document.querySelectorAll('.ll-peek');
+    if (els.length) els[els.length - 1].classList.add('ll-pop');
+  }
+}
+
 function llRender() {
   const b = LL_.board;
   if (!b) return;
   const sig = JSON.stringify(b) + '|' + LL_.replaying;
   if (sig === LL_.sig) return;
   LL_.sig = sig;
+  // Capture flight sources from the outgoing DOM.
+  Object.assign(LL_.snapMem, FX.snap('[data-ll-cid]', 'data-ll-cid'));
+  const flightSnaps = LL_.snapMem;
+  const flightSeats = FX.snap('[data-ll-player]', 'data-ll-player');
+  const deckEl = document.querySelector('[data-ll-deck]');
+  const deckSnap = deckEl ? FX.snapEl(deckEl) : null;
   const curP = b.players[b.actor] || {};
   const cur = curP.name || '';
   const npcName = curP.npc ? cur : 'NPC';
@@ -241,6 +304,8 @@ function llRender() {
   else hide('llRematch');
   show('llHowTo');
   show('llRulebook');
+  llFlights(b, flightSnaps, flightSeats, deckSnap);
+  LL_.prevBoard = b;
 }
 
 async function llMove(action, extra) {

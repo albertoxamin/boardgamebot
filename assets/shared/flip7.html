@@ -530,6 +530,19 @@ body.f7-skeuo #syncLog:empty{display:none}
 @keyframes fxbump{0%{transform:scale(1)}35%{transform:scale(1.6);color:#84cc16}100%{transform:scale(1)}}
 .fxfly{position:fixed;z-index:1002;border:1px solid #000;border-radius:8px;box-shadow:0 8px 22px #000b;pointer-events:none;transition:transform .65s cubic-bezier(.2,.8,.2,1),opacity .65s ease-in}
 .fxflight{position:fixed;z-index:1003;pointer-events:none;will-change:transform;box-shadow:0 8px 22px #000b}
+/* Hand->board rollout pops (2026-12-22): newly revealed/refilled
+   pieces with no rendered flight source pop in, per game prefix. */
+.ps-pop{animation:pspop .45s ease-out}
+@keyframes pspop{0%{transform:scale(.55)}60%{transform:scale(1.12)}100%{transform:scale(1)}}
+.lv-pop{animation:lvpop .45s ease-out}
+@keyframes lvpop{0%{transform:scale(.55)}60%{transform:scale(1.12)}100%{transform:scale(1)}}
+.rn-pop{animation:rnpop .45s ease-out}
+@keyframes rnpop{0%{transform:scale(.55)}60%{transform:scale(1.25)}100%{transform:scale(1)}}
+.ft-pop{animation:ftpop .45s ease-out}
+@keyframes ftpop{0%{transform:scale(.55)}60%{transform:scale(1.08)}100%{transform:scale(1)}}
+.ftr-pop{animation:ftrpop .45s ease-out}
+@keyframes ftrpop{0%{transform:scale(.55)}60%{transform:scale(1.15)}100%{transform:scale(1)}}
+@media (prefers-reduced-motion: reduce){.ps-pop,.lv-pop,.rn-pop,.ft-pop,.ftr-pop{animation:none}}
 .fxpopup{position:fixed;left:50%;top:12%;transform:translateX(-50%);z-index:1003;background:#0f172a;border:2px solid #84cc16;border-radius:14px;padding:10px 14px;box-shadow:0 12px 34px #000c;pointer-events:none;text-align:center}
 .fxpopupin{animation:fxpopin .25s ease-out both}
 @keyframes fxpopin{from{opacity:0;transform:translateX(-50%) scale(.8)}to{opacity:1;transform:translateX(-50%) scale(1)}}
@@ -2841,22 +2854,22 @@ window.PXSCROLL={
   <script data-cfasync="false" src="/assets/regicide/scripts/regicide.js?v=21"></script>
 
   <script data-cfasync="false" src="/assets/odin/scripts/odin.js?v=12"></script>
-  <script data-cfasync="false" src="/assets/leaves/scripts/leaves.js?v=8"></script>
+  <script data-cfasync="false" src="/assets/leaves/scripts/leaves.js?v=9"></script>
   <script data-cfasync="false" src="/assets/lsd/scripts/lsd.js?v=7"></script>
   <script data-cfasync="false" src="/assets/spots/scripts/spots.js?v=18"></script>
   <script data-cfasync="false" src="/assets/yahtzee/scripts/yahtzee.js?v=9"></script>
-  <script data-cfasync="false" src="/assets/fliptoons/scripts/fliptoons.js?v=15"></script>
+  <script data-cfasync="false" src="/assets/fliptoons/scripts/fliptoons.js?v=16"></script>
 <script data-cfasync="false" src="/assets/castlecombo/scripts/castlecombo-faces.js?v=2"></script>
 <script data-cfasync="false" src="/assets/castlecombo/scripts/castlecombo.js?v=9"></script>
 <script data-cfasync="false" src="/assets/tornado/scripts/tornado.js?v=7"></script>
 <script data-cfasync="false" src="/assets/artichokes/scripts/artichokes.js?v=15"></script>
-<script data-cfasync="false" src="/assets/fellowship/scripts/fellowship.js?v=10"></script>
+<script data-cfasync="false" src="/assets/fellowship/scripts/fellowship.js?v=11"></script>
 <script data-cfasync="false" src="/assets/azul/scripts/azul.js?v=8"></script>
 <script data-cfasync="false" src="/assets/toybattle/scripts/toybattle.js?v=5"></script>
 <script data-cfasync="false" src="/assets/tokaidoduo/scripts/tokaidoduo.js?v=8"></script>
 <script data-cfasync="false" src="/assets/altay/scripts/altay.js?v=10"></script>
 <script data-cfasync="false" src="/assets/blackflag/scripts/blackflag.js?v=4"></script>
-<script data-cfasync="false" src="/assets/rumblenation/scripts/rumblenation.js?v=4"></script>
+<script data-cfasync="false" src="/assets/rumblenation/scripts/rumblenation.js?v=5"></script>
 <script data-cfasync="false" src="/assets/fadenfroh/scripts/fadenfroh.js?v=8"></script>
 <script data-cfasync="false" src="/assets/popcorn/scripts/popcorn.js?v=6"></script>
 <script data-cfasync="false" src="/assets/fugu/scripts/fugu.js?v=7"></script>
@@ -2868,7 +2881,7 @@ window.PXSCROLL={
 <script data-cfasync="false" src="/assets/agentavenue/scripts/agentavenue.js?v=3"></script>
 <script data-cfasync="false" src="/assets/solstis/scripts/solstis.js?v=11"></script>
 <script data-cfasync="false" src="/assets/coffeerush/scripts/coffeerush.js?v=1"></script>
-<script data-cfasync="false" src="/assets/pointsalad/scripts/pointsalad.js?v=2"></script>
+<script data-cfasync="false" src="/assets/pointsalad/scripts/pointsalad.js?v=3"></script>
 <script data-cfasync="false" src="/assets/forestshuffle/scripts/forestshuffle.js?v=4"></script>
 <script data-cfasync="false" src="/assets/potionexplosion/scripts/potionexplosion.js?v=2"></script>
 <script data-cfasync="false" src="/assets/thecrew/scripts/thecrew.js?v=1"></script>

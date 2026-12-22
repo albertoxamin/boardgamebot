@@ -1,5 +1,6 @@
 const PS_ = {chat_id: null, init: '', board: null, timer: null,
-  pending: false, retry: null, sig: '', replaying: false};
+  pending: false, retry: null, sig: '', replaying: false,
+  prevBoard: null};
 // NPC replay ticks: one NPC turn is 3-4 frames (veggie pick, draft,
 // flip/end), back-to-back NPCs more. Cap the whole replay at this
 // budget - the shared stepper shrinks the per-frame tick to fit
@@ -96,7 +97,7 @@ function psScoreHtml(card) {
 }
 // One card, point side up (plate + scoring) or veggie side up (the
 // BGA strips carry one row per veggie).
-function psCard(b, cid, side, act, cls, badge) {
+function psCard(b, cid, side, act, cls, badge, attr) {
   const card = (b.cards || {})[String(cid)] || {};
   const vegIdx = Math.max(0, PS_VEGGIES.indexOf(card.veggie));
   const click = act ? ` ps-clickable" data-ps-act="${escapeHtml(act)}` : '';
@@ -105,6 +106,7 @@ function psCard(b, cid, side, act, cls, badge) {
       ` (flip side: ${PS_VEG_LABEL[card.veggie] || ''})`
     : (PS_VEG_LABEL[card.veggie] || 'Veggie');
   return `<div class="ps-card ps-${side} ${cls || ''}${click}" ` +
+    (attr ? attr + ' ' : '') +
     `style="background-position:0 ${(vegIdx / 5 * 100).toFixed(2)}%" ` +
     `title="${escapeHtml(title)}">` +
     (side === 'point' ? psScoreHtml(card)
@@ -123,7 +125,8 @@ function psBoard(b) {
     if (pile.top !== null && pile.top !== undefined) {
       const act = psCan(b, 'point' + col) ? 'point' + col : '';
       html += psCard(b, pile.top, 'point', act,
-        act ? 'ps-target' : '', String(pile.count));
+        act ? 'ps-target' : '', String(pile.count),
+        `data-ps-cid="${pile.top}" data-ps-pile="${col}"`);
     } else {
       html += '<div class="ps-card ps-empty"></div>';
     }
@@ -137,7 +140,8 @@ function psBoard(b) {
       const act = psCan(b, id) ? id : '';
       const sel = picked.includes(`${col}_${row}`);
       html += psCard(b, cid, 'veggie', act,
-        (act ? 'ps-target' : '') + (sel ? ' ps-selected' : ''));
+        (act ? 'ps-target' : '') + (sel ? ' ps-selected' : ''), '',
+        `data-ps-cid="${cid}"`);
     }
     html += '</div>';
   }
@@ -148,7 +152,8 @@ function psBoard(b) {
 function psPlayer(b, p, i) {
   const me = i === (b.me || 0) && b.is_player;
   const actor = b.phase === 'play' && i === b.actor;
-  let html = `<div class="ps-player${actor ? ' ps-current' : ''}">`;
+  let html = `<div class="ps-player${actor ? ' ps-current' : ''}"` +
+    ` data-ps-player="${i}">`;
   html += `<div class="ps-phead"><b>${actor ? '▶️ ' : ''}` +
     `${escapeHtml(p.name)}${p.npc ? ' 🤖' : ''}${me ? ' (you)' : ''}</b>` +
     `<span class="ps-pill">⭐ ${p.score}</span>` +
@@ -163,7 +168,7 @@ function psPlayer(b, p, i) {
       const cid = (p.veggies || []).find(id =>
         ((b.cards || {})[String(id)] || {}).veggie === veg);
       return psCard(b, cid, 'veggie', '', 'ps-card-sm',
-        '×' + counts[veg]);
+        '×' + counts[veg], `data-ps-stack="${i}:${veg}"`);
     }).join('') +
     ((p.veggies || []).length ? '' : '<span class="ps-none">no veggies yet</span>') +
     '</div>';
@@ -176,11 +181,73 @@ function psPlayer(b, p, i) {
       const pts = (p.card_scores || {})[String(cid)];
       return psCard(b, cid, 'point', act,
         'ps-card-sm' + (act ? ' ps-target' : ''),
-        pts === undefined ? '' : String(pts));
+        pts === undefined ? '' : String(pts),
+        `data-ps-cid="${cid}"`);
     }).join('') + '</div>';
   }
   html += '</div>';
   return html;
+}
+
+// Hand->board flights: zone diff prev vs new board.  Drafted
+// point/veggie cards fly market -> the player's points/veggie
+// stack, a flipped point card flies points -> veggie stack, and
+// market refills fly from their pile (the refill card itself was
+// face-down in the pile, so the clone wears the veggie face).
+// A newly revealed pile top has no source: it pops in.  Never on
+// load/lobby or an unchanged poll (sig guard + zone diff).
+function psZones(b) {
+  const z = {};
+  (b.piles || []).forEach((pile, col) => {
+    if (pile.top !== null && pile.top !== undefined)
+      z[pile.top] = 'pile:' + col;
+  });
+  (b.market || []).forEach((column, col) =>
+    (column || []).forEach((cid, row) => {
+      if (cid !== null && cid !== undefined)
+        z[cid] = 'market:' + col + ':' + row;
+    }));
+  (b.players || []).forEach((p, i) => {
+    (p.points || []).forEach(cid => { z[cid] = 'points:' + i; });
+    (p.veggies || []).forEach(cid => { z[cid] = 'veggies:' + i; });
+  });
+  return z;
+}
+function psFlights(b, snaps, piles, seats) {
+  const prev = PS_.prevBoard;
+  if (!prev || prev.phase === 'lobby' || b.phase === 'lobby'
+      || (prev.players || []).length !== (b.players || []).length)
+    return;
+  const before = psZones(prev), after = psZones(b);
+  Object.entries(after).forEach(([cid, zone]) => {
+    const was = before[cid];
+    if (was === zone) return;
+    const kind = zone.split(':')[0];
+    let dest = null;
+    if (kind === 'veggies') {
+      const veg = ((b.cards || {})[cid] || {}).veggie;
+      dest = document.querySelector(
+        `[data-ps-stack="${zone.split(':')[1]}:${veg}"]`);
+    } else {
+      dest = document.querySelector(`[data-ps-cid="${cid}"]`);
+    }
+    if (!dest) return;
+    if (kind === 'pile') {  // newly revealed top: pop in
+      dest.classList.add('ps-pop');
+      return;
+    }
+    let snap = snaps[cid];
+    if (!snap && kind === 'market') {
+      const pile = piles[zone.split(':')[1]];
+      if (pile) snap = {rect: pile.rect, html: dest.outerHTML};
+    }
+    if (!snap && (kind === 'points' || kind === 'veggies')) {
+      const seat = seats[zone.split(':')[1]];
+      if (seat) snap = {rect: seat.rect, html: dest.outerHTML};
+    }
+    if (snap) FX.flyTo(dest, snap);
+    else dest.classList.add('ps-pop');
+  });
 }
 
 function psRender() {
@@ -189,6 +256,10 @@ function psRender() {
   const sig = JSON.stringify(b) + '|' + PS_.replaying;
   if (sig === PS_.sig) return;
   PS_.sig = sig;
+  // Capture flight sources from the outgoing DOM.
+  const flightSnaps = FX.snap('[data-ps-cid]', 'data-ps-cid');
+  const flightPiles = FX.snap('[data-ps-pile]', 'data-ps-pile');
+  const flightSeats = FX.snap('[data-ps-player]', 'data-ps-player');
   const curP = b.players[b.actor] || {};
   const cur = curP.name || '';
   const npcName = curP.npc ? cur : 'NPC';
@@ -250,6 +321,8 @@ function psRender() {
   else hide('psRematch');
   show('psHowTo');
   show('psRulebook');
+  psFlights(b, flightSnaps, flightPiles, flightSeats);
+  PS_.prevBoard = b;
 }
 
 async function psMove(action, extra) {

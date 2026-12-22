@@ -1,5 +1,5 @@
 // Fellowship Mini App (synced). Loaded by flip7.html router.
-const FTR = {user_id: 0, chat_id: null, board: null, timer: null, init: '', target: null, sig: '', replaying: false};
+const FTR = {user_id: 0, chat_id: null, board: null, timer: null, init: '', target: null, sig: '', replaying: false, prevBoard: null};
 // NPC replay ticks: trick plays tick at 700ms; character selection and
 // setup with several NPCs can run long, so cap the whole replay here
 // (shared stepper shrinks the tick to fit, floor 300ms). Tune here.
@@ -87,16 +87,16 @@ function ftrCardDesc(code) {
   if (code === 'R1') return '1 - Ring · the One Ring, wins any trick';
   return ftrCardName(code);
 }
-function ftrCardWithDesc(code, dim, click) {
-  return `<span class="ftr-cardwrap">${ftrCard(code, dim, click)}<span class="ftr-carddesc">${ftrEsc(ftrCardDesc(code))}</span></span>`;
+function ftrCardWithDesc(code, dim, click, attr) {
+  return `<span class="ftr-cardwrap">${ftrCard(code, dim, click, attr)}<span class="ftr-carddesc">${ftrEsc(ftrCardDesc(code))}</span></span>`;
 }
-function ftrCard(code, dim, click) {
+function ftrCard(code, dim, click, attr) {
   let text = String(code || '');
   let info = FTR_CARD_SUITS[text[0]];
   let label = ftrCardName(code);
   let style = info ? ftrSpriteStyle(FTR_CARD_SHEET, 8, 5, info.row * 8 + parseInt(text.slice(1), 10) - 1) : '';
   let cls = 'ftr-card' + (dim ? ' dim' : '') + (click ? ' click' : '');
-  return `<span class="${cls}" style="${style}" title="${ftrEsc(label)}" aria-label="${ftrEsc(label)}" ${click || ''}></span>`;
+  return `<span class="${cls}" style="${style}" title="${ftrEsc(label)}" aria-label="${ftrEsc(label)}" ${attr || ''} ${click || ''}></span>`;
 }
 function ftrCharArt(key) {
   return FTR_CHAR_ART[key] || {name: key ? String(key) : '?'};
@@ -104,10 +104,11 @@ function ftrCharArt(key) {
 function ftrCharName(key) {
   return ftrCharArt(key).name;
 }
-function ftrChar(key, cls, click) {
+function ftrChar(key, cls, click, dataAttr) {
   let art = ftrCharArt(key);
   let extra = cls ? ' ' + cls : '';
   let attr = click ? ` onclick="${click}"` : '';
+  if (dataAttr) attr += ' ' + dataAttr;
   if (!art.sheet) {
     return `<span class="ftr-char fallback${extra}" title="${ftrEsc(art.name)}"${attr}>${ftrEsc(art.name)}</span>`;
   }
@@ -210,9 +211,109 @@ function ftrReplay(frames, finalBoard, events) {
     }
   });
 }
+// Hand->board flights: diff prev vs new board.  A played card
+// flies hand -> trick (from the seat when that hand is not
+// rendered, e.g. an NPC's); when the trick clears, its cards
+// fly to the winner's seat.  A chosen character flies from the
+// choice row to its seat; setup exchange cards fly hand -> the
+// gaining seat, and a card arriving in the viewer's hand pops
+// in.  Never on load/lobby, an unchanged poll, or a target
+// re-render (all diff-empty).
+function ftrSeatSnap(seat, dest) {
+  if (!seat || !dest) return null;
+  let r = dest.getBoundingClientRect(), s = seat.rect;
+  return {rect: {left: s.left + s.width / 2 - r.width / 2,
+    top: s.top + s.height / 2 - r.height / 2,
+    width: r.width, height: r.height}, html: dest.outerHTML};
+}
+function ftrFlights(b, snaps) {
+  const prev = FTR.prevBoard;
+  if (!prev || b.phase === 'lobby'
+      || (prev.players || []).length !== (b.players || []).length)
+    return;
+  let flights = 0;
+  const fly = (dest, snap) => {
+    if (dest && snap && flights < 6 && FX.flyTo(dest, snap)) flights++;
+    else if (dest) dest.classList.add('ftr-pop');
+  };
+  const prevPlays = (prev.trick && prev.trick.plays) || [];
+  const plays = (b.trick && b.trick.plays) || [];
+  const sameTrick = b.trick_no === prev.trick_no;
+  // Trick collection: prev trick cleared and someone's won
+  // count / trick wins grew.
+  if (prevPlays.length && (!plays.length || !sameTrick)) {
+    let winner = null;
+    (b.players || []).forEach((p, i) => {
+      const q = (prev.players || [])[i] || {};
+      if (winner === null
+          && ((p.won_count || 0) > (q.won_count || 0)
+              || (p.tricks || 0) > (q.tricks || 0)))
+        winner = i;
+    });
+    if (winner !== null) {
+      const dest = document.querySelector(
+        `[data-ftr-seatcount="${winner}"]`);
+      prevPlays.forEach(pl =>
+        fly(dest, snaps.trick[pl.player + ':' + pl.card]));
+    }
+  }
+  // New plays into the trick.
+  const seen = new Set(sameTrick
+    ? prevPlays.map(pl => pl.player + ':' + pl.card) : []);
+  plays.forEach(pl => {
+    const key = pl.player + ':' + pl.card;
+    if (seen.has(key)) return;
+    const dest = document.querySelector(`[data-ftr-trick="${key}"]`);
+    if (!dest) return;
+    let snap = (pl.player === b.viewer_index
+        || (prev.players[pl.player] || {}).npc)
+      ? snaps.hand[pl.card] : null;
+    if (!snap) snap = ftrSeatSnap(snaps.seats[pl.player], dest);
+    fly(dest, snap);
+  });
+  // Character chosen: choice row -> seat portrait.
+  (b.players || []).forEach((p, i) => {
+    const q = (prev.players || [])[i] || {};
+    if (p.character && !q.character) {
+      const dest = document.querySelector(`[data-ftr-char="${i}"]`);
+      if (dest) fly(dest, snaps.choices[p.character]);
+    }
+  });
+  // Setup exchange: viewer's hand loses a card to the player
+  // whose hand count grew; a card arriving pops in.
+  const myIdx = b.viewer_index;
+  if (myIdx != null && prev.phase === 'setup') {
+    const before = ((prev.players || [])[myIdx] || {}).hand || [];
+    const after = ((b.players || [])[myIdx] || {}).hand || [];
+    const lost = before.filter(c => !after.includes(c));
+    const gained = after.filter(c => !before.includes(c));
+    if (lost.length === 1 && !gained.length) {
+      let gainer = null;
+      (b.players || []).forEach((p, i) => {
+        if (gainer === null && i !== myIdx
+            && (p.hand_count || 0)
+               > (((prev.players || [])[i] || {}).hand_count || 0))
+          gainer = i;
+      });
+      if (gainer !== null)
+        fly(document.querySelector(
+          `[data-ftr-seatcount="${gainer}"]`), snaps.hand[lost[0]]);
+    } else if (gained.length === 1 && !lost.length) {
+      const dest = document.querySelector(
+        `[data-ftr-hand="${gained[0]}"]`);
+      if (dest) dest.classList.add('ftr-pop');
+    }
+  }
+}
 function ftrRender() {
   let b = FTR.board;
   if (!b) return;
+  // Capture flight sources from the outgoing DOM.
+  const flightSnaps = {
+    hand: FX.snap('[data-ftr-hand]', 'data-ftr-hand'),
+    trick: FX.snap('[data-ftr-trick]', 'data-ftr-trick'),
+    seats: FX.snap('[data-ftr-seat]', 'data-ftr-seat'),
+    choices: FX.snap('[data-ftr-choice]', 'data-ftr-choice')};
   let me = (b.players || []).find(p => p.user_id === FTR.user_id);
   let myIdx = b.viewer_index;
   let pendingActor = b.pending && b.players[b.pending.actor];
@@ -238,22 +339,24 @@ function ftrRender() {
     let cls = 'seat' + (b.current === i || (b.pending && b.pending.actor === i) ? ' current' : '');
     let g = (b.goals || []).find(x => x.player === i);
     let goal = g ? (g.ok ? '✅' : '❌') : '';
-    let portrait = p.character ? ftrCharWithDesc(p.character, 'small tap', `ftrShowArt('${p.character}')`, g ? g.goal : '') : '';
-    return `<div class="${cls}"><div class="seat-head"><span>${p.npc ? '🤖 ' : ''}${ftrEsc(p.name)}${i === b.ring_holder ? ' 💍' : ''}</span><span class="score">${p.hand_count}</span></div>` +
+    let portrait = p.character ? `<span data-ftr-char="${i}">` +
+      ftrCharWithDesc(p.character, 'small tap', `ftrShowArt('${p.character}')`, g ? g.goal : '') + '</span>' : '';
+    return `<div class="${cls}" data-ftr-seat="${i}"><div class="seat-head"><span>${p.npc ? '🤖 ' : ''}${ftrEsc(p.name)}${i === b.ring_holder ? ' 💍' : ''}</span><span class="score" data-ftr-seatcount="${i}">${p.hand_count}</span></div>` +
       `<div class="ftr-seat-body">${portrait}<div class="small">${p.tricks} tricks<br>${p.won_count} cards ${goal}</div></div></div>`;
   }).join('') + '</div>';
   let trickHtml = '';
   if (b.trick && b.trick.plays && b.trick.plays.length) {
     trickHtml = '<div class="table"><div class="small">Trick ' + b.trick_no + ' · lead ' +
       ftrEsc(b.trick.suit || '?') + '</div><div>' + b.trick.plays.map(pl =>
-        ftrEsc((b.players[pl.player] || {}).name || '?') + ': ' + ftrCard(pl.card)).join(' ') + '</div></div>';
+        ftrEsc((b.players[pl.player] || {}).name || '?') + ': ' +
+        ftrCard(pl.card, false, '', `data-ftr-trick="${pl.player}:${pl.card}"`)).join(' ') + '</div></div>';
   }
   document.getElementById('ftrBoard').innerHTML = '<div class="card">' + head + seats + trickHtml + '</div>';
 
   let actions = '';
   if (!FTR.replaying && b.phase === 'choosing' && b.current != null && (b.current === myIdx || b.players[b.current].npc)) {
     actions += '<div class="small">Choose a character:</div><div class="ftr-choices">' + (b.available || []).map(c =>
-      `<button class="primary ftr-choice" onclick="ftrMove('choose',{character:'${c}'})">${ftrChar(c, 'small')}</button>`).join('') + '</div>';
+      `<button class="primary ftr-choice" onclick="ftrMove('choose',{character:'${c}'})">${ftrChar(c, 'small', '', `data-ftr-choice="${c}"`)}</button>`).join('') + '</div>';
   }
   if (b.phase === 'setup' && isPendingMine && b.pending) {
     if (b.pending.kind === 'exchange_out') {
@@ -282,14 +385,14 @@ function ftrRender() {
     handHtml = '<b>My hand (' + hand.length + ')</b><div class="pile">' + hand.map(c => {
       let clickable = (canPlay && legal.includes(c)) || canExchangeOut || canExchangeBack;
       let attr = clickable ? `onclick="ftrCardClick('${c}')"` : `onclick="ftrShowCard('${c}')"`;
-      return ftrCardWithDesc(c, !clickable, attr);
+      return ftrCardWithDesc(c, !clickable, attr, `data-ftr-hand="${c}"`);
     }).join('') + '</div>';
   } else if (!FTR.replaying && b.current_is_npc && (b.current_legal || []).length) {
     handHtml = '<div class="small">🤖 NPC legal cards (anyone may tap):</div><div class="pile">' +
-      (b.current_legal || []).map(c => ftrCardWithDesc(c, false, `onclick="ftrMove('play',{card:'${c}'})"`)).join('') + '</div>';
+      (b.current_legal || []).map(c => ftrCardWithDesc(c, false, `onclick="ftrMove('play',{card:'${c}'})"`, `data-ftr-hand="${c}"`)).join('') + '</div>';
   } else if (!FTR.replaying && b.pending_hand && b.pending_hand.length) {
     handHtml = '<div class="small">🤖 NPC exchange hand (anyone may tap):</div><div class="pile">' +
-      b.pending_hand.map(c => ftrCardWithDesc(c, false, `onclick="ftrNpcExchange('${c}')"`)).join('') + '</div>';
+      b.pending_hand.map(c => ftrCardWithDesc(c, false, `onclick="ftrNpcExchange('${c}')"`, `data-ftr-hand="${c}"`)).join('') + '</div>';
   }
   document.getElementById('ftrHand').innerHTML = handHtml;
 
@@ -305,6 +408,8 @@ function ftrRender() {
   // FB-0192: like the Telegram "New game" button, Rematch shows at
   // chapter_end and game_end — to everyone, not just players.
   show('ftrRematch', b.phase === 'chapter_end' || b.phase === 'game_end');
+  ftrFlights(b, flightSnaps);
+  FTR.prevBoard = b;
 }
 window.ftrTarget = function (t) { FTR.target = t; ftrRender(); };
 window.ftrShowArt = function (key) {

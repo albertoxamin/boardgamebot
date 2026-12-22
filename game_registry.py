@@ -670,6 +670,22 @@ GAME_SPECS = (
         module="pixies", web_module="pixies",
         static_assets=("pixies.js",),
     ),
+    GameSpec(
+        key="shallowsea", name="🐠 Shallow Sea", command="/shallowsea",
+        join_command="/shallowsea_join",
+        description="build your ocean from paired tiles and fish; Normal/Family and Random/First Game lobby options",
+        help_commands=("/shallowsea_join", "/shallowsea_join_npc",
+                       "/shallowsea_mode", "/shallowsea_setup",
+                       "/shallowsea_start", "/shallowsea_act",
+                       "/shallowsea_cancel", "/shallowsea_rules",
+                       "/shallowsea_rematch"),
+        web_label="🎮 Play Shallow Sea (HTML)", callback_prefix="sh",
+        min_players=1, max_players=4,
+        npc_full="⛔ Shallow Sea is 1-4 players (full).",
+        rematch_phases=("game_end",), cover="shallowsea.jpg",
+        module="shallowsea", web_module="shallowsea",
+        static_assets=("shallowsea.js",),
+    ),
 )
 
 

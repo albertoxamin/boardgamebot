@@ -54,6 +54,7 @@ import finca as FI
 import loveletter as LL
 import sevenwondersduel as SW
 import pixies as PX
+import shallowsea as SH
 import game_registry as GR
 import web_assets
 from game_modules.leaves import LEAVES_MODULE
@@ -69,7 +70,7 @@ STATE_FILE = os.environ.get("FLIP7_STATE") or os.path.join(
 #                     -> legacy Telegram HTML5 Game; currently unused (no
 #                     /play command sends a game message)
 WEB_URL = os.environ.get("FLIP7_WEB_URL", "")
-WEB_VER = 201
+WEB_VER = 202
 GAME_URL = os.environ.get("FLIP7_GAME_URL", "")
 GAME_SHORT_NAME = os.environ.get("FLIP7_GAME_SHORT_NAME", "")
 # Mini App assets: per-game scripts in assets/<game>/scripts/, per-game
@@ -578,6 +579,7 @@ NPC_PLAYERS = {
     "loveletter": lambda uid=NPC_ID, name="🤖 NPC": {**LL.new_player(uid, name), **_npc_player(uid, name)},
     "sevenwondersduel": lambda uid=NPC_ID, name="🤖 NPC": {**SW.new_player(uid, name), **_npc_player(uid, name)},
     "pixies": lambda uid=NPC_ID, name="🤖 NPC": {**PX.new_player(uid, name), **_npc_player(uid, name)},
+    "shallowsea": lambda uid=NPC_ID, name="🤖 NPC": {**SH.new_player(uid, name), **_npc_player(uid, name)},
 }
 
 
@@ -13097,6 +13099,243 @@ def pixies_api_move(state, chat_id, user_id, body, replay=None):
         return [], "unknown action"
     pixies_render(g, ev, replay=replay, viewer_id=user_id); return ev, None
 
+# ============================================================ Shallow Sea
+SHALLOWSEA_RULES = SH.RULES
+# FB-0351: tutorial linked for the 🎥 How to play button.
+SH_HOW_TO_PLAY_URL = "https://www.youtube.com/watch?v=hCP9PgfgWh0"
+SH_RULEBOOK_URL = \
+    "https://github.com/albertoxamin/boardgamebot/blob/main/assets/shallowsea/rulebook.pdf"
+
+def shallowsea_get(state, chat_id):
+    return state.setdefault("shallowsea", {}).get(str(chat_id))
+
+def shallowsea_actor_idx(g, uid):
+    cur = SH.current_player(g)
+    if cur is None:
+        return None
+    idx = g["players"].index(cur)
+    return idx if cur["user_id"] == uid or _is_npc(cur) else None
+
+def shallowsea_mode_label(g):
+    return ("🎮 Game mode: Normal (full game + Ecosystem Cards)"
+            if g.get("mode") == "normal" else
+            "🎮 Game mode: Family (no Ecosystem, Tile VP only)")
+
+def shallowsea_setup_label(g):
+    return ("🗺️ Setup: Random (10 random Sealife + Ecosystem)"
+            if g.get("setup") == "random" else
+            "🗺️ Setup: First Game (recommended Sealife set)")
+
+def shallowsea_keyboard(g):
+    chat_id = g["chat_id"]
+    ct = g.get("chat_type") or ("supergroup" if int(chat_id) < 0 else "private")
+    wk = web_keyboard(ct, chat_id, game="shallowsea") or []
+    rulebook = [[{"text": "📖 Rulebook", "url": SH_RULEBOOK_URL}]]
+    if g["phase"] == "lobby":
+        kb = [[{"text": "🙋 Join Shallow Sea",
+                "callback_data": f"sh:join:{chat_id}"}]]
+        if can_add_npc("shallowsea", g) \
+                and len(g["players"]) < SH.max_players(g):
+            kb.append([{"text": "🤖 Add NPC",
+                        "callback_data": f"sh:npc:{chat_id}"}])
+        if can_remove_player(g):
+            kb.extend(remove_player_rows("sh", g))
+        kb.append([{"text": shallowsea_mode_label(g),
+                    "callback_data": f"sh:toggle_mode:{chat_id}"}])
+        kb.append([{"text": shallowsea_setup_label(g),
+                    "callback_data": f"sh:toggle_setup:{chat_id}"}])
+        kb.append([{"text": "▶️ Start game",
+                    "callback_data": f"sh:start:{chat_id}"}])
+        kb.append([{"text": "🎥 How to play",
+                    "url": SH_HOW_TO_PLAY_URL}])
+        return kb + rulebook + wk
+    if g["phase"] == "game_end":
+        return [[{"text": "🔄 Rematch!",
+                  "callback_data": f"sh:rematch:{chat_id}"}]] \
+            + rulebook + wk
+    opts = [o for o in SH.pending_options(g)
+            if o.get("enabled", True)]
+    # Telegram fallback: completions / fish / end first so the
+    # 24-button cap never hides the action that unblocks the turn.
+    opts.sort(key=lambda o: 0 if o["id"].startswith(
+        ("complete_", "fish_", "end", "pick_", "draft_")) else 1)
+    kb = [[{"text": o["label"][:56],
+            "callback_data": f"sh:act:{chat_id}:{o['id']}"}]
+          for o in opts[:24]]
+    return kb + rulebook + wk
+
+def shallowsea_render(g, events=None, replay=None, viewer_id=None):
+    ev = events if events is not None else []
+    if replay is None:
+        SH.autoplay_npcs(g)
+    else:
+        SH.autoplay_npcs(g, on_step=_replay_snapshotter(
+            replay, _shallowsea_board_json, viewer_id))
+    lines = [html.escape(e) for e in ev[-8:] if e]
+    lines += _turn_ping_lines(g, SH.current_player(g))
+    text = "\n".join(lines + [SH.render_text(g)])
+    _send_game_board(g, "shallowsea", text, shallowsea_keyboard(g))
+
+def shallowsea_board_json(g, viewer_id=None):
+    cur0 = SH.current_player(g)
+    if cur0 is not None and _is_npc(cur0):
+        shallowsea_render(g, [])
+    return _shallowsea_board_json(g, viewer_id)
+
+
+def _shallowsea_board_json(g, viewer_id=None):
+    """Pure board snapshot, no NPC unstick (replay frames)."""
+    me = next((i for i, p in enumerate(g["players"])
+               if p["user_id"] == viewer_id), None)
+    cur = SH.current_player(g)
+    actor = g["players"].index(cur) if cur is not None else None
+    npc_turn = cur is not None and _is_npc(cur)
+    view = me if me is not None else -1
+    if g["players"]:
+        board = SH.state_for_player(g, view)
+    else:
+        board = {"phase": g.get("phase"), "players": []}
+    can_act = (board.get("phase") in ("draft", "play")
+               and (me == actor or npc_turn))
+    board.update({"chat_id": g.get("chat_id"), "actor": actor,
+                  "can_act": can_act, "is_player": me is not None,
+                  "me": me if me is not None else 0,
+                  "rules": SH.RULES,
+                  "log": board.get("events", [])})
+    return board
+
+def handle_shallowsea(state, msg, cmd, text, uid, name):
+    chat_id = msg["chat"]["id"]
+    games = state.setdefault("shallowsea", {})
+    g = games.get(str(chat_id))
+    parts = text.split()
+    if cmd == "/shallowsea_rules":
+        send(chat_id, SH.RULES); return True
+    if cmd == "/shallowsea":
+        if not g:
+            g = SH.new_game(chat_id, uid, name)
+            g["chat_type"] = msg.get("chat", {}).get("type", "private")
+            games[str(chat_id)] = g
+            shallowsea_render(g, [f"🐠 Shallow Sea game created by {name}!"])
+        else:
+            g["chat_type"] = g.get("chat_type") or msg.get("chat", {}).get("type", "private")
+            shallowsea_render(g)
+        return True
+    if not g:
+        send(chat_id, "No Shallow Sea game here yet - send /shallowsea to create one.")
+        return True
+    g["chat_type"] = g.get("chat_type") or msg.get("chat", {}).get("type", "private")
+    if cmd == "/shallowsea_join":
+        if g["phase"] != "lobby":
+            send(chat_id, "⛔ Game already started.")
+        elif any(p["user_id"] == uid for p in g["players"]):
+            send(chat_id, "You're already in!")
+        elif len(g["players"]) >= SH.max_players(g):
+            send(chat_id, "⛔ Shallow Sea is 1-4 players (full).")
+        else:
+            g["players"].append(SH.new_player(uid, name))
+            send(chat_id, f"🙋 <b>{name}</b> joined Shallow Sea.")
+            shallowsea_render(g)
+        return True
+    if cmd == "/shallowsea_join_npc":
+        err = None if len(g["players"]) < SH.max_players(g) \
+            else "⛔ Shallow Sea is 1-4 players (full)."
+        err = err or add_npc("shallowsea", g)
+        send(chat_id, err or "🤖 NPC joined - it plays by itself!")
+        if not err:
+            shallowsea_render(g)
+        return True
+    if cmd in ("/shallowsea_mode", "/shallowsea_setup"):
+        err = SH.toggle_option(
+            g, "mode" if cmd == "/shallowsea_mode" else "setup")
+        send(chat_id, f"⛔ {err}" if err else
+             f"{shallowsea_mode_label(g)}\n{shallowsea_setup_label(g)}")
+        if not err:
+            shallowsea_render(g)
+        return True
+    if cmd == "/shallowsea_start":
+        if g["phase"] != "lobby":
+            send(chat_id, "Already started.")
+        else:
+            err = SH.start_game(g)
+            send(chat_id, f"⛔ {err}" if err else "🐠 Shallow Sea started!")
+            if not err:
+                shallowsea_render(g)
+        return True
+    if cmd == "/shallowsea_rematch":
+        ev, err = rematch_game(state, "shallowsea", chat_id, uid)
+        send(chat_id, f"⛔ {err}" if err else "🔄 Rematch!")
+        return True
+    if cmd == "/shallowsea_cancel":
+        if uid != g.get("created_by"):
+            send(chat_id, "⛔ Only the creator can cancel.")
+        else:
+            games.pop(str(chat_id), None)
+            send(chat_id, "🗑 Shallow Sea game cancelled.")
+        return True
+    if cmd == "/shallowsea_act":
+        actor = shallowsea_actor_idx(g, uid)
+        if actor is None:
+            send(chat_id, "⛔ Not your turn."); return True
+        if len(parts) < 2:
+            send(chat_id, "Usage: /shallowsea_act <action_id>"); return True
+        err = SH.apply_action(g, actor, parts[1])
+        if err:
+            send(chat_id, f"⛔ {err}"); return True
+        shallowsea_render(g); return True
+    return False
+
+def shallowsea_api_move(state, chat_id, user_id, body, replay=None):
+    g = shallowsea_get(state, chat_id)
+    if not g:
+        return [], "no Shallow Sea game in that chat"
+    action = body.get("action"); ev = []
+    if action == "join":
+        if g["phase"] != "lobby":
+            return [], "already started"
+        if any(p["user_id"] == user_id for p in g["players"]):
+            return ev, None
+        if len(g["players"]) >= SH.max_players(g):
+            return [], "Shallow Sea is 1-4 players (full)"
+        iu_name = (init_user(body.get("init_data", "")) or (None, "Player"))[1]
+        g["players"].append(SH.new_player(user_id, iu_name)); ev.append("joined")
+    elif action in ("npc", "join_npc"):
+        if g["phase"] != "lobby":
+            return [], "already started"
+        if len(g["players"]) >= SH.max_players(g):
+            return [], "Shallow Sea is 1-4 players (full)"
+        err = add_npc("shallowsea", g)
+        if err:
+            return [], err
+        ev.append("npc joined")
+    elif action in ("toggle_mode", "toggle_setup"):
+        err = SH.toggle_option(
+            g, "mode" if action == "toggle_mode" else "setup")
+        if err:
+            return [], err
+        ev.append("lobby option toggled")
+    elif action == "start":
+        if g["phase"] != "lobby":
+            return [], "already started"
+        err = SH.start_game(g)
+        if err:
+            return [], err
+        ev.append("started")
+    elif action in ("act", "move"):
+        actor = shallowsea_actor_idx(g, user_id)
+        if actor is None:
+            return [], "not your turn"
+        choice = str(body.get("choice") or body.get("action_id") or "")
+        err = SH.apply_action(g, actor, choice)
+        if err:
+            return [], err
+    elif action == "rematch":
+        return rematch_game(state, "shallowsea", chat_id, user_id)
+    else:
+        return [], "unknown action"
+    shallowsea_render(g, ev, replay=replay, viewer_id=user_id); return ev, None
+
+
 RENDERERS = {"games": render, "regicide": rg_render, "odin": odin_render,
              "leaves": leaves_render, "lsd": lsd_render, "spots": spots_render, "yahtzee": yahtzee_render,
              "fliptoons": fliptoons_render, "tornado": tornado_render,
@@ -13131,7 +13370,8 @@ RENDERERS = {"games": render, "regicide": rg_render, "odin": odin_render,
                    "finca": finca_render,
                    "loveletter": loveletter_render,
                    "sevenwondersduel": sevenwondersduel_render,
-                   "pixies": pixies_render}
+                   "pixies": pixies_render,
+                   "shallowsea": shallowsea_render}
 
 RULES_BY_KEY = {"games": RULES + "\n\n" + REVENGE_RULES, "regicide": REGICIDE_RULES, "odin": ODIN_RULES,
                 "leaves": LEAVES_MODULE.rules(), "lsd": LSD_RULES, "spots": SPOTS_RULES,
@@ -13166,7 +13406,8 @@ RULES_BY_KEY = {"games": RULES + "\n\n" + REVENGE_RULES, "regicide": REGICIDE_RU
                     "finca": FINCA_RULES,
                     "loveletter": LOVELETTER_RULES,
                     "sevenwondersduel": SEVENWONDERSDUEL_RULES,
-                    "pixies": PIXIES_RULES}
+                    "pixies": PIXIES_RULES,
+                    "shallowsea": SHALLOWSEA_RULES}
 
 
 def guide_payload(key):
@@ -13226,6 +13467,7 @@ PLAYER_MAKERS = {
     "loveletter": lambda u, n: LL.new_player(u, n),
     "sevenwondersduel": lambda u, n: SW.new_player(u, n),
     "pixies": lambda u, n: PX.new_player(u, n),
+    "shallowsea": lambda u, n: SH.new_player(u, n),
 }
 
 GAME_MAKERS = {"games": G.new_game, "regicide": R.new_game, "odin": O.new_game,
@@ -13262,7 +13504,8 @@ GAME_MAKERS = {"games": G.new_game, "regicide": R.new_game, "odin": O.new_game,
                  "finca": FI.new_game,
                  "loveletter": LL.new_game,
                  "sevenwondersduel": SW.new_game,
-                 "pixies": PX.new_game}
+                 "pixies": PX.new_game,
+                 "shallowsea": SH.new_game}
 
 
 def rematch_game(state, key, chat_id, uid):
@@ -13294,6 +13537,8 @@ def rematch_game(state, key, chat_id, uid):
     pk_opts = dict(g.get("options", {})) if key == "parks" else {}
     px_opts = {k: g.get(k) for k in ("flower_power", "little_giants")} \
         if key == "pixies" else {}
+    sh_opts = {k: g.get(k) for k in ("mode", "setup")} \
+        if key == "shallowsea" else {}
     sw_opts = {"options": dict(g.get("options", {}))} \
         if key == "sevenwondersduel" else {}
     f7_mode = g.get("mode", "classic") if key == "games" else None
@@ -13304,6 +13549,7 @@ def rematch_game(state, key, chat_id, uid):
     g.update(ss_opts)
     g.update(hm_opts)
     g.update(px_opts)
+    g.update(sh_opts)
     g.update(sw_opts)
     if pk_opts:
         g["options"].update(pk_opts)
@@ -13517,6 +13763,10 @@ def handle_command(state, msg):
         return
     if cmd.startswith("/pixies"):
         if handle_pixies(state, msg, cmd, text, uid, name):
+            return
+        return
+    if cmd.startswith("/shallowsea"):
+        if handle_shallowsea(state, msg, cmd, text, uid, name):
             return
         return
     if cmd.startswith("/lodge"):
@@ -15338,6 +15588,55 @@ def handle_callback(state, cb):
         answer_cb(cb["id"], err or "Done")
         if not err:
             pixies_render(g)
+        return
+    if data.startswith("sh:"):
+        g = shallowsea_get(state, chat_id)
+        if not g:
+            return answer_cb(cb["id"], "No Shallow Sea game here.")
+        parts = data.split(":", 3)
+        action = parts[1] if len(parts) > 1 else ""
+        if action == "join":
+            if g["phase"] != "lobby": return answer_cb(cb["id"], "Already started.")
+            if any(p["user_id"] == uid for p in g["players"]): return answer_cb(cb["id"], "Already in.")
+            if len(g["players"]) >= SH.max_players(g): return answer_cb(cb["id"], "Full.")
+            g["players"].append(SH.new_player(uid, cb["from"].get("first_name") or "Player"))
+            answer_cb(cb["id"], "Joined!"); shallowsea_render(g); return
+        if action == "npc":
+            if len(g["players"]) >= SH.max_players(g):
+                return answer_cb(cb["id"], "Full.")
+            err = add_npc("shallowsea", g)
+            answer_cb(cb["id"], err or "🤖 NPC joined")
+            if not err: shallowsea_render(g)
+            return
+        if action in ("toggle_mode", "toggle_setup"):
+            err = SH.toggle_option(
+                g, "mode" if action == "toggle_mode"
+                else "setup")
+            answer_cb(cb["id"], err or "Toggled!")
+            if not err: shallowsea_render(g)
+            return
+        if action == "rm":
+            if handle_remove_player(cb, g, "sh", shallowsea_render):
+                return
+        if action == "start":
+            if g["phase"] != "lobby": return answer_cb(cb["id"], "Already started.")
+            err = SH.start_game(g)
+            if err: return answer_cb(cb["id"], err)
+            answer_cb(cb["id"], "Started!"); shallowsea_render(g); return
+        if action == "rematch":
+            ev, err = rematch_game(state, "shallowsea", chat_id, uid)
+            answer_cb(cb["id"], err or "Rematch!")
+            if not err: save_state(state)
+            return
+        actor = shallowsea_actor_idx(g, uid)
+        if actor is None: return answer_cb(cb["id"], "Not your turn.")
+        if action == "act":
+            err = SH.apply_action(g, actor, parts[3] if len(parts) > 3 else "")
+        else:
+            return answer_cb(cb["id"], "Unknown button.")
+        answer_cb(cb["id"], err or "Done")
+        if not err:
+            shallowsea_render(g)
         return
     if data.startswith("fg:"):
         g = fugu_get(state, chat_id)
@@ -17837,6 +18136,25 @@ def start_web_server(state):
                     g = pixies_get(state, chat_id)
                     board = pixies_board_json(g, uid) if g else None
                 return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+            if u.path == "/api/shallowsea/mygames":
+                q = urllib.parse.parse_qs(u.query)
+                uid = verify_init_data(q.get("init_data", [""])[0])
+                if uid is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                with STATE_LOCK:
+                    games = [shallowsea_board_json(g, uid) for g in state.get("shallowsea", {}).values()
+                             if any(p["user_id"] == uid for p in g["players"])]
+                return self._send(200, {"ok": True, "games": games})
+            if u.path == "/api/shallowsea/game":
+                q = urllib.parse.parse_qs(u.query)
+                uid = verify_init_data(q.get("init_data", [""])[0])
+                if uid is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                chat_id = q.get("chat_id", [""])[0]
+                with STATE_LOCK:
+                    g = shallowsea_get(state, chat_id)
+                    board = shallowsea_board_json(g, uid) if g else None
+                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
             if u.path == "/api/potionexplosion/mygames":
                 q = urllib.parse.parse_qs(u.query)
                 uid = verify_init_data(q.get("init_data", [""])[0])
@@ -19668,6 +19986,57 @@ def start_web_server(state):
                                                   replay=replay)
                     g = pixies_get(state, chat_id)
                     board = pixies_board_json(g, uid) if g else None
+                    save_state(state)
+                return self._send(200 if not err else 400,
+                                  _attach_replay({"ok": not err, "error": err,
+                                                  "events": events, "game": board},
+                                                 replay, board))
+
+            if path in ("/api/shallowsea/create", "/api/shallowsea/move"):
+                try:
+                    body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+                except Exception:
+                    return self._send(400, {"ok": False, "error": "bad json"})
+                iu = init_user(body.get("init_data", ""))
+                if iu is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                uid, name, start_param, chat_instance = iu
+                if path == "/api/shallowsea/create":
+                    chat_id = None
+                    for cand in (start_param, str(body.get("chat_id") or ""), chat_instance):
+                        cand = str(cand)
+                        if cand.startswith("shallowsea"):
+                            cand = cand[len("shallowsea"):]
+                        try:
+                            chat_id = int(cand)
+                            break
+                        except (TypeError, ValueError):
+                            continue
+                    if not chat_id:
+                        return self._send(400, {"ok": False, "error": "open the Mini App from a chat (startapp link)"})
+                    with STATE_LOCK:
+                        g = shallowsea_get(state, chat_id)
+                        if g and g["phase"] != "game_end":
+                            return self._send(200, {"ok": True, "game": shallowsea_board_json(g, uid), "created": False})
+                        g = SH.new_game(chat_id, uid, name)
+                        g["chat_type"] = "supergroup" if chat_id < 0 else "private"
+                        state.setdefault("shallowsea", {})[str(chat_id)] = g
+                        shallowsea_render(g, [f"🐠 Shallow Sea game created by {html.escape(name)} via Mini App!"])
+                        save_state(state)
+                        board = shallowsea_board_json(g, uid)
+                    return self._send(200, {"ok": True, "game": board, "created": True})
+                chat_id = body.get("chat_id")
+                if not chat_id and str(start_param).startswith("shallowsea"):
+                    try:
+                        chat_id = int(str(start_param)[len("shallowsea"):])
+                    except ValueError:
+                        pass
+                replay = []
+                with STATE_LOCK:
+                    events, err = shallowsea_api_move(state, chat_id, uid, body,
+                                                  replay=replay)
+                    g = shallowsea_get(state, chat_id)
+                    board = shallowsea_board_json(g, uid) if g else None
                     save_state(state)
                 return self._send(200 if not err else 400,
                                   _attach_replay({"ok": not err, "error": err,

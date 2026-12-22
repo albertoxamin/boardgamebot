@@ -1142,6 +1142,37 @@ Text commands: `/pixies`, `/pixies_join`, `/pixies_join_npc`,
 `?startapp=pixies<chat>` (private chats use `?app=pixies`).
 Engine: `pixies.py`; tests in `tests/pixies/test_pixies.py`.
 
+## Shallow Sea (1-4 players)
+
+BGG: https://boardgamegeek.com/boardgame/428440/shallow-sea
+
+A digital adaptation of *Shallow Sea* (c.w yeom, Bad Comet, 2025) —
+draft a starting Sealife Tile, then 17 turns of taking a paired
+Tile + Fish from the pools, placing them in your 22-space Ocean and
+completing Coral/Sealife Tiles for Seashells. Lobby buttons choose
+the Game mode — Normal (the full game, with Ecosystem Cards and all
+scoring categories) or Family (no Ecosystem Cards; only Tile VPs
+are scored) — and the setup — Random (10 random Sealife Tile types
+following the Sealife Tiles Setup Guide, with a random Orange and
+Blue Ecosystem Card) or First Game (Sealife A1, A4, B1, C2, C4, D1,
+D4, E1, E4, F2 with Cryptic Coloration (Orange #01) and Bountiful
+Caves (Blue #02); in Family mode the First Game Sealife set is A1,
+A3, C1, C3, C4, D1, D3, E1, E3, F1). Solo play uses the Lionfish
+Card. Tile/card art was extracted from BGA into
+`assets/shallowsea/`, the cover at
+`assets/shared/images/covers/shallowsea.jpg`, BGA sources at
+`sources/shallowsea/bga/`, and the rulebook is saved at
+`assets/shallowsea/rulebook.pdf`.
+
+Text commands: `/shallowsea`, `/shallowsea_join`,
+`/shallowsea_join_npc`, `/shallowsea_mode`, `/shallowsea_setup`
+(lobby toggles), `/shallowsea_start`, `/shallowsea_act <action_id>`,
+`/shallowsea_rules`, `/shallowsea_cancel` (creator) and
+`/shallowsea_rematch`. Mini App: board button =
+`?startapp=shallowsea<chat>` (private chats use `?app=shallowsea`).
+Engine: `shallowsea.py`; tests in
+`tests/shallowsea/test_shallowsea.py`.
+
 ## The Crew (2-5 players)
 
 BGG: https://boardgamegeek.com/boardgame/284083/the-crew-the-quest-for-planet-nine

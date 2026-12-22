@@ -2067,6 +2067,47 @@ h1.azmyturn{color:#4ade80}
 #pxLog{font-size:12px;opacity:.85;white-space:pre-wrap;margin-top:4px}
 @media (max-width:600px){.px-sz-display{width:54px;height:75px}.px-sz-grid{width:46px;height:64px}.px-grid{grid-template-columns:repeat(3,46px)}.px-grid-giants{grid-template-columns:repeat(4,46px)}.px-slot{width:46px;height:64px}}
 @media (prefers-reduced-motion:reduce){.px-card{transition:none!important}}
+/* Shallow Sea (FB-0351).  Root div shallowsea.shboard with shTurn,
+   shMain, shPlayers, shActions, shLog and shJoin/shNpc/shMode/
+   shSetup/shStart/shRematch/shRotate/shEnd/shHowTo/shRulebook
+   buttons.  All classes sh* only. */
+.shboard{background:linear-gradient(180deg,#0d4d66,#083244);border-radius:12px;padding:6px;color:#eaf7fb}
+.sh-end{background:#0e6b8a;border:1px solid #7fd4e8;border-radius:10px;padding:8px;text-align:center;margin-bottom:6px}
+.sh-end-line{font-size:14px}
+.sh-pools{background:rgba(0,0,0,.28);border-radius:10px;padding:6px}
+.sh-poolrow{display:grid;grid-template-columns:52px repeat(5,1fr);gap:4px;align-items:center;margin:2px 0}
+.sh-refresh{background:#0e6b8a;color:#fff;border:1px solid #7fd4e8;border-radius:8px;padding:4px 2px;font-size:11px;cursor:pointer}
+.sh-refresh:disabled{opacity:.4;cursor:default}
+.sh-pooltile{width:100%;aspect-ratio:1;background-repeat:no-repeat;background-size:1000% 800%;filter:drop-shadow(1px 2px 2px rgba(0,0,0,.5))}
+.sh-empty{opacity:.25}
+.sh-poolfish{display:flex;justify-content:center;min-height:26px}
+.sh-fish{width:40px;height:25px;background-repeat:no-repeat;filter:drop-shadow(1px 1px 2px rgba(0,0,0,.6))}
+.sh-eco{display:flex;gap:6px;align-items:center;background:rgba(0,0,0,.28);border-radius:10px;padding:6px;margin-top:6px;flex-wrap:wrap}
+.sh-ecocard{width:52px;height:73px;border-radius:5px;background-repeat:no-repeat;flex:none;box-shadow:0 1px 4px rgba(0,0,0,.55)}
+.sh-ecotext{flex:1 1 120px;font-size:12px}
+.sh-player{background:rgba(255,255,255,.06);border-radius:10px;padding:5px 6px;margin-top:6px}
+.sh-current{outline:2px solid #ffd166}
+.sh-phead{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:14px}
+.sh-pill{background:rgba(0,0,0,.35);border-radius:9px;padding:1px 7px;font-size:12px}
+.sh-ocean{position:relative;width:100%;aspect-ratio:1.15;background-size:100% 100%;border-radius:10px;margin-top:4px;overflow:hidden}
+.sh-space{position:absolute;width:15.5%;aspect-ratio:1;transform:translate(-50%,-50%)}
+.sh-tile{position:absolute;inset:0;background-repeat:no-repeat;filter:drop-shadow(1px 2px 2px rgba(0,0,0,.5))}
+.sh-ghost{opacity:.55}
+.sh-target{outline:2px dashed #ffd166;outline-offset:-2px;border-radius:18%}
+.sh-completable{outline:3px solid #7cfc00;outline-offset:-2px;border-radius:18%}
+.sh-selected{outline:3px solid #ffd166;outline-offset:1px;border-radius:12px}
+.sh-bubble{position:absolute;width:9%;transform:translate(-50%,-50%);display:flex;justify-content:center;z-index:2}
+.sh-bubble .sh-fish{width:100%;height:auto;aspect-ratio:1.63}
+.sh-bubbletarget{font-size:18px;text-align:center;cursor:pointer;filter:drop-shadow(0 0 4px #ffd166)}
+.sh-oncoral{position:absolute;left:27%;top:38%;width:46%;height:auto;aspect-ratio:1.63;z-index:2}
+.sh-clickable{cursor:pointer}
+.sh-clickable:active{transform:scale(.96)}
+.sh-space.sh-clickable:active{transform:translate(-50%,-50%) scale(.96)}
+.sh-hint{font-size:13.5px;margin:6px 2px 4px}
+.sh-chip{background:#0e6b8a;color:#fff;border:1px solid #7fd4e8;border-radius:9px;padding:7px 10px;margin:3px 4px 3px 0;font-size:13px;cursor:pointer}
+#shLog{font-size:12px;opacity:.85;white-space:pre-wrap;margin-top:4px}
+@media (max-width:600px){.sh-fish{width:32px;height:20px}.sh-ecocard{width:44px;height:62px}}
+@media (prefers-reduced-motion:reduce){.sh-clickable{transition:none!important}}
 </style></head><body>
 <h1>🎴 Flip 7</h1>
 <button id="guideBtn" class="guide-btn hidden" type="button" aria-label="How to play">?</button>
@@ -2638,6 +2679,23 @@ h1.azmyturn{color:#4ade80}
   <button class="primary hidden" id="pxRulebook">📖 Rulebook</button>
   <div class="log" id="pxLog"></div>
 </div>
+<div id="shallowsea" class="hidden shboard">
+  <div id="shTurn" class="shturn"></div>
+  <div id="shMain" class="shmain"></div>
+  <div id="shPlayers" class="shplayers"></div>
+  <div id="shActions" class="shactions"></div>
+  <button class="primary hidden" id="shJoin">🙋 Join Shallow Sea</button>
+  <button class="primary hidden" id="shNpc">🤖 Add NPC</button>
+  <button class="primary hidden" id="shMode">🎮 Game mode: Normal (full game + Ecosystem Cards)</button>
+  <button class="primary hidden" id="shSetup">🗺️ Setup: Random (10 random Sealife + Ecosystem)</button>
+  <button class="primary hidden" id="shStart">🎮 Start game</button>
+  <button class="primary hidden" id="shRotate">🔄 Rotate Tile</button>
+  <button class="primary hidden" id="shEnd">⏭ End turn</button>
+  <button class="primary hidden" id="shRematch">🔄 Rematch!</button>
+  <button class="primary hidden" id="shHowTo">🎥 How to play</button>
+  <button class="primary hidden" id="shRulebook">📖 Rulebook</button>
+  <div class="log" id="shLog"></div>
+</div>
 <div id="lodge" class="hidden ldboard">
   <div id="ldTurn" class="ldturn"></div>
   <div id="ldDisplay" class="lddisplay"></div>
@@ -2772,4 +2830,5 @@ window.PXSCROLL={
 <script data-cfasync="false" src="/assets/loveletter/scripts/loveletter.js?v=1"></script>
 <script data-cfasync="false" src="/assets/sevenwondersduel/scripts/sevenwondersduel.js?v=2"></script>
 <script data-cfasync="false" src="/assets/pixies/scripts/pixies.js?v=1"></script>
+<script data-cfasync="false" src="/assets/shallowsea/scripts/shallowsea.js?v=1"></script>
 </body></html>

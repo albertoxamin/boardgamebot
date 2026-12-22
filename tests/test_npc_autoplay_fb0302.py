@@ -68,6 +68,7 @@ RENDER_AUTOPLAY = {
     "loveletter": "LL.autoplay_npcs(g)",
     "sevenwondersduel": "SW.autoplay_npcs(g)",
     "pixies": "PX.autoplay_npcs(g)",
+    "shallowsea": "SH.autoplay_npcs(g)",
 }
 
 

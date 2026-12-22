@@ -1,7 +1,7 @@
 // Fliptoons Mini App (synced, initData auto-login). Loaded by flip7.html router.
 
 const FT_HOW_TO_PLAY_URL = 'https://youtu.be/BP-DW0KpinA?si=1nrdo7uzt6ANssLd';
-const FLP={user_id:0,chat_id:null,board:null,timer:null,init:'',err:'',prevAll:null,replaying:false};
+const FLP={user_id:0,chat_id:null,board:null,timer:null,init:'',err:'',prevAll:null,replaying:false,prevBoard:null};
 // NPC replay ticks: one NPC market turn is ~3 frames (flat 700ms
 // ticks), but horse discards, pendings and back-to-back NPCs can run
 // past a dozen. Cap the whole replay at this budget - the shared
@@ -189,7 +189,7 @@ function ftArt(c){
   function ftCell(st,act){
   if(!st||!st.length)return '<div class="ftcellwrap"><div class="ftcell empty">·</div></div>';
   let top=st[st.length-1], cls='ftcell'+(top.fd?' fd':''), stack=st.length>1?'<span class="ftstack">×'+st.length+'</span>':'';
-  return '<div class="ftcellwrap"><div class="'+cls+'" style="'+ftArt(top)+'" title="'+escapeHtml(top.name)+(top.fd?'':' ('+(FT_CARDS[String(top.name).toLowerCase()]||{}).d+')')+'">'+(top.fd?'':ftFace(top))+stack+'</div>'+ftCellBtns(st,act)+'</div>';
+  return '<div class="ftcellwrap"><div class="'+cls+'" data-ft-cid="'+top.id+'" style="'+ftArt(top)+'" title="'+escapeHtml(top.name)+(top.fd?'':' ('+(FT_CARDS[String(top.name).toLowerCase()]||{}).d+')')+'">'+(top.fd?'':ftFace(top))+stack+'</div>'+ftCellBtns(st,act)+'</div>';
  }
  function ftGrid(p,act){
   act=act||{};
@@ -198,7 +198,7 @@ function ftArt(c){
   let h='<div class="ftgrid">'+cells.join('')+'</div>';
   (p.extra||[]).forEach(e=>{h+='<div class="ftrow-extra">+ '+e.cards.map(c=>{
    let btn=ftCellBtns([c],act);
-   return '<span class="ftminiwrap"><span class="ftmini" style="'+ftArt(c)+'" title="'+escapeHtml(c.name)+(c.fd?'':' ('+c.fame+')')+'"></span>'+btn+'</span>';}).join('')+'</div>';});
+   return '<span class="ftminiwrap"><span class="ftmini" data-ft-cid="'+c.id+'" style="'+ftArt(c)+'" title="'+escapeHtml(c.name)+(c.fd?'':' ('+c.fame+')')+'"></span>'+btn+'</span>';}).join('')+'</div>';});
   return h;
  }
  // Full-size card view (market cards are small; tap to inspect + read the text).
@@ -245,8 +245,91 @@ function ftRefCard(which){
 }
 function ftRefIcons(){ftRefCard('icons');}
 function ftRefHowTo(){ftRefCard('howto');}
+// Hand->board flights: zone diff prev vs new board by card id.
+// A hire flies market -> the hirer's deck; a flip reveal flies
+// from the owner's deck label into its grid cell; a stack/move
+// flies cell -> cell; a dismiss flies grid -> discarded label.
+// Market refills (toon deck is not rendered) and face-down ->
+// face-up flips pop in.  Cleanup sends the whole grid back to
+// the deck at once, so mass grid exits never animate.  Never on
+// load/lobby or an unchanged poll.  FX.bump counts stay as-is.
+function ftZones(b){
+ let z={};
+ (b.market||[]).forEach(m=>{if(m.card)z[m.card.id]={zone:'market',fd:!!m.card.fd};});
+ (b.players||[]).forEach((p,i)=>{
+  (p.grid||[]).forEach((st,cell)=>(st||[]).forEach(c=>{
+   z[c.id]={zone:'grid:'+i+':'+cell,fd:!!c.fd};}));
+  (p.extra||[]).forEach(e=>(e.cards||[]).forEach(c=>{
+   z[c.id]={zone:'extra:'+i,fd:!!c.fd};}));
+ });
+ return z;
+}
+function ftFlights(b,snaps){
+ const prev=FLP.prevBoard;
+ if(!prev||prev.phase==='lobby'||b.phase==='lobby'
+    ||(prev.players||[]).length!==(b.players||[]).length)return;
+ const before=ftZones(prev),after=ftZones(b);
+ let flights=0;
+ const fly=(dest,snap)=>{
+  if(dest&&snap&&flights<6&&FX.flyTo(dest,snap))flights++;
+  else if(dest)dest.classList.add('ft-pop');
+ };
+ const countUp=(key,was)=>{ // player whose deck/discarded grew
+  let idx=null;
+  (b.players||[]).forEach((p,i)=>{
+   if(idx===null&&p[key]>(((prev.players||[])[i]||{})[key]||0))idx=i;});
+  return idx===null?was:idx;
+ };
+ Object.entries(after).forEach(([cid,info])=>{
+  const was=before[cid];
+  if(was&&was.zone===info.zone){
+   if(was.fd&&!info.fd){ // flipped face-up in place: pop
+    const dest=document.querySelector(`[data-ft-cid="${cid}"]`);
+    if(dest)dest.classList.add('ft-pop');
+   }
+   return;
+  }
+  if(info.zone==='market'){ // refill from the toon deck: pop in
+   const dest=document.querySelector(`[data-ft-mid="${cid}"]`);
+   if(dest)dest.classList.add('ft-pop');
+   return;
+  }
+  const dest=document.querySelector(`[data-ft-cid="${cid}"]`);
+  if(!dest)return; // buried under a stack: nothing rendered
+  let snap=snaps[cid];
+  if(!snap){ // flip reveal: from the owner's deck label
+   const owner=info.zone.split(':')[1];
+   const deck=document.querySelector(`[data-ft-deck="${owner}"]`);
+   if(deck){let r=deck.getBoundingClientRect();
+    snap={rect:{left:r.left+r.width/2-22,top:r.top+r.height/2-31,
+      width:44,height:62},html:dest.outerHTML};}
+  }
+  fly(dest,snap);
+ });
+ const goneGrid=Object.entries(before)
+  .filter(([cid,info])=>!after[cid]&&info.zone.startsWith('grid:'));
+ Object.entries(before).forEach(([cid,info])=>{
+  if(after[cid])return;
+  if(info.zone==='market'){ // hired into a deck
+   const owner=countUp('deck',prev.actor);
+   if(owner===null||owner===undefined)return;
+   fly(document.querySelector(`[data-ft-deck="${owner}"]`),
+       snaps[cid]);
+  }else if(info.zone.startsWith('grid:')&&goneGrid.length<=2){
+   const owner=Number(info.zone.split(':')[1]);
+   if(((b.players[owner]||{}).discarded||0)
+      >(((prev.players||[])[owner]||{}).discarded||0))
+    fly(document.querySelector(`[data-ft-discarded="${owner}"]`),
+        snaps[cid]);
+  }
+ });
+}
 function ftRender(){
  let b=FLP.board; if(!b)return;
+ // Capture flight sources from the outgoing DOM.
+ const flightSnaps=Object.assign(
+  FX.snap('[data-ft-cid]','data-ft-cid'),
+  FX.snap('[data-ft-mid]','data-ft-mid'));
  let old=FLP.prevAll,oldCounts=old&&old.counts||{};
  let t=document.getElementById('ftTurn'), board=document.getElementById('ftBoard');
  let cur=b.actor!=null?b.players[b.actor]:null;
@@ -277,7 +360,7 @@ function ftRender(){
   parts.push('<div class="table"><div class="small">🛒 Market (cost = slot) · round '+b.round+' · target '+b.target+' fame</div><div class="ftmarket">'+
    b.market.map(m=>{
     return '<div class="ftmcard"><div class="price">'+m.price+'💰</div>'+
-    (m.card?'<div class="ftmart" style="'+ftArt(m.card)+'" data-zoom="'+escapeHtml(m.card.name)+'" data-zslot="'+m.slot+'" title="'+escapeHtml(m.card.name)+'">'+ftFace(m.card)+'</div>':'<div class="ftmart empty">—</div>')+
+    (m.card?'<div class="ftmart" style="'+ftArt(m.card)+'" data-ft-mid="'+m.card.id+'" data-zoom="'+escapeHtml(m.card.name)+'" data-zslot="'+m.slot+'" title="'+escapeHtml(m.card.name)+'">'+ftFace(m.card)+'</div>':'<div class="ftmart empty">—</div>')+
     (m.card&&myMarket?'<button class="hit" data-hire="'+m.slot+'">Hire</button>':'')+'</div>';}).join('')+'</div></div>');
   let ph='<div class="table"><div class="ftplayers">';
   b.players.forEach((p,i)=>{
@@ -291,8 +374,8 @@ function ftRender(){
    if(minePend){act=act||{};act.opt={};b.pending.options.forEach(o=>{act.opt[String(o.v)]=o;});}
    let grid=ftGrid(p,act);
    let unmatched=minePend?b.pending.options.filter(o=>act.opt[String(o.v)]!==undefined):[];
-   ph+='<div class="ftpc'+(p.is_current?' current':'')+'"><div style="display:flex;justify-content:space-between"><b>'+escapeHtml(p.name)+(p.npc?' 🤖':'')+'</b>'+badges+'<span class="score"><span data-fx-count="t:'+i+':fame">'+p.fame+'</span></span></div>'+
-    '<div class="small">deck <span data-fx-count="t:'+i+':deck">'+p.deck+'</span> · discarded <span data-fx-count="t:'+i+':discarded">'+p.discarded+'</span>'+(p.is_current&&b.stage==='market'?' · budget '+p.budget:'')+'</div>'+grid+
+   ph+='<div class="ftpc'+(p.is_current?' current':'')+'" data-ft-seat="'+i+'"><div style="display:flex;justify-content:space-between"><b>'+escapeHtml(p.name)+(p.npc?' 🤖':'')+'</b>'+badges+'<span class="score"><span data-fx-count="t:'+i+':fame">'+p.fame+'</span></span></div>'+
+    '<div class="small"><span data-ft-deck="'+i+'">deck <span data-fx-count="t:'+i+':deck">'+p.deck+'</span></span> · <span data-ft-discarded="'+i+'">discarded <span data-fx-count="t:'+i+':discarded">'+p.discarded+'</span></span>'+(p.is_current&&b.stage==='market'?' · budget '+p.budget:'')+'</div>'+grid+
     (minePend?'<div class="ftprompt">'+escapeHtml(b.pending.prompt)+'</div>'+
      (unmatched.length?'<div class="ftopts">'+unmatched.map(o=>'<button class="hit" data-choose="'+escapeHtml(String(o.v))+'">'+escapeHtml(o.label)+'</button>').join('')+'</div>':''):'')+
     '</div>';
@@ -313,6 +396,8 @@ function ftRender(){
   board.querySelectorAll('[data-dismiss]').forEach(el=>el.addEventListener('click',()=>ftMove('dismiss',{iid:parseInt(el.dataset.dismiss)})));
   if(old)FX.bump(board,'data-fx-count',oldCounts,ftCounts(b));
   FLP.prevAll={counts:ftCounts(b)};
+  ftFlights(b,flightSnaps);
+  FLP.prevBoard=b;
 }
 document.getElementById('ftJoin').addEventListener('click',()=>ftMove('join'));
 document.getElementById('ftStart').addEventListener('click',()=>ftMove('start'));

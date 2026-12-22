@@ -870,11 +870,21 @@ class NpcTests(unittest.TestCase):
                   encoding="utf-8") as handle:
             html = handle.read()
         for needle in ("flyTo(dest,snap", "snap(sel,attr)",
-                       "prefers-reduced-motion", ".fxflight{"):
+                       "prefers-reduced-motion", ".fxflight{",
+                       # Batch B-CARD-2 pop-ins for pieces with no
+                       # rendered flight source, scoped per prefix.
+                       ".ps-pop{", ".lv-pop{", ".rn-pop{",
+                       ".ft-pop{", ".ftr-pop{"):
             self.assertIn(needle, html)
         for game, fn in (("sevenwondersduel", "swFlights"),
                          ("forestshuffle", "foFlights"),
-                         ("harmonies", "hmFlights")):
+                         ("harmonies", "hmFlights"),
+                         # Batch B-CARD-2 (2026-12-22).
+                         ("rumblenation", "rnFlights"),
+                         ("leaves", "lvFlights"),
+                         ("fellowship", "ftrFlights"),
+                         ("fliptoons", "ftFlights"),
+                         ("pointsalad", "psFlights")):
             path = os.path.join(ROOT, "assets", game, "scripts",
                                 game + ".js")
             with open(path, encoding="utf-8") as handle:

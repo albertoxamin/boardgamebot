@@ -1,4 +1,4 @@
-const RNG = {chat_id: null, init: '', board: null, timer: null, card: null, me: 0, replaying: false};
+const RNG = {chat_id: null, init: '', board: null, timer: null, card: null, me: 0, replaying: false, prevBoard: null};
 // NPC replay ticks: one NPC turn is 2-3 frames (roll/reroll/deploy or
 // a tactic), but up to three NPCs can act back to back (~10 frames).
 // Cap the whole replay at this budget - the shared stepper shrinks
@@ -160,7 +160,7 @@ function rnReserve(g) {
   return '<div class="rnreserves">' + g.players.map((p, i) => {
     const pos = [RN_SOLDIER_POS[i * 2], RN_SOLDIER_POS[i * 2 + 1]];
     const active = g.actor === i;
-    return '<span class="rnreserve' + (active ? ' rnturn' : '') + '"><span class="rnmeeple" style="' +
+    return '<span class="rnreserve' + (active ? ' rnturn' : '') + '"><span class="rnmeeple" data-rn-reserve="' + i + '" style="' +
       rnSprite('token', pos, 22, 22, 687, 593) + '"></span> <span class="rn' +
       RN_COLORS[i] + '">' + escapeHtml(p.name) + '</span>: <b>' + p.stock +
       '</b> soldier' + (p.stock === 1 ? '' : 's') + ' in reserve' +
@@ -183,7 +183,7 @@ function rnCastleDiam() {
   if (!w) return 44;
   return Math.max(24, Math.min(44, Math.floor(Math.min(w, 680) * 0.08)));
 }
-function rnRegion(r, g) {
+function rnRegion(r, g, idx) {
   const castle = r.castle;
   const d = rnCastleDiam();
   const h = Math.round(d * 43 / 44);
@@ -195,18 +195,85 @@ function rnRegion(r, g) {
     const n = r.troops[p] + r.reinforce[p];
     if (!n) continue;
     const pos = [RN_SOLDIER_POS[p * 2], RN_SOLDIER_POS[p * 2 + 1]];
-    troops += '<span class="rnmeeples" title="' + escapeHtml(g.players[p].name + ': ' + n) + '">' +
-      '<span class="rnmeeple" style="' + rnSprite('token', pos, 22, 22, 687, 593) + '"></span>' +
+    troops += '<span class="rnmeeples" data-rn-group="' + idx + ':' + p + '" title="' + escapeHtml(g.players[p].name + ': ' + n) + '">' +
+      '<span class="rnmeeple" data-rn-meeple="' + idx + ':' + p + '" style="' + rnSprite('token', pos, 22, 22, 687, 593) + '"></span>' +
       '<b class="rncount rn' + RN_COLORS[p] + '">' + n + '</b></span>';
   }
   return '<div class="rnregion" style="left:' + r.x + '%;top:' + r.y + '%" title="' +
     escapeHtml(r.name + ' (' + r.title + ') · castle ' + (castle || '—')) + '">' +
     tok + '<span class="rntroops">' + troops + '</span></div>';
 }
+// Hand->board flights: diff prev vs new troops per region.
+// Deploy/tactic soldiers fly reserve -> region (or region ->
+// region when a tactic moves them); soldiers sent back fly
+// region -> reserve.  White reinforcements, a used tactic card
+// and fresh dice have no rendered source, so they pop in.
+// Capped so war resolution does not storm.  Never on
+// load/lobby or an unchanged poll / card-select re-render.
+function rnFlights(g, snaps, reserves) {
+  const prev = RNG.prevBoard;
+  if (!prev || prev.phase === 'lobby' || g.phase === 'lobby'
+      || (prev.players || []).length !== (g.players || []).length)
+    return;
+  let flights = 0;
+  const fly = (dest, snap) => {
+    if (dest && snap && flights < 8 && FX.flyTo(dest, snap)) flights++;
+    else if (dest) dest.classList.add('rn-pop');
+  };
+  Object.entries(g.regions || {}).forEach(([idx, r]) => {
+    const q = (prev.regions || {})[idx];
+    if (!q) return;
+    (r.troops || []).forEach((n, p) => {
+      const was = (q.troops || [])[p] || 0;
+      if (n > was) {
+        const dest = document.querySelector(
+          `[data-rn-meeple="${idx}:${p}"]`);
+        // Source: a region this player just lost soldiers from
+        // (tactic move), else their reserve meeple.
+        let snap = null;
+        Object.entries(prev.regions || {}).forEach(([j, qr]) => {
+          const now = ((g.regions[j] || {}).troops || [])[p] || 0;
+          if (!snap && ((qr.troops || [])[p] || 0) > now)
+            snap = snaps[j + ':' + p];
+        });
+        fly(dest, snap || reserves[p]);
+      } else if (n < was
+          && ((g.players[p] || {}).stock || 0)
+             > ((prev.players[p] || {}).stock || 0)) {
+        // Sent back to stock (Retreat/Rebel): fly home.
+        fly(document.querySelector(`[data-rn-reserve="${p}"]`),
+            snaps[idx + ':' + p]);
+      }
+      if (((r.reinforce || [])[p] || 0)
+          > ((q.reinforce || [])[p] || 0)) {
+        const grp = document.querySelector(
+          `[data-rn-group="${idx}:${p}"]`);
+        if (grp) grp.classList.add('rn-pop');
+      }
+    });
+  });
+  (g.tactics || []).forEach(c => {
+    const was = (prev.tactics || []).find(x => x.id === c.id);
+    if (was && was.used_by === null && c.used_by !== null) {
+      const el = document.querySelector(`[data-card="${c.id}"]`);
+      if (el) el.classList.add('rn-pop');
+    }
+  });
+  if ((g.dice || []).length
+      && JSON.stringify(g.dice) !== JSON.stringify(prev.dice || [])) {
+    document.querySelectorAll('[data-rn-die]').forEach((el, i) => {
+      el.style.animationDelay = (i * 70) + 'ms';
+      el.classList.add('rn-pop');
+    });
+  }
+}
 function rnRender() {
   const g = RNG.board;
   if (!g) return;
   rnTurnStyle();
+  // Capture flight sources from the outgoing DOM.
+  const flightSnaps = FX.snap('[data-rn-meeple]', 'data-rn-meeple');
+  const flightReserves = FX.snap('[data-rn-reserve]', 'data-rn-reserve');
   const turn = document.getElementById('rnTurn');
   const board = document.getElementById('rnBoard');
   const actions = document.getElementById('rnActions');
@@ -236,6 +303,7 @@ function rnRender() {
     if (!g.is_player) join.classList.remove('hidden');
     start.classList.remove('hidden');
     howto.classList.remove('hidden');
+    RNG.prevBoard = g;
     return;
   }
   if (g.phase === 'game_end' && !RNG.replaying) rematch.classList.remove('hidden');
@@ -245,11 +313,11 @@ function rnRender() {
   // castle read as soldiers landing on the other player's map.
   html += '<div class="rnsharednote">🗺️ One shared map — every player\'s soldiers are on it, in their colour.</div>';
   html += '<div class="rnboard">';
-  Object.values(g.regions).forEach(r => { html += rnRegion(r, g); });
+  Object.entries(g.regions).forEach(([idx, r]) => { html += rnRegion(r, g, idx); });
   html += '</div>';
   if (g.dice.length) {
-    html += '<div class="rndice">' + g.dice.map(d => {
-      return '<span style="' + rnSprite('dice', RN_DIE_POS[d], 42, 42, 385, 385) + '"></span>';
+    html += '<div class="rndice">' + g.dice.map((d, i) => {
+      return '<span data-rn-die="' + i + '" style="' + rnSprite('dice', RN_DIE_POS[d], 42, 42, 385, 385) + '"></span>';
     }).join('') + '</div>';
   }
   html += '<div class="rncards">' + g.tactics.map(rnCard).join('') + '</div>';
@@ -265,6 +333,8 @@ function rnRender() {
     RNG.card = Number(el.dataset.card);
     rnRender();
   }));
+  rnFlights(g, flightSnaps, flightReserves);
+  RNG.prevBoard = g;
   if (!canAct) return;
   if (g.phase === 'action') {
     roll.classList.remove('hidden');

@@ -1,7 +1,7 @@
 // Leaves Mini App (synced). Loaded by flip7.html router.
 
 const LV_HOW_TO_PLAY_URL = 'https://youtu.be/s_pJ2p1Zjew?si=nIVNTKu1QTiW4j6S';
-const LV={user_id:0,chat_id:null,board:null,timer:null,init:'',sel:[],replaying:false};
+const LV={user_id:0,chat_id:null,board:null,timer:null,init:'',sel:[],replaying:false,prevBoard:null};
 const LV_COLS=7, LV_ROWS=2;
 const LV_TILE_W=330, LV_TILE_H=518;
 function lvLog(s){let e=document.getElementById('lvLog');if(e)e.textContent+=s+'\n';}
@@ -20,17 +20,18 @@ function lvCardBg(val, big){
   let px=-(col*LV_TILE_W*scaleX), py=-(row*LV_TILE_H*scaleY);
   return {style:`width:${w}px;height:${h}px;background-image:url(13leaves.png);background-size:${bgW}px ${bgH}px;background-position:${px}px ${py}px;border-radius:6px;box-shadow:1px 2px 3px #0008;flex:none;cursor:pointer`};
 }
-function lvCardEl(val, selected, big, disabled, top){
+function lvCardEl(val, selected, big, disabled, top, attr){
   let b=lvCardBg(val,big);
   let cls='lvcard'+(selected?' sel':'')+(big?' big':'')+(disabled?' dim':'');
   let stack=top==null?'':`position:absolute;left:0;top:${top}px;z-index:${top+1};`;
-  return `<div class="${cls}" title="${val}" style="${stack}${b.style}"></div>`;
+  return `<div class="${cls}" title="${val}"${attr?' '+attr:''} style="${stack}${b.style}"></div>`;
 }
 function lvRowStack(s,i){
   let count=Math.max(1,Math.min(3,parseInt(s.count,10)||1));
   let extra=(parseInt(s.count,10)||1)-count;
   let offset=22, height=88+(count-1)*offset, cards='';
-  for(let k=0;k<count;k++) cards+=lvCardEl(s.value,false,false,false,k*offset);
+  for(let k=0;k<count;k++) cards+=lvCardEl(s.value,false,false,false,k*offset,
+    k===count-1?`data-lv-rowcard="${i}"`:'');
   return `<div class="lvrow-item"${LV.replaying?'':` onclick="lvPassFrom(${i})"`} title="Tap to pass taking from this stack (pos ${i+1})">`+
     `<div class="lvstack" style="width:56px;height:${height}px">${cards}</div>`+
     `<div class="small">×${s.count}<br>#${i+1}${extra>0?'<br>+'+extra:''}</div></div>`;
@@ -86,8 +87,64 @@ function lvReplay(frames,finalBoard,events){
     onStart:()=>{LV.replaying=true;LV.sel=[];},
     onDone:()=>{LV.replaying=false;LV.sel=[];
       (events||[]).forEach(e=>lvLog(e));}});}
+// Hand->board flights: diff prev vs new row/hand.  A play grows
+// the row (new end stack or cards added to an end stack): the
+// card flies from the viewer's hand, or from the NPC's seat (its
+// hand is not rendered).  A pass shrinks the row by one: the
+// taken card flies from its stack to the taker's hand/seat.
+// Row discard + new lead changes the total by more, so it never
+// animates.  Never on load/lobby or an unchanged poll.
+function lvSeatSnap(seat, dest){
+  if(!seat||!dest)return null;
+  let r=dest.getBoundingClientRect(), s=seat.rect;
+  return {rect:{left:s.left+s.width/2-r.width/2,
+    top:s.top+s.height/2-r.height/2,width:r.width,height:r.height},
+    html:dest.outerHTML};
+}
+function lvFlights(b, snaps){
+  const prev=LV.prevBoard;
+  if(!prev||prev.phase!=='playing'
+     ||(b.phase!=='playing'&&b.phase!=='game_end')
+     ||(prev.players||[]).length!==(b.players||[]).length)return;
+  const total=row=>(row||[]).reduce((n,s)=>n+(s.count||0),0);
+  const byValue=row=>{let m={};(row||[]).forEach((s,i)=>{
+    m[s.value]={count:s.count,idx:i};});return m;};
+  const before=byValue(prev.row), after=byValue(b.row);
+  const actor=prev.current_index;
+  const myIdx=(b.players||[]).findIndex(p=>p.user_id===LV.user_id);
+  if(total(b.row)>total(prev.row)){
+    // Play: the stack that appeared or grew.
+    (b.row||[]).forEach((s,j)=>{
+      const was=before[s.value];
+      if(was&&was.count>=s.count)return;
+      const dest=document.querySelector(`[data-lv-rowcard="${j}"]`);
+      if(!dest)return;
+      let snap=(actor===myIdx)?snaps.hand[s.value]:null;
+      if(!snap)snap=lvSeatSnap(snaps.seats[actor],dest);
+      if(snap)FX.flyTo(dest,snap);else dest.classList.add('lv-pop');
+    });
+  }else if(total(b.row)===total(prev.row)-1){
+    // Pass: the stack that shrank or vanished was taken from.
+    Object.entries(before).forEach(([value,was])=>{
+      const now=after[value];
+      if(now&&now.count>=was.count)return;
+      const snap=snaps.row[was.idx];
+      if(!snap)return;
+      const gained=(b.my_hand||[]).filter(v=>String(v)===value).length
+        >(prev.my_hand||[]).filter(v=>String(v)===value).length;
+      let dest=gained
+        ?document.querySelector(`[data-lv-hand="${value}"]`)
+        :document.querySelector(`[data-lv-seatcount="${actor}"]`);
+      if(dest)FX.flyTo(dest,snap);
+    });
+  }
+}
 function lvRender(){
   let b=LV.board; if(!b)return;
+  // Capture flight sources from the outgoing DOM.
+  const flightSnaps={hand:FX.snap('[data-lv-hand]','data-lv-hand'),
+    row:FX.snap('[data-lv-rowcard]','data-lv-rowcard'),
+    seats:FX.snap('[data-lv-seat]','data-lv-seat')};
   // Frames say the NPC is to act (a human may play its seat); the
   // replay locks input until it settles.
   let isMyTurn = b.phase==='playing' && b.current_index>=0 && b.players[b.current_index] && (b.players[b.current_index].user_id===LV.user_id || b.players[b.current_index].npc) && !LV.replaying;
@@ -97,7 +154,7 @@ function lvRender(){
   let seats = '<div class="seats reg-row">'+(b.players||[]).map((p,i)=>{
     let turn=(b.phase==='playing'&&i===b.current_index)?' current':'';
     let passed=(b.passed_ids||[]).includes(p.user_id)?' (passed)':'';
-    return `<div class="seat${turn}"><div class="seat-head"><span>${escapeHtml(p.name)}${passed}</span><span class="score">${p.hand_count}</span></div></div>`;
+    return `<div class="seat${turn}" data-lv-seat="${i}"><div class="seat-head"><span>${escapeHtml(p.name)}${passed}</span><span class="score" data-lv-seatcount="${i}">${p.hand_count}</span></div></div>`;
   }).join('')+'</div>';
   document.getElementById('lvBoard').innerHTML = '<div class="table"><div class="small">Row (tap a stack to pass taking from it)</div>'+rowHtml+seats+'</div>';
   // my hand
@@ -110,7 +167,7 @@ function lvRender(){
     mh.innerHTML='<b>My hand ('+hand.length+') — '+hint+'</b><div class="pile">'+hand.map((v,i)=>{
       let selected=LV.sel.includes(i);
       let disabled=LV.replaying||(picked!==null&&v!==picked&&!selected);
-      return `<div onclick="${disabled?'':'lvPick('+i+')'}">${lvCardEl(v,selected,false,disabled)}</div>`;
+      return `<div onclick="${disabled?'':'lvPick('+i+')'}">${lvCardEl(v,selected,false,disabled,null,`data-lv-hand="${v}"`)}</div>`;
     }).join('')+'</div>';
   }
   let selText=LV.sel.length?(LV.sel.map(i=>hand[i]).join(',')+' selected'):'none';
@@ -127,6 +184,8 @@ function lvRender(){
  document.getElementById('lvHowTo').classList.toggle('hidden', b.phase !== 'lobby');
   document.getElementById('lvPlay').classList.toggle('hidden',!(isMyTurn&&b.phase==='playing'));
   document.getElementById('lvPass').classList.toggle('hidden',!(isMyTurn&&b.phase==='playing'&&b.row&&b.row.length>0));
+  lvFlights(b,flightSnaps);
+  LV.prevBoard=b;
 }
 window.lvPick=function(i){
   if(LV.replaying)return;

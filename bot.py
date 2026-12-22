@@ -10825,6 +10825,8 @@ RA_RULEBOOK_LUX_URL = \
     "https://github.com/albertoxamin/boardgamebot/blob/main/assets/resarcana/rulebook-lux.pdf"
 RA_RULEBOOK_PEA_URL = \
     "https://github.com/albertoxamin/boardgamebot/blob/main/assets/resarcana/rulebook-perlae.pdf"
+# Watch It Played rules teach, matching the other games' lobby button.
+RA_HOW_TO_PLAY_URL = "https://www.youtube.com/watch?v=3E4t4rJjlwE"
 
 def resarcana_get(state, chat_id):
     return state.setdefault("resarcana", {}).get(str(chat_id))
@@ -10864,6 +10866,8 @@ def resarcana_keyboard(g):
                     "callback_data": f"ra:pea:{chat_id}"}])
         kb.append([{"text": "▶️ Start game",
                     "callback_data": f"ra:start:{chat_id}"}])
+        kb.append([{"text": "🎥 How to play",
+                    "url": RA_HOW_TO_PLAY_URL}])
         return kb + rulebooks + wk
     if g["phase"] == "game_end":
         return [[{"text": "🔄 Rematch!",

@@ -650,6 +650,25 @@ Text commands: `/popcorn`, `/popcorn_join`, `/popcorn_join_npc`,
 `?startapp=popcorn<chat>`. Engine: `popcorn.py`; tests in
 `tests/popcorn/test_popcorn.py`.
 
+## Fugu (2-4 players)
+
+BGG: https://boardgamegeek.com/boardgame/466239/fugu
+
+A digital version of *Fugu* (Helvetiq) — build a reef row of 18
+face-down cards, taking a card from the shared centre display each turn
+and slotting it face-up into your row in ascending numerical order,
+revealing the card it replaced. Bannerfish score in groups, pufferfish
+want isolation, octopuses want coral neighbours and corals score in
+colour sets; cards that can't fit the order can be rotated into anchors
+at an end-game penalty. Art was extracted from the BGA table into
+`assets/fugu/`, the cover at `assets/shared/images/covers/fugu.jpg`,
+and the rulebook is saved at `assets/fugu/rulebook.pdf`.
+
+Text commands: `/fugu`, `/fugu_join`, `/fugu_join_npc`, `/fugu_start`,
+`/fugu_swap`, `/fugu_pass`, `/fugu_rules`, `/fugu_cancel` (creator) and
+`/fugu_rematch`. Mini App: board button = `?startapp=fugu<chat>`.
+Engine: `fugu.py`; tests in `tests/fugu/test_fugu.py`.
+
 ## Lodge (1-4 players)
 
 BGG: https://boardgamegeek.com/boardgame/452300
@@ -768,6 +787,29 @@ Text commands: `/knarr`, `/knarr_join`, `/knarr_join_npc`, `/knarr_start`,
 `/knarr_rematch`. Mini App: board button = `?startapp=knarr<chat>`
 (private chats use `?app=knarr`). Engine: `knarr.py`; tests in
 `tests/knarr/test_knarr.py`.
+
+## Agent Avenue (2 players)
+
+BGG: https://boardgamegeek.com/boardgame/422732/agent-avenue
+
+A digital version of *Agent Avenue* (Nerdlab Games, 2024) — retired
+spies racing to catch their neighbour. Each turn you offer two agent
+cards, one face-up and one face-down; your opponent recruits one and you
+take the other, then both meeples move on the 14-space street by how
+many of that agent you now hold. Catch your opponent's meeple to win,
+recruit three Codebreakers to win instantly, three Daredevils loses.
+Card/board art was extracted from the BGA table into
+`assets/agentavenue/`, the cover at
+`assets/shared/images/covers/agentavenue.jpg`, BGA sources at
+`sources/agentavenue/bga/`, and the rulebook is saved at
+`assets/agentavenue/rulebook.pdf`.
+
+Text commands: `/agentavenue`, `/agentavenue_join`,
+`/agentavenue_join_npc`, `/agentavenue_start`, `/agentavenue_act`,
+`/agentavenue_rules`, `/agentavenue_cancel` (creator) and
+`/agentavenue_rematch`. Mini App: board button =
+`?startapp=agentavenue<chat>`. Engine: `agentavenue.py`; tests in
+`tests/agentavenue/test_agentavenue.py`.
 
 ## Solstis (2 players)
 

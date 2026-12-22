@@ -1,6 +1,6 @@
 const CR_ = {chat_id: null, init: '', board: null, timer: null,
   pending: false, retry: null, sig: '', replaying: false,
-  selIng: null, emptyArm: null};
+  selIng: null, emptyArm: null, prevBoard: null, anim: false};
 // NPC replay ticks: one NPC turn is ~6-10 frames (placement / steps /
 // pours / completions), back-to-back NPCs more. Cap the whole replay
 // at this budget - the shared stepper shrinks the per-frame tick to
@@ -36,9 +36,10 @@ function crOption(b, id) {
 // can_act is true); while a replay ticks through, input is locked.
 function crCanAct(b) { return !!(b.can_act && !CR_.replaying); }
 function crCan(b, id) { return !!(crCanAct(b) && crOption(b, id)); }
-function crIng(ing, cls) {
+function crIng(ing, cls, mark) {
   const idx = CR_ING_ICON[ing];
   return `<span class="cr-ing ${cls || ''}" title="${ing}" ` +
+    (mark ? `data-cr-mark="${mark}" ` : '') +
     `style="background-position:${(idx % 3) / 2 * 100}% ` +
     `${Math.floor(idx / 3) / 2 * 100}%"></span>`;
 }
@@ -49,7 +50,7 @@ function crCard(b, cid, act, cls) {
   const title = (card.name || 'Order') +
     (card.specialty ? ' ⭐ Specialty' : '') + ': ' +
     (card.recipe || []).join(' + ');
-  return `<div class="cr-card ${cls || ''}${click}" ` +
+  return `<div class="cr-card ${cls || ''}${click}" data-cr-card="${cid}" ` +
     `style="background-position:${(col / 11 * 100).toFixed(2)}% ` +
     `${(row / 6 * 100).toFixed(2)}%" title="${escapeHtml(title)}"></div>`;
 }
@@ -80,7 +81,7 @@ function crBoard(b) {
       const selected = i === b.actor && b.step === 'move' &&
         b.meeple === m;
       html += `<div class="cr-meeple${selectable ? ' cr-clickable' : ''}` +
-        `${selected ? ' cr-meeple-sel' : ''}" ` +
+        `${selected ? ' cr-meeple-sel' : ''}" data-cr-meeple="${i}:${m}" ` +
         `style="left:${(lefts[c] + 82) / 9}%;top:${(tops[r] + 82) / 9}%;` +
         `background:${CR_COLORS[p.color] || '#888'}" ` +
         (selectable ? `data-cr-act="select${m}" ` : '') +
@@ -88,7 +89,7 @@ function crBoard(b) {
     });
   });
   html += '</div>';
-  html += `<div class="cr-deck" title="Order deck">` +
+  html += `<div class="cr-deck" data-cr-deck="1" title="Order deck">` +
     `<span>${b.deck_count}</span></div>`;
   html += `<div class="cr-token ${b.closed ? 'cr-closed' : 'cr-open'}" ` +
     `title="${b.closed ? 'CLOSED - finish the round' : 'OPEN'}"></div>`;
@@ -96,7 +97,7 @@ function crBoard(b) {
   // Supply row.
   html += '<div class="cr-supply">' + Object.keys(CR_ING_ICON)
     .sort((x, y) => CR_ING_ICON[x] - CR_ING_ICON[y])
-    .map(ing => `<span class="cr-supplyitem">${crIng(ing)}` +
+    .map(ing => `<span class="cr-supplyitem" data-cr-supply="${ing}">${crIng(ing)}` +
       `${(b.supply || {})[ing] ?? ''}</span>`).join('') +
     `<span class="cr-supplyitem"><span class="cr-rushtok"></span>` +
     `${b.rush_supply}</span></div>`;
@@ -106,7 +107,7 @@ function crBoard(b) {
 function crPlayer(b, p, i) {
   const me = i === (b.me || 0) && b.is_player;
   const actor = b.phase === 'play' && i === b.actor;
-  let html = `<div class="cr-player${actor ? ' cr-current' : ''}">`;
+  let html = `<div class="cr-player${actor ? ' cr-current' : ''}" data-cr-player="${i}">`;
   html += `<div class="cr-phead"><span class="cr-dot" ` +
     `style="background:${CR_COLORS[p.color] || '#888'}"></span>` +
     `<b>${actor ? '▶️ ' : ''}${escapeHtml(p.name)}${p.npc ? ' 🤖' : ''}` +
@@ -124,7 +125,7 @@ function crPlayer(b, p, i) {
     const on = (p.upgrades || [])[u];
     const act = actor && crCan(b, 'upgrade' + u) ? 'upgrade' + u : '';
     return `<div class="cr-upgrade${on ? ' cr-upgrade-on' : ''}` +
-      `${act ? ' cr-clickable cr-target' : ''}" ` +
+      `${act ? ' cr-clickable cr-target' : ''}" data-cr-upgrade="${i}:${u}" ` +
       (act ? `data-cr-act="${act}" ` : '') +
       `title="${label}${on ? ' (active, +2)' : ''}">${label}` +
       `${on ? ' ✓' : ''}</div>`;
@@ -135,13 +136,14 @@ function crPlayer(b, p, i) {
       crCan(b, `pour_${CR_.selIng}_${ci}`);
     const emptyAct = actor && crCan(b, 'empty' + ci)
       ? 'empty' + ci : '';
-    const ings = cup.map(ing => {
+    const ings = cup.map((ing, ii) => {
       const unpour = actor && crCan(b, `unpour_${ci}_${ing}`)
         ? `unpour_${ci}_${ing}` : '';
+      const mark = `cup:${i}:${ci}:${ii}`;
       return unpour
         ? `<span class="cr-clickable" data-cr-act="${unpour}" ` +
-          `title="Take ${ing} back">${crIng(ing)}</span>`
-        : crIng(ing);
+          `title="Take ${ing} back">${crIng(ing, '', mark)}</span>`
+        : crIng(ing, '', mark);
     }).join('');
     return `<div class="cr-cupwrap"><div class="cr-cup` +
       `${pourHere ? ' cr-target cr-clickable' : ''}" ` +
@@ -168,7 +170,7 @@ function crPlayer(b, p, i) {
     }).join('') : '<div class="cr-notab">—</div>') +
     '</div></div>').join('') + '</div>';
   if ((p.completed || []).length) {
-    html += '<div class="cr-line">🧾 Completed: ' +
+    html += `<div class="cr-line" data-cr-completed="${i}">🧾 Completed: ` +
       p.completed.map(cid =>
         escapeHtml(((b.cards || {})[String(cid)] || {}).name || ''))
         .join(', ') + '</div>';
@@ -177,13 +179,87 @@ function crPlayer(b, p, i) {
   return html;
 }
 
+// Meeple/card flights: the old transition:left/top on .cr-meeple
+// was dead code (innerHTML rebuild), so slide via FX.flyTo FLIP
+// from the meeple's previous rect. Diff prev vs new board; only
+// own move + NPC replay frames (CR_.anim), never load/lobby/poll.
+function crCaptureSrc() {
+  return {meeples: FX.snap('[data-cr-meeple]', 'data-cr-meeple'),
+    seats: FX.snap('[data-cr-player]', 'data-cr-player'),
+    supply: FX.snap('[data-cr-supply]', 'data-cr-supply'),
+    deck: FX.snap('[data-cr-deck]', 'data-cr-deck')['1']};
+}
+function crFlights(b, src) {
+  const prev = CR_.prevBoard;
+  if (!prev || prev.phase === 'lobby' || b.phase === 'lobby') return;
+  if ((prev.players || []).length !== (b.players || []).length) return;
+  (b.players || []).forEach((p, i) => {
+    const q = prev.players[i];
+    // Meeples step cell to cell; a fresh placement flies in
+    // from the player's seat.
+    (p.meeples || []).forEach((cell, m) => {
+      const before = (q.meeples || [])[m];
+      if (cell === null || cell === undefined || cell === before)
+        return;
+      const dest = document.querySelector(
+        `[data-cr-meeple="${i}:${m}"]`);
+      if (!dest) return;
+      let snap = (before !== null && before !== undefined)
+        ? src.meeples[i + ':' + m] : null;
+      if (!snap && src.seats[i]) {
+        const d = dest.getBoundingClientRect();
+        const s = src.seats[i].rect;
+        snap = {rect: {left: s.left + s.width / 2 - d.width / 2,
+          top: s.top + s.height / 2 - d.height / 2,
+          width: d.width, height: d.height},
+          html: dest.outerHTML};
+      }
+      FX.flyTo(dest, snap, 450);
+    });
+    // Ingredients poured into cups fly from the supply row.
+    (p.cups || []).forEach((cup, ci) => {
+      const before = ((q.cups || [])[ci] || []).length;
+      for (let ii = before; ii < cup.length; ii++) {
+        const dest = document.querySelector(
+          `[data-cr-mark="cup:${i}:${ci}:${ii}"]`);
+        const sup = src.supply[cup[ii]];
+        if (dest && sup)
+          FX.flyTo(dest, {rect: sup.rect, html: dest.outerHTML});
+      }
+    });
+    // New order cards fly in from the deck.
+    const oldCards = new Set((q.orders || []).flat());
+    (p.orders || []).flat().filter(cid => !oldCards.has(cid))
+      .forEach(cid => {
+        const dest = document.querySelector(
+          `[data-cr-player="${i}"] [data-cr-card="${cid}"]`);
+        if (dest && src.deck)
+          FX.flyTo(dest, {rect: src.deck.rect,
+            html: dest.outerHTML});
+      });
+    // Upgrades switching on and completions pop.
+    (p.upgrades || []).forEach((on, u) => {
+      if (on && !(q.upgrades || [])[u]) {
+        const el = document.querySelector(
+          `[data-cr-upgrade="${i}:${u}"]`);
+        if (el) el.classList.add('cr-anim-pop');
+      }
+    });
+    if ((p.completed || []).length > (q.completed || []).length) {
+      const el = document.querySelector(`[data-cr-completed="${i}"]`);
+      if (el) el.classList.add('cr-anim-pop');
+    }
+  });
+}
+
 function crRender() {
   const b = CR_.board;
   if (!b) return;
   const sig = JSON.stringify(b) + '|' + CR_.replaying + '|' +
     CR_.selIng + '|' + CR_.emptyArm;
-  if (sig === CR_.sig) return;
+  if (sig === CR_.sig) { CR_.anim = false; return; }
   CR_.sig = sig;
+  const flightSrc = CR_.anim ? crCaptureSrc() : null;
   if (b.step !== 'pour') { CR_.selIng = null; CR_.emptyArm = null; }
   if (CR_.selIng && !(b.gained || []).includes(CR_.selIng))
     CR_.selIng = null;
@@ -275,6 +351,9 @@ function crRender() {
   else hide('crRematch');
   if (lobby) show('crHowTo'); else hide('crHowTo');
   show('crRulebook');
+  if (flightSrc) crFlights(b, flightSrc);
+  CR_.prevBoard = b;
+  CR_.anim = false;
 }
 
 async function crMove(action, extra) {
@@ -294,7 +373,9 @@ async function crMove(action, extra) {
   if (r.game && r.npc_replay && r.npc_replay.length > 2) {
     crReplay(r.npc_replay, r.game); return;
   }
-  if (r.game || r.board) { CR_.board = r.game || r.board; crRender(); }
+  if (r.game || r.board) {
+    CR_.anim = true; CR_.board = r.game || r.board; crRender();
+  }
   else crRefresh();
 }
 // NPC replay ticks: shared stepper (assets/shared/scripts/
@@ -303,7 +384,7 @@ async function crMove(action, extra) {
 function crReplay(frames, finalBoard) {
   window.NPC_REPLAY.play(frames, finalBoard, {
     setBoard: b => { CR_.board = b; },
-    render: crRender,
+    render: () => { CR_.anim = true; crRender(); },
     maxTotalMs: CR_REPLAY_MAX_MS,
     onStart: () => { CR_.replaying = true; },
     onDone: () => { CR_.replaying = false; }});

@@ -32,7 +32,7 @@ function spTileName(slug) {
   return String(slug || '').split('-').map(w => w ? w[0].toUpperCase() + w.slice(1) : w).join(' ');
 }
 function spTileDesc(slug) { return SP_TILE_DESC[slug] || String(slug || ''); }
-const SP={user_id:0,chat_id:null,board:null,timer:null,init:'',dieSel:null,rerollSel:new Set(),prev:null,flyInfo:null,replaying:false};
+const SP={user_id:0,chat_id:null,board:null,timer:null,init:'',dieSel:null,rerollSel:new Set(),prev:null,flyInfo:null,replaying:false,prevBoard:null,anim:false};
 // NPC replay ticks: a typical Spots NPC turn is ~5 frames (flat 700ms
 // ticks), but repeat-trick chains and back-to-back NPCs can run past
 // 20. Cap the whole replay at this budget - the shared stepper
@@ -88,7 +88,7 @@ async function spMove(action,extra){
    // would spoil the very placements the ticks are showing.
    spReplay(r.npc_replay,r.game,r.events||[],action);return;}
   spLogEvents(r.events,r.game);
-  if(r.game){SP.board=r.game; SP.dieSel=(action==='place'&&r.game.trick&&r.game.trick.dice&&r.game.trick.dice.length)?0:null; SP.rerollSel=new Set(); spRender();}}
+  if(r.game){SP.anim=true; SP.board=r.game; SP.dieSel=(action==='place'&&r.game.trick&&r.game.trick.dice&&r.game.trick.dice.length)?0:null; SP.rerollSel=new Set(); spRender();}}
 // NPC replay ticks: shared stepper (assets/shared/scripts/
 // npc-replay.js) ticks through the server's board snapshots of the
 // NPC turn; SP.replaying locks input and suppresses the poll.
@@ -96,12 +96,64 @@ function spReplay(frames,finalBoard,events,action){
  SP.flyInfo=null;
  window.NPC_REPLAY.play(frames,finalBoard,{
   setBoard:b=>{SP.board=b;},
-  render:spRender,
+  render:()=>{SP.anim=true; spRender();},
   maxTotalMs:SP_REPLAY_MAX_MS,
   onStart:()=>{SP.replaying=true;SP.dieSel=null;SP.rerollSel=new Set();},
   onDone:()=>{SP.replaying=false;
    SP.dieSel=(action==='place'&&finalBoard.trick&&finalBoard.trick.dice&&finalBoard.trick.dice.length)?0:null;
    SP.rerollSel=new Set();spLogEvents(events,finalBoard);}});}
+// Die flights via prev-board diff: every newly placed/buried
+// die flies FX.flyTo from the dice pool to its dog spot/yard -
+// own move and each NPC replay frame alike (before, only the
+// human's own tap flew, via flyInfo). New/scored dogs pop.
+// Only own move + replay frames (SP.anim), never load/lobby/poll.
+function spFlights(b,rects){
+ let prev=SP.prevBoard;
+ if(!prev||prev.phase==='lobby'||b.phase==='lobby')return;
+ if((prev.players||[]).length!==(b.players||[]).length)return;
+ // Pool dice before the rebuild, queued by face value.
+ let pool={};
+ ((prev.trick&&prev.trick.dice)||[]).forEach((v,i)=>{
+  let r=rects.dice[String(i)];
+  if(r)(pool[v]=pool[v]||[]).push(r);});
+ let takePool=v=>(pool[v]&&pool[v].length)?pool[v].shift():null;
+ let dieSnap=(rect,v)=>rect?{rect:rect,
+  html:'<img class="sdice" src="/assets/spots/images/spots_dice/'+v+'.png" alt="die '+v+'">'}:null;
+ (b.players||[]).forEach((p,i)=>{
+  let q=prev.players[i];
+  let prevDogs={};
+  [...(q.dogs||[]),...(q.scored||[])].forEach(d=>prevDogs[d.iid]=d);
+  [...(p.dogs||[]),...(p.scored||[])].forEach(d=>{
+   let was=prevDogs[d.iid];
+   let wrap=document.querySelector('[data-sp-dog="'+d.iid+'"]');
+   if(!was){if(wrap)wrap.classList.add('sp-anim-pop');return;}
+   if((q.dogs||[]).some(x=>x.iid===d.iid)&&
+      (p.scored||[]).some(x=>x.iid===d.iid)&&wrap)
+    wrap.classList.add('sp-anim-pop');
+   Object.entries(d.placed||{}).forEach(([si,v])=>{
+    if((was.placed||{})[si]!==undefined)return;
+    let box=document.querySelector('#spotsBoard .spotbox[data-dog="'+
+     d.iid+'"][data-spot="'+si+'"]');
+    let dest=box&&box.querySelector('img');
+    if(!dest)return;
+    let from=takePool(v)||rects.yards[String(i)];
+    FX.flyTo(dest,dieSnap(from,v));
+   });
+  });
+  // Buried dice: yard grew -> the new dice fly pool -> yard.
+  let before={};
+  (q.yard||[]).forEach(v=>before[v]=(before[v]||0)+1);
+  let yardImgs=document.querySelectorAll(
+   '#spotsBoard .tyard[data-yard="'+i+'"] .yardice img');
+  let seen={},destIdx=(q.yard||[]).length;
+  (p.yard||[]).forEach(v=>{
+   seen[v]=(seen[v]||0)+1;
+   if(seen[v]<=(before[v]||0))return;
+   let dest=yardImgs[destIdx++];
+   if(dest)FX.flyTo(dest,dieSnap(takePool(v),v));
+  });
+ });
+}
 function spRender(){let b=SP.board; if(!b)return;
  let old=SP.prev,oldCounts=old&&old.counts||{},rects=spOldRects();
  let me=b.players.find(p=>p.user_id===SP.user_id);
@@ -114,12 +166,12 @@ function spRender(){let b=SP.board; if(!b)return;
   + b.tiles.map(t=>'<span class="tilewrap"><span class="tiley'+(t.faceup?'':' tilety')+'" data-slug="'+t.slug+'" title="'+escapeHtml(spTileName(t.slug)+' — '+spTileDesc(t.slug))+'"><img src="/assets/spots/images/spots_tiles/'+t.slug+'.jpg?v=2" alt="'+escapeHtml(t.slug)+'">'+(t.treat_on?'<div class="tiletreats">'+Array.from({length:t.treat_on},()=>'<img class="treatic" src="/assets/spots/images/treat.png" alt="treat">').join('')+'</div>':'')+'</span><span class="tiledesc"><b>'+escapeHtml(spTileName(t.slug))+'</b> — '+escapeHtml(spTileDesc(t.slug))+'</span></span>').join('') + '</div>';
  let seats=b.players.map((p,i)=>{
    let isTurn=b.current_index===i&&b.phase==='playing';
-   return '<div class="lsdseat'+(isTurn?' current':'')+'"><div class="seat-head"><span><span class="avatar">'+escapeHtml(p.name.slice(0,1).toUpperCase())+'</span>'+escapeHtml(p.name)+'</span><span class="score"><span data-fx-count="s:'+i+':score">'+p.scored.length+'</span>/6🏅 · <span data-fx-count="s:'+i+':treats">'+p.treats+'</span>🦴</span></div>'
+   return '<div class="lsdseat'+(isTurn?' current':'')+'" data-sp-seat="'+i+'"><div class="seat-head"><span><span class="avatar">'+escapeHtml(p.name.slice(0,1).toUpperCase())+'</span>'+escapeHtml(p.name)+'</span><span class="score"><span data-fx-count="s:'+i+':score">'+p.scored.length+'</span>/6🏅 · <span data-fx-count="s:'+i+':treats">'+p.treats+'</span>🦴</span></div>'
     +'<div style="display:flex;gap:8px;align-items:flex-start"><div class="tyard" data-yard="'+i+'" style="background-position:-'+(i*84)+'px 0" title="yard (buried dice)"><div class="yardice">'+(p.yard.length?p.yard.map(v=>'<img class="sdice" src="/assets/spots/images/spots_dice/'+v+'.png" alt="buried die '+v+'" title="buried die '+v+'" style="width:22px;height:23px">').join(''):'<span class="small" style="color:#fff">empty</span>')+'</div></div><div class="small">Yard total: '+p.yard.reduce((a,c)=>a+c,0)+' / bust at 8+</div></div>'
     +'<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:4px">'
     + [...p.dogs, ...p.scored].sort((a,b)=>(a.pack??99)-(b.pack??99)).map(d=>{
         let isScored=p.scored.includes(d);
-        return '<div style="flex:0 0 100px;'+(isScored?'opacity:.65':'')+'" title="'+escapeHtml(d.name)+(isScored?' (scored)':'')+'">'+spDogImg(d,isScored)
+        return '<div style="flex:0 0 100px;'+(isScored?'opacity:.65':'')+'" data-sp-dog="'+d.iid+'" title="'+escapeHtml(d.name)+(isScored?' (scored)':'')+'">'+spDogImg(d,isScored)
         +(isScored?'':'<div>'+d.spots.map((s,si)=>{let filled=(d.placed||{})[si]!==undefined;
           return '<span class="spotbox'+(filled?' filled':'')+'" data-dog="'+d.iid+'" data-spot="'+si+'">'+(filled?'<img src="/assets/spots/images/spots_dice/'+d.placed[si]+'.png" alt="die '+d.placed[si]+'" style="width:24px;height:24px">':s)+'</span>';}).join('')+'</div>')+'</div>';}).join('')+'</div>'
     +(isTurn?'<div class="small"><b>▶ Turn</b></div>':'')+'</div>';}).join('');
@@ -207,11 +259,11 @@ function spRender(){let b=SP.board; if(!b)return;
  }
   let fresh=spCounts(b);
   if(old)FX.bump(document.getElementById('spotsBoard'),'data-fx-count',oldCounts,fresh);
-  if(SP.flyInfo&&old){let f=SP.flyInfo,from=rects.dice[String(f.diePos)],to=null;
-   if(f.kind==='yard'){let el=document.querySelector('#spotsBoard .tyard[data-yard="'+f.player+'"]');if(el)to=el.getBoundingClientRect();}
-   else {let el=document.querySelector('#spotsBoard .spotbox[data-dog="'+f.dog+'"][data-spot="'+f.spot+'"]');if(el)to=el.getBoundingClientRect();}
-   if(from&&to)FX.fly('/assets/spots/images/spots_dice/'+f.die+'.png',from,to,.45);}
+  // Die flights come from the prev-board diff (spFlights) for
+  // own + NPC placements; flyInfo is kept only as tap bookkeeping.
+  if(SP.anim)spFlights(b,rects);
   SP.flyInfo=null; SP.prev={counts:fresh};
+  SP.prevBoard=b; SP.anim=false;
   document.getElementById('spotsScore').classList.add('hidden'); // score action lives in the top strip now
  document.getElementById('spotsStart').classList.toggle('hidden',!(b.phase==='lobby'&&b.players.some(p=>p.user_id===SP.user_id)));
  document.getElementById('spotsHowTo').classList.toggle('hidden', b.phase !== 'lobby');

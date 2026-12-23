@@ -445,18 +445,29 @@ function peReplay(frames, finalBoard) {
     onDone: () => { PE_.replaying = false; }});
 }
 async function peRefresh() {
-  if (!PE_.chat_id || PE_.replaying) return;
+  if (!PE_.chat_id || PE_.replaying) return; // poll must not stomp a replay
   const q = '?chat_id=' + encodeURIComponent(PE_.chat_id) +
     '&init_data=' + encodeURIComponent(PE_.init);
   let r;
   try { r = await peApi('/api/potionexplosion/game' + q); }
-  catch (e) { peSchedule(); return; }
-  if (r.game) { PE_.board = r.game; peRender(); }
-  else peSchedule();
+  catch (e) { peLoadError(); return; }
+  if (r.game) {
+    PE_.board = r.game;
+    try { peRender(); } catch (e) { peLoadError(); }
+  } else peLoadError();
 }
 function peSchedule() {
   if (PE_.retry) clearTimeout(PE_.retry);
   PE_.retry = setTimeout(peLoad, 5000);
+}
+// Never-blank loader (Solstis FB-0355 pattern): any load failure
+// shows a message and retries, instead of an empty Mini App.
+function peLoadError() {
+  if (!PE_.board) {
+    document.getElementById('peTurn').textContent =
+      '🧪 Potion Explosion — ⏳ caricamento… riprovo tra pochi secondi.';
+  }
+  peSchedule();
 }
 async function peSelect(chat_id) {
   if (!chat_id) return;
@@ -467,44 +478,59 @@ async function peSelect(chat_id) {
 }
 async function peLoad() {
   const tg = tgInit();
-  if (!tg.id) {
-    document.getElementById('peTurn').textContent =
-      'Open as Telegram Mini App via the bot link.';
-    return;
-  }
   const route = String(tg.start ||
     new URLSearchParams(location.search).get('app') || '');
   if (!route.startsWith('potionexplosion') &&
       document.getElementById('potionexplosion').classList.contains('hidden'))
     return;
+  // Show our own panel even if a stale cached flip7.js router is
+  // what loaded, and say we are loading straight away -- a slow or
+  // hanging first request must not leave a blank panel.
+  document.getElementById('potionexplosion').classList.remove('hidden');
+  const synced = document.getElementById('synced');
+  if (synced) synced.classList.add('hidden');
+  document.body.classList.remove('f7-skeuo');
+  try { guideKey = 'potionexplosion'; } catch (e) {}
+  if (!tg.id) {
+    document.getElementById('peTurn').textContent =
+      'Open as Telegram Mini App via the bot link.';
+    return;
+  }
   PE_.init = tg.init;
+  if (!PE_.board) {
+    document.getElementById('peTurn').textContent =
+      '🧪 Potion Explosion — ⏳ caricamento…';
+  }
   const qp = new URLSearchParams(location.search);
   const pref = peChatId(tg.start) || peChatId(qp.get('app')) ||
     parseInt(qp.get('chat_id'), 10) || peChatId(tg.chat_instance);
-  let r;
+  // A failed mygames call must not blank the panel -- fall through
+  // to the direct game/create lookup for this chat.
+  let mine = [];
   try {
-    r = await peApi('/api/potionexplosion/mygames?init_data=' +
+    const r = await peApi('/api/potionexplosion/mygames?init_data=' +
       encodeURIComponent(tg.init));
-  } catch (e) { peSchedule(); return; }
-  const mine = r.games || [];
+    mine = r.games || [];
+  } catch (e) { mine = []; }
   const pick = mine.find(g => g.chat_id === pref) ||
     mine.find(g => g.phase !== 'game_end') || mine[0];
-  if (pick) await peSelect(pick.chat_id || pref);
-  else if (pref) {
-    const spec = await peApi('/api/potionexplosion/game?chat_id=' +
-      encodeURIComponent(pref) + '&init_data=' +
-      encodeURIComponent(tg.init));
-    if (spec.ok) await peSelect(pref);
-    else {
-      const cr = await peApi('/api/potionexplosion/create',
-        {method: 'POST',
-         headers: {'Content-Type': 'application/json'},
-         body: JSON.stringify({init_data: tg.init, chat_id: pref})});
-      if (cr.game) await peSelect(cr.game.chat_id || pref);
-      else peLog('⛔ ' + (cr.error || 'create failed'));
-    }
-  } else document.getElementById('peTurn').textContent =
-    'Send /potionexplosion in a chat to start.';
+  try {
+    if (pick) await peSelect(pick.chat_id || pref);
+    else if (pref) {
+      const spec = await peApi('/api/potionexplosion/game?chat_id=' +
+        encodeURIComponent(pref) + '&init_data=' +
+        encodeURIComponent(tg.init));
+      if (spec.ok) await peSelect(pref);
+      else {
+        const cr = await peApi('/api/potionexplosion/create', {method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({init_data: tg.init, chat_id: pref})});
+        if (cr.game) await peSelect(cr.game.chat_id || pref);
+        else peLoadError();
+      }
+    } else document.getElementById('peTurn').textContent =
+      'Send /potionexplosion in a chat to start.';
+  } catch (e) { peLoadError(); }
 }
 function peOpen(url) {
   if (window.Telegram && Telegram.WebApp && Telegram.WebApp.openLink)

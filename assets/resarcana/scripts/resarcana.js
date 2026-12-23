@@ -8,7 +8,8 @@
 // appear under it when it has several). Lobby expansion toggles
 // are big on/off buttons on the board (Annalisa's request).
 const RA_ = {chat_id: null, init: '', board: null, timer: null,
-  pending: false, sig: '', replaying: false, sel: null, selComp: null,
+  pending: false, retry: null, sig: '', replaying: false, sel: null,
+  selComp: null,
   prevBoard: null, snapMem: {}};
 const RA_REPLAY_MAX_MS = 9000;
 const RA_RULEBOOK_URL =
@@ -435,18 +436,29 @@ function raReplay(frames, finalBoard) {
     onDone: () => { RA_.replaying = false; }});
 }
 async function raRefresh() {
-  if (!RA_.chat_id || RA_.replaying) return;
+  if (!RA_.chat_id || RA_.replaying) return; // poll must not stomp a replay
   const q = '?chat_id=' + encodeURIComponent(RA_.chat_id) +
     '&init_data=' + encodeURIComponent(RA_.init);
   let r;
   try { r = await raApi('/api/resarcana/game' + q); }
-  catch (e) { raSchedule(); return; }
-  if (r.game) { RA_.board = r.game; raRender(); }
-  else raSchedule();
+  catch (e) { raLoadError(); return; }
+  if (r.game) {
+    RA_.board = r.game;
+    try { raRender(); } catch (e) { raLoadError(); }
+  } else raLoadError();
 }
 function raSchedule() {
-  if (RA_.timer) clearTimeout(RA_.timer);
-  RA_.timer = setTimeout(raLoad, 5000);
+  if (RA_.retry) clearTimeout(RA_.retry);
+  RA_.retry = setTimeout(raLoad, 5000);
+}
+// Never-blank loader (Solstis FB-0355 pattern): any load failure
+// shows a message and retries, instead of an empty Mini App.
+function raLoadError() {
+  if (!RA_.board) {
+    document.getElementById('raTurn').textContent =
+      '🔮 Res Arcana — ⏳ caricamento… riprovo tra pochi secondi.';
+  }
+  raSchedule();
 }
 async function raSelect(chat_id) {
   if (!chat_id) return;
@@ -457,43 +469,59 @@ async function raSelect(chat_id) {
 }
 async function raLoad() {
   const tg = tgInit();
-  if (!tg.id) {
-    document.getElementById('raTurn').textContent =
-      'Open as Telegram Mini App via the bot link.';
-    return;
-  }
   const route = String(tg.start ||
     new URLSearchParams(location.search).get('app') || '');
   if (!route.startsWith('resarcana') &&
       document.getElementById('resarcana').classList.contains('hidden'))
     return;
+  // Show our own panel even if a stale cached flip7.js router is
+  // what loaded, and say we are loading straight away -- a slow or
+  // hanging first request must not leave a blank panel.
+  document.getElementById('resarcana').classList.remove('hidden');
+  const synced = document.getElementById('synced');
+  if (synced) synced.classList.add('hidden');
+  document.body.classList.remove('f7-skeuo');
+  try { guideKey = 'resarcana'; } catch (e) {}
+  if (!tg.id) {
+    document.getElementById('raTurn').textContent =
+      'Open as Telegram Mini App via the bot link.';
+    return;
+  }
   RA_.init = tg.init;
+  if (!RA_.board) {
+    document.getElementById('raTurn').textContent =
+      '🔮 Res Arcana — ⏳ caricamento…';
+  }
   const qp = new URLSearchParams(location.search);
   const pref = raChatId(tg.start) || raChatId(qp.get('app')) ||
     parseInt(qp.get('chat_id'), 10) || raChatId(tg.chat_instance);
-  let r;
+  // A failed mygames call must not blank the panel -- fall through
+  // to the direct game/create lookup for this chat.
+  let mine = [];
   try {
-    r = await raApi('/api/resarcana/mygames?init_data=' +
+    const r = await raApi('/api/resarcana/mygames?init_data=' +
       encodeURIComponent(tg.init));
-  } catch (e) { raSchedule(); return; }
-  const mine = r.games || [];
+    mine = r.games || [];
+  } catch (e) { mine = []; }
   const pick = mine.find(g => g.chat_id === pref) ||
     mine.find(g => g.phase !== 'game_end') || mine[0];
-  if (pick) await raSelect(pick.chat_id || pref);
-  else if (pref) {
-    const spec = await raApi('/api/resarcana/game?chat_id=' +
-      encodeURIComponent(pref) + '&init_data=' +
-      encodeURIComponent(tg.init));
-    if (spec.ok) await raSelect(pref);
-    else {
-      const cr = await raApi('/api/resarcana/create', {method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({init_data: tg.init, chat_id: pref})});
-      if (cr.game) await raSelect(cr.game.chat_id || pref);
-      else raLog('⛔ ' + (cr.error || 'create failed'));
-    }
-  } else document.getElementById('raTurn').textContent =
-    'Send /resarcana in a chat to start.';
+  try {
+    if (pick) await raSelect(pick.chat_id || pref);
+    else if (pref) {
+      const spec = await raApi('/api/resarcana/game?chat_id=' +
+        encodeURIComponent(pref) + '&init_data=' +
+        encodeURIComponent(tg.init));
+      if (spec.ok) await raSelect(pref);
+      else {
+        const cr = await raApi('/api/resarcana/create', {method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({init_data: tg.init, chat_id: pref})});
+        if (cr.game) await raSelect(cr.game.chat_id || pref);
+        else raLoadError();
+      }
+    } else document.getElementById('raTurn').textContent =
+      'Send /resarcana in a chat to start.';
+  } catch (e) { raLoadError(); }
 }
 function raOpen(url) {
   try {

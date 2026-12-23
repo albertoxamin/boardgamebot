@@ -27,27 +27,57 @@ function rgNew(prev,keys){let pool=[...prev],out=new Set();keys.forEach((k,i)=>{
 function rgApi(path, opts) { return window.apiJson(path, opts); }
 async function rgLoad(){
  let tg=tgInit();
+ const route=String(tg.start||new URLSearchParams(location.search).get('app')||'');
+ if(!route.startsWith('regicide')&&document.getElementById('regicide').classList.contains('hidden'))return;
+ // Never-blank loader (Solstis FB-0355 pattern): show our own panel
+ // even if a stale cached flip7.js router is what loaded, and say we
+ // are loading straight away.
+ document.getElementById('regicide').classList.remove('hidden');
+ const synced=document.getElementById('synced');
+ if(synced)synced.classList.add('hidden');
+ document.body.classList.remove('f7-skeuo');
+ try{guideKey='regicide';}catch(e){}
  if(!tg.id){document.getElementById('rgBoard').innerHTML='<div class="table lobby-note">Open as Telegram Mini App via the bot\'s Regicide link.</div>';return;}
  RG.user_id=tg.id; RG.init=tg.init;
- let r=await rgApi('/api/regicide/mygames?init_data='+encodeURIComponent(tg.init));
- let mine=r.games||[];
+ if(!RG.board)document.getElementById('rgTurn').textContent='⚔️ Regicide — ⏳ caricamento…';
  let pref=parseInt(tg.start,10)||0; if(!pref && tg.chat_instance) pref=parseInt(tg.chat_instance,10)||0;
  if(tg.start && String(tg.start).startsWith('regicide')) pref=parseInt(String(tg.start).slice(8),10)||pref;
- let pick=mine.find(g=>g.chat_id===pref);
- if(!pick && pref){ // spectate the chat's game if one exists
-  let spec=await rgApi('/api/regicide/game?chat_id='+encodeURIComponent(pref)+'&init_data='+encodeURIComponent(tg.init));
-  if(spec.ok) pick={chat_id:pref};}
- if(!pick) pick=mine.find(g=>!['won','lost'].includes(g.phase)) || mine[0];
- if(pick) rgSelect(pick.chat_id);
- else if(pref){let cr=await rgApi('/api/regicide/create',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({init_data:tg.init,chat_id:pref})});
-  if(cr.game) rgSelect(cr.game.chat_id); else rgLog('⛔ '+(cr.error||'create failed'));}
- else document.getElementById('rgBoard').innerHTML='<div class="table lobby-note">No Regicide game for you yet — send /regicide in a chat, then open its Mini App link.</div>';
+ // A failed mygames call must not blank the panel -- fall through to
+ // the direct game/create lookup for this chat.
+ let mine=[];
+ try{const r=await rgApi('/api/regicide/mygames?init_data='+encodeURIComponent(tg.init));mine=r.games||[];}
+ catch(e){mine=[];}
+ try{
+  let pick=mine.find(g=>g.chat_id===pref);
+  if(!pick && pref){ // spectate the chat's game if one exists
+   let spec=await rgApi('/api/regicide/game?chat_id='+encodeURIComponent(pref)+'&init_data='+encodeURIComponent(tg.init));
+   if(spec.ok) pick={chat_id:pref};}
+  if(!pick) pick=mine.find(g=>!['won','lost'].includes(g.phase)) || mine[0];
+  if(pick)await rgSelect(pick.chat_id);
+  else if(pref){let cr=await rgApi('/api/regicide/create',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({init_data:tg.init,chat_id:pref})});
+   if(cr.game)await rgSelect(cr.game.chat_id);
+   else{rgLog('⛔ '+(cr.error||'create failed'));rgLoadError();}}
+  else{document.getElementById('rgTurn').textContent='';
+   document.getElementById('rgBoard').innerHTML='<div class="table lobby-note">No Regicide game for you yet — send /regicide in a chat, then open its Mini App link.</div>';}
+ }catch(e){rgLoadError();}
+}
+function rgSchedule(){
+ if(RG.retry)clearTimeout(RG.retry);
+ RG.retry=setTimeout(rgLoad,5000);
+}
+// Any load failure shows a message and retries, never a blank panel.
+function rgLoadError(){
+ if(!RG.board)document.getElementById('rgTurn').textContent='⚔️ Regicide — ⏳ caricamento… riprovo tra pochi secondi.';
+ rgSchedule();
 }
 async function rgSelect(chat_id){RG.chat_id=chat_id; await rgRefresh();
  if(RG.timer)clearInterval(RG.timer); RG.timer=setInterval(rgRefresh,3000);}
 async function rgRefresh(){ if(!RG.chat_id||RG.replaying)return; // poll must not stomp a replay
- let r=await rgApi('/api/regicide/game?chat_id='+encodeURIComponent(RG.chat_id)+'&init_data='+encodeURIComponent(RG.init));
- if(r.ok){RG.board=r.game; rgRender();}}
+ let r;
+ try{r=await rgApi('/api/regicide/game?chat_id='+encodeURIComponent(RG.chat_id)+'&init_data='+encodeURIComponent(RG.init));}
+ catch(e){rgLoadError();return;}
+ if(r.ok){RG.board=r.game; try{rgRender();}catch(e){rgLoadError();}}
+ else rgLoadError();}
 async function rgMove(action,extra){
  if(RG.replaying)return; // input locked while the NPC turn ticks through
  let body=Object.assign({chat_id:RG.chat_id,action:action,init_data:RG.init},extra||{});
@@ -171,5 +201,6 @@ document.getElementById('rgDiscard').addEventListener('click',()=>{
  let cards=RG.selected.map(i=>RG.board.my_hand[i]);
  if(!cards.length&&!(RG.board.phase==='discard'&&!(RG.board.my_hand||[]).length)){rgLog('Select card(s) to discard');return;}
  rgMove('discard',{cards:cards});});
-// Self-start when router (flip7.js) selected Regicide mode.
-if(!document.getElementById('regicide').classList.contains('hidden')) rgLoad();
+// Self-start; rgLoad's own guard returns unless the route names
+// Regicide or the router already showed its panel.
+rgLoad();

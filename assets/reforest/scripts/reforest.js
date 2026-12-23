@@ -448,18 +448,29 @@ function rfReplay(frames, finalBoard) {
     onDone: () => { RF_.replaying = false; }});
 }
 async function rfRefresh() {
-  if (!RF_.chat_id || RF_.replaying) return;
+  if (!RF_.chat_id || RF_.replaying) return; // poll must not stomp a replay
   const q = '?chat_id=' + encodeURIComponent(RF_.chat_id) +
     '&init_data=' + encodeURIComponent(RF_.init);
   let r;
   try { r = await rfApi('/api/reforest/game' + q); }
-  catch (e) { rfSchedule(); return; }
-  if (r.game) { RF_.board = r.game; rfRender(); }
-  else rfSchedule();
+  catch (e) { rfLoadError(); return; }
+  if (r.game) {
+    RF_.board = r.game;
+    try { rfRender(); } catch (e) { rfLoadError(); }
+  } else rfLoadError();
 }
 function rfSchedule() {
   if (RF_.retry) clearTimeout(RF_.retry);
   RF_.retry = setTimeout(rfLoad, 5000);
+}
+// Never-blank loader (Solstis FB-0355 pattern): any load failure
+// shows a message and retries, instead of an empty Mini App.
+function rfLoadError() {
+  if (!RF_.board) {
+    document.getElementById('rfTurn').textContent =
+      '🌳 Reforest — ⏳ caricamento… riprovo tra pochi secondi.';
+  }
+  rfSchedule();
 }
 async function rfSelect(chat_id) {
   if (!chat_id) return;
@@ -470,43 +481,59 @@ async function rfSelect(chat_id) {
 }
 async function rfLoad() {
   const tg = tgInit();
-  if (!tg.id) {
-    document.getElementById('rfTurn').textContent =
-      'Open as Telegram Mini App via the bot link.';
-    return;
-  }
   const route = String(tg.start ||
     new URLSearchParams(location.search).get('app') || '');
   if (!route.startsWith('reforest') &&
       document.getElementById('reforest').classList.contains('hidden'))
     return;
+  // Show our own panel even if a stale cached flip7.js router is
+  // what loaded, and say we are loading straight away -- a slow or
+  // hanging first request must not leave a blank panel.
+  document.getElementById('reforest').classList.remove('hidden');
+  const synced = document.getElementById('synced');
+  if (synced) synced.classList.add('hidden');
+  document.body.classList.remove('f7-skeuo');
+  try { guideKey = 'reforest'; } catch (e) {}
+  if (!tg.id) {
+    document.getElementById('rfTurn').textContent =
+      'Open as Telegram Mini App via the bot link.';
+    return;
+  }
   RF_.init = tg.init;
+  if (!RF_.board) {
+    document.getElementById('rfTurn').textContent =
+      '🌳 Reforest — ⏳ caricamento…';
+  }
   const qp = new URLSearchParams(location.search);
   const pref = rfChatId(tg.start) || rfChatId(qp.get('app')) ||
     parseInt(qp.get('chat_id'), 10) || rfChatId(tg.chat_instance);
-  let r;
+  // A failed mygames call must not blank the panel -- fall through
+  // to the direct game/create lookup for this chat.
+  let mine = [];
   try {
-    r = await rfApi('/api/reforest/mygames?init_data=' +
+    const r = await rfApi('/api/reforest/mygames?init_data=' +
       encodeURIComponent(tg.init));
-  } catch (e) { rfSchedule(); return; }
-  const mine = r.games || [];
+    mine = r.games || [];
+  } catch (e) { mine = []; }
   const pick = mine.find(g => g.chat_id === pref) ||
     mine.find(g => g.phase !== 'game_end') || mine[0];
-  if (pick) await rfSelect(pick.chat_id || pref);
-  else if (pref) {
-    const spec = await rfApi('/api/reforest/game?chat_id=' +
-      encodeURIComponent(pref) + '&init_data=' +
-      encodeURIComponent(tg.init));
-    if (spec.ok) await rfSelect(pref);
-    else {
-      const cr = await rfApi('/api/reforest/create', {method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({init_data: tg.init, chat_id: pref})});
-      if (cr.game) await rfSelect(cr.game.chat_id || pref);
-      else rfLog('⛔ ' + (cr.error || 'create failed'));
-    }
-  } else document.getElementById('rfTurn').textContent =
-    'Send /reforest in a chat to start.';
+  try {
+    if (pick) await rfSelect(pick.chat_id || pref);
+    else if (pref) {
+      const spec = await rfApi('/api/reforest/game?chat_id=' +
+        encodeURIComponent(pref) + '&init_data=' +
+        encodeURIComponent(tg.init));
+      if (spec.ok) await rfSelect(pref);
+      else {
+        const cr = await rfApi('/api/reforest/create', {method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({init_data: tg.init, chat_id: pref})});
+        if (cr.game) await rfSelect(cr.game.chat_id || pref);
+        else rfLoadError();
+      }
+    } else document.getElementById('rfTurn').textContent =
+      'Send /reforest in a chat to start.';
+  } catch (e) { rfLoadError(); }
 }
 function rfOpen(url) {
   try {

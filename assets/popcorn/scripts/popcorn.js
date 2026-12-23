@@ -6,31 +6,44 @@ function pcApi(path, opts) { return window.apiJson(path, opts); }
 function pcChatId(raw){let s=String(raw||'');if(s.startsWith('popcorn'))s=s.slice(7);const n=parseInt(s,10);return isNaN(n)?0:n;}
 async function pcLoad(){
  const tg=tgInit();
+ const route=String(tg.start||new URLSearchParams(location.search).get('app')||'');
+ if(!route.startsWith('popcorn')&&document.getElementById('popcorn').classList.contains('hidden'))return;
+ // Never-blank loader (Solstis FB-0355 pattern): show our own panel
+ // even if a stale cached flip7.js router is what loaded, and say we
+ // are loading straight away.
+ document.getElementById('popcorn').classList.remove('hidden');
+ const synced=document.getElementById('synced');
+ if(synced)synced.classList.add('hidden');
+ document.body.classList.remove('f7-skeuo');
+ try{guideKey='popcorn';}catch(e){}
  if(!tg.id){document.getElementById('pcTurn').textContent='Open as Telegram Mini App via the bot link.';return;}
  PC.init=tg.init;
+ if(!PC.board)document.getElementById('pcTurn').textContent='🍿 Popcorn — ⏳ caricamento…';
  const qp=new URLSearchParams(location.search);
  const pref=pcChatId(tg.start)||pcChatId(qp.get('app'))||parseInt(qp.get('chat_id'),10)||pcChatId(tg.chat_instance);
- let r;
- try{r=await pcApi('/api/popcorn/mygames?init_data='+encodeURIComponent(tg.init));}
- catch(e){pcLoadFail('mygames');return;}
- const mine=r.games||[];
+ // A failed mygames call must not blank the panel -- fall through to
+ // the direct create lookup for this chat.
+ let mine=[];
+ try{const r=await pcApi('/api/popcorn/mygames?init_data='+encodeURIComponent(tg.init));mine=r.games||[];}
+ catch(e){mine=[];}
  const pick=mine.find(g=>g.chat_id===pref)||mine.find(g=>g.phase!=='game_end')||mine[0];
  // FB-0166: pick.chat_id must exist (the board JSON carries it since the
  // server fix); fall back to pref so a missing id can never silently
  // select an undefined game and leave a blank board.
- if(pick)pcSelect(pick.chat_id||pref);
- else if(pref){
-  let cr;
-  try{cr=await pcApi('/api/popcorn/create',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({init_data:tg.init,chat_id:pref})});}
-  catch(e){pcLoadFail('create');return;}
-  if(cr.game)pcSelect(cr.game.chat_id||pref);else pcLog('⛔ '+(cr.error||'create failed'));
- }else document.getElementById('pcTurn').textContent='No Popcorn game yet — send /popcorn in a chat.';
+ try{
+  if(pick)await pcSelect(pick.chat_id||pref);
+  else if(pref){
+   const cr=await pcApi('/api/popcorn/create',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({init_data:tg.init,chat_id:pref})});
+   if(cr.game)await pcSelect(cr.game.chat_id||pref);
+   else{pcLog('⛔ '+(cr.error||'create failed'));pcLoadFail('create');}
+  }else document.getElementById('pcTurn').textContent='No Popcorn game yet — send /popcorn in a chat.';
+ }catch(e){pcLoadFail('load');}
 }
 function pcLoadFail(what){
  // FB-0165: a failed first load used to die silently and leave a blank
  // board. Say so on the board and retry — a transient server/tunnel
  // hiccup must not look like a dead Mini App.
- document.getElementById('pcTurn').textContent='⚠️ Couldn\'t load the Popcorn game — retrying…';
+ if(!PC.board)document.getElementById('pcTurn').textContent='🍿 Popcorn — ⏳ caricamento… riprovo tra pochi secondi.';
  pcLog('⛔ load failed ('+what+'), retrying in 5s');
  if(PC.retry)clearTimeout(PC.retry);
  PC.retry=setTimeout(pcLoad,5000);
@@ -52,7 +65,7 @@ async function pcRefresh(){
  let r;
  try{r=await pcApi('/api/popcorn/game'+q);}
  catch(e){pcLoadFail('game');return;}
- if(r.game){PC.board=r.game;pcRender();}
+ if(r.game){PC.board=r.game;try{pcRender();}catch(e){pcLoadFail('render');}}
  else pcLoadFail('game');
 }
 async function pcMove(action,extra){

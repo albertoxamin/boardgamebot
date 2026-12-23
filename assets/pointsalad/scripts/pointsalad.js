@@ -361,13 +361,24 @@ async function psRefresh() {
     '&init_data=' + encodeURIComponent(PS_.init);
   let r;
   try { r = await psApi('/api/pointsalad/game' + q); }
-  catch (e) { psSchedule(); return; }
-  if (r.game) { PS_.board = r.game; psRender(); }
-  else psSchedule();
+  catch (e) { psLoadError(); return; }
+  if (r.game) {
+    PS_.board = r.game;
+    try { psRender(); } catch (e) { psLoadError(); }
+  } else psLoadError();
 }
 function psSchedule() {
   if (PS_.retry) clearTimeout(PS_.retry);
   PS_.retry = setTimeout(psLoad, 5000);
+}
+// Never-blank loader (Solstis FB-0355 pattern): any load failure
+// shows a message and retries, instead of an empty Mini App.
+function psLoadError() {
+  if (!PS_.board) {
+    document.getElementById('psTurn').textContent =
+      '🥗 Point Salad — ⏳ caricamento… riprovo tra pochi secondi.';
+  }
+  psSchedule();
 }
 async function psSelect(chat_id) {
   if (!chat_id) return;
@@ -378,43 +389,59 @@ async function psSelect(chat_id) {
 }
 async function psLoad() {
   const tg = tgInit();
-  if (!tg.id) {
-    document.getElementById('psTurn').textContent =
-      'Open as Telegram Mini App via the bot link.';
-    return;
-  }
   const route = String(tg.start ||
     new URLSearchParams(location.search).get('app') || '');
   if (!route.startsWith('pointsalad') &&
       document.getElementById('pointsalad').classList.contains('hidden'))
     return;
+  // Show our own panel even if a stale cached flip7.js router is
+  // what loaded, and say we are loading straight away -- a slow or
+  // hanging first request must not leave a blank panel.
+  document.getElementById('pointsalad').classList.remove('hidden');
+  const synced = document.getElementById('synced');
+  if (synced) synced.classList.add('hidden');
+  document.body.classList.remove('f7-skeuo');
+  try { guideKey = 'pointsalad'; } catch (e) {}
+  if (!tg.id) {
+    document.getElementById('psTurn').textContent =
+      'Open as Telegram Mini App via the bot link.';
+    return;
+  }
   PS_.init = tg.init;
+  if (!PS_.board) {
+    document.getElementById('psTurn').textContent =
+      '🥗 Point Salad — ⏳ caricamento…';
+  }
   const qp = new URLSearchParams(location.search);
   const pref = psChatId(tg.start) || psChatId(qp.get('app')) ||
     parseInt(qp.get('chat_id'), 10) || psChatId(tg.chat_instance);
-  let r;
+  // A failed mygames call must not blank the panel -- fall through
+  // to the direct game/create lookup for this chat.
+  let mine = [];
   try {
-    r = await psApi('/api/pointsalad/mygames?init_data=' +
+    const r = await psApi('/api/pointsalad/mygames?init_data=' +
       encodeURIComponent(tg.init));
-  } catch (e) { psSchedule(); return; }
-  const mine = r.games || [];
+    mine = r.games || [];
+  } catch (e) { mine = []; }
   const pick = mine.find(g => g.chat_id === pref) ||
     mine.find(g => g.phase !== 'game_end') || mine[0];
-  if (pick) await psSelect(pick.chat_id || pref);
-  else if (pref) {
-    const spec = await psApi('/api/pointsalad/game?chat_id=' +
-      encodeURIComponent(pref) + '&init_data=' +
-      encodeURIComponent(tg.init));
-    if (spec.ok) await psSelect(pref);
-    else {
-      const cr = await psApi('/api/pointsalad/create', {method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({init_data: tg.init, chat_id: pref})});
-      if (cr.game) await psSelect(cr.game.chat_id || pref);
-      else psLog('⛔ ' + (cr.error || 'create failed'));
-    }
-  } else document.getElementById('psTurn').textContent =
-    'Send /pointsalad in a chat to start.';
+  try {
+    if (pick) await psSelect(pick.chat_id || pref);
+    else if (pref) {
+      const spec = await psApi('/api/pointsalad/game?chat_id=' +
+        encodeURIComponent(pref) + '&init_data=' +
+        encodeURIComponent(tg.init));
+      if (spec.ok) await psSelect(pref);
+      else {
+        const cr = await psApi('/api/pointsalad/create', {method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({init_data: tg.init, chat_id: pref})});
+        if (cr.game) await psSelect(cr.game.chat_id || pref);
+        else psLoadError();
+      }
+    } else document.getElementById('psTurn').textContent =
+      'Send /pointsalad in a chat to start.';
+  } catch (e) { psLoadError(); }
 }
 function psOpen(url) {
   try {

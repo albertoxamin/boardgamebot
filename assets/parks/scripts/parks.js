@@ -5,7 +5,7 @@
 // small choices (trade/photo resource, passion reward, end turn)
 // stay as buttons.
 const PK_ = {chat_id: null, init: '', board: null, timer: null,
-  pending: false, sig: '', replaying: false, hiker: 0,
+  pending: false, retry: null, sig: '', replaying: false, hiker: 0,
   prevBoard: null, snapMem: {}};
 const PK_REPLAY_MAX_MS = 9000;
 // FB-0331: tutorial Annalisa linked for the 🎥 How to play button.
@@ -483,16 +483,30 @@ function pkReplay(frames, finalBoard) {
     onDone: () => { PK_.replaying = false; }});
 }
 async function pkRefresh() {
-  if (!PK_.chat_id || PK_.replaying) return;
+  if (!PK_.chat_id || PK_.replaying) return; // poll must not stomp a replay
   const q = '?chat_id=' + encodeURIComponent(PK_.chat_id) +
     '&init_data=' + encodeURIComponent(PK_.init);
   let r;
   try { r = await pkApi('/api/parks/game' + q); }
-  catch (e) { pkSchedule(); return; }
-  if (r.game) { PK_.board = r.game; pkRender(); }
-  else pkSchedule();
+  catch (e) { pkLoadError(); return; }
+  if (r.game) {
+    PK_.board = r.game;
+    try { pkRender(); } catch (e) { pkLoadError(); }
+  } else pkLoadError();
 }
-function pkSchedule() { setTimeout(pkLoad, 5000); }
+function pkSchedule() {
+  if (PK_.retry) clearTimeout(PK_.retry);
+  PK_.retry = setTimeout(pkLoad, 5000);
+}
+// Never-blank loader (Solstis FB-0355 pattern): any load failure
+// shows a message and retries, instead of an empty Mini App.
+function pkLoadError() {
+  if (!PK_.board) {
+    document.getElementById('pkTurn').textContent =
+      '🏞️ Parks — ⏳ caricamento… riprovo tra pochi secondi.';
+  }
+  pkSchedule();
+}
 async function pkSelect(chat_id) {
   if (!chat_id) return;
   PK_.chat_id = chat_id;
@@ -502,46 +516,59 @@ async function pkSelect(chat_id) {
 }
 async function pkLoad() {
   const tg = tgInit();
+  const route = String(tg.start ||
+    new URLSearchParams(location.search).get('app') || '');
+  if (!route.startsWith('parks') &&
+      document.getElementById('parks').classList.contains('hidden'))
+    return;
+  // Show our own panel even if a stale cached flip7.js router is
+  // what loaded, and say we are loading straight away -- a slow or
+  // hanging first request must not leave a blank panel.
+  document.getElementById('parks').classList.remove('hidden');
+  const synced = document.getElementById('synced');
+  if (synced) synced.classList.add('hidden');
+  document.body.classList.remove('f7-skeuo');
+  try { guideKey = 'parks'; } catch (e) {}
   if (!tg.id) {
     document.getElementById('pkTurn').textContent =
       'Open as Telegram Mini App via the bot link.';
     return;
   }
-  const route = String(tg.start ||
-    new URLSearchParams(location.search).get('app') || '');
-  if (!route.startsWith('parks') &&
-      document.getElementById('parks').classList.contains('hidden')) {
-    return;
-  }
   PK_.init = tg.init;
+  if (!PK_.board) {
+    document.getElementById('pkTurn').textContent =
+      '🏞️ Parks — ⏳ caricamento…';
+  }
   const qp = new URLSearchParams(location.search);
   const pref = pkChatId(tg.start) || pkChatId(qp.get('app')) ||
     parseInt(qp.get('chat_id'), 10) || pkChatId(tg.chat_instance);
-  let r;
+  // A failed mygames call must not blank the panel -- fall through
+  // to the direct game/create lookup for this chat.
+  let mine = [];
   try {
-    r = await pkApi('/api/parks/mygames?init_data=' +
+    const r = await pkApi('/api/parks/mygames?init_data=' +
       encodeURIComponent(tg.init));
-  } catch (e) { pkSchedule(); return; }
-  const mine = r.games || [];
+    mine = r.games || [];
+  } catch (e) { mine = []; }
   const pick = mine.find(g => g.chat_id === pref) ||
     mine.find(g => g.phase !== 'game_end') || mine[0];
-  if (pick) await pkSelect(pick.chat_id || pref);
-  else if (pref) {
-    const spec = await pkApi('/api/parks/game?chat_id=' +
-      encodeURIComponent(pref) + '&init_data=' +
-      encodeURIComponent(tg.init));
-    if (spec.ok) await pkSelect(pref);
-    else {
-      const cr = await pkApi('/api/parks/create', {method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({init_data: tg.init, chat_id: pref})});
-      if (cr.game) await pkSelect(cr.game.chat_id || pref);
-      else pkLog('⛔ ' + (cr.error || 'create failed'));
-    }
-  } else {
-    document.getElementById('pkTurn').textContent =
+  try {
+    if (pick) await pkSelect(pick.chat_id || pref);
+    else if (pref) {
+      const spec = await pkApi('/api/parks/game?chat_id=' +
+        encodeURIComponent(pref) + '&init_data=' +
+        encodeURIComponent(tg.init));
+      if (spec.ok) await pkSelect(pref);
+      else {
+        const cr = await pkApi('/api/parks/create', {method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({init_data: tg.init, chat_id: pref})});
+        if (cr.game) await pkSelect(cr.game.chat_id || pref);
+        else pkLoadError();
+      }
+    } else document.getElementById('pkTurn').textContent =
       'Send /parks in a chat to start.';
-  }
+  } catch (e) { pkLoadError(); }
 }
 function pkOpen(url) {
   try {

@@ -1,7 +1,7 @@
 // Fliptoons Mini App (synced, initData auto-login). Loaded by flip7.html router.
 
 const FT_HOW_TO_PLAY_URL = 'https://youtu.be/BP-DW0KpinA?si=1nrdo7uzt6ANssLd';
-const FLP={user_id:0,chat_id:null,board:null,timer:null,init:'',err:'',prevAll:null,replaying:false,prevBoard:null};
+const FLP={user_id:0,chat_id:null,board:null,timer:null,init:'',err:'',prevAll:null,replaying:false,prevBoard:null,retry:null};
 // NPC replay ticks: one NPC market turn is ~3 frames (flat 700ms
 // ticks), but horse discards, pendings and back-to-back NPCs can run
 // past a dozen. Cap the whole replay at this budget - the shared
@@ -12,35 +12,79 @@ function ftLog(s){let e=document.getElementById('ftLog');if(e)e.textContent+=s+'
 function ftApi(path, opts) { return window.apiJson(path, opts); }
 function ftChatId(raw){let s=String(raw||'');if(s.startsWith('fliptoons'))s=s.slice(9);
  let n=parseInt(s,10);return isNaN(n)?0:n;}
+function ftSchedule(){
+ if(FLP.retry)clearTimeout(FLP.retry);
+ FLP.retry=setTimeout(ftLoad,5000);
+}
+// Never leave a blank panel: any load failure shows a message
+// and retries (Solstis FB-0355 pattern).
+function ftLoadError(){
+ if(!FLP.board){
+  document.getElementById('ftTurn').textContent=
+   '🦋 Fliptoons — ⏳ caricamento… riprovo tra pochi secondi.';
+ }
+ ftSchedule();
+}
 async function ftLoad(){
  let tg=tgInit();
+ const route=String(tg.start||
+  new URLSearchParams(location.search).get('app')||'');
+ if(!route.startsWith('fliptoons')&&
+     document.getElementById('fliptoons').classList.contains('hidden'))
+  return;
+ // Show our own panel even if a stale cached flip7.js router is
+ // what loaded, and say we are loading straight away.
+ document.getElementById('fliptoons').classList.remove('hidden');
+ const synced=document.getElementById('synced');
+ if(synced)synced.classList.add('hidden');
+ document.body.classList.remove('f7-skeuo');
+ try{guideKey='fliptoons';}catch(e){}
  let board=document.getElementById('ftBoard');
  if(!tg.id){board.innerHTML='<div class="table lobby-note">Open as Telegram Mini App via the bot\'s Fliptoons link.</div>';return;}
  FLP.user_id=tg.id; FLP.init=tg.init;
+ if(!FLP.board){
+  document.getElementById('ftTurn').textContent=
+   '🦋 Fliptoons — ⏳ caricamento…';
+ }
  // Trusted chat id comes only from the startapp/URL param ("fliptoons<chat>"),
  // never from chat_instance (that is not a chat id and used to spawn a stray
  // lobby, leaving the Mini App stuck on "1/4" while the real game lived elsewhere).
  let pref=ftChatId(tg.start)||ftChatId(new URLSearchParams(location.search).get('app'));
- let r=await ftApi('/api/fliptoons/mygames?init_data='+encodeURIComponent(tg.init));
- let mine=r.games||[];
- let cands=mine.slice().sort((a,b)=>((a.phase==='game_end')-(b.phase==='game_end')) ||
-   ((b.players?b.players.length:0)-(a.players?a.players.length:0)));
- let pick=cands.find(g=>g.chat_id===pref)||cands[0];
- if(pick){ftSelect(pick.chat_id);return;}
- if(!pref){board.innerHTML='<div class="table lobby-note">No Fliptoons game for you yet — send /fliptoons in a chat, then open its Mini App link.</div>';return;}
- let spec=await ftApi('/api/fliptoons/game?chat_id='+encodeURIComponent(pref)+'&init_data='+encodeURIComponent(tg.init));
- if(spec.ok&&spec.game){ftSelect(pref);return;}
- let cr=await ftApi('/api/fliptoons/create',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({init_data:tg.init,chat_id:pref})});
- if(cr.game){ftSelect(cr.game.chat_id);return;}
- FLP.err=cr.error||'could not create the game';
- board.innerHTML='<div class="table lobby-note">⛔ '+escapeHtml(FLP.err)+'</div>';
+ // A failed mygames call must not blank the panel -- fall
+ // through to the direct game/create lookup for this chat.
+ let mine=[],mineFailed=false;
+ try{
+  let r=await ftApi('/api/fliptoons/mygames?init_data='+encodeURIComponent(tg.init));
+  mine=r.games||[];
+ }catch(e){mineFailed=true;}
+ try{
+  let cands=mine.slice().sort((a,b)=>((a.phase==='game_end')-(b.phase==='game_end')) ||
+    ((b.players?b.players.length:0)-(a.players?a.players.length:0)));
+  let pick=cands.find(g=>g.chat_id===pref)||cands[0];
+  if(pick){await ftSelect(pick.chat_id);return;}
+  if(!pref){
+   if(mineFailed){ftLoadError();return;}
+   board.innerHTML='<div class="table lobby-note">No Fliptoons game for you yet — send /fliptoons in a chat, then open its Mini App link.</div>';return;}
+  let spec=await ftApi('/api/fliptoons/game?chat_id='+encodeURIComponent(pref)+'&init_data='+encodeURIComponent(tg.init));
+  if(spec.ok&&spec.game){await ftSelect(pref);return;}
+  let cr=await ftApi('/api/fliptoons/create',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({init_data:tg.init,chat_id:pref})});
+  if(cr.game){await ftSelect(cr.game.chat_id);return;}
+  FLP.err=cr.error||'could not create the game';
+  ftLoadError();
+ }catch(e){ftLoadError();}
 }
 async function ftSelect(chat_id){FLP.chat_id=chat_id; FLP.err=''; await ftRefresh();
  if(FLP.timer)clearInterval(FLP.timer); FLP.timer=setInterval(ftRefresh,3000);}
 async function ftRefresh(){ if(!FLP.chat_id||FLP.replaying)return; // poll must not stomp a replay
- let r=await ftApi('/api/fliptoons/game?chat_id='+encodeURIComponent(FLP.chat_id)+'&init_data='+encodeURIComponent(FLP.init));
- if(r.ok){FLP.board=r.game; FLP.err=''; ftRender();}
- else if(FLP.board){FLP.err=r.error||'game not found'; ftRender();}}
+ let r;
+ try{
+  r=await ftApi('/api/fliptoons/game?chat_id='+encodeURIComponent(FLP.chat_id)+'&init_data='+encodeURIComponent(FLP.init));
+ }catch(e){ftLoadError();return;}
+ try{
+  if(r.ok){FLP.board=r.game; FLP.err=''; ftRender();}
+  else if(FLP.board){FLP.err=r.error||'game not found'; ftRender();}
+  else ftLoadError();
+ }catch(e){ftLoadError();}}
 async function ftMove(action,extra){
  if(FLP.replaying)return; // input locked while the NPC turn ticks through
  let body=Object.assign({chat_id:FLP.chat_id,action:action,init_data:FLP.init},extra||{});
@@ -413,4 +457,4 @@ document.getElementById('ftZoom').addEventListener('click',ftZoomClose);
 document.getElementById('ftRefIcons').addEventListener('click',ftRefIcons);
 document.getElementById('ftRefHowTo').addEventListener('click',ftRefHowTo);
 document.getElementById('ftRematch').addEventListener('click',()=>ftMove('rematch'));
-if(!document.getElementById('fliptoons').classList.contains('hidden')) ftLoad();
+ftLoad(); // guard inside: route/panel decides (stale-router safe)

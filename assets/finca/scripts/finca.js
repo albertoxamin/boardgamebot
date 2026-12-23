@@ -459,13 +459,24 @@ async function fiRefresh() {
     '&init_data=' + encodeURIComponent(FI_.init);
   let r;
   try { r = await fiApi('/api/finca/game' + q); }
-  catch (e) { fiSchedule(); return; }
-  if (r.game) { FI_.board = r.game; fiRender(); }
-  else fiSchedule();
+  catch (e) { fiLoadError(); return; }
+  if (r.game) {
+    FI_.board = r.game;
+    try { fiRender(); } catch (e) { fiLoadError(); }
+  } else fiLoadError();
 }
 function fiSchedule() {
   if (FI_.retry) clearTimeout(FI_.retry);
   FI_.retry = setTimeout(fiLoad, 5000);
+}
+// Never leave a blank panel: any load failure shows a message
+// and retries (Solstis FB-0355 pattern).
+function fiLoadError() {
+  if (!FI_.board) {
+    document.getElementById('fiTurn').textContent =
+      '🫏 Finca — ⏳ caricamento… riprovo tra pochi secondi.';
+  }
+  fiSchedule();
 }
 async function fiSelect(chat_id) {
   if (!chat_id) return;
@@ -476,43 +487,61 @@ async function fiSelect(chat_id) {
 }
 async function fiLoad() {
   const tg = tgInit();
-  if (!tg.id) {
-    document.getElementById('fiTurn').textContent =
-      'Open as Telegram Mini App via the bot link.';
-    return;
-  }
   const route = String(tg.start ||
     new URLSearchParams(location.search).get('app') || '');
   if (!route.startsWith('finca') &&
       document.getElementById('finca').classList.contains('hidden'))
     return;
+  // Never-blank loader (Solstis FB-0355 pattern): show our own
+  // panel even if a stale cached flip7.js router is what loaded,
+  // and say we are loading straight away -- a slow or failing
+  // first request must not leave a blank panel.
+  document.getElementById('finca').classList.remove('hidden');
+  const synced = document.getElementById('synced');
+  if (synced) synced.classList.add('hidden');
+  document.body.classList.remove('f7-skeuo');
+  try { guideKey = 'finca'; } catch (e) {}
+  if (!tg.id) {
+    document.getElementById('fiTurn').textContent =
+      'Open as Telegram Mini App via the bot link.';
+    return;
+  }
   FI_.init = tg.init;
+  if (!FI_.board) {
+    document.getElementById('fiTurn').textContent =
+      '🫏 Finca — ⏳ caricamento…';
+  }
   const qp = new URLSearchParams(location.search);
   const pref = fiChatId(tg.start) || fiChatId(qp.get('app')) ||
     parseInt(qp.get('chat_id'), 10) || fiChatId(tg.chat_instance);
-  let r;
+  // A failed mygames call must not blank the panel -- fall
+  // through to the direct game/create lookup for this chat.
+  let mine = [], mineFailed = false;
   try {
-    r = await fiApi('/api/finca/mygames?init_data=' +
+    const r = await fiApi('/api/finca/mygames?init_data=' +
       encodeURIComponent(tg.init));
-  } catch (e) { fiSchedule(); return; }
-  const mine = r.games || [];
+    mine = r.games || [];
+  } catch (e) { mineFailed = true; }
   const pick = mine.find(g => g.chat_id === pref) ||
     mine.find(g => g.phase !== 'game_end') || mine[0];
-  if (pick) await fiSelect(pick.chat_id || pref);
-  else if (pref) {
-    const spec = await fiApi('/api/finca/game?chat_id=' +
-      encodeURIComponent(pref) + '&init_data=' +
-      encodeURIComponent(tg.init));
-    if (spec.ok) await fiSelect(pref);
-    else {
-      const cr = await fiApi('/api/finca/create', {method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({init_data: tg.init, chat_id: pref})});
-      if (cr.game) await fiSelect(cr.game.chat_id || pref);
-      else fiLog('⛔ ' + (cr.error || 'create failed'));
-    }
-  } else document.getElementById('fiTurn').textContent =
-    'Send /finca in a chat to start.';
+  try {
+    if (pick) await fiSelect(pick.chat_id || pref);
+    else if (pref) {
+      const spec = await fiApi('/api/finca/game?chat_id=' +
+        encodeURIComponent(pref) + '&init_data=' +
+        encodeURIComponent(tg.init));
+      if (spec.ok) await fiSelect(pref);
+      else {
+        const cr = await fiApi('/api/finca/create', {method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({init_data: tg.init, chat_id: pref})});
+        if (cr.game) await fiSelect(cr.game.chat_id || pref);
+        else fiLoadError();
+      }
+    } else if (mineFailed) fiLoadError();
+    else document.getElementById('fiTurn').textContent =
+      'Send /finca in a chat to start.';
+  } catch (e) { fiLoadError(); }
 }
 function fiOpen(url) {
   try {

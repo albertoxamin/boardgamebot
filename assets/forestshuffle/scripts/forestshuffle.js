@@ -441,19 +441,21 @@ async function foRefresh() {
     '&init_data=' + encodeURIComponent(FO_.init);
   let r;
   try { r = await foApi('/api/forestshuffle/game' + q); }
-  catch (e) {
-    foStatus('⛔ Could not load the game — retrying…');
-    foSchedule(); return;
-  }
-  if (r.game) { FO_.board = r.game; foRender(); }
-  else {
-    foStatus('⛔ Could not load the game — retrying…');
-    foSchedule();
-  }
+  catch (e) { foLoadError(); return; }
+  if (r.game) {
+    FO_.board = r.game;
+    try { foRender(); } catch (e) { foLoadError(); }
+  } else foLoadError();
 }
 function foSchedule() {
   if (FO_.retry) clearTimeout(FO_.retry);
   FO_.retry = setTimeout(foLoad, 5000);
+}
+// Never leave a blank panel: any load failure shows a message
+// and retries (Solstis FB-0355 pattern).
+function foLoadError() {
+  foStatus('🌲 Forest Shuffle — ⏳ caricamento… riprovo tra pochi secondi.');
+  foSchedule();
 }
 async function foSelect(chat_id) {
   if (!chat_id) return;
@@ -464,47 +466,58 @@ async function foSelect(chat_id) {
 }
 async function foLoad() {
   const tg = tgInit();
-  if (!tg.id) {
-    document.getElementById('foTurn').textContent =
-      'Open as Telegram Mini App via the bot link.';
-    return;
-  }
   const route = String(tg.start ||
     new URLSearchParams(location.search).get('app') || '');
   if (!route.startsWith('forestshuffle') &&
       document.getElementById('forestshuffle').classList.contains('hidden'))
     return;
+  // Never-blank loader (Solstis FB-0355 pattern): show our own
+  // panel even if a stale cached flip7.js router is what loaded,
+  // and say we are loading straight away -- a slow or failing
+  // first request must not leave a blank panel.
+  document.getElementById('forestshuffle').classList.remove('hidden');
+  const synced = document.getElementById('synced');
+  if (synced) synced.classList.add('hidden');
+  document.body.classList.remove('f7-skeuo');
+  try { guideKey = 'forestshuffle'; } catch (e) {}
+  if (!tg.id) {
+    document.getElementById('foTurn').textContent =
+      'Open as Telegram Mini App via the bot link.';
+    return;
+  }
   FO_.init = tg.init;
-  foStatus('🌲 Loading Forest Shuffle…');
+  foStatus('🌲 Forest Shuffle — ⏳ caricamento…');
   const qp = new URLSearchParams(location.search);
   const pref = foChatId(tg.start) || foChatId(qp.get('app')) ||
     parseInt(qp.get('chat_id'), 10) || foChatId(tg.chat_instance);
-  let r;
+  // A failed mygames call must not blank the panel -- fall
+  // through to the direct game/create lookup for this chat.
+  let mine = [], mineFailed = false;
   try {
-    r = await foApi('/api/forestshuffle/mygames?init_data=' +
+    const r = await foApi('/api/forestshuffle/mygames?init_data=' +
       encodeURIComponent(tg.init));
-  } catch (e) {
-    foStatus('⛔ Could not load the game — retrying…');
-    foSchedule(); return;
-  }
-  const mine = r.games || [];
+    mine = r.games || [];
+  } catch (e) { mineFailed = true; }
   const pick = mine.find(g => g.chat_id === pref) ||
     mine.find(g => g.phase !== 'game_end') || mine[0];
-  if (pick) await foSelect(pick.chat_id || pref);
-  else if (pref) {
-    const spec = await foApi('/api/forestshuffle/game?chat_id=' +
-      encodeURIComponent(pref) + '&init_data=' +
-      encodeURIComponent(tg.init));
-    if (spec.ok) await foSelect(pref);
-    else {
-      const cr = await foApi('/api/forestshuffle/create', {method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({init_data: tg.init, chat_id: pref})});
-      if (cr.game) await foSelect(cr.game.chat_id || pref);
-      else foLog('⛔ ' + (cr.error || 'create failed'));
-    }
-  } else document.getElementById('foTurn').textContent =
-    'Send /forestshuffle in a chat to start.';
+  try {
+    if (pick) await foSelect(pick.chat_id || pref);
+    else if (pref) {
+      const spec = await foApi('/api/forestshuffle/game?chat_id=' +
+        encodeURIComponent(pref) + '&init_data=' +
+        encodeURIComponent(tg.init));
+      if (spec.ok) await foSelect(pref);
+      else {
+        const cr = await foApi('/api/forestshuffle/create', {method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({init_data: tg.init, chat_id: pref})});
+        if (cr.game) await foSelect(cr.game.chat_id || pref);
+        else foLoadError();
+      }
+    } else if (mineFailed) foLoadError();
+    else document.getElementById('foTurn').textContent =
+      'Send /forestshuffle in a chat to start.';
+  } catch (e) { foLoadError(); }
 }
 function foOpen(url) {
   try {

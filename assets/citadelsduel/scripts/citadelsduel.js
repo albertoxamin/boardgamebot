@@ -487,13 +487,24 @@ async function cdRefresh() {
   let r;
   try {
     r = await cdApi('/api/citadelsduel/game' + q);
-  } catch (e) { cdSchedule(); return; }
-  if (r.game) { CD_.board = r.game; cdRender(); }
-  else cdSchedule();
+  } catch (e) { cdLoadError(); return; }
+  if (r.game) {
+    CD_.board = r.game;
+    try { cdRender(); } catch (e) { cdLoadError(); }
+  } else cdLoadError();
 }
 function cdSchedule() {
   if (CD_.retry) clearTimeout(CD_.retry);
   CD_.retry = setTimeout(cdLoad, 5000);
+}
+// Never leave a blank panel: any load failure shows a message
+// and retries (Solstis FB-0355 pattern).
+function cdLoadError() {
+  if (!CD_.board) {
+    document.getElementById('cdTurn').textContent =
+      '🏰 Citadels Duel — ⏳ caricamento… riprovo tra pochi secondi.';
+  }
+  cdSchedule();
 }
 async function cdSelect(chat_id) {
   if (!chat_id) return;
@@ -504,46 +515,63 @@ async function cdSelect(chat_id) {
 }
 async function cdLoad() {
   const tg = tgInit();
+  const route = String(tg.start ||
+    new URLSearchParams(location.search).get('app') || '');
+  if (!route.startsWith('citadelsduel') &&
+      document.getElementById('citadelsduel').classList.contains('hidden'))
+    return;
+  // Never-blank loader (Solstis FB-0355 pattern): show our own
+  // panel even if a stale cached flip7.js router is what loaded,
+  // and say we are loading straight away -- a slow or failing
+  // first request must not leave a blank panel.
+  document.getElementById('citadelsduel').classList.remove('hidden');
+  const synced = document.getElementById('synced');
+  if (synced) synced.classList.add('hidden');
+  document.body.classList.remove('f7-skeuo');
+  try { guideKey = 'citadelsduel'; } catch (e) {}
   if (!tg.id) {
     document.getElementById('cdTurn').textContent =
       'Open as Telegram Mini App via the bot link.';
     return;
   }
-  const route = String(tg.start ||
-    new URLSearchParams(location.search).get('app') || '');
-  if (!route.startsWith('citadelsduel') &&
-      document.getElementById('citadelsduel')
-        .classList.contains('hidden'))
-    return;
   CD_.init = tg.init;
+  if (!CD_.board) {
+    document.getElementById('cdTurn').textContent =
+      '🏰 Citadels Duel — ⏳ caricamento…';
+  }
   const qp = new URLSearchParams(location.search);
   const pref = cdChatId(tg.start) || cdChatId(qp.get('app')) ||
     parseInt(qp.get('chat_id'), 10) || cdChatId(tg.chat_instance);
-  let r;
+  // A failed mygames call must not blank the panel -- fall
+  // through to the direct game/create lookup for this chat.
+  let mine = [], mineFailed = false;
   try {
-    r = await cdApi('/api/citadelsduel/mygames?init_data=' +
+    const r = await cdApi('/api/citadelsduel/mygames?init_data=' +
       encodeURIComponent(tg.init));
-  } catch (e) { cdSchedule(); return; }
-  const mine = r.games || [];
+    mine = r.games || [];
+  } catch (e) { mineFailed = true; }
   const pick = mine.find(g => g.chat_id === pref) ||
     mine.find(g => g.phase !== 'game_end') || mine[0];
-  if (pick) await cdSelect(pick.chat_id || pref);
-  else if (pref) {
-    const spec = await cdApi('/api/citadelsduel/game?chat_id=' +
-      encodeURIComponent(pref) + '&init_data=' +
-      encodeURIComponent(tg.init));
-    if (spec.ok) await cdSelect(pref);
-    else {
-      const cr = await cdApi('/api/citadelsduel/create',
-        {method: 'POST',
-         headers: {'Content-Type': 'application/json'},
-         body: JSON.stringify({init_data: tg.init,
-                               chat_id: pref})});
-      if (cr.game) await cdSelect(cr.game.chat_id || pref);
-      else cdLog('⛔ ' + (cr.error || 'create failed'));
-    }
-  } else document.getElementById('cdTurn').textContent =
-    'Send /citadelsduel in a chat to start.';
+  try {
+    if (pick) await cdSelect(pick.chat_id || pref);
+    else if (pref) {
+      const spec = await cdApi('/api/citadelsduel/game?chat_id=' +
+        encodeURIComponent(pref) + '&init_data=' +
+        encodeURIComponent(tg.init));
+      if (spec.ok) await cdSelect(pref);
+      else {
+        const cr = await cdApi('/api/citadelsduel/create',
+          {method: 'POST',
+           headers: {'Content-Type': 'application/json'},
+           body: JSON.stringify({init_data: tg.init,
+                                 chat_id: pref})});
+        if (cr.game) await cdSelect(cr.game.chat_id || pref);
+        else cdLoadError();
+      }
+    } else if (mineFailed) cdLoadError();
+    else document.getElementById('cdTurn').textContent =
+      'Send /citadelsduel in a chat to start.';
+  } catch (e) { cdLoadError(); }
 }
 function cdOpen(url) {
   try {

@@ -1,5 +1,5 @@
 // Fellowship Mini App (synced). Loaded by flip7.html router.
-const FTR = {user_id: 0, chat_id: null, board: null, timer: null, init: '', target: null, sig: '', replaying: false, prevBoard: null};
+const FTR = {user_id: 0, chat_id: null, board: null, timer: null, init: '', target: null, sig: '', replaying: false, prevBoard: null, retry: null};
 // NPC replay ticks: trick plays tick at 700ms; character selection and
 // setup with several NPCs can run long, so cap the whole replay here
 // (shared stepper shrinks the tick to fit, floor 300ms). Tune here.
@@ -124,19 +124,54 @@ function ftrCharDesc(key, goal) {
 function ftrCharWithDesc(key, cls, click, goal) {
   return `<span class="ftr-charwrap">${ftrChar(key, cls, click)}<span class="ftr-chardesc">${ftrEsc(ftrCharDesc(key, goal))}</span></span>`;
 }
+function ftrSchedule() {
+  if (FTR.retry) clearTimeout(FTR.retry);
+  FTR.retry = setTimeout(ftrLoad, 5000);
+}
+// Never leave a blank panel: any load failure shows a message
+// and retries (Solstis FB-0355 pattern).
+function ftrLoadError() {
+  if (!FTR.board) {
+    document.getElementById('ftrTurn').textContent =
+      '💍 Fellowship of the Ring — ⏳ caricamento… riprovo tra pochi secondi.';
+  }
+  ftrSchedule();
+}
 async function ftrLoad() {
   let tg = ftrInit();
+  const route = String(tg.start ||
+    new URLSearchParams(location.search).get('app') || '');
+  if (!route.startsWith('fellowship') &&
+      document.getElementById('fellowship').classList.contains('hidden'))
+    return;
+  // Show our own panel even if a stale cached flip7.js router is
+  // what loaded, and say we are loading straight away.
+  document.getElementById('fellowship').classList.remove('hidden');
+  const synced = document.getElementById('synced');
+  if (synced) synced.classList.add('hidden');
+  document.body.classList.remove('f7-skeuo');
+  try { guideKey = 'fellowship'; } catch (e) {}
   if (!tg.id) {
     document.getElementById('ftrBoard').innerHTML = '<div class="table lobby-note">Open as Telegram Mini App via the bot link.</div>';
     return;
   }
   FTR.user_id = tg.id; FTR.init = tg.init;
-  let r = await window.apiJson('/api/fellowship/mygames?init_data=' + encodeURIComponent(tg.init));
-  let mine = r.games || [];
+  if (!FTR.board) {
+    document.getElementById('ftrTurn').textContent =
+      '💍 Fellowship of the Ring — ⏳ caricamento…';
+  }
+  // A failed mygames call must not blank the panel -- fall
+  // through to the direct game/create lookup for this chat.
+  let mine = [], mineFailed = false;
+  try {
+    let r = await window.apiJson('/api/fellowship/mygames?init_data=' + encodeURIComponent(tg.init));
+    mine = r.games || [];
+  } catch (e) { mineFailed = true; }
   let pref = ftrChatFrom(tg.start) || ftrChatFrom(tg.chat_instance);
+  try {
   let pick = mine.find(g => String(g.chat_id) === String(pref)) ||
     mine.find(g => g.phase !== 'game_end' && g.phase !== 'chapter_end') || mine[0];
-  if (pick) ftrSelect(pick.chat_id);
+  if (pick) await ftrSelect(pick.chat_id);
   else if (pref) {
     // FB-0192: spectate the chat's game first (Castle Combo / Regicide
     // pattern). Without this a spectator falls through to create —
@@ -144,16 +179,19 @@ async function ftrLoad() {
     // one instead of showing it with its Rematch button.
     let spec = await window.apiJson('/api/fellowship/game?chat_id=' + encodeURIComponent(pref) +
       '&init_data=' + encodeURIComponent(tg.init));
-    if (spec.ok) { ftrSelect(pref); return; }
+    if (spec.ok) { await ftrSelect(pref); return; }
     let cr = await window.apiJson('/api/fellowship/create', {
       method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({init_data: tg.init, chat_id: pref})
     });
-    if (cr.game) ftrSelect(cr.game.chat_id);
-    else ftrLog('⛔ ' + (cr.error || 'create failed'));
+    if (cr.game) await ftrSelect(cr.game.chat_id);
+    else ftrLoadError();
+  } else if (mineFailed) {
+    ftrLoadError();
   } else {
     document.getElementById('ftrBoard').innerHTML = '<div class="table lobby-note">No Fellowship game yet — send /fotr in a chat.</div>';
   }
+  } catch (e) { ftrLoadError(); }
 }
 async function ftrSelect(chat_id) {
   FTR.chat_id = chat_id;
@@ -164,15 +202,20 @@ async function ftrSelect(chat_id) {
 }
 async function ftrRefresh() {
   if (!FTR.chat_id || FTR.replaying) return; // poll must not stomp a replay
-  let r = await window.apiJson('/api/fellowship/game?chat_id=' + encodeURIComponent(FTR.chat_id) +
-    '&init_data=' + encodeURIComponent(FTR.init));
-  if (r.ok) {
+  let r;
+  try {
+    r = await window.apiJson('/api/fellowship/game?chat_id=' + encodeURIComponent(FTR.chat_id) +
+      '&init_data=' + encodeURIComponent(FTR.init));
+  } catch (e) { ftrLoadError(); return; }
+  if (r.ok && r.game) {
     let sig = JSON.stringify(r.game);
     if (sig === FTR.sig) return;
     FTR.sig = sig;
     FTR.board = r.game;
-    ftrRender();
-  }
+    // Clear sig on render failure so the retry re-renders
+    // instead of deduping itself into a blank panel.
+    try { ftrRender(); } catch (e) { FTR.sig = ''; ftrLoadError(); }
+  } else ftrLoadError();
 }
 async function ftrMove(action, extra) {
   if (FTR.replaying) return; // input locked while the NPC turn ticks through
@@ -472,4 +515,4 @@ document.getElementById('ftrRetry').addEventListener('click', () => ftrMove('ret
 document.getElementById('ftrRestart').addEventListener('click', () => ftrMove('restart'));
 document.getElementById('ftrNext').addEventListener('click', () => ftrMove('next'));
 document.getElementById('ftrRematch').addEventListener('click', () => ftrMove('rematch'));
-if (!document.getElementById('fellowship').classList.contains('hidden')) ftrLoad();
+ftrLoad(); // guard inside: route/panel decides (stale-router safe)

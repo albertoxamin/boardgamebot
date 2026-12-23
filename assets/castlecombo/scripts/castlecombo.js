@@ -1,7 +1,7 @@
 // Castle Combo Mini App (synced, initData auto-login). Loaded by flip7.html router.
 
 const CC_HOW_TO_PLAY_URL = 'https://youtu.be/W7D1JK_-HvU?si=sbc2HwRdyPHuV1p0';
-const CCAPP={user_id:0,chat_id:null,board:null,timer:null,init:'',err:'',prev:null,replaying:false};
+const CCAPP={user_id:0,chat_id:null,board:null,timer:null,init:'',err:'',prev:null,replaying:false,retry:null};
 // NPC replay ticks: one NPC turn is ~3-5 frames (flat 700ms ticks:
 // optional key, take, placement, ability choice), but back-to-back
 // NPCs can run past 8. Cap the whole replay at this budget - the
@@ -95,40 +95,83 @@ function ccLog(s){let e=document.getElementById('ccLog');if(e)e.textContent+=s+'
 function ccApi(path, opts) { return window.apiJson(path, opts); }
 function ccChatId(raw){let s=String(raw||'');if(s.startsWith('castlecombo'))s=s.slice(11);
  let n=parseInt(s,10);return isNaN(n)?0:n;}
+function ccSchedule(){
+ if(CCAPP.retry)clearTimeout(CCAPP.retry);
+ CCAPP.retry=setTimeout(ccLoad,5000);
+}
+// Never leave a blank panel: any load failure shows a message
+// and retries (Solstis FB-0355 pattern).
+function ccLoadError(){
+ if(!CCAPP.board){
+  document.getElementById('ccTurn').textContent=
+   '🏰 Castle Combo — ⏳ caricamento… riprovo tra pochi secondi.';
+ }
+ ccSchedule();
+}
 async function ccLoad(){
  let tg=tgInit();
+ const route=String(tg.start||
+  new URLSearchParams(location.search).get('app')||'');
+ if(!route.startsWith('castlecombo')&&
+     document.getElementById('castlecombo').classList.contains('hidden'))
+  return;
+ // Show our own panel even if a stale cached flip7.js router is
+ // what loaded, and say we are loading straight away.
+ document.getElementById('castlecombo').classList.remove('hidden');
+ const synced=document.getElementById('synced');
+ if(synced)synced.classList.add('hidden');
+ document.body.classList.remove('f7-skeuo');
+ try{guideKey='castlecombo';}catch(e){}
  let board=document.getElementById('ccBoard');
  if(!tg.id){board.innerHTML='<div class="table lobby-note">Open as Telegram Mini App via the bot\'s Castle Combo link.</div>';return;}
  CCAPP.user_id=tg.id; CCAPP.init=tg.init;
+ if(!CCAPP.board){
+  document.getElementById('ccTurn').textContent=
+   '🏰 Castle Combo — ⏳ caricamento…';
+ }
  let qp=new URLSearchParams(location.search);
  let pref=ccChatId(tg.start)||ccChatId(qp.get('app'))||parseInt(qp.get('chat_id'),10)||0;
  if(!pref && tg.chat_instance) pref=parseInt(tg.chat_instance,10)||0;
- let r=await ccApi('/api/castlecombo/mygames?init_data='+encodeURIComponent(tg.init));
- let mine=r.games||[];
- if(pref){
-  let pick=mine.find(g=>g.chat_id===pref);
-  if(!pick){
-   let spec=await ccApi('/api/castlecombo/game?chat_id='+encodeURIComponent(pref)+'&init_data='+encodeURIComponent(tg.init));
-   if(spec.ok&&spec.game) pick={chat_id:pref};
+ // A failed mygames call must not blank the panel -- fall
+ // through to the direct game/create lookup for this chat.
+ let mine=[],mineFailed=false;
+ try{
+  let r=await ccApi('/api/castlecombo/mygames?init_data='+encodeURIComponent(tg.init));
+  mine=r.games||[];
+ }catch(e){mineFailed=true;}
+ try{
+  if(pref){
+   let pick=mine.find(g=>g.chat_id===pref);
+   if(!pick){
+    let spec=await ccApi('/api/castlecombo/game?chat_id='+encodeURIComponent(pref)+'&init_data='+encodeURIComponent(tg.init));
+    if(spec.ok&&spec.game) pick={chat_id:pref};
+   }
+   if(pick){await ccSelect(pick.chat_id);return;}
+   let cr=await ccApi('/api/castlecombo/create',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({init_data:tg.init,chat_id:pref})});
+   if(cr.game){await ccSelect(cr.game.chat_id);return;}
+   CCAPP.err=cr.error||'could not create the game';
+   ccLoadError();
+   return;
   }
-  if(pick){ccSelect(pick.chat_id);return;}
-  let cr=await ccApi('/api/castlecombo/create',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({init_data:tg.init,chat_id:pref})});
-  if(cr.game){ccSelect(cr.game.chat_id);return;}
-  CCAPP.err=cr.error||'could not create the game';
-  board.innerHTML='<div class="table lobby-note">⛔ '+escapeHtml(CCAPP.err)+'</div>';
-  return;
- }
- let cands=mine.slice().sort((a,b)=>((a.phase==='game_end')-(b.phase==='game_end')) ||
-  ((b.players?b.players.length:0)-(a.players?a.players.length:0)));
- if(cands.length){ccSelect(cands[0].chat_id);return;}
- board.innerHTML='<div class="table lobby-note">No Castle Combo game for you yet — send /castlecombo in a chat, then open its Mini App link.</div>';
+  let cands=mine.slice().sort((a,b)=>((a.phase==='game_end')-(b.phase==='game_end')) ||
+   ((b.players?b.players.length:0)-(a.players?a.players.length:0)));
+  if(cands.length){await ccSelect(cands[0].chat_id);return;}
+  if(mineFailed){ccLoadError();return;}
+  board.innerHTML='<div class="table lobby-note">No Castle Combo game for you yet — send /castlecombo in a chat, then open its Mini App link.</div>';
+ }catch(e){ccLoadError();}
 }
 async function ccSelect(chat_id){CCAPP.chat_id=chat_id; CCAPP.err=''; await ccRefresh();
  if(CCAPP.timer)clearInterval(CCAPP.timer); CCAPP.timer=setInterval(ccRefresh,3000);}
 async function ccRefresh(){ if(!CCAPP.chat_id||CCAPP.replaying)return; // poll must not stomp a replay
- let r=await ccApi('/api/castlecombo/game?chat_id='+encodeURIComponent(CCAPP.chat_id)+'&init_data='+encodeURIComponent(CCAPP.init));
- if(r.ok){CCAPP.board=r.game; CCAPP.err=''; ccRender();}
- else if(CCAPP.board){CCAPP.err=r.error||'game not found'; ccRender();}}
+ let r;
+ try{
+  r=await ccApi('/api/castlecombo/game?chat_id='+encodeURIComponent(CCAPP.chat_id)+'&init_data='+encodeURIComponent(CCAPP.init));
+ }catch(e){ccLoadError();return;}
+ try{
+  if(r.ok){CCAPP.board=r.game; CCAPP.err=''; ccRender();}
+  else if(CCAPP.board){CCAPP.err=r.error||'game not found'; ccRender();}
+  else ccLoadError();
+ }catch(e){ccLoadError();}}
 async function ccMove(action,extra){
  if(CCAPP.replaying)return; // input locked while the NPC turn ticks through
  let body=Object.assign({chat_id:CCAPP.chat_id,action:action,init_data:CCAPP.init},extra||{});
@@ -343,4 +386,4 @@ document.getElementById('ccHowTo').addEventListener('click', () => {
 });
 document.getElementById('ccRematch').addEventListener('click',()=>ccMove('rematch'));
 document.getElementById('ccZoom').addEventListener('click',ccZoomClose);
-if(!document.getElementById('castlecombo').classList.contains('hidden')) ccLoad();
+ccLoad(); // guard inside: route/panel decides (stale-router safe)

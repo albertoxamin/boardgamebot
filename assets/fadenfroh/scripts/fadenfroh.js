@@ -1,4 +1,4 @@
-const FF = {chat_id: null, init: '', board: null, timer: null, me: 0, placeCard: null, placeKey: '', placeMode: 'c1', soloPick: [], soloKey: '', replaying: false, prevBoard: null, snapMem: {}, sig: ''};
+const FF = {chat_id: null, init: '', board: null, timer: null, me: 0, placeCard: null, placeKey: '', placeMode: 'c1', soloPick: [], soloKey: '', replaying: false, prevBoard: null, snapMem: {}, sig: '', retry: null};
 // NPC replay ticks: a lone material take is one frame, but an NPC
 // left alone in the market (or back-to-back NPCs) shops and stitches
 // for a dozen frames. Cap the whole replay at this budget - the
@@ -24,19 +24,54 @@ function ffChatId(raw) {
   const n = parseInt(s, 10);
   return isNaN(n) ? 0 : n;
 }
+function ffSchedule() {
+  if (FF.retry) clearTimeout(FF.retry);
+  FF.retry = setTimeout(ffLoad, 5000);
+}
+// Never leave a blank panel: any load failure shows a message
+// and retries (Solstis FB-0355 pattern).
+function ffLoadError() {
+  if (!FF.board) {
+    document.getElementById('ffTurn').textContent =
+      '🪡 Fadenfroh — ⏳ caricamento… riprovo tra pochi secondi.';
+  }
+  ffSchedule();
+}
 async function ffLoad() {
   const tg = tgInit();
+  const route = String(tg.start ||
+    new URLSearchParams(location.search).get('app') || '');
+  if (!route.startsWith('fadenfroh') &&
+      document.getElementById('fadenfroh').classList.contains('hidden'))
+    return;
+  // Show our own panel even if a stale cached flip7.js router is
+  // what loaded, and say we are loading straight away.
+  document.getElementById('fadenfroh').classList.remove('hidden');
+  const synced = document.getElementById('synced');
+  if (synced) synced.classList.add('hidden');
+  document.body.classList.remove('f7-skeuo');
+  try { guideKey = 'fadenfroh'; } catch (e) {}
   if (!tg.id) {
     document.getElementById('ffTurn').textContent = 'Open as Telegram Mini App via the bot link.';
     return;
   }
   FF.init = tg.init;
   FF.me = tg.id;
+  if (!FF.board) {
+    document.getElementById('ffTurn').textContent =
+      '🪡 Fadenfroh — ⏳ caricamento…';
+  }
   const qp = new URLSearchParams(location.search);
   const pref = ffChatId(tg.start) || ffChatId(qp.get('app')) ||
                parseInt(qp.get('chat_id'), 10) || ffChatId(tg.chat_instance);
-  const r = await ffApi('/api/fadenfroh/mygames?init_data=' + encodeURIComponent(tg.init));
-  const mine = r.games || [];
+  // A failed mygames call must not blank the panel -- fall
+  // through to the direct game/create lookup for this chat.
+  let mine = [], mineFailed = false;
+  try {
+    const r = await ffApi('/api/fadenfroh/mygames?init_data=' + encodeURIComponent(tg.init));
+    mine = r.games || [];
+  } catch (e) { mineFailed = true; }
+  try {
   let pick = mine.find(g => g.chat_id === pref) || mine.find(g => g.phase !== 'game_end') || mine[0];
   if (!pick && pref) {
     // Spectate the chat's game if one exists (Flip 7 / Odin pattern).
@@ -47,17 +82,20 @@ async function ffLoad() {
       '&init_data=' + encodeURIComponent(tg.init));
     if (spec.ok) pick = {chat_id: pref};
   }
-  if (pick) ffSelect(pick.chat_id);
+  if (pick) await ffSelect(pick.chat_id);
   else if (pref) {
     const cr = await ffApi('/api/fadenfroh/create', {
       method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({init_data: tg.init, chat_id: pref})
     });
-    if (cr.game) ffSelect(cr.game.chat_id);
-    else ffLog('⛔ ' + (cr.error || 'create failed'));
+    if (cr.game) await ffSelect(cr.game.chat_id);
+    else ffLoadError();
+  } else if (mineFailed) {
+    ffLoadError();
   } else {
     document.getElementById('ffTurn').textContent = 'No Fadenfroh game yet — send /fadenfroh in a chat.';
   }
+  } catch (e) { ffLoadError(); }
 }
 async function ffSelect(chat_id) {
   FF.chat_id = chat_id;
@@ -68,8 +106,13 @@ async function ffSelect(chat_id) {
 async function ffRefresh() {
   if (!FF.chat_id || FF.replaying) return; // poll must not stomp a replay
   const q = '?chat_id=' + encodeURIComponent(FF.chat_id) + '&init_data=' + encodeURIComponent(FF.init);
-  const r = await ffApi('/api/fadenfroh/game' + q);
-  if (r.game) { FF.board = r.game; ffRender(); }
+  let r;
+  try { r = await ffApi('/api/fadenfroh/game' + q); }
+  catch (e) { ffLoadError(); return; }
+  if (r.game) {
+    FF.board = r.game;
+    try { ffRender(); } catch (e) { ffLoadError(); }
+  } else ffLoadError();
 }
 async function ffMove(action, extra) {
   if (FF.replaying) return; // input locked while the NPC turn ticks through

@@ -395,13 +395,24 @@ async function crRefresh() {
     '&init_data=' + encodeURIComponent(CR_.init);
   let r;
   try { r = await crApi('/api/coffeerush/game' + q); }
-  catch (e) { crSchedule(); return; }
-  if (r.game) { CR_.board = r.game; crRender(); }
-  else crSchedule();
+  catch (e) { crLoadError(); return; }
+  if (r.game) {
+    CR_.board = r.game;
+    try { crRender(); } catch (e) { crLoadError(); }
+  } else crLoadError();
 }
 function crSchedule() {
   if (CR_.retry) clearTimeout(CR_.retry);
   CR_.retry = setTimeout(crLoad, 5000);
+}
+// Never leave a blank panel: any load failure shows a message
+// and retries (Solstis FB-0355 pattern).
+function crLoadError() {
+  if (!CR_.board) {
+    document.getElementById('crTurn').textContent =
+      '☕ Coffee Rush — ⏳ caricamento… riprovo tra pochi secondi.';
+  }
+  crSchedule();
 }
 async function crSelect(chat_id) {
   if (!chat_id) return;
@@ -412,43 +423,61 @@ async function crSelect(chat_id) {
 }
 async function crLoad() {
   const tg = tgInit();
-  if (!tg.id) {
-    document.getElementById('crTurn').textContent =
-      'Open as Telegram Mini App via the bot link.';
-    return;
-  }
   const route = String(tg.start ||
     new URLSearchParams(location.search).get('app') || '');
   if (!route.startsWith('coffeerush') &&
       document.getElementById('coffeerush').classList.contains('hidden'))
     return;
+  // Never-blank loader (Solstis FB-0355 pattern): show our own
+  // panel even if a stale cached flip7.js router is what loaded,
+  // and say we are loading straight away -- a slow or failing
+  // first request must not leave a blank panel.
+  document.getElementById('coffeerush').classList.remove('hidden');
+  const synced = document.getElementById('synced');
+  if (synced) synced.classList.add('hidden');
+  document.body.classList.remove('f7-skeuo');
+  try { guideKey = 'coffeerush'; } catch (e) {}
+  if (!tg.id) {
+    document.getElementById('crTurn').textContent =
+      'Open as Telegram Mini App via the bot link.';
+    return;
+  }
   CR_.init = tg.init;
+  if (!CR_.board) {
+    document.getElementById('crTurn').textContent =
+      '☕ Coffee Rush — ⏳ caricamento…';
+  }
   const qp = new URLSearchParams(location.search);
   const pref = crChatId(tg.start) || crChatId(qp.get('app')) ||
     parseInt(qp.get('chat_id'), 10) || crChatId(tg.chat_instance);
-  let r;
+  // A failed mygames call must not blank the panel -- fall
+  // through to the direct game/create lookup for this chat.
+  let mine = [], mineFailed = false;
   try {
-    r = await crApi('/api/coffeerush/mygames?init_data=' +
+    const r = await crApi('/api/coffeerush/mygames?init_data=' +
       encodeURIComponent(tg.init));
-  } catch (e) { crSchedule(); return; }
-  const mine = r.games || [];
+    mine = r.games || [];
+  } catch (e) { mineFailed = true; }
   const pick = mine.find(g => g.chat_id === pref) ||
     mine.find(g => g.phase !== 'game_end') || mine[0];
-  if (pick) await crSelect(pick.chat_id || pref);
-  else if (pref) {
-    const spec = await crApi('/api/coffeerush/game?chat_id=' +
-      encodeURIComponent(pref) + '&init_data=' +
-      encodeURIComponent(tg.init));
-    if (spec.ok) await crSelect(pref);
-    else {
-      const cr = await crApi('/api/coffeerush/create', {method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({init_data: tg.init, chat_id: pref})});
-      if (cr.game) await crSelect(cr.game.chat_id || pref);
-      else crLog('⛔ ' + (cr.error || 'create failed'));
-    }
-  } else document.getElementById('crTurn').textContent =
-    'Send /coffeerush in a chat to start.';
+  try {
+    if (pick) await crSelect(pick.chat_id || pref);
+    else if (pref) {
+      const spec = await crApi('/api/coffeerush/game?chat_id=' +
+        encodeURIComponent(pref) + '&init_data=' +
+        encodeURIComponent(tg.init));
+      if (spec.ok) await crSelect(pref);
+      else {
+        const cr = await crApi('/api/coffeerush/create', {method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({init_data: tg.init, chat_id: pref})});
+        if (cr.game) await crSelect(cr.game.chat_id || pref);
+        else crLoadError();
+      }
+    } else if (mineFailed) crLoadError();
+    else document.getElementById('crTurn').textContent =
+      'Send /coffeerush in a chat to start.';
+  } catch (e) { crLoadError(); }
 }
 function crOpen(url) {
   try {

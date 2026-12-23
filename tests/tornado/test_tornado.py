@@ -546,7 +546,7 @@ def test_api_join_npc_and_miniapp_button():
     html = open(os.path.join(ROOT, "assets", "shared", "flip7.html")).read()
     assert 'id="tsNpc"' in html
     assert "🤖 Add NPC" in html
-    assert "tornado.js?v=9" in html
+    assert "tornado.js?v=10" in html
     bot_src = open(os.path.join(ROOT, "bot.py")).read()
     assert '["ts", "npc"]' in bot_src
     assert "TS.autoplay_npcs(g, ev)" in bot_src
@@ -572,4 +572,4 @@ def test_hand_cards_show_description():
     html = open(os.path.join(ROOT, "assets", "shared", "flip7.html")).read()
     assert ".tscarddesc{" in html
     assert ".tscardwrap{" in html
-    assert "tornado.js?v=9" in html
+    assert "tornado.js?v=10" in html

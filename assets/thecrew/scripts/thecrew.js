@@ -455,13 +455,24 @@ async function tcRefresh() {
     '&init_data=' + encodeURIComponent(TC_.init);
   let r;
   try { r = await tcApi('/api/thecrew/game' + q); }
-  catch (e) { tcSchedule(); return; }
-  if (r.game) { TC_.board = r.game; tcRender(); }
-  else tcSchedule();
+  catch (e) { tcLoadError(); return; }
+  if (r.game) {
+    TC_.board = r.game;
+    try { tcRender(); } catch (e) { tcLoadError(); }
+  } else tcLoadError();
 }
 function tcSchedule() {
   if (TC_.retry) clearTimeout(TC_.retry);
   TC_.retry = setTimeout(tcLoad, 5000);
+}
+// Never-blank loader: any load failure shows a message and
+// retries, instead of an empty Mini App (FB-0355 pattern).
+function tcLoadError() {
+  if (!TC_.board) {
+    document.getElementById('tcTurn').textContent =
+      '🚀 The Crew — ⏳ caricamento… riprovo tra pochi secondi.';
+  }
+  tcSchedule();
 }
 async function tcSelect(chat_id) {
   if (!chat_id) return;
@@ -472,43 +483,60 @@ async function tcSelect(chat_id) {
 }
 async function tcLoad() {
   const tg = tgInit();
-  if (!tg.id) {
-    document.getElementById('tcTurn').textContent =
-      'Open as Telegram Mini App via the bot link.';
-    return;
-  }
   const route = String(tg.start ||
     new URLSearchParams(location.search).get('app') || '');
   if (!route.startsWith('thecrew') &&
       document.getElementById('thecrew').classList.contains('hidden'))
     return;
+  // Never-blank loader (FB-0355 Solstis pattern): show our own
+  // panel even if a stale cached flip7.js router is what loaded,
+  // and say we are loading straight away -- a slow or failing
+  // first request used to leave a blank panel, no hint at all.
+  document.getElementById('thecrew').classList.remove('hidden');
+  const synced = document.getElementById('synced');
+  if (synced) synced.classList.add('hidden');
+  document.body.classList.remove('f7-skeuo');
+  try { guideKey = 'thecrew'; } catch (e) {}
+  if (!tg.id) {
+    document.getElementById('tcTurn').textContent =
+      'Open as Telegram Mini App via the bot link.';
+    return;
+  }
   TC_.init = tg.init;
+  if (!TC_.board) {
+    document.getElementById('tcTurn').textContent =
+      '🚀 The Crew — ⏳ caricamento…';
+  }
   const qp = new URLSearchParams(location.search);
   const pref = tcChatId(tg.start) || tcChatId(qp.get('app')) ||
     parseInt(qp.get('chat_id'), 10) || tcChatId(tg.chat_instance);
-  let r;
+  // A failed mygames call must not blank the panel -- fall through
+  // to the direct game/create lookup for this chat.
+  let mine = [];
   try {
-    r = await tcApi('/api/thecrew/mygames?init_data=' +
+    const r = await tcApi('/api/thecrew/mygames?init_data=' +
       encodeURIComponent(tg.init));
-  } catch (e) { tcSchedule(); return; }
-  const mine = r.games || [];
+    mine = r.games || [];
+  } catch (e) { mine = []; }
   const pick = mine.find(g => g.chat_id === pref) ||
     mine.find(g => g.phase !== 'game_end') || mine[0];
-  if (pick) await tcSelect(pick.chat_id || pref);
-  else if (pref) {
-    const spec = await tcApi('/api/thecrew/game?chat_id=' +
-      encodeURIComponent(pref) + '&init_data=' +
-      encodeURIComponent(tg.init));
-    if (spec.ok) await tcSelect(pref);
-    else {
-      const cr = await tcApi('/api/thecrew/create', {method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({init_data: tg.init, chat_id: pref})});
-      if (cr.game) await tcSelect(cr.game.chat_id || pref);
-      else tcLog('⛔ ' + (cr.error || 'create failed'));
-    }
-  } else document.getElementById('tcTurn').textContent =
-    'Send /thecrew in a chat to start.';
+  try {
+    if (pick) await tcSelect(pick.chat_id || pref);
+    else if (pref) {
+      const spec = await tcApi('/api/thecrew/game?chat_id=' +
+        encodeURIComponent(pref) + '&init_data=' +
+        encodeURIComponent(tg.init));
+      if (spec.ok) await tcSelect(pref);
+      else {
+        const cr = await tcApi('/api/thecrew/create', {method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({init_data: tg.init, chat_id: pref})});
+        if (cr.game) await tcSelect(cr.game.chat_id || pref);
+        else { tcLog('⛔ ' + (cr.error || 'create failed')); tcLoadError(); }
+      }
+    } else document.getElementById('tcTurn').textContent =
+      'Send /thecrew in a chat to start.';
+  } catch (e) { tcLoadError(); }
 }
 function tcOpen(url) {
   try {

@@ -36,32 +36,74 @@ function tdChatId(raw) {
   const n = parseInt(s, 10);
   return isNaN(n) ? 0 : n;
 }
+function tdSchedule() {
+  if (TDG.retry) clearTimeout(TDG.retry);
+  TDG.retry = setTimeout(tdLoad, 5000);
+}
+// Never-blank loader: any load failure shows a message and
+// retries, instead of an empty Mini App (FB-0355 pattern).
+function tdLoadError() {
+  if (!TDG.board) {
+    document.getElementById('tdTurn').textContent =
+      '🗾 Tokaido Duo — ⏳ caricamento… riprovo tra pochi secondi.';
+  }
+  tdSchedule();
+}
 async function tdLoad() {
   const tg = tgInit();
+  const route = String(tg.start ||
+    new URLSearchParams(location.search).get('app') || '');
+  if (!route.startsWith('tokaidoduo') &&
+      document.getElementById('tokaidoduo').classList.contains('hidden'))
+    return;
+  // Never-blank loader (FB-0355 Solstis pattern): show our own
+  // panel even if a stale cached flip7.js router is what loaded,
+  // and say we are loading straight away -- a slow or failing
+  // first request used to leave a blank panel, no hint at all.
+  document.getElementById('tokaidoduo').classList.remove('hidden');
+  const synced = document.getElementById('synced');
+  if (synced) synced.classList.add('hidden');
+  document.body.classList.remove('f7-skeuo');
+  try { guideKey = 'tokaidoduo'; } catch (e) {}
   if (!tg.id) {
-    document.getElementById('tdTurn').textContent = 'Open as Telegram Mini App via the bot link.';
+    document.getElementById('tdTurn').textContent =
+      'Open as Telegram Mini App via the bot link.';
     return;
   }
-  TDG.user_id = tg.id;
   TDG.init = tg.init;
+  TDG.user_id = tg.id;
+  if (!TDG.board) {
+    document.getElementById('tdTurn').textContent =
+      '🗾 Tokaido Duo — ⏳ caricamento…';
+  }
   const qp = new URLSearchParams(location.search);
   TDG.webVer = parseInt(qp.get('v'), 10) || null;
   const pref = tdChatId(tg.start) || tdChatId(qp.get('app')) ||
                parseInt(qp.get('chat_id'), 10) || tdChatId(tg.chat_instance);
-  const r = await tdApi('/api/tokaidoduo/mygames?init_data=' + encodeURIComponent(tg.init));
-  const mine = r.games || [];
-  const pick = mine.find(g => g.chat_id === pref) || mine.find(g => g.phase !== 'game_end') || mine[0];
-  if (pick) tdSelect(pick.chat_id);
-  else if (pref) {
-    const cr = await tdApi('/api/tokaidoduo/create', {
-      method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({init_data: tg.init, chat_id: pref})
-    });
-    if (cr.game) tdSelect(cr.game.chat_id);
-    else tdLog('⛔ ' + (cr.error || 'create failed'));
-  } else {
-    document.getElementById('tdTurn').textContent = 'No Tokaido Duo game yet — send /tokaidoduo in a chat.';
-  }
+  // A failed mygames call must not blank the panel -- fall through
+  // to the direct create lookup for this chat.
+  let mine = [];
+  try {
+    const r = await tdApi('/api/tokaidoduo/mygames?init_data=' +
+      encodeURIComponent(tg.init));
+    mine = r.games || [];
+  } catch (e) { mine = []; }
+  const pick = mine.find(g => g.chat_id === pref) ||
+    mine.find(g => g.phase !== 'game_end') || mine[0];
+  try {
+    if (pick) await tdSelect(pick.chat_id);
+    else if (pref) {
+      const cr = await tdApi('/api/tokaidoduo/create', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({init_data: tg.init, chat_id: pref})
+      });
+      if (cr.game) await tdSelect(cr.game.chat_id);
+      else { tdLog('⛔ ' + (cr.error || 'create failed')); tdLoadError(); }
+    } else {
+      document.getElementById('tdTurn').textContent =
+        'No Tokaido Duo game yet — send /tokaidoduo in a chat.';
+    }
+  } catch (e) { tdLoadError(); }
 }
 async function tdSelect(chat_id) {
   TDG.chat_id = chat_id;
@@ -73,8 +115,13 @@ async function tdRefresh() {
   if (!TDG.chat_id || TDG.replaying) return; // poll must not stomp a replay
   tdCheckVer();
   const q = '?chat_id=' + encodeURIComponent(TDG.chat_id) + '&init_data=' + encodeURIComponent(TDG.init);
-  const r = await tdApi('/api/tokaidoduo/game' + q);
-  if (r.game) { TDG.board = r.game; tdRender(); }
+  let r;
+  try { r = await tdApi('/api/tokaidoduo/game' + q); }
+  catch (e) { tdLoadError(); return; }
+  if (r.game) {
+    TDG.board = r.game;
+    try { tdRender(); } catch (e) { tdLoadError(); }
+  } else tdLoadError();
 }
 async function tdMove(action, extra) {
   if (TDG.replaying) return; // input locked while the NPC turn ticks through

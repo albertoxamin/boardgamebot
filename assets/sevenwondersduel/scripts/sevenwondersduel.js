@@ -529,13 +529,24 @@ async function swRefresh() {
     '&init_data=' + encodeURIComponent(SW_.init);
   let r;
   try { r = await swApi('/api/sevenwondersduel/game' + q); }
-  catch (e) { swSchedule(); return; }
-  if (r.game) { SW_.board = r.game; swRender(); }
-  else swSchedule();
+  catch (e) { swLoadError(); return; }
+  if (r.game) {
+    SW_.board = r.game;
+    try { swRender(); } catch (e) { swLoadError(); }
+  } else swLoadError();
 }
 function swSchedule() {
   if (SW_.retry) clearTimeout(SW_.retry);
   SW_.retry = setTimeout(swLoad, 5000);
+}
+// Never-blank loader: any load failure shows a message and
+// retries, instead of an empty Mini App (FB-0355 pattern).
+function swLoadError() {
+  if (!SW_.board) {
+    document.getElementById('swTurn').textContent =
+      '🏛️ 7 Wonders Duel — ⏳ caricamento… riprovo tra pochi secondi.';
+  }
+  swSchedule();
 }
 async function swSelect(chat_id) {
   if (!chat_id) return;
@@ -546,46 +557,60 @@ async function swSelect(chat_id) {
 }
 async function swLoad() {
   const tg = tgInit();
+  const route = String(tg.start ||
+    new URLSearchParams(location.search).get('app') || '');
+  if (!route.startsWith('sevenwondersduel') &&
+      document.getElementById('sevenwondersduel').classList.contains('hidden'))
+    return;
+  // Never-blank loader (FB-0355 Solstis pattern): show our own
+  // panel even if a stale cached flip7.js router is what loaded,
+  // and say we are loading straight away -- a slow or failing
+  // first request used to leave a blank panel, no hint at all.
+  document.getElementById('sevenwondersduel').classList.remove('hidden');
+  const synced = document.getElementById('synced');
+  if (synced) synced.classList.add('hidden');
+  document.body.classList.remove('f7-skeuo');
+  try { guideKey = 'sevenwondersduel'; } catch (e) {}
   if (!tg.id) {
     document.getElementById('swTurn').textContent =
       'Open as Telegram Mini App via the bot link.';
     return;
   }
-  const route = String(tg.start ||
-    new URLSearchParams(location.search).get('app') || '');
-  if (!route.startsWith('sevenwondersduel') &&
-      document.getElementById('sevenwondersduel')
-        .classList.contains('hidden'))
-    return;
   SW_.init = tg.init;
+  if (!SW_.board) {
+    document.getElementById('swTurn').textContent =
+      '🏛️ 7 Wonders Duel — ⏳ caricamento…';
+  }
   const qp = new URLSearchParams(location.search);
   const pref = swChatId(tg.start) || swChatId(qp.get('app')) ||
     parseInt(qp.get('chat_id'), 10) || swChatId(tg.chat_instance);
-  let r;
+  // A failed mygames call must not blank the panel -- fall through
+  // to the direct game/create lookup for this chat.
+  let mine = [];
   try {
-    r = await swApi('/api/sevenwondersduel/mygames?init_data=' +
+    const r = await swApi('/api/sevenwondersduel/mygames?init_data=' +
       encodeURIComponent(tg.init));
-  } catch (e) { swSchedule(); return; }
-  const mine = r.games || [];
+    mine = r.games || [];
+  } catch (e) { mine = []; }
   const pick = mine.find(g => g.chat_id === pref) ||
     mine.find(g => g.phase !== 'game_end') || mine[0];
-  if (pick) await swSelect(pick.chat_id || pref);
-  else if (pref) {
-    const spec = await swApi('/api/sevenwondersduel/game?chat_id=' +
-      encodeURIComponent(pref) + '&init_data=' +
-      encodeURIComponent(tg.init));
-    if (spec.ok) await swSelect(pref);
-    else {
-      const cr = await swApi('/api/sevenwondersduel/create',
-        {method: 'POST',
-         headers: {'Content-Type': 'application/json'},
-         body: JSON.stringify({init_data: tg.init,
-           chat_id: pref})});
-      if (cr.game) await swSelect(cr.game.chat_id || pref);
-      else swLog('⛔ ' + (cr.error || 'create failed'));
-    }
-  } else document.getElementById('swTurn').textContent =
-    'Send /sevenwondersduel in a chat to start.';
+  try {
+    if (pick) await swSelect(pick.chat_id || pref);
+    else if (pref) {
+      const spec = await swApi('/api/sevenwondersduel/game?chat_id=' +
+        encodeURIComponent(pref) + '&init_data=' +
+        encodeURIComponent(tg.init));
+      if (spec.ok) await swSelect(pref);
+      else {
+        const cr = await swApi('/api/sevenwondersduel/create', {method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({init_data: tg.init, chat_id: pref})});
+        if (cr.game) await swSelect(cr.game.chat_id || pref);
+        else { swLog('⛔ ' + (cr.error || 'create failed')); swLoadError(); }
+      }
+    } else document.getElementById('swTurn').textContent =
+      'Send /sevenwondersduel in a chat to start.';
+  } catch (e) { swLoadError(); }
 }
 function swOpen(url) {
   try {

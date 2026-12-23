@@ -425,13 +425,24 @@ async function ssRefresh() {
     '&init_data=' + encodeURIComponent(SS_.init);
   let r;
   try { r = await ssApi('/api/seasaltpaper/game' + q); }
-  catch (e) { ssSchedule(); return; }
-  if (r.game) { SS_.board = r.game; ssRender(); }
-  else ssSchedule();
+  catch (e) { ssLoadError(); return; }
+  if (r.game) {
+    SS_.board = r.game;
+    try { ssRender(); } catch (e) { ssLoadError(); }
+  } else ssLoadError();
 }
 function ssSchedule() {
   if (SS_.retry) clearTimeout(SS_.retry);
   SS_.retry = setTimeout(ssLoad, 5000);
+}
+// Never-blank loader: any load failure shows a message and
+// retries, instead of an empty Mini App (FB-0355 pattern).
+function ssLoadError() {
+  if (!SS_.board) {
+    document.getElementById('ssTurn').textContent =
+      '🐚 Sea Salt and Paper — ⏳ caricamento… riprovo tra pochi secondi.';
+  }
+  ssSchedule();
 }
 async function ssSelect(chat_id) {
   if (!chat_id) return;
@@ -442,43 +453,60 @@ async function ssSelect(chat_id) {
 }
 async function ssLoad() {
   const tg = tgInit();
-  if (!tg.id) {
-    document.getElementById('ssTurn').textContent =
-      'Open as Telegram Mini App via the bot link.';
-    return;
-  }
   const route = String(tg.start ||
     new URLSearchParams(location.search).get('app') || '');
   if (!route.startsWith('seasaltpaper') &&
       document.getElementById('seasaltpaper').classList.contains('hidden'))
     return;
+  // Never-blank loader (FB-0355 Solstis pattern): show our own
+  // panel even if a stale cached flip7.js router is what loaded,
+  // and say we are loading straight away -- a slow or failing
+  // first request used to leave a blank panel, no hint at all.
+  document.getElementById('seasaltpaper').classList.remove('hidden');
+  const synced = document.getElementById('synced');
+  if (synced) synced.classList.add('hidden');
+  document.body.classList.remove('f7-skeuo');
+  try { guideKey = 'seasaltpaper'; } catch (e) {}
+  if (!tg.id) {
+    document.getElementById('ssTurn').textContent =
+      'Open as Telegram Mini App via the bot link.';
+    return;
+  }
   SS_.init = tg.init;
+  if (!SS_.board) {
+    document.getElementById('ssTurn').textContent =
+      '🐚 Sea Salt and Paper — ⏳ caricamento…';
+  }
   const qp = new URLSearchParams(location.search);
   const pref = ssChatId(tg.start) || ssChatId(qp.get('app')) ||
     parseInt(qp.get('chat_id'), 10) || ssChatId(tg.chat_instance);
-  let r;
+  // A failed mygames call must not blank the panel -- fall through
+  // to the direct game/create lookup for this chat.
+  let mine = [];
   try {
-    r = await ssApi('/api/seasaltpaper/mygames?init_data=' +
+    const r = await ssApi('/api/seasaltpaper/mygames?init_data=' +
       encodeURIComponent(tg.init));
-  } catch (e) { ssSchedule(); return; }
-  const mine = r.games || [];
+    mine = r.games || [];
+  } catch (e) { mine = []; }
   const pick = mine.find(g => g.chat_id === pref) ||
     mine.find(g => g.phase !== 'game_end') || mine[0];
-  if (pick) await ssSelect(pick.chat_id || pref);
-  else if (pref) {
-    const spec = await ssApi('/api/seasaltpaper/game?chat_id=' +
-      encodeURIComponent(pref) + '&init_data=' +
-      encodeURIComponent(tg.init));
-    if (spec.ok) await ssSelect(pref);
-    else {
-      const cr = await ssApi('/api/seasaltpaper/create', {method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({init_data: tg.init, chat_id: pref})});
-      if (cr.game) await ssSelect(cr.game.chat_id || pref);
-      else ssLog('⛔ ' + (cr.error || 'create failed'));
-    }
-  } else document.getElementById('ssTurn').textContent =
-    'Send /seasaltpaper in a chat to start.';
+  try {
+    if (pick) await ssSelect(pick.chat_id || pref);
+    else if (pref) {
+      const spec = await ssApi('/api/seasaltpaper/game?chat_id=' +
+        encodeURIComponent(pref) + '&init_data=' +
+        encodeURIComponent(tg.init));
+      if (spec.ok) await ssSelect(pref);
+      else {
+        const cr = await ssApi('/api/seasaltpaper/create', {method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({init_data: tg.init, chat_id: pref})});
+        if (cr.game) await ssSelect(cr.game.chat_id || pref);
+        else { ssLog('⛔ ' + (cr.error || 'create failed')); ssLoadError(); }
+      }
+    } else document.getElementById('ssTurn').textContent =
+      'Send /seasaltpaper in a chat to start.';
+  } catch (e) { ssLoadError(); }
 }
 function ssOpen(url) {
   try {

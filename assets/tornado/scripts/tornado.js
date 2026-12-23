@@ -28,28 +28,48 @@ function tsCardDesc(c){
  return c.kind==='c' ? 'Curve · '+n+' — turns at checkpoints' : 'Straight · '+n;
 }
 function tsBoatStars(n){let s='';for(let i=0;i<n;i++)s+='⭐';return s;}
+// Never-blank loader (FB-0355 Solstis pattern): any load
+// failure shows caricamento/riprovo and retries instead of
+// leaving a blank panel.
+function tsSchedule(){if(TSV.retry)clearTimeout(TSV.retry);TSV.retry=setTimeout(tsLoad,5000);}
+function tsLoadError(){if(!TSV.board)document.getElementById('tsTurn').textContent='🛥️ Tornado Splash — ⏳ caricamento… riprovo tra pochi secondi.';tsSchedule();}
 async function tsLoad(){
  let tg=tgInit();
+ let route=String(tg.start||new URLSearchParams(location.search).get('app')||'');
+ if(!route.startsWith('tornado')&&document.getElementById('tornado').classList.contains('hidden'))return;
+ // Show our own panel even if a stale cached flip7.js router is
+ // what loaded, and say we are loading straight away.
+ document.getElementById('tornado').classList.remove('hidden');
+ let synced=document.getElementById('synced'); if(synced)synced.classList.add('hidden');
+ document.body.classList.remove('f7-skeuo');
+ try{guideKey='tornado';}catch(e){}
  if(!tg.id){document.getElementById('tsBoard').innerHTML='<div class="table lobby-note">Open as Telegram Mini App via the bot\'s Tornado Splash link.</div>';return;}
  TSV.user_id=tg.id; TSV.init=tg.init;
- let r=await tsApi('/api/tornado/mygames?init_data='+encodeURIComponent(tg.init));
- let mine=r.games||[];
+ if(!TSV.board)document.getElementById('tsTurn').textContent='🛥️ Tornado Splash — ⏳ caricamento…';
+ // A failed mygames call must not blank the panel -- fall through
+ // to the direct game/create lookup for this chat.
+ let mine=[];
+ try{let r=await tsApi('/api/tornado/mygames?init_data='+encodeURIComponent(tg.init)); mine=r.games||[];}catch(e){mine=[];}
  let pref=parseInt(tg.start,10)||0; if(!pref && tg.chat_instance) pref=parseInt(tg.chat_instance,10)||0;
  if(tg.start && String(tg.start).startsWith('tornado')) pref=parseInt(String(tg.start).slice(7),10)||pref;
- let pick=mine.find(g=>g.chat_id===pref);
- if(!pick && pref){let spec=await tsApi('/api/tornado/game?chat_id='+encodeURIComponent(pref)+'&init_data='+encodeURIComponent(tg.init));
-  if(spec.ok) pick={chat_id:pref};}
- if(!pick) pick=mine.find(g=>g.phase!=='game_end'&&g.phase!=='race_end') || mine[0];
- if(pick) tsSelect(pick.chat_id);
- else if(pref){let cr=await tsApi('/api/tornado/create',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({init_data:tg.init,chat_id:pref})});
-  if(cr.game) tsSelect(cr.game.chat_id); else tsLog('⛔ '+(cr.error||'create failed'));}
- else document.getElementById('tsBoard').innerHTML='<div class="table lobby-note">No Tornado Splash game for you yet — send /tornado in a chat, then open its Mini App link.</div>';
+ let appParam=new URLSearchParams(location.search).get('app');
+ if(!pref && appParam){let a=String(appParam); pref=parseInt(a.startsWith('tornado')?a.slice(7):a,10)||pref;}
+ try{
+  let pick=mine.find(g=>g.chat_id===pref);
+  if(!pick && pref){let spec=await tsApi('/api/tornado/game?chat_id='+encodeURIComponent(pref)+'&init_data='+encodeURIComponent(tg.init));
+   if(spec.ok) pick={chat_id:pref};}
+  if(!pick) pick=mine.find(g=>g.phase!=='game_end'&&g.phase!=='race_end') || mine[0];
+  if(pick) await tsSelect(pick.chat_id);
+  else if(pref){let cr=await tsApi('/api/tornado/create',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({init_data:tg.init,chat_id:pref})});
+   if(cr.game) await tsSelect(cr.game.chat_id); else {tsLog('⛔ '+(cr.error||'create failed'));tsLoadError();}}
+  else document.getElementById('tsBoard').innerHTML='<div class="table lobby-note">No Tornado Splash game for you yet — send /tornado in a chat, then open its Mini App link.</div>';
+ }catch(e){tsLoadError();}
 }
 async function tsSelect(chat_id){TSV.chat_id=chat_id; await tsRefresh();
  if(TSV.timer)clearInterval(TSV.timer); TSV.timer=setInterval(tsRefresh,3000);}
 async function tsRefresh(){ if(!TSV.chat_id||TSV.replaying)return; // poll must not stomp a replay
- let r=await tsApi('/api/tornado/game?chat_id='+encodeURIComponent(TSV.chat_id)+'&init_data='+encodeURIComponent(TSV.init));
- if(r.ok){TSV.board=r.game; tsCleanSel(); tsRender();}}
+ let r; try{r=await tsApi('/api/tornado/game?chat_id='+encodeURIComponent(TSV.chat_id)+'&init_data='+encodeURIComponent(TSV.init));}catch(e){tsLoadError();return;}
+ if(r.ok){TSV.board=r.game; tsCleanSel(); try{tsRender();}catch(e){tsLoadError();}} else tsLoadError();}
 async function tsMove(action,extra){
  if(TSV.replaying)return; // input locked while the NPC turn ticks through
  let body=Object.assign({chat_id:TSV.chat_id,action:action,init_data:TSV.init},extra||{});
@@ -243,5 +263,6 @@ document.getElementById('tsWait').addEventListener('click',()=>tsMove('wait'));
 document.getElementById('tsDiscard').addEventListener('click',()=>tsMove('wait',{discard:[...TSV.sel]}));
 document.getElementById('tsNext').addEventListener('click',()=>tsMove('next'));
 document.getElementById('tsRematch').addEventListener('click',()=>tsMove('rematch'));
-// Self-start when router (flip7.js) selected Tornado Splash mode.
-if(!document.getElementById('tornado').classList.contains('hidden')) tsLoad();
+// Self-start even if a stale router hid the panel; the
+// route guard in tsLoad keeps other games from loading. Router selected Tornado Splash mode.
+tsLoad(); // guard inside: route/panel decides

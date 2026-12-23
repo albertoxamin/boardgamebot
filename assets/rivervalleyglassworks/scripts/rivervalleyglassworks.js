@@ -387,14 +387,25 @@ async function rvgRefresh() {
   const q = '?chat_id=' + encodeURIComponent(RVG_.chat_id) + '&init_data=' + encodeURIComponent(RVG_.init);
   let r;
   try { r = await rvgApi('/api/rivervalleyglassworks/game' + q); }
-  catch (e) { rvgSchedule(); return; }
-  if (r.game) { RVG_.board = r.game; rvgRender(); }
-  else rvgSchedule();
+  catch (e) { rvgLoadError(); return; }
+  if (r.game) {
+    RVG_.board = r.game;
+    try { rvgRender(); } catch (e) { rvgLoadError(); }
+  } else rvgLoadError();
 }
 
 function rvgSchedule() {
   if (RVG_.retry) clearTimeout(RVG_.retry);
   RVG_.retry = setTimeout(rvgLoad, 5000);
+}
+// Never-blank loader: any load failure shows a message and
+// retries, instead of an empty Mini App (FB-0355 pattern).
+function rvgLoadError() {
+  if (!RVG_.board) {
+    document.getElementById('rvTurn').textContent =
+      '🫙 River Valley Glassworks — ⏳ caricamento… riprovo tra pochi secondi.';
+  }
+  rvgSchedule();
 }
 
 async function rvgSelect(chat_id) {
@@ -407,34 +418,63 @@ async function rvgSelect(chat_id) {
 
 async function rvgLoad() {
   const tg = tgInit();
-  if (!tg.id) {
-    document.getElementById('rvTurn').textContent = 'Open as Telegram Mini App via the bot link.';
-    return;
-  }
   // FB-0226: only load when this game's panel is the routed one (Café
   // Baras pattern) — otherwise opening e.g. Flip 7 (startapp=<chat>)
   // would fall through to creating an RVG game in that chat.
-  const route = String(tg.start || new URLSearchParams(location.search).get('app') || '');
+  const route = String(tg.start ||
+    new URLSearchParams(location.search).get('app') || '');
   if (!route.startsWith('rvg') && !route.startsWith('rivervalleyglassworks') &&
-      document.getElementById('rivervalleyglassworks').classList.contains('hidden')) return;
+      document.getElementById('rivervalleyglassworks').classList.contains('hidden'))
+    return;
+  // Never-blank loader (FB-0355 Solstis pattern): show our own
+  // panel even if a stale cached flip7.js router is what loaded,
+  // and say we are loading straight away -- a slow or failing
+  // first request used to leave a blank panel, no hint at all.
+  document.getElementById('rivervalleyglassworks').classList.remove('hidden');
+  const synced = document.getElementById('synced');
+  if (synced) synced.classList.add('hidden');
+  document.body.classList.remove('f7-skeuo');
+  try { guideKey = 'rivervalleyglassworks'; } catch (e) {}
+  if (!tg.id) {
+    document.getElementById('rvTurn').textContent =
+      'Open as Telegram Mini App via the bot link.';
+    return;
+  }
   RVG_.init = tg.init;
+  if (!RVG_.board) {
+    document.getElementById('rvTurn').textContent =
+      '🫙 River Valley Glassworks — ⏳ caricamento…';
+  }
   const qp = new URLSearchParams(location.search);
-  const pref = rvgChatId(tg.start) || rvgChatId(qp.get('app')) || parseInt(qp.get('chat_id'), 10) || rvgChatId(tg.chat_instance);
-  let r;
-  try { r = await rvgApi('/api/rivervalleyglassworks/mygames?init_data=' + encodeURIComponent(tg.init)); }
-  catch (e) { rvgSchedule(); return; }
-  const mine = r.games || [];
-  const pick = mine.find(g => g.chat_id === pref) || mine.find(g => g.phase !== 'game_end') || mine[0];
-  if (pick) await rvgSelect(pick.chat_id || pref);
-  else if (pref) {
-    const spec = await rvgApi('/api/rivervalleyglassworks/game?chat_id=' + encodeURIComponent(pref) + '&init_data=' + encodeURIComponent(tg.init));
-    if (spec.ok) await rvgSelect(pref);
-    else {
-      const cr = await rvgApi('/api/rivervalleyglassworks/create', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({init_data: tg.init, chat_id: pref})});
-      if (cr.game) await rvgSelect(cr.game.chat_id || pref);
-      else rvgLog('⛔ ' + (cr.error || 'create failed'));
-    }
-  } else document.getElementById('rvTurn').textContent = 'Send /rvg in a chat to start.';
+  const pref = rvgChatId(tg.start) || rvgChatId(qp.get('app')) ||
+    parseInt(qp.get('chat_id'), 10) || rvgChatId(tg.chat_instance);
+  // A failed mygames call must not blank the panel -- fall through
+  // to the direct game/create lookup for this chat.
+  let mine = [];
+  try {
+    const r = await rvgApi('/api/rivervalleyglassworks/mygames?init_data=' +
+      encodeURIComponent(tg.init));
+    mine = r.games || [];
+  } catch (e) { mine = []; }
+  const pick = mine.find(g => g.chat_id === pref) ||
+    mine.find(g => g.phase !== 'game_end') || mine[0];
+  try {
+    if (pick) await rvgSelect(pick.chat_id || pref);
+    else if (pref) {
+      const spec = await rvgApi('/api/rivervalleyglassworks/game?chat_id=' +
+        encodeURIComponent(pref) + '&init_data=' +
+        encodeURIComponent(tg.init));
+      if (spec.ok) await rvgSelect(pref);
+      else {
+        const cr = await rvgApi('/api/rivervalleyglassworks/create', {method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({init_data: tg.init, chat_id: pref})});
+        if (cr.game) await rvgSelect(cr.game.chat_id || pref);
+        else { rvgLog('⛔ ' + (cr.error || 'create failed')); rvgLoadError(); }
+      }
+    } else document.getElementById('rvTurn').textContent =
+      'Send /rvg in a chat to start.';
+  } catch (e) { rvgLoadError(); }
 }
 
 function rvgWire() {

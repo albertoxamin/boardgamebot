@@ -31,31 +31,73 @@ function rnChatId(raw) {
   const n = parseInt(s, 10);
   return isNaN(n) ? 0 : n;
 }
+function rnSchedule() {
+  if (RNG.retry) clearTimeout(RNG.retry);
+  RNG.retry = setTimeout(rnLoad, 5000);
+}
+// Never-blank loader: any load failure shows a message and
+// retries, instead of an empty Mini App (FB-0355 pattern).
+function rnLoadError() {
+  if (!RNG.board) {
+    document.getElementById('rnTurn').textContent =
+      '⚔️ Rumble Nation — ⏳ caricamento… riprovo tra pochi secondi.';
+  }
+  rnSchedule();
+}
 async function rnLoad() {
   const tg = tgInit();
+  const route = String(tg.start ||
+    new URLSearchParams(location.search).get('app') || '');
+  if (!route.startsWith('rumblenation') &&
+      document.getElementById('rumblenation').classList.contains('hidden'))
+    return;
+  // Never-blank loader (FB-0355 Solstis pattern): show our own
+  // panel even if a stale cached flip7.js router is what loaded,
+  // and say we are loading straight away -- a slow or failing
+  // first request used to leave a blank panel, no hint at all.
+  document.getElementById('rumblenation').classList.remove('hidden');
+  const synced = document.getElementById('synced');
+  if (synced) synced.classList.add('hidden');
+  document.body.classList.remove('f7-skeuo');
+  try { guideKey = 'rumblenation'; } catch (e) {}
   if (!tg.id) {
-    document.getElementById('rnTurn').textContent = 'Open as Telegram Mini App via the bot link.';
+    document.getElementById('rnTurn').textContent =
+      'Open as Telegram Mini App via the bot link.';
     return;
   }
   RNG.init = tg.init;
   RNG.me = tg.id;
+  if (!RNG.board) {
+    document.getElementById('rnTurn').textContent =
+      '⚔️ Rumble Nation — ⏳ caricamento…';
+  }
   const qp = new URLSearchParams(location.search);
   const pref = rnChatId(tg.start) || rnChatId(qp.get('app')) ||
                parseInt(qp.get('chat_id'), 10) || rnChatId(tg.chat_instance);
-  const r = await rnApi('/api/rumblenation/mygames?init_data=' + encodeURIComponent(tg.init));
-  const mine = r.games || [];
-  const pick = mine.find(g => g.chat_id === pref) || mine.find(g => g.phase !== 'game_end') || mine[0];
-  if (pick) rnSelect(pick.chat_id);
-  else if (pref) {
-    const cr = await rnApi('/api/rumblenation/create', {
-      method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({init_data: tg.init, chat_id: pref})
-    });
-    if (cr.game) rnSelect(cr.game.chat_id);
-    else rnLog('⛔ ' + (cr.error || 'create failed'));
-  } else {
-    document.getElementById('rnTurn').textContent = 'No Rumble Nation game yet — send /rumblenation in a chat.';
-  }
+  // A failed mygames call must not blank the panel -- fall through
+  // to the direct create lookup for this chat.
+  let mine = [];
+  try {
+    const r = await rnApi('/api/rumblenation/mygames?init_data=' +
+      encodeURIComponent(tg.init));
+    mine = r.games || [];
+  } catch (e) { mine = []; }
+  const pick = mine.find(g => g.chat_id === pref) ||
+    mine.find(g => g.phase !== 'game_end') || mine[0];
+  try {
+    if (pick) await rnSelect(pick.chat_id);
+    else if (pref) {
+      const cr = await rnApi('/api/rumblenation/create', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({init_data: tg.init, chat_id: pref})
+      });
+      if (cr.game) await rnSelect(cr.game.chat_id);
+      else { rnLog('⛔ ' + (cr.error || 'create failed')); rnLoadError(); }
+    } else {
+      document.getElementById('rnTurn').textContent =
+        'No Rumble Nation game yet — send /rumblenation in a chat.';
+    }
+  } catch (e) { rnLoadError(); }
 }
 async function rnSelect(chat_id) {
   RNG.chat_id = chat_id;
@@ -66,8 +108,13 @@ async function rnSelect(chat_id) {
 async function rnRefresh() {
   if (!RNG.chat_id || RNG.replaying) return; // poll must not stomp a replay
   const q = '?chat_id=' + encodeURIComponent(RNG.chat_id) + '&init_data=' + encodeURIComponent(RNG.init);
-  const r = await rnApi('/api/rumblenation/game' + q);
-  if (r.game) { RNG.board = r.game; rnRender(); }
+  let r;
+  try { r = await rnApi('/api/rumblenation/game' + q); }
+  catch (e) { rnLoadError(); return; }
+  if (r.game) {
+    RNG.board = r.game;
+    try { rnRender(); } catch (e) { rnLoadError(); }
+  } else rnLoadError();
 }
 async function rnMove(action, extra) {
   if (RNG.replaying) return; // input locked while the NPC turn ticks through

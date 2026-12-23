@@ -52,28 +52,48 @@ function spDogImg(dog,scored){
  let row=Math.floor(col/8); col=col%8;
  return '<div class="sdog'+(scored?' scored':'')+'" style="background-position:-'+(col*96)+'px -'+(row*68)+'px" title="'+escapeHtml(dog.name)+'"></div>';}
 function spApi(path, opts) { return window.apiJson(path, opts); }
+// Never-blank loader (FB-0355 Solstis pattern): any load
+// failure shows caricamento/riprovo and retries instead of
+// leaving a blank panel.
+function spSchedule(){if(SP.retry)clearTimeout(SP.retry);SP.retry=setTimeout(spLoad,5000);}
+function spLoadError(){if(!SP.board)document.getElementById('spotsTurn').textContent='🐶 Spots — ⏳ caricamento… riprovo tra pochi secondi.';spSchedule();}
 async function spLoad(){
  let tg=tgInit();
+ let route=String(tg.start||new URLSearchParams(location.search).get('app')||'');
+ if(!route.startsWith('spots')&&document.getElementById('spots').classList.contains('hidden'))return;
+ // Show our own panel even if a stale cached flip7.js router is
+ // what loaded, and say we are loading straight away.
+ document.getElementById('spots').classList.remove('hidden');
+ let synced=document.getElementById('synced'); if(synced)synced.classList.add('hidden');
+ document.body.classList.remove('f7-skeuo');
+ try{guideKey='spots';}catch(e){}
  if(!tg.id){document.getElementById('spotsBoard').innerHTML='<div class="table lobby-note">Open as Telegram Mini App via the bot\'s Spots link.</div>';return;}
  SP.user_id=tg.id; SP.init=tg.init;
- let r=await spApi('/api/spots/mygames?init_data='+encodeURIComponent(tg.init));
- let mine=r.games||[];
+ if(!SP.board)document.getElementById('spotsTurn').textContent='🐶 Spots — ⏳ caricamento…';
+ // A failed mygames call must not blank the panel -- fall through
+ // to the direct game/create lookup for this chat.
+ let mine=[];
+ try{let r=await spApi('/api/spots/mygames?init_data='+encodeURIComponent(tg.init)); mine=r.games||[];}catch(e){mine=[];}
  let pref=parseInt(tg.start,10)||0; if(!pref && tg.chat_instance) pref=parseInt(tg.chat_instance,10)||0;
  if(tg.start && String(tg.start).startsWith('spots')) pref=parseInt(String(tg.start).slice(5),10)||pref;
- let pick=mine.find(g=>g.chat_id===pref);
- if(!pick && pref){let spec=await spApi('/api/spots/game?chat_id='+encodeURIComponent(pref)+'&init_data='+encodeURIComponent(tg.init));
-  if(spec.ok) pick={chat_id:pref};}
- if(!pick) pick=mine.find(g=>g.phase!=='game_end') || mine[0];
- if(pick) spSelect(pick.chat_id);
- else if(pref){let cr=await spApi('/api/spots/create',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({init_data:tg.init,chat_id:pref})});
-  if(cr.game) spSelect(cr.game.chat_id); else spLog('⛔ '+(cr.error||'create failed'));}
- else document.getElementById('spotsBoard').innerHTML='<div class="table lobby-note">No Spots game for you yet — send /spots in a chat, then open its Mini App link.</div>';
+ let appParam=new URLSearchParams(location.search).get('app');
+ if(!pref && appParam){let a=String(appParam); pref=parseInt(a.startsWith('spots')?a.slice(5):a,10)||pref;}
+ try{
+  let pick=mine.find(g=>g.chat_id===pref);
+  if(!pick && pref){let spec=await spApi('/api/spots/game?chat_id='+encodeURIComponent(pref)+'&init_data='+encodeURIComponent(tg.init));
+   if(spec.ok) pick={chat_id:pref};}
+  if(!pick) pick=mine.find(g=>g.phase!=='game_end') || mine[0];
+  if(pick) await spSelect(pick.chat_id);
+  else if(pref){let cr=await spApi('/api/spots/create',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({init_data:tg.init,chat_id:pref})});
+   if(cr.game) await spSelect(cr.game.chat_id); else {spLog('⛔ '+(cr.error||'create failed'));spLoadError();}}
+  else document.getElementById('spotsBoard').innerHTML='<div class="table lobby-note">No Spots game for you yet — send /spots in a chat, then open its Mini App link.</div>';
+ }catch(e){spLoadError();}
 }
 async function spSelect(chat_id){SP.chat_id=chat_id; await spRefresh();
  if(SP.timer)clearInterval(SP.timer); SP.timer=setInterval(spRefresh,3000);}
 async function spRefresh(){ if(!SP.chat_id||SP.replaying)return; // poll must not stomp a replay
- let r=await spApi('/api/spots/game?chat_id='+encodeURIComponent(SP.chat_id)+'&init_data='+encodeURIComponent(SP.init));
- if(r.ok){SP.board=r.game; spRender();}}
+ let r; try{r=await spApi('/api/spots/game?chat_id='+encodeURIComponent(SP.chat_id)+'&init_data='+encodeURIComponent(SP.init));}catch(e){spLoadError();return;}
+ if(r.ok){SP.board=r.game; try{spRender();}catch(e){spLoadError();}} else spLoadError();}
 function spLogEvents(events,game){
  (events||[]).forEach(e=>{spLog(e);let m=/🃏 Draws (.+?)\./.exec(e);
   if(m){let d=((game&&game.players)||[]).flatMap(p=>p.dogs||[]).find(x=>x.name===m[1]);
@@ -287,5 +307,6 @@ document.getElementById('spotsHowTo').addEventListener('click', () => {
   } catch (e) { window.open(SPOTS_HOW_TO_PLAY_URL, '_blank'); }
 });
 document.getElementById('spotsRematch').addEventListener('click',()=>spMove('rematch'));
-// Self-start when router (flip7.js) selected Spots mode.
-if(!document.getElementById('spots').classList.contains('hidden')) spLoad();
+// Self-start even if a stale router hid the panel; the
+// route guard in spLoad keeps other games from loading. Router selected Spots mode.
+spLoad(); // guard inside: route/panel decides

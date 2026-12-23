@@ -42,6 +42,12 @@ function alLog(s) {
   alRenderLog();
 }
 function alApi(path, opts) { return window.apiJson(path, opts); }
+function alChatId(raw) {
+  let s = String(raw || '');
+  if (s.startsWith('altay')) s = s.slice(5);
+  const n = parseInt(s, 10);
+  return isNaN(n) ? 0 : n;
+}
 async function alLoad() {
   const tg = tgInit();
   if (!tg.id) {

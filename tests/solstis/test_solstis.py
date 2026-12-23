@@ -326,7 +326,7 @@ def test_no_match_ghost_slot_and_animations():
     for kf in ("sopopin", "soflipin", "sodrawin", "soghostpulse",
                "sotargetpulse"):
         assert "@keyframes " + kf in html
-    assert "solstis.js?v=12" in html
+    assert "solstis.js?v=13" in html
 
 
 def test_completed_square_spirit_encounter_is_visible():
@@ -698,7 +698,7 @@ def test_how_to_play_buttons():
     assert "🎥 How to play - Base game + Firefly expansion" in html
     assert BOT.SO_HOW_TO_PLAY_URL in js
     assert BOT.SO_HOW_TO_PLAY_FIREFLY_URL in js
-    assert "solstis.js?v=12" in html
+    assert "solstis.js?v=13" in html
 
 
 def test_firefly_rulebook_saved_and_button_links_it():
@@ -739,7 +739,7 @@ def test_drawn_spirit_descriptions_and_rulebook_during_play():
           / "solstis.js").read_text(encoding="utf-8")
     assert "so-spirit-choice" in js and "so-spirit-desc" in js
     assert ".so-spirit-desc" in html
-    assert "solstis.js?v=12" in html
+    assert "solstis.js?v=13" in html
     # Rulebook shown unconditionally in the Mini App render.
     assert "show('soFireflyRulebook');" in js
     assert "hide('soFireflyRulebook')" not in js
@@ -767,7 +767,7 @@ def test_firefly_token_art_from_sprite_sheet():
     assert ".so-firefly-on{" in html and ".so-firefly-icon{" in html
     assert "so-firefly-icon" in js
     assert "🌟" not in js
-    assert "solstis.js?v=12" in html
+    assert "solstis.js?v=13" in html
 
 
 def test_placed_tiles_fully_opaque():
@@ -784,7 +784,7 @@ def test_placed_tiles_fully_opaque():
     assert "occ ? ' so-filled'" in js
     assert ".so-cell.so-filled{opacity:1}" in html
     assert "opacity:.55" in html  # empty-cell preview stays faded
-    assert "solstis.js?v=12" in html
+    assert "solstis.js?v=13" in html
 
 
 def test_spirits_not_skewed_on_phone():

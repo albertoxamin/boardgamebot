@@ -32,6 +32,12 @@ function pkLog(s) {
   if (e) e.textContent += s + '\n';
 }
 function pkApi(path, opts) { return window.apiJson(path, opts); }
+function pkChatId(raw) {
+  let s = String(raw || '');
+  if (s.startsWith('parks')) s = s.slice('parks'.length);
+  const n = parseInt(s, 10);
+  return isNaN(n) ? 0 : n;
+}
 function pkOption(b, id) {
   return (b.pending_options || []).find(
     o => o.id === id && o.enabled !== false);

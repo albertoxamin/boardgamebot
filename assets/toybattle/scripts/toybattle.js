@@ -55,6 +55,12 @@ function tbIsMyTurn(g) {
          g.players[a].user_id === TBG.user_id && !TBG.replaying;
 }
 function tbApi(path, opts) { return window.apiJson(path, opts); }
+function tbChatId(raw) {
+  let s = String(raw || '');
+  if (s.startsWith('toybattle')) s = s.slice(9);
+  const n = parseInt(s, 10);
+  return isNaN(n) ? 0 : n;
+}
 async function tbLoad() {
   const tg = tgInit();
   if (!tg.id) {

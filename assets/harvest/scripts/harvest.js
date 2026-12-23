@@ -20,6 +20,12 @@ function hvLog(s) {
 }
 
 function hvApi(path, opts) { return window.apiJson(path, opts); }
+function hvChatId(raw) {
+  let s = String(raw || '');
+  if (s.startsWith('harvest')) s = s.slice(7);
+  const n = parseInt(s, 10);
+  return isNaN(n) ? 0 : n;
+}
 
 function hvIcon(kind, n) {
   const cls = {

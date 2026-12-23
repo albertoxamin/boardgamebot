@@ -80,6 +80,12 @@ function hmLog(s) {
   if (e) e.textContent += s + '\n';
 }
 function hmApi(path, opts) { return window.apiJson(path, opts); }
+function hmChatId(raw) {
+  let s = String(raw || '');
+  if (s.startsWith('harmonies')) s = s.slice('harmonies'.length);
+  const n = parseInt(s, 10);
+  return isNaN(n) ? 0 : n;
+}
 function hmOption(b, id) {
   return (b.pending_options || []).find(
     o => o.id === id && o.enabled !== false);

@@ -17,6 +17,12 @@ function tcLog(s) {
   if (e) e.textContent += s + '\n';
 }
 function tcApi(path, opts) { return window.apiJson(path, opts); }
+function tcChatId(raw) {
+  let s = String(raw || '');
+  if (s.startsWith('thecrew')) s = s.slice('thecrew'.length);
+  const n = parseInt(s, 10);
+  return isNaN(n) ? 0 : n;
+}
 function tcOption(b, id) {
   return (b.pending_options || []).find(o => o.id === id && o.enabled !== false);
 }

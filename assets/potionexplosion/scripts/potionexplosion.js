@@ -20,6 +20,13 @@ function peLog(s) {
   if (e) e.textContent += s + '\n';
 }
 function peApi(path, opts) { return window.apiJson(path, opts); }
+function peChatId(raw) {
+  let s = String(raw || '');
+  if (s.startsWith('potionexplosion'))
+    s = s.slice('potionexplosion'.length);
+  const n = parseInt(s, 10);
+  return isNaN(n) ? 0 : n;
+}
 function peOption(b, id) {
   return (b.pending_options || []).find(o => o.id === id && o.enabled !== false);
 }

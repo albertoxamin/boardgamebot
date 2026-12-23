@@ -250,7 +250,7 @@ def test_turn_in_title_game_end_at_top():
     turn = js.split("getElementById('aaTurn')")[1].split(
         "getElementById('aaMain')")[0]
     assert "aa-end" in turn and "wins!" in turn
-    assert "agentavenue.js?v=5" in html
+    assert "agentavenue.js?v=6" in html
 
 
 def test_npc_replay_frames():

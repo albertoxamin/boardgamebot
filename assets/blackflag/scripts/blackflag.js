@@ -12,6 +12,12 @@ function bfLog(s) {
   if (el) el.textContent += s + '\n';
 }
 function bfApi(path, opts) { return window.apiJson(path, opts); }
+function bfChatId(raw) {
+  let s = String(raw || '');
+  if (s.startsWith('blackflag')) s = s.slice(9);
+  const n = parseInt(s, 10);
+  return isNaN(n) ? 0 : n;
+}
 async function bfLoad() {
   if (document.getElementById('blackflag').classList.contains('hidden')) return;
   const tg = tgInit();

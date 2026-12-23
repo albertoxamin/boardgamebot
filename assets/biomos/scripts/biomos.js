@@ -21,6 +21,12 @@ function biLog(s) {
   if (e) e.textContent += s + '\n';
 }
 function biApi(path, opts) { return window.apiJson(path, opts); }
+function biChatId(raw) {
+  let s = String(raw || '');
+  if (s.startsWith('biomos')) s = s.slice('biomos'.length);
+  const n = parseInt(s, 10);
+  return isNaN(n) ? 0 : n;
+}
 function biOption(b, id) {
   return (b.pending_options || []).find(o => o.id === id && o.enabled !== false);
 }

@@ -21,6 +21,13 @@ function rvgLog(s) {
 }
 
 function rvgApi(path, opts) { return window.apiJson(path, opts); }
+function rvgChatId(raw) {
+  let s = String(raw || '');
+  if (s.startsWith('rivervalleyglassworks')) s = s.slice('rivervalleyglassworks'.length);
+  else if (s.startsWith('rvg')) s = s.slice(3);
+  const n = parseInt(s, 10);
+  return isNaN(n) ? 0 : n;
+}
 
 function rvgGemPos(piece) {
   const ci = RVG_COLOR_INDEX[piece.color];

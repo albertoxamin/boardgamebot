@@ -30,6 +30,12 @@ function tdLog(s) {
   if (e) e.textContent += s + '\n';
 }
 function tdApi(path, opts) { return window.apiJson(path, opts); }
+function tdChatId(raw) {
+  let s = String(raw || '');
+  if (s.startsWith('tokaidoduo')) s = s.slice(10);
+  const n = parseInt(s, 10);
+  return isNaN(n) ? 0 : n;
+}
 async function tdLoad() {
   const tg = tgInit();
   if (!tg.id) {

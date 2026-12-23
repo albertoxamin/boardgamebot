@@ -85,6 +85,15 @@ class RegistryTests(unittest.TestCase):
             self.assertNotIn("fetch(", js, route)
             if "/api/" in js:  # castlecombo-faces.js is pure art data
                 self.assertIn("window.apiJson", js, route)
+            # FB-0354: that same patch deleted the xxChatId() helper
+            # sitting next to xxApi() in 28 scripts while each loader
+            # still called it -- ReferenceError before the first
+            # fetch, so Solstis (and 27 others) never loaded.  A
+            # called xxApi/xxChatId must be defined in its script.
+            for name in set(re.findall(r"\b([A-Za-z]+(?:Api|ChatId))\s*\(",
+                                       js)):
+                self.assertRegex(js, r"function\s+" + name + r"\b",
+                                 f"{route}: {name} called, not defined")
 
     def test_static_asset_references_exist(self):
         web_dir = web_assets.ASSETS_DIR

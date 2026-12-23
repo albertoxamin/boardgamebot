@@ -18,6 +18,12 @@ function ffLog(s) {
   if (e) e.textContent += s + '\n';
 }
 function ffApi(path, opts) { return window.apiJson(path, opts); }
+function ffChatId(raw) {
+  let s = String(raw || '');
+  if (s.startsWith('fadenfroh')) s = s.slice(9);
+  const n = parseInt(s, 10);
+  return isNaN(n) ? 0 : n;
+}
 async function ffLoad() {
   const tg = tgInit();
   if (!tg.id) {

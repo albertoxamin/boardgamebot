@@ -25,6 +25,12 @@ function aaLog(s) {
   if (e) e.textContent += s + '\n';
 }
 function aaApi(path, opts) { return window.apiJson(path, opts); }
+function aaChatId(raw) {
+  let s = String(raw || '');
+  if (s.startsWith('agentavenue')) s = s.slice('agentavenue'.length);
+  const n = parseInt(s, 10);
+  return isNaN(n) ? 0 : n;
+}
 function aaOption(b, id) {
   return (b.pending_options || []).find(o => o.id === id && o.enabled !== false);
 }

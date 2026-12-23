@@ -20,15 +20,7 @@ function rvgLog(s) {
   if (e) e.textContent += s + '\n';
 }
 
-function rvgApi(path, opts) { return fetch(path, opts).then(r => r.json()); }
-
-function rvgChatId(raw) {
-  let s = String(raw || '');
-  if (s.startsWith('rivervalleyglassworks')) s = s.slice('rivervalleyglassworks'.length);
-  else if (s.startsWith('rvg')) s = s.slice(3);
-  const n = parseInt(s, 10);
-  return isNaN(n) ? 0 : n;
-}
+function rvgApi(path, opts) { return window.apiJson(path, opts); }
 
 function rvgGemPos(piece) {
   const ci = RVG_COLOR_INDEX[piece.color];

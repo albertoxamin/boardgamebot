@@ -17,7 +17,7 @@ async function tdCheckVer() {
   if (Date.now() - TDG.verAt < 60000) return;
   TDG.verAt = Date.now();
   try {
-    const r = await fetch('/healthz').then(r => r.json());
+    const r = await window.apiJson('/healthz');
     if (r.version && r.version !== TDG.webVer) {
       TDG.newVer = true;
       tdLog('🔄 New version available — close and reopen the Mini App to see the latest fixes.');
@@ -29,13 +29,7 @@ function tdLog(s) {
   const e = document.getElementById('tdLog');
   if (e) e.textContent += s + '\n';
 }
-function tdApi(path, opts) { return fetch(path, opts).then(r => r.json()); }
-function tdChatId(raw) {
-  let s = String(raw || '');
-  if (s.startsWith('tokaidoduo')) s = s.slice(10);
-  const n = parseInt(s, 10);
-  return isNaN(n) ? 0 : n;
-}
+function tdApi(path, opts) { return window.apiJson(path, opts); }
 async function tdLoad() {
   const tg = tgInit();
   if (!tg.id) {

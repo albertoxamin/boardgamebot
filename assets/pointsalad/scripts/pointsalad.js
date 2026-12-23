@@ -23,13 +23,7 @@ function psLog(s) {
   const e = document.getElementById('psLog');
   if (e) e.textContent += s + '\n';
 }
-function psApi(path, opts) { return fetch(path, opts).then(r => r.json()); }
-function psChatId(raw) {
-  let s = String(raw || '');
-  if (s.startsWith('pointsalad')) s = s.slice('pointsalad'.length);
-  const n = parseInt(s, 10);
-  return isNaN(n) ? 0 : n;
-}
+function psApi(path, opts) { return window.apiJson(path, opts); }
 function psOption(b, id) {
   return (b.pending_options || []).find(o => o.id === id && o.enabled !== false);
 }

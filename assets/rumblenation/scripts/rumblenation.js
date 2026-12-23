@@ -24,13 +24,7 @@ const RN_COLORS = ['red', 'blue', 'orange', 'white'];
 const RN_DIE_POS = {1: [1, 1], 2: [78, 1], 3: [1, 78], 4: [78, 78], 5: [155, 1], 6: [155, 78]};
 
 function rnLog(s) { const e = document.getElementById('rnLog'); if (e) e.textContent += s + '\n'; }
-function rnApi(path, opts) { return fetch(path, opts).then(r => r.json()); }
-function rnChatId(raw) {
-  let s = String(raw || '');
-  if (s.startsWith('rumblenation')) s = s.slice(12);
-  const n = parseInt(s, 10);
-  return isNaN(n) ? 0 : n;
-}
+function rnApi(path, opts) { return window.apiJson(path, opts); }
 async function rnLoad() {
   const tg = tgInit();
   if (!tg.id) {

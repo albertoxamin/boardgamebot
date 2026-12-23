@@ -365,13 +365,15 @@ class MiniAppLoadTests(unittest.TestCase):
         self.assertIn("shLoadError", js)
         html = open(os.path.join(
             root, "assets", "shared", "flip7.html")).read()
-        self.assertIn("flip7.js?v=50", html)
-        self.assertIn("shallowsea.js?v=4", html)
+        self.assertIn("flip7.js?v=51", html)
+        self.assertIn("shallowsea.js?v=5", html)
         # FB-0353: a hung request (deploy/tunnel restart) must
         # abort so the loader retries instead of sitting on
-        # 'caricamento…' forever.
-        self.assertIn("AbortController", js)
-        self.assertIn("ctl.abort()", js)
+        # 'caricamento…' forever.  Since 2026-12-23 that lives in
+        # the shared window.apiJson (flip7.html), not shApi.
+        self.assertIn("window.apiJson", js)
+        self.assertIn("AbortController", html)
+        self.assertIn("ctl.abort()", html)
         # Placement animations: diff-based, reduced-motion safe.
         self.assertIn("shAnimDiff", js)
         self.assertIn("@keyframes shTileIn", html)

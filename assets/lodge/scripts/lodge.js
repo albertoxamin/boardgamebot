@@ -21,7 +21,7 @@ const LD_AMENITY_POS={1:[2,1],2:[3,1],3:[4,1],4:[0,2],5:[1,2],6:[2,2],7:[3,2],8:
 const LD_GUEST_ROW={34:0,25:1,15:2,23:3,12:4,35:5,24:6,13:7,14:8,45:9};
 
 function ldLog(s){const e=document.getElementById('ldLog');if(e)e.textContent+=s+'\n';}
-function ldApi(path,opts){return fetch(path,opts).then(r=>r.json());}
+function ldApi(path, opts) { return window.apiJson(path, opts); }
 function ldChatId(raw){let s=String(raw||'');if(s.startsWith('lodge'))s=s.slice(5);const n=parseInt(s,10);return isNaN(n)?0:n;}
 async function ldLoad(){
  const tg=tgInit();

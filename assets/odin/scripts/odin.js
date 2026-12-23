@@ -25,7 +25,7 @@ function odCard(c,selected,extra,big){
 function odNew(prev,keys){let pool=[...prev],out=new Set();keys.forEach((k,i)=>{let j=pool.indexOf(k);if(j>=0)pool.splice(j,1);else out.add(i);});return out;}
 function odSetValue(cards){return parseInt(cards.map(c=>c.rank).sort((a,b)=>b-a).join(''),10);}
 function odMono(cards){return cards.length>0&&(cards.every(c=>c.suit===cards[0].suit)||cards.every(c=>c.rank===cards[0].rank));}
-function odApi(path,opts){return fetch(path,opts).then(r=>r.json());}
+function odApi(path, opts) { return window.apiJson(path, opts); }
 async function odLoad(){
  let tg=tgInit();
  if(!tg.id){document.getElementById('odBoard').innerHTML='<div class="table lobby-note">Open as Telegram Mini App via the bot\'s Odin link.</div>';return;}

@@ -24,13 +24,7 @@ function aaLog(s) {
   const e = document.getElementById('aaLog');
   if (e) e.textContent += s + '\n';
 }
-function aaApi(path, opts) { return fetch(path, opts).then(r => r.json()); }
-function aaChatId(raw) {
-  let s = String(raw || '');
-  if (s.startsWith('agentavenue')) s = s.slice('agentavenue'.length);
-  const n = parseInt(s, 10);
-  return isNaN(n) ? 0 : n;
-}
+function aaApi(path, opts) { return window.apiJson(path, opts); }
 function aaOption(b, id) {
   return (b.pending_options || []).find(o => o.id === id && o.enabled !== false);
 }

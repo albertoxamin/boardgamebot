@@ -27,7 +27,7 @@ function sdCard(c,selected,extra,big,zone){
   return '<img class="lsdcard'+(big?' big':'')+(selected?' sel':'')+(extra?' '+extra:'')
    +'" src="/assets/lsd/images/lsd_cards/'+c.slug+'.jpg" data-iid="'+c.iid+'"'+(zone?' data-zone="'+zone+'"':'')+' title="'+escapeHtml(c.name)+' ('+(c.num!==null&&c.num!==undefined?c.num:(c.nums?c.nums.join('/'):'∞'))+')" alt="'+escapeHtml(c.name)+'">';}
 function sdNew(prev,keys){let pool=[...prev],out=new Set();keys.forEach((k,i)=>{let j=pool.indexOf(k);if(j>=0)pool.splice(j,1);else out.add(i);});return out;}
-function sdApi(path,opts){return fetch(path,opts).then(r=>r.json());}
+function sdApi(path, opts) { return window.apiJson(path, opts); }
 async function sdLoad(){
  let tg=tgInit();
  if(!tg.id){document.getElementById('lsdBoard').innerHTML='<div class="table lobby-note">Open as Telegram Mini App via the bot\'s Summon Demons link.</div>';return;}

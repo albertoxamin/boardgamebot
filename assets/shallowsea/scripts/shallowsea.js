@@ -33,19 +33,7 @@ function shLog(s) {
   const e = document.getElementById('shLog');
   if (e) e.textContent += s + '\n';
 }
-function shApi(path, opts) {
-  // FB-0353: never hang on 'caricamento…' -- a request opened
-  // during a deploy/tunnel restart can pend forever, and without
-  // a timeout the retry in shLoadError never runs.  Abort after
-  // 8s so the loader falls through / retries and recovers alone
-  // (same pattern as Forest Shuffle, FB-0340).
-  const ctl = window.AbortController ? new AbortController() : null;
-  const timer = ctl ? setTimeout(() => ctl.abort(), 8000) : null;
-  const o = Object.assign({}, opts || {},
-    ctl ? {signal: ctl.signal} : {});
-  return fetch(path, o).then(r => r.json())
-    .finally(() => { if (timer) clearTimeout(timer); });
-}
+function shApi(path, opts) { return window.apiJson(path, opts); }
 function shChatId(raw) {
   let s = String(raw || '');
   if (s.startsWith('shallowsea')) s = s.slice('shallowsea'.length);

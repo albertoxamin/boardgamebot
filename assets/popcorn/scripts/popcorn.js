@@ -2,7 +2,7 @@ const PC={chat_id:null,init:'',board:null,timer:null,replaying:false,prevBoard:n
 const PC_HOW_TO_PLAY_URL='https://www.youtube.com/watch?v=XxEKn0NgP8E';
 
 function pcLog(s){const e=document.getElementById('pcLog');if(e)e.textContent+=s+'\n';}
-function pcApi(path,opts){return fetch(path,opts).then(r=>r.json());}
+function pcApi(path, opts) { return window.apiJson(path, opts); }
 function pcChatId(raw){let s=String(raw||'');if(s.startsWith('popcorn'))s=s.slice(7);const n=parseInt(s,10);return isNaN(n)?0:n;}
 async function pcLoad(){
  const tg=tgInit();

@@ -65,6 +65,27 @@ class RegistryTests(unittest.TestCase):
             self.assertIn(f"scripts/{spec.web_module}.js", html,
                           spec.key)
 
+    def test_miniapp_api_calls_go_through_shared_timeout_fetch(self):
+        # FB-0340/FB-0353: a request opened during a deploy/tunnel
+        # restart can pend forever; without a timeout the loader
+        # retry never runs and the board sits on 'caricamento…'.
+        # Only Forest Shuffle and Shallow Sea had the AbortController
+        # fix -- audit 2026-12-23 found the other 45 scripts on raw
+        # fetch.  Every game script now goes through the shared
+        # window.apiJson (flip7.html: 8s abort, GET retried once,
+        # POST never auto-retried); no raw fetch in game scripts.
+        with open(os.path.join(web_assets.ASSETS_DIR, "shared",
+                               "flip7.html"), encoding="utf-8") as fh:
+            html = fh.read()
+        self.assertIn("window.apiJson", html)
+        self.assertIn("AbortController", html)
+        for route, path in bot.GAME_JS_FILES.items():
+            with open(path, encoding="utf-8") as fh:
+                js = fh.read()
+            self.assertNotIn("fetch(", js, route)
+            if "/api/" in js:  # castlecombo-faces.js is pure art data
+                self.assertIn("window.apiJson", js, route)
+
     def test_static_asset_references_exist(self):
         web_dir = web_assets.ASSETS_DIR
         for asset in sorted(web_assets.referenced_assets()):

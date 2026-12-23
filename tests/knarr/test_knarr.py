@@ -170,7 +170,7 @@ def test_fb0280_card_descriptions_and_hover_enlarge():
     assert ".kn-card:hover,.kn-card:active{transform:scale(2)" in html
     assert ".kn-dest:hover,.kn-dest:active{transform:scale(1.6)" in html
     assert ".kn-carddesc{" in html
-    assert "knarr.js?v=5" in html
+    assert "knarr.js?v=6" in html
 
 
 def test_turn_in_title_game_end_at_top():

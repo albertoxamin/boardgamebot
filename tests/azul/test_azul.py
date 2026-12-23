@@ -379,4 +379,4 @@ def test_turn_rides_on_title_no_banner_row():
     assert "azmine" not in js and "azwait" not in js
     html = open(os.path.join(ROOT, "assets", "shared", "flip7.html")).read()
     assert "h1.azmyturn{color:#4ade80}" in html
-    assert "azul.js?v=9" in html
+    assert "azul.js?v=10" in html

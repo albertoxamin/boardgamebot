@@ -31,13 +31,7 @@ function pkLog(s) {
   const e = document.getElementById('pkLog');
   if (e) e.textContent += s + '\n';
 }
-function pkApi(path, opts) { return fetch(path, opts).then(r => r.json()); }
-function pkChatId(raw) {
-  let s = String(raw || '');
-  if (s.startsWith('parks')) s = s.slice('parks'.length);
-  const n = parseInt(s, 10);
-  return isNaN(n) ? 0 : n;
-}
+function pkApi(path, opts) { return window.apiJson(path, opts); }
 function pkOption(b, id) {
   return (b.pending_options || []).find(
     o => o.id === id && o.enabled !== false);

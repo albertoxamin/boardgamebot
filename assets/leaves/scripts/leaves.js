@@ -38,7 +38,7 @@ function lvRowStack(s,i){
 }
 function lvChatId(raw){let s=String(raw||'');if(s.startsWith('leaves'))s=s.slice(6);
  let n=parseInt(s,10);return isNaN(n)?0:n;}
-function lvApi(path,opts){return fetch(path,opts).then(r=>r.json());}
+function lvApi(path, opts) { return window.apiJson(path, opts); }
 function tgInit(){const tg=window.Telegram&&window.Telegram.WebApp; if(tg)tg.ready(); const p=new URLSearchParams(location.search); let init=tg&&tg.initData?tg.initData:''; let start=p.get('app')||p.get('tgWebAppStartParam')||''; try{let q=new URLSearchParams(init); start=start||q.get('start_param')||'';}catch(e){} return {id:tg&&tg.initDataUnsafe&&tg.initDataUnsafe.user?tg.initDataUnsafe.user.id:0,init:init,start:start,chat_instance:(tg&&tg.initDataUnsafe?String(tg.initDataUnsafe.chat_instance||''):''),tg:tg};}
 function escapeHtml(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
 async function lvLoad(){

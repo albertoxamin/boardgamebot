@@ -48,13 +48,7 @@ function caLog(s) {
   const e = document.getElementById('caLog');
   if (e) e.textContent += s + '\n';
 }
-function caApi(path, opts) { return fetch(path, opts).then(r => r.json()); }
-function caChatId(raw) {
-  let s = String(raw || '');
-  if (s.startsWith('carnuta')) s = s.slice('carnuta'.length);
-  const n = parseInt(s, 10);
-  return isNaN(n) ? 0 : n;
-}
+function caApi(path, opts) { return window.apiJson(path, opts); }
 function caOption(b, id) {
   return (b.pending_options || []).find(o => o.id === id && o.enabled !== false);
 }

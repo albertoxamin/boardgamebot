@@ -24,7 +24,7 @@ function rgSprite(c,big,extra){
 function rgCard(c,selected,extra){
  return rgSprite(c,false,((extra?extra+' ':'')+(selected?'sel':''))||undefined);}
 function rgNew(prev,keys){let pool=[...prev],out=new Set();keys.forEach((k,i)=>{let j=pool.indexOf(k);if(j>=0)pool.splice(j,1);else out.add(i);});return out;}
-function rgApi(path,opts){return fetch(path,opts).then(r=>r.json());}
+function rgApi(path, opts) { return window.apiJson(path, opts); }
 async function rgLoad(){
  let tg=tgInit();
  if(!tg.id){document.getElementById('rgBoard').innerHTML='<div class="table lobby-note">Open as Telegram Mini App via the bot\'s Regicide link.</div>';return;}

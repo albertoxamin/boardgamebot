@@ -17,7 +17,7 @@ async function alCheckVer() {
   if (Date.now() - ATG.verAt < 60000) return;
   ATG.verAt = Date.now();
   try {
-    const r = await fetch('/healthz').then(r => r.json());
+    const r = await window.apiJson('/healthz');
     if (r.version && r.version !== ATG.webVer) {
       ATG.newVer = true;
       alLog('🔄 New version available — close and reopen the Mini App to see the latest fixes.');
@@ -41,13 +41,7 @@ function alLog(s) {
   if (ATG.msgs.length > 8) ATG.msgs.shift();
   alRenderLog();
 }
-function alApi(path, opts) { return fetch(path, opts).then(r => r.json()); }
-function alChatId(raw) {
-  let s = String(raw || '');
-  if (s.startsWith('altay')) s = s.slice(5);
-  const n = parseInt(s, 10);
-  return isNaN(n) ? 0 : n;
-}
+function alApi(path, opts) { return window.apiJson(path, opts); }
 async function alLoad() {
   const tg = tgInit();
   if (!tg.id) {

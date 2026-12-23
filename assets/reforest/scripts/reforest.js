@@ -24,13 +24,7 @@ function rfLog(s) {
   const e = document.getElementById('rfLog');
   if (e) e.textContent += s + '\n';
 }
-function rfApi(path, opts) { return fetch(path, opts).then(r => r.json()); }
-function rfChatId(raw) {
-  let s = String(raw || '');
-  if (s.startsWith('reforest')) s = s.slice('reforest'.length);
-  const n = parseInt(s, 10);
-  return isNaN(n) ? 0 : n;
-}
+function rfApi(path, opts) { return window.apiJson(path, opts); }
 function rfOption(b, id) {
   return (b.pending_options || []).find(o => o.id === id && o.enabled !== false);
 }

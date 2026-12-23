@@ -21,13 +21,7 @@ function ssLog(s) {
   const e = document.getElementById('ssLog');
   if (e) e.textContent += s + '\n';
 }
-function ssApi(path, opts) { return fetch(path, opts).then(r => r.json()); }
-function ssChatId(raw) {
-  let s = String(raw || '');
-  if (s.startsWith('seasaltpaper')) s = s.slice('seasaltpaper'.length);
-  const n = parseInt(s, 10);
-  return isNaN(n) ? 0 : n;
-}
+function ssApi(path, opts) { return window.apiJson(path, opts); }
 function ssOption(b, id) {
   return (b.pending_options || []).find(o => o.id === id && o.enabled !== false);
 }

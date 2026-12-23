@@ -278,7 +278,7 @@ class EngineTests(unittest.TestCase):
         self.assertIn(".tbmedal{position:absolute;width:28px;height:28px;", html)
         self.assertIn(".tbmedal.tbunclaimed{box-shadow:0 0 0 2px #f8fafc", html)
         self.assertNotIn(".tbmedal.tbunclaimed{opacity", html)
-        self.assertIn("toybattle.js?v=6", html)
+        self.assertIn("toybattle.js?v=7", html)
 
 
     def test_miniapp_turn_banner_npc_log_rack_lock(self):

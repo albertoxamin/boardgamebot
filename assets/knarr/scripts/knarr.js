@@ -16,13 +16,7 @@ function knLog(s) {
   const e = document.getElementById('knLog');
   if (e) e.textContent += s + '\n';
 }
-function knApi(path, opts) { return fetch(path, opts).then(r => r.json()); }
-function knChatId(raw) {
-  let s = String(raw || '');
-  if (s.startsWith('knarr')) s = s.slice('knarr'.length);
-  const n = parseInt(s, 10);
-  return isNaN(n) ? 0 : n;
-}
+function knApi(path, opts) { return window.apiJson(path, opts); }
 function knOption(b, id) {
   return (b.pending_options || []).find(o => o.id === id && o.enabled !== false);
 }

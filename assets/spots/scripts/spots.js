@@ -51,7 +51,7 @@ function spDogImg(dog,scored){
  let col=DOG_ORDER.indexOf(dog.slug); if(col<0)col=0;
  let row=Math.floor(col/8); col=col%8;
  return '<div class="sdog'+(scored?' scored':'')+'" style="background-position:-'+(col*96)+'px -'+(row*68)+'px" title="'+escapeHtml(dog.name)+'"></div>';}
-function spApi(path,opts){return fetch(path,opts).then(r=>r.json());}
+function spApi(path, opts) { return window.apiJson(path, opts); }
 async function spLoad(){
  let tg=tgInit();
  if(!tg.id){document.getElementById('spotsBoard').innerHTML='<div class="table lobby-note">Open as Telegram Mini App via the bot\'s Spots link.</div>';return;}

@@ -19,14 +19,7 @@ function hvLog(s) {
   if (e) e.textContent += s + '\n';
 }
 
-function hvApi(path, opts) { return fetch(path, opts).then(r => r.json()); }
-
-function hvChatId(raw) {
-  let s = String(raw || '');
-  if (s.startsWith('harvest')) s = s.slice(7);
-  const n = parseInt(s, 10);
-  return isNaN(n) ? 0 : n;
-}
+function hvApi(path, opts) { return window.apiJson(path, opts); }
 
 function hvIcon(kind, n) {
   const cls = {

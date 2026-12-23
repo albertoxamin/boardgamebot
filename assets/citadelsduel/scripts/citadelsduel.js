@@ -31,9 +31,7 @@ function cdLog(s) {
   const e = document.getElementById('cdLog');
   if (e) e.textContent += s + '\n';
 }
-function cdApi(path, opts) {
-  return fetch(path, opts).then(r => r.json());
-}
+function cdApi(path, opts) { return window.apiJson(path, opts); }
 function cdChatId(raw) {
   let s = String(raw || '');
   if (s.startsWith('citadelsduel')) s = s.slice(12);

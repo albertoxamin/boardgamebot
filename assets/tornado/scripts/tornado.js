@@ -11,7 +11,7 @@ const TSV={user_id:0,chat_id:null,board:null,timer:null,init:'',sel:new Set(),bo
 const TS_REPLAY_MAX_MS=5600;
 function tsCounts(b){let c={};(b.players||[]).forEach((p,i)=>{c['s:'+i+':hand']=p.hand_count;c['s:'+i+':pos']=p.pos;c['s:'+i+':points']=p.points;});return c;}
 function tsLog(s){let e=document.getElementById('tsLog');if(e)e.textContent+=s+'\n';}
-function tsApi(path,opts){return fetch(path,opts).then(r=>r.json());}
+function tsApi(path, opts) { return window.apiJson(path, opts); }
 // The scanned running-card faces have no printed values, so this mapping of the
 // engine's four card types onto four of the five faces is arbitrary (and the
 // printed value is shown as a badge on top of the art).

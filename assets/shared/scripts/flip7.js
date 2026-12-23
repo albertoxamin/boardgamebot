@@ -86,7 +86,7 @@ else if(String(start).startsWith('wanderingtowers')){document.getElementById('wa
   if(cache[key]){title.textContent='How to play — '+cache[key].name;body.innerHTML=cache[key].guide;return;}
   body.textContent='Loading…';
   try{
-   let r=await fetch('/api/guide?key='+encodeURIComponent(key),{cache:'no-store'}).then(x=>x.json());
+   let r=await window.apiJson('/api/guide?key='+encodeURIComponent(key),{cache:'no-store'});
    if(!r.ok)throw new Error('not found');
    cache[key]={name:r.name,guide:r.guide};
    title.textContent='How to play — '+r.name;
@@ -215,7 +215,7 @@ function syncLog(s){document.getElementById('syncLog').textContent+=s+'\n';}
 function tgInit(){try{let id=Telegram.WebApp.initData||'';
  let p=new URLSearchParams(id);let u=p.get('user');if(u){let o=JSON.parse(u);
   return {id:o.id,name:o.first_name||'',init:id,start:p.get('start_param')||'',chat_instance:p.get('chat_instance')||p.get('chat_type')||''};}}catch(e){} return {id:0,name:'',init:'',start:'',chat_instance:''};}
-function api(path,opts){return fetch(path,opts).then(r=>r.json());}
+function api(path,opts){return window.apiJson(path,opts);}
 async function loadGames(){
  let tg=tgInit();
  if(!tg.id){document.getElementById('syncBoard').innerHTML='<div class="table lobby-note">Open this page as a Telegram Mini App from a game board in the group.</div>';return;}

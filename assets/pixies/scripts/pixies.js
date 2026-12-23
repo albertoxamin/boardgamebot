@@ -31,13 +31,7 @@ function pxLog(s) {
   const e = document.getElementById('pxLog');
   if (e) e.textContent += s + '\n';
 }
-function pxApi(path, opts) { return fetch(path, opts).then(r => r.json()); }
-function pxChatId(raw) {
-  let s = String(raw || '');
-  if (s.startsWith('pixies')) s = s.slice('pixies'.length);
-  const n = parseInt(s, 10);
-  return isNaN(n) ? 0 : n;
-}
+function pxApi(path, opts) { return window.apiJson(path, opts); }
 function pxOptionsFor(b, cid) {
   return (b.pending_options || []).filter(o =>
     o.enabled !== false && o.id.split('_')[1] === String(cid));

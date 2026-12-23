@@ -42,13 +42,7 @@ function soLog(s) {
   const e = document.getElementById('soLog');
   if (e) e.textContent += s + '\n';
 }
-function soApi(path, opts) { return fetch(path, opts).then(r => r.json()); }
-function soChatId(raw) {
-  let s = String(raw || '');
-  if (s.startsWith('solstis')) s = s.slice('solstis'.length);
-  const n = parseInt(s, 10);
-  return isNaN(n) ? 0 : n;
-}
+function soApi(path, opts) { return window.apiJson(path, opts); }
 // Frames say the NPC is to act (a human may play its seat, so
 // can_act is true); while a replay ticks through, input is locked.
 function soCanAct(b) { return !!(b.can_act && !SO_.replaying); }

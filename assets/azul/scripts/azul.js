@@ -21,13 +21,7 @@ const AZ_TILE_SRC = {
 };
 
 function azLog(s) { const e = document.getElementById('azLog'); if (e) e.textContent += s + '\n'; }
-function azApi(path, opts) { return fetch(path, opts).then(r => r.json()); }
-function azChatId(raw) {
-  let s = String(raw || '');
-  if (s.startsWith('azul')) s = s.slice(4);
-  const n = parseInt(s, 10);
-  return isNaN(n) ? 0 : n;
-}
+function azApi(path, opts) { return window.apiJson(path, opts); }
 async function azLoad() {
   const tg = tgInit();
   if (!tg.id) {

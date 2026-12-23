@@ -59,13 +59,7 @@ function fiLog(s) {
   const e = document.getElementById('fiLog');
   if (e) e.textContent += s + '\n';
 }
-function fiApi(path, opts) { return fetch(path, opts).then(r => r.json()); }
-function fiChatId(raw) {
-  let s = String(raw || '');
-  if (s.startsWith('finca')) s = s.slice('finca'.length);
-  const n = parseInt(s, 10);
-  return isNaN(n) ? 0 : n;
-}
+function fiApi(path, opts) { return window.apiJson(path, opts); }
 function fiOption(b, id) {
   return (b.pending_options || []).find(o => o.id === id && o.enabled !== false);
 }

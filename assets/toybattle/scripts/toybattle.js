@@ -54,13 +54,7 @@ function tbIsMyTurn(g) {
   return a !== null && a !== undefined && g.players[a] &&
          g.players[a].user_id === TBG.user_id && !TBG.replaying;
 }
-function tbApi(path, opts) { return fetch(path, opts).then(r => r.json()); }
-function tbChatId(raw) {
-  let s = String(raw || '');
-  if (s.startsWith('toybattle')) s = s.slice(9);
-  const n = parseInt(s, 10);
-  return isNaN(n) ? 0 : n;
-}
+function tbApi(path, opts) { return window.apiJson(path, opts); }
 async function tbLoad() {
   const tg = tgInit();
   if (!tg.id) {

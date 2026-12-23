@@ -43,13 +43,7 @@ function wtLog(s) {
   const e = document.getElementById('wtLog');
   if (e) e.textContent += s + '\n';
 }
-function wtApi(path, opts) { return fetch(path, opts).then(r => r.json()); }
-function wtChatId(raw) {
-  let s = String(raw || '');
-  if (s.startsWith('wanderingtowers')) s = s.slice('wanderingtowers'.length);
-  const n = parseInt(s, 10);
-  return isNaN(n) ? 0 : n;
-}
+function wtApi(path, opts) { return window.apiJson(path, opts); }
 function wtOption(b, id) {
   return (b.pending_options || []).find(o => o.id === id && o.enabled !== false);
 }

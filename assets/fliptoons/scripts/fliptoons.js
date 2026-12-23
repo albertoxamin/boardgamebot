@@ -9,7 +9,7 @@ const FLP={user_id:0,chat_id:null,board:null,timer:null,init:'',err:'',prevAll:n
 const FLP_REPLAY_MAX_MS=5600;
 function ftCounts(b){let c={};(b.players||[]).forEach((p,i)=>{c['t:'+i+':fame']=p.fame;c['t:'+i+':deck']=p.deck;c['t:'+i+':discarded']=p.discarded;});return c;}
 function ftLog(s){let e=document.getElementById('ftLog');if(e)e.textContent+=s+'\n';}
-function ftApi(path,opts){return fetch(path,opts).then(r=>r.json());}
+function ftApi(path, opts) { return window.apiJson(path, opts); }
 function ftChatId(raw){let s=String(raw||'');if(s.startsWith('fliptoons'))s=s.slice(9);
  let n=parseInt(s,10);return isNaN(n)?0:n;}
 async function ftLoad(){

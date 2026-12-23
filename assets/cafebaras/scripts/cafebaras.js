@@ -45,7 +45,7 @@ const CB_FOOD={coffee:'☕',tea:'🍵',cold:'🥤',snack:'🥪',soup:'🍲',swee
 const CB_DECOR={rustic:'🪵',retro:'📻',modern:'🛋️'};
 
 function cbLog(s){const e=document.getElementById('cbLog');if(e)e.textContent+=s+'\n';}
-function cbApi(path,opts){return fetch(path,opts).then(r=>r.json());}
+function cbApi(path, opts) { return window.apiJson(path, opts); }
 function cbChatId(raw){let s=String(raw||'');if(s.startsWith('cafebaras'))s=s.slice(9);const n=parseInt(s,10);return isNaN(n)?0:n;}
 function cbArt(c){
  if(!c)return '';

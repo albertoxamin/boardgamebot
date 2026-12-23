@@ -27,15 +27,7 @@ function foLog(s) {
   const e = document.getElementById('foLog');
   if (e) e.textContent += s + '\n';
 }
-function foApi(path, opts) {
-  // FB-0340: never hang silently on a dead tunnel/deploy restart.
-  const ctl = window.AbortController ? new AbortController() : null;
-  const timer = ctl ? setTimeout(() => ctl.abort(), 10000) : null;
-  const o = Object.assign({}, opts || {},
-    ctl ? {signal: ctl.signal} : {});
-  return fetch(path, o).then(r => r.json())
-    .finally(() => { if (timer) clearTimeout(timer); });
-}
+function foApi(path, opts) { return window.apiJson(path, opts); }
 function foStatus(msg) {
   const e = document.getElementById('foTurn');
   if (e && !FO_.board) e.textContent = msg;

@@ -552,12 +552,12 @@ def test_miniapp_notices_a_new_version():
     js = open(os.path.join(ROOT, "assets", "tokaidoduo", "scripts", "tokaidoduo.js"),
               encoding="utf-8").read()
     assert "tdCheckVer" in js
-    assert "fetch('/healthz')" in js
+    assert "apiJson('/healthz')" in js
     assert "TDG.webVer" in js
     assert "New version — reopen the Mini App" in js
     html = open(os.path.join(ROOT, "assets", "shared", "flip7.html"),
                 encoding="utf-8").read()
-    assert 'src="/assets/tokaidoduo/scripts/tokaidoduo.js?v=9"' in html
+    assert 'src="/assets/tokaidoduo/scripts/tokaidoduo.js?v=10"' in html
 
 
 def test_character_markers_use_bga_meeples_on_boutique_symbols():

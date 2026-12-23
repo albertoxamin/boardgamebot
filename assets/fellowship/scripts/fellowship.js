@@ -131,7 +131,7 @@ async function ftrLoad() {
     return;
   }
   FTR.user_id = tg.id; FTR.init = tg.init;
-  let r = await fetch('/api/fellowship/mygames?init_data=' + encodeURIComponent(tg.init)).then(x => x.json());
+  let r = await window.apiJson('/api/fellowship/mygames?init_data=' + encodeURIComponent(tg.init));
   let mine = r.games || [];
   let pref = ftrChatFrom(tg.start) || ftrChatFrom(tg.chat_instance);
   let pick = mine.find(g => String(g.chat_id) === String(pref)) ||
@@ -142,13 +142,13 @@ async function ftrLoad() {
     // pattern). Without this a spectator falls through to create —
     // which after game_end spawns a brand-new game, wiping the finished
     // one instead of showing it with its Rematch button.
-    let spec = await fetch('/api/fellowship/game?chat_id=' + encodeURIComponent(pref) +
-      '&init_data=' + encodeURIComponent(tg.init)).then(x => x.json());
+    let spec = await window.apiJson('/api/fellowship/game?chat_id=' + encodeURIComponent(pref) +
+      '&init_data=' + encodeURIComponent(tg.init));
     if (spec.ok) { ftrSelect(pref); return; }
-    let cr = await fetch('/api/fellowship/create', {
+    let cr = await window.apiJson('/api/fellowship/create', {
       method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({init_data: tg.init, chat_id: pref})
-    }).then(x => x.json());
+    });
     if (cr.game) ftrSelect(cr.game.chat_id);
     else ftrLog('⛔ ' + (cr.error || 'create failed'));
   } else {
@@ -164,8 +164,8 @@ async function ftrSelect(chat_id) {
 }
 async function ftrRefresh() {
   if (!FTR.chat_id || FTR.replaying) return; // poll must not stomp a replay
-  let r = await fetch('/api/fellowship/game?chat_id=' + encodeURIComponent(FTR.chat_id) +
-    '&init_data=' + encodeURIComponent(FTR.init)).then(x => x.json());
+  let r = await window.apiJson('/api/fellowship/game?chat_id=' + encodeURIComponent(FTR.chat_id) +
+    '&init_data=' + encodeURIComponent(FTR.init));
   if (r.ok) {
     let sig = JSON.stringify(r.game);
     if (sig === FTR.sig) return;
@@ -177,9 +177,9 @@ async function ftrRefresh() {
 async function ftrMove(action, extra) {
   if (FTR.replaying) return; // input locked while the NPC turn ticks through
   let body = Object.assign({chat_id: FTR.chat_id, action: action, init_data: FTR.init}, extra || {});
-  let r = await fetch('/api/fellowship/move', {
+  let r = await window.apiJson('/api/fellowship/move', {
     method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)
-  }).then(x => x.json());
+  });
   if (r.error) ftrLog('⛔ ' + r.error);
   if (r.game && r.npc_replay && r.npc_replay.length > 2) {
     // Events log after the replay: they would spoil the very plays

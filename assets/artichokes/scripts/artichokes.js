@@ -38,7 +38,7 @@ function atPopup(cards,msg){
  ATAPP.popupTimer=setTimeout(()=>p.classList.add('hidden'),2800);}
 function atChatId(raw){let s=String(raw||'');if(s.startsWith('artichokes'))s=s.slice(10);
  let n=parseInt(s,10);return isNaN(n)?0:n;}
-function atApi(path,opts){return fetch(path,opts).then(r=>r.json());}
+function atApi(path, opts) { return window.apiJson(path, opts); }
 function atLog(s){
  let e=document.getElementById('atLog');if(e)e.textContent+=s+'\n';
  let cards=atRevealCards(s);if(cards.length)atPopup(cards,s);}

@@ -17,13 +17,7 @@ function ffLog(s) {
   const e = document.getElementById('ffLog');
   if (e) e.textContent += s + '\n';
 }
-function ffApi(path, opts) { return fetch(path, opts).then(r => r.json()); }
-function ffChatId(raw) {
-  let s = String(raw || '');
-  if (s.startsWith('fadenfroh')) s = s.slice(9);
-  const n = parseInt(s, 10);
-  return isNaN(n) ? 0 : n;
-}
+function ffApi(path, opts) { return window.apiJson(path, opts); }
 async function ffLoad() {
   const tg = tgInit();
   if (!tg.id) {

@@ -92,7 +92,7 @@ function ccTile(cid,fd,loc,s,extra,gold){
  return '<div class="cctile'+(fd?' ccfd':'')+'" style="'+ccArt(cid,fd,loc,s||1)+'"'+(extra||'')+'>'+
   (fd?'':ccFace(cid,gold||0))+'</div>';}
 function ccLog(s){let e=document.getElementById('ccLog');if(e)e.textContent+=s+'\n';}
-function ccApi(path,opts){return fetch(path,opts).then(r=>r.json());}
+function ccApi(path, opts) { return window.apiJson(path, opts); }
 function ccChatId(raw){let s=String(raw||'');if(s.startsWith('castlecombo'))s=s.slice(11);
  let n=parseInt(s,10);return isNaN(n)?0:n;}
 async function ccLoad(){

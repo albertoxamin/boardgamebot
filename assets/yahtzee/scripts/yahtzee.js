@@ -7,7 +7,7 @@ const YZ_UPPER=['ones','twos','threes','fours','fives','sixes'];
 const YZ_PIPS={1:[4],2:[0,8],3:[0,4,8],4:[0,2,6,8],5:[0,2,4,6,8],6:[0,2,3,5,6,8]};
 function yzPips(d){let on=YZ_PIPS[d]||[];let s='';for(let i=0;i<9;i++)s+=on.includes(i)?'<i></i>':'<span></span>';return s;}
 function yzLog(s){let e=document.getElementById('yzLog');if(e)e.textContent+=s+'\n';}
-function yzApi(path,opts){return fetch(path,opts).then(r=>r.json());}
+function yzApi(path, opts) { return window.apiJson(path, opts); }
 function yzNew(prev,keys){let pool=[...prev],out=new Set();keys.forEach((k,i)=>{let j=pool.indexOf(k);if(j>=0)pool.splice(j,1);else out.add(i);});return out;}
 async function yzLoad(){
  document.body.classList.add('yz-skeuo'); // theme scope: Yahtzee only

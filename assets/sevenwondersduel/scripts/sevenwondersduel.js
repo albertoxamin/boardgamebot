@@ -50,9 +50,7 @@ function swLog(s) {
   const e = document.getElementById('swLog');
   if (e) e.textContent += s + '\n';
 }
-function swApi(path, opts) {
-  return fetch(path, opts).then(r => r.json());
-}
+function swApi(path, opts) { return window.apiJson(path, opts); }
 function swChatId(raw) {
   let s = String(raw || '');
   if (s.startsWith('sevenwondersduel'))

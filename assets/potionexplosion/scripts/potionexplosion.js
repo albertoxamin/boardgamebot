@@ -19,14 +19,7 @@ function peLog(s) {
   const e = document.getElementById('peLog');
   if (e) e.textContent += s + '\n';
 }
-function peApi(path, opts) { return fetch(path, opts).then(r => r.json()); }
-function peChatId(raw) {
-  let s = String(raw || '');
-  if (s.startsWith('potionexplosion'))
-    s = s.slice('potionexplosion'.length);
-  const n = parseInt(s, 10);
-  return isNaN(n) ? 0 : n;
-}
+function peApi(path, opts) { return window.apiJson(path, opts); }
 function peOption(b, id) {
   return (b.pending_options || []).find(o => o.id === id && o.enabled !== false);
 }

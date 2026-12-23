@@ -20,13 +20,7 @@ function biLog(s) {
   const e = document.getElementById('biLog');
   if (e) e.textContent += s + '\n';
 }
-function biApi(path, opts) { return fetch(path, opts).then(r => r.json()); }
-function biChatId(raw) {
-  let s = String(raw || '');
-  if (s.startsWith('biomos')) s = s.slice('biomos'.length);
-  const n = parseInt(s, 10);
-  return isNaN(n) ? 0 : n;
-}
+function biApi(path, opts) { return window.apiJson(path, opts); }
 function biOption(b, id) {
   return (b.pending_options || []).find(o => o.id === id && o.enabled !== false);
 }

@@ -13,13 +13,7 @@ const FG_HOW_TO_PLAY_URL = 'https://www.youtube.com/watch?v=cIjUJmWhCTM';
 // mode switch (number-side / anchor) while placing; Pass is the only
 // other control.
 function fgLog(s) { const e = document.getElementById('fgLog'); if (e) e.textContent += s + '\n'; }
-function fgApi(path, opts) { return fetch(path, opts).then(r => r.json()); }
-function fgChatId(raw) {
-  let s = String(raw || '');
-  if (s.startsWith('fugu')) s = s.slice(4);
-  const n = parseInt(s, 10);
-  return isNaN(n) ? 0 : n;
-}
+function fgApi(path, opts) { return window.apiJson(path, opts); }
 async function fgLoad() {
   const tg = tgInit();
   if (!tg.id) {

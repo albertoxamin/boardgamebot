@@ -156,7 +156,7 @@ def test_turn_rides_on_title_no_turn_row():
     assert "yz-end" in js
     html = open(os.path.join(ROOT, "assets", "shared", "flip7.html")).read()
     assert "#yzTurn:empty{display:none}" in html
-    assert "yahtzee.js?v=10" in html
+    assert "yahtzee.js?v=11" in html
 
 
 def test_skeuo_theme_scoped_to_yahtzee():

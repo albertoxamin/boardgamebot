@@ -203,7 +203,7 @@ let saved=localStorage.getItem('flip7_save');
 if(saved){try{G=JSON.parse(saved);document.getElementById('setup').classList.add('hidden');document.getElementById('game').classList.remove('hidden');log('↩️ Restored saved game');render();}catch(e){}}
 
 // ---------- Synced mode: live Telegram games via /api (Mini App auto-login) ----------
-const SYNC={user_id:0,chat_id:null,board:null,timer:null,name:'',init:'',prevPiles:{},prevDeck:-1,prevAll:null,replaying:false};
+const SYNC={user_id:0,chat_id:null,board:null,timer:null,retry:null,name:'',init:'',prevPiles:{},prevDeck:-1,prevAll:null,replaying:false};
 // NPC replay ticks: several NPCs hitting in a row can run long; cap
 // the whole replay here (shared stepper shrinks the tick, floor
 // 300ms). Tune here.
@@ -216,29 +216,59 @@ function tgInit(){try{let id=Telegram.WebApp.initData||'';
  let p=new URLSearchParams(id);let u=p.get('user');if(u){let o=JSON.parse(u);
   return {id:o.id,name:o.first_name||'',init:id,start:p.get('start_param')||'',chat_instance:p.get('chat_instance')||p.get('chat_type')||''};}}catch(e){} return {id:0,name:'',init:'',start:'',chat_instance:''};}
 function api(path,opts){return window.apiJson(path,opts);}
+function f7ChatId(raw){let s=String(raw||'');
+ if(s.startsWith('flip7'))s=s.slice(5);
+ let n=parseInt(s,10); return isNaN(n)?0:n;}
+function f7Schedule(){if(SYNC.retry)clearTimeout(SYNC.retry);
+ SYNC.retry=setTimeout(loadGames,5000);}
+// Never leave a blank panel (Solstis FB-0355 pattern): any Flip 7
+// load failure shows a message and retries instead of an empty
+// Mini App.  Only the synced (Flip 7) panel is touched -- the
+// router's panel show/hide for other games is untouched, and
+// loadGames itself no-ops while another game's panel is shown.
+function f7LoadError(){
+ if(!SYNC.board)document.getElementById('syncTurn').textContent=
+  '🎴 Flip 7 — ⏳ caricamento… riprovo tra pochi secondi.';
+ f7Schedule();}
 async function loadGames(){
+ let synced=document.getElementById('synced');
+ if(synced&&synced.classList.contains('hidden'))return; // other game
  let tg=tgInit();
  if(!tg.id){document.getElementById('syncBoard').innerHTML='<div class="table lobby-note">Open this page as a Telegram Mini App from a game board in the group.</div>';return;}
  SYNC.user_id=tg.id; SYNC.name=tg.name; SYNC.init=tg.init;
- let r=await api('/api/mygames?init_data='+encodeURIComponent(tg.init));
- let mine=r.games||[];
- let pref=parseInt(tg.start,10)||0; if(!pref && tg.chat_instance) pref=parseInt(tg.chat_instance,10)||0;
- let pick=mine.find(g=>g.chat_id===pref);
- if(!pick && pref){ // spectate the chat's game if one exists
-  let spec=await api('/api/game?chat_id='+encodeURIComponent(pref)+'&init_data='+encodeURIComponent(tg.init));
-  if(spec.ok) pick={chat_id:pref};}
- if(!pick) pick=mine.find(g=>g.phase!=='game_end') || mine[0];
- if(pick) selectGame(pick.chat_id);
- else if(pref){ // no game in this chat yet: create it automatically (you are creator)
-  let cr=await api('/api/create',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({init_data:tg.init})});
-  if(cr.game) selectGame(cr.game.chat_id); else syncLog('⛔ '+(cr.error||'create failed'));
- } else document.getElementById('syncBoard').innerHTML='<div class="table lobby-note">No game for you yet — create one in Telegram with /flip7, then open the Mini App from the board.</div>';
+ if(!SYNC.board)document.getElementById('syncTurn').textContent=
+  '🎴 Flip 7 — ⏳ caricamento…';
+ let qp=new URLSearchParams(location.search);
+ let pref=f7ChatId(tg.start)||f7ChatId(qp.get('app'))||
+  parseInt(qp.get('chat_id'),10)||f7ChatId(tg.chat_instance);
+ // A failed mygames call must not blank the panel -- fall through
+ // to the direct game/create lookup for this chat.
+ let mine=[];
+ try{let r=await api('/api/mygames?init_data='+encodeURIComponent(tg.init));
+  mine=r.games||[];}catch(e){mine=[];}
+ try{
+  let pick=mine.find(g=>g.chat_id===pref);
+  if(!pick && pref){ // spectate the chat's game if one exists
+   let spec=await api('/api/game?chat_id='+encodeURIComponent(pref)+'&init_data='+encodeURIComponent(tg.init));
+   if(spec.ok) pick={chat_id:pref};}
+  if(!pick) pick=mine.find(g=>g.phase!=='game_end') || mine[0];
+  if(pick) await selectGame(pick.chat_id||pref);
+  else if(pref){ // no game in this chat yet: create it automatically (you are creator)
+   let cr=await api('/api/create',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({init_data:tg.init})});
+   if(cr.game) await selectGame(cr.game.chat_id||pref); else f7LoadError();
+  } else document.getElementById('syncBoard').innerHTML='<div class="table lobby-note">No game for you yet — create one in Telegram with /flip7, then open the Mini App from the board.</div>';
+ }catch(e){f7LoadError();}
 }
-async function selectGame(chat_id){SYNC.chat_id=chat_id; await refreshBoard();
- if(SYNC.timer)clearInterval(SYNC.timer); SYNC.timer=setInterval(refreshBoard,3000);}
+async function selectGame(chat_id){if(!chat_id)return; SYNC.chat_id=chat_id;
+ if(SYNC.timer)clearInterval(SYNC.timer); SYNC.timer=setInterval(refreshBoard,3000);
+ await refreshBoard();}
 async function refreshBoard(){ if(!SYNC.chat_id||SYNC.replaying)return; // poll must not stomp a replay
- let r=await api('/api/game?chat_id='+encodeURIComponent(SYNC.chat_id)+'&init_data='+encodeURIComponent(SYNC.init)); if(!r.ok)return;
- SYNC.board=r.game; renderSync();}
+ let r;
+ try{r=await api('/api/game?chat_id='+encodeURIComponent(SYNC.chat_id)+'&init_data='+encodeURIComponent(SYNC.init));}
+ catch(e){f7LoadError();return;}
+ if(!r.ok||!r.game){f7LoadError();return;}
+ SYNC.board=r.game;
+ try{renderSync();}catch(e){f7LoadError();}}
 // Flip 7 sprite: 7 cols x 4 rows (cell 130x204 at full size)
 const F7_POS={'0':[0,0],'1':[1,0],'10':[2,0],'11':[3,0],'12':[4,0],'2':[5,0],'+8':[6,0],
  '3':[0,1],'4':[1,1],'5':[2,1],'6':[3,1],'7':[4,1],'8':[5,1],'Second Chance':[6,1],
@@ -367,8 +397,10 @@ function renderSync(){let b=SYNC.board; if(!b)return;
   SYNC.prevAll={counts:f7Counts(b)};
 }
 async function move(action,target){ if(!SYNC.chat_id||SYNC.replaying)return;
- let r=await api('/api/move',{method:'POST',headers:{'Content-Type':'application/json'},
-  body:JSON.stringify({chat_id:SYNC.chat_id,action:action,target_index:target,init_data:SYNC.init})});
+ let r;
+ try{r=await api('/api/move',{method:'POST',headers:{'Content-Type':'application/json'},
+  body:JSON.stringify({chat_id:SYNC.chat_id,action:action,target_index:target,init_data:SYNC.init})});}
+ catch(e){syncLog('⛔ move failed');return;}
  if(r.error) syncLog('⛔ '+r.error);
  if(r.game&&r.npc_replay&&r.npc_replay.length>2){
   // Events log after the replay: they would spoil the very cards

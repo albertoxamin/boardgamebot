@@ -495,13 +495,24 @@ async function wtRefresh() {
     '&init_data=' + encodeURIComponent(WT_.init);
   let r;
   try { r = await wtApi('/api/wanderingtowers/game' + q); }
-  catch (e) { wtSchedule(); return; }
-  if (r.game) { WT_.board = r.game; wtRender(); }
-  else wtSchedule();
+  catch (e) { wtLoadError(); return; }
+  if (r.game) {
+    WT_.board = r.game;
+    try { wtRender(); } catch (e) { wtLoadError(); }
+  } else wtLoadError();
 }
 function wtSchedule() {
   if (WT_.retry) clearTimeout(WT_.retry);
   WT_.retry = setTimeout(wtLoad, 5000);
+}
+// Never leave a blank panel (Solstis FB-0355 pattern): any load
+// failure shows a message and retries instead of an empty Mini App.
+function wtLoadError() {
+  if (!WT_.board) {
+    document.getElementById('wtTurn').textContent =
+      '🏰 Wandering Towers — ⏳ caricamento… riprovo tra pochi secondi.';
+  }
+  wtSchedule();
 }
 async function wtSelect(chat_id) {
   if (!chat_id) return;
@@ -512,44 +523,61 @@ async function wtSelect(chat_id) {
 }
 async function wtLoad() {
   const tg = tgInit();
-  if (!tg.id) {
-    document.getElementById('wtTurn').textContent =
-      'Open as Telegram Mini App via the bot link.';
-    return;
-  }
   const route = String(tg.start ||
     new URLSearchParams(location.search).get('app') || '');
   if (!route.startsWith('wanderingtowers') &&
       document.getElementById('wanderingtowers').classList.contains('hidden'))
     return;
+  // Show our own panel even if a stale cached flip7.js router is
+  // what loaded, and say we are loading straight away.
+  document.getElementById('wanderingtowers').classList.remove('hidden');
+  const synced = document.getElementById('synced');
+  if (synced) synced.classList.add('hidden');
+  document.body.classList.remove('f7-skeuo');
+  try { guideKey = 'wanderingtowers'; } catch (e) {}
+  const h1 = document.querySelector('h1');
+  if (h1 && !WT_.board) h1.textContent = '🏰 Wandering Towers';
+  if (!tg.id) {
+    document.getElementById('wtTurn').textContent =
+      'Open as Telegram Mini App via the bot link.';
+    return;
+  }
   WT_.init = tg.init;
+  if (!WT_.board) {
+    document.getElementById('wtTurn').textContent =
+      '🏰 Wandering Towers — ⏳ caricamento…';
+  }
   const qp = new URLSearchParams(location.search);
   const pref = wtChatId(tg.start) || wtChatId(qp.get('app')) ||
     parseInt(qp.get('chat_id'), 10) || wtChatId(tg.chat_instance);
-  let r;
+  // A failed mygames call must not blank the panel -- fall through
+  // to the direct game/create lookup for this chat.
+  let mine = [];
   try {
-    r = await wtApi('/api/wanderingtowers/mygames?init_data=' +
+    const r = await wtApi('/api/wanderingtowers/mygames?init_data=' +
       encodeURIComponent(tg.init));
-  } catch (e) { wtSchedule(); return; }
-  const mine = r.games || [];
+    mine = r.games || [];
+  } catch (e) { mine = []; }
   const pick = mine.find(g => g.chat_id === pref) ||
     mine.find(g => g.phase !== 'game_end') || mine[0];
-  if (pick) await wtSelect(pick.chat_id || pref);
-  else if (pref) {
-    // Spectate first: only create when no game exists there.
-    const spec = await wtApi('/api/wanderingtowers/game?chat_id=' +
-      encodeURIComponent(pref) + '&init_data=' +
-      encodeURIComponent(tg.init));
-    if (spec.ok) await wtSelect(pref);
-    else {
-      const cr = await wtApi('/api/wanderingtowers/create', {method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({init_data: tg.init, chat_id: pref})});
-      if (cr.game) await wtSelect(cr.game.chat_id || pref);
-      else wtLog('⛔ ' + (cr.error || 'create failed'));
-    }
-  } else document.getElementById('wtTurn').textContent =
-    'Send /wanderingtowers in a chat to start.';
+  try {
+    if (pick) await wtSelect(pick.chat_id || pref);
+    else if (pref) {
+      // Spectate first: only create when no game exists there.
+      const spec = await wtApi('/api/wanderingtowers/game?chat_id=' +
+        encodeURIComponent(pref) + '&init_data=' +
+        encodeURIComponent(tg.init));
+      if (spec.ok) await wtSelect(pref);
+      else {
+        const cr = await wtApi('/api/wanderingtowers/create', {method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({init_data: tg.init, chat_id: pref})});
+        if (cr.game) await wtSelect(cr.game.chat_id || pref);
+        else wtLoadError();
+      }
+    } else document.getElementById('wtTurn').textContent =
+      'Send /wanderingtowers in a chat to start.';
+  } catch (e) { wtLoadError(); }
 }
 function wtOpen(url) {
   try {

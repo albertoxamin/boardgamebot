@@ -1,4 +1,4 @@
-const TBG = {user_id: 0, chat_id: null, board: null, timer: null, init: '', selected: null, replaying: false, prevBoard: null, animNext: false, rackMem: {}};
+const TBG = {user_id: 0, chat_id: null, board: null, timer: null, retry: null, init: '', selected: null, replaying: false, prevBoard: null, animNext: false, rackMem: {}};
 // NPC replay ticks: a plain NPC placement/draw is 2 frames (no
 // replay); ticks only show when a pending chain follows (captain
 // extra placement, jumbo, recall), typically 3-5 frames - flat
@@ -61,50 +61,98 @@ function tbChatId(raw) {
   const n = parseInt(s, 10);
   return isNaN(n) ? 0 : n;
 }
+function tbSchedule() {
+  if (TBG.retry) clearTimeout(TBG.retry);
+  TBG.retry = setTimeout(tbLoad, 5000);
+}
+// Never leave a blank panel (Solstis FB-0355 pattern): any load
+// failure shows a message and retries instead of an empty Mini App.
+function tbLoadError() {
+  if (!TBG.board) {
+    document.getElementById('tbTurn').textContent =
+      '🎯 Toy Battle — ⏳ caricamento… riprovo tra pochi secondi.';
+  }
+  tbSchedule();
+}
 async function tbLoad() {
   const tg = tgInit();
+  const route = String(tg.start ||
+    new URLSearchParams(location.search).get('app') || '');
+  if (!route.startsWith('toybattle') &&
+      document.getElementById('toybattle').classList.contains('hidden'))
+    return;
+  // Show our own panel even if a stale cached flip7.js router is
+  // what loaded, and say we are loading straight away.
+  document.getElementById('toybattle').classList.remove('hidden');
+  const synced = document.getElementById('synced');
+  if (synced) synced.classList.add('hidden');
+  document.body.classList.remove('f7-skeuo');
+  try { guideKey = 'toybattle'; } catch (e) {}
+  const h1 = document.querySelector('h1');
+  if (h1) h1.textContent = '🎯 Toy Battle';
   if (!tg.id) {
     document.getElementById('tbTurn').textContent = 'Open as Telegram Mini App via the bot link.';
     return;
   }
   TBG.user_id = tg.id;
   TBG.init = tg.init;
+  if (!TBG.board) {
+    document.getElementById('tbTurn').textContent =
+      '🎯 Toy Battle — ⏳ caricamento…';
+  }
   const qp = new URLSearchParams(location.search);
   const pref = tbChatId(tg.start) || tbChatId(qp.get('app')) ||
                parseInt(qp.get('chat_id'), 10) || tbChatId(tg.chat_instance);
-  const r = await tbApi('/api/toybattle/mygames?init_data=' + encodeURIComponent(tg.init));
-  const mine = r.games || [];
+  // A failed mygames call must not blank the panel -- fall through
+  // to the direct create lookup for this chat (create returns the
+  // existing game when one is already running there).
+  let mine = [];
+  try {
+    const r = await tbApi('/api/toybattle/mygames?init_data=' + encodeURIComponent(tg.init));
+    mine = r.games || [];
+  } catch (e) { mine = []; }
   const pick = mine.find(g => g.chat_id === pref) || mine.find(g => g.phase !== 'game_end') || mine[0];
-  if (pick) tbSelect(pick.chat_id);
-  else if (pref) {
-    const cr = await tbApi('/api/toybattle/create', {
-      method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({init_data: tg.init, chat_id: pref})
-    });
-    if (cr.game) tbSelect(cr.game.chat_id);
-    else tbLog('⛔ ' + (cr.error || 'create failed'));
-  } else {
-    document.getElementById('tbTurn').textContent = 'No Toy Battle game yet — send /toybattle in a chat.';
-  }
+  try {
+    if (pick) await tbSelect(pick.chat_id || pref);
+    else if (pref) {
+      const cr = await tbApi('/api/toybattle/create', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({init_data: tg.init, chat_id: pref})
+      });
+      if (cr.game) await tbSelect(cr.game.chat_id || pref);
+      else tbLoadError();
+    } else {
+      document.getElementById('tbTurn').textContent = 'No Toy Battle game yet — send /toybattle in a chat.';
+    }
+  } catch (e) { tbLoadError(); }
 }
 async function tbSelect(chat_id) {
+  if (!chat_id) return;
   TBG.chat_id = chat_id;
-  await tbRefresh();
   if (TBG.timer) clearInterval(TBG.timer);
   TBG.timer = setInterval(tbRefresh, 3000);
+  await tbRefresh();
 }
 async function tbRefresh() {
   if (!TBG.chat_id || TBG.replaying) return; // poll must not stomp a replay
   const q = '?chat_id=' + encodeURIComponent(TBG.chat_id) + '&init_data=' + encodeURIComponent(TBG.init);
-  const r = await tbApi('/api/toybattle/game' + q);
-  if (r.game) { TBG.board = r.game; tbRender(); }
+  let r;
+  try { r = await tbApi('/api/toybattle/game' + q); }
+  catch (e) { tbLoadError(); return; }
+  if (r.game) {
+    TBG.board = r.game;
+    try { tbRender(); } catch (e) { tbLoadError(); }
+  } else tbLoadError();
 }
 async function tbMove(action, extra) {
   if (TBG.replaying) return; // input locked while the NPC turn ticks through
   const body = Object.assign({chat_id: TBG.chat_id, action: action, init_data: TBG.init}, extra || {});
-  const r = await tbApi('/api/toybattle/move', {
-    method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)
-  });
+  let r;
+  try {
+    r = await tbApi('/api/toybattle/move', {
+      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)
+    });
+  } catch (e) { tbLog('⛔ move failed'); return; }
   if (r.error) tbLog('⛔ ' + r.error);
   if (r.game) TBG.animNext = true; // own move / replay frames animate
   if (r.game && r.npc_replay && r.npc_replay.length > 2) {

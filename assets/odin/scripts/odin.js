@@ -26,29 +26,65 @@ function odNew(prev,keys){let pool=[...prev],out=new Set();keys.forEach((k,i)=>{
 function odSetValue(cards){return parseInt(cards.map(c=>c.rank).sort((a,b)=>b-a).join(''),10);}
 function odMono(cards){return cards.length>0&&(cards.every(c=>c.suit===cards[0].suit)||cards.every(c=>c.rank===cards[0].rank));}
 function odApi(path, opts) { return window.apiJson(path, opts); }
+function odSchedule(){
+ if(OD.retry)clearTimeout(OD.retry);
+ OD.retry=setTimeout(odLoad,5000);
+}
+// Never leave a blank panel (Solstis FB-0355 pattern): any load
+// failure shows a message and retries.
+function odLoadError(){
+ if(!OD.board)document.getElementById('odTurn').textContent=
+  '🛡️ Odin — ⏳ caricamento… riprovo tra pochi secondi.';
+ odSchedule();
+}
 async function odLoad(){
  let tg=tgInit();
+ let route=String(tg.start||new URLSearchParams(location.search).get('app')||'');
+ if(!route.startsWith('odin')&&
+     document.getElementById('odin').classList.contains('hidden'))return;
+ // Never-blank loader: show our own panel even if a stale cached
+ // flip7.js router loaded, and say we are loading straight away.
+ document.getElementById('odin').classList.remove('hidden');
+ let synced=document.getElementById('synced');
+ if(synced)synced.classList.add('hidden');
+ document.body.classList.remove('f7-skeuo');
+ try{guideKey='odin';}catch(e){}
  if(!tg.id){document.getElementById('odBoard').innerHTML='<div class="table lobby-note">Open as Telegram Mini App via the bot\'s Odin link.</div>';return;}
  OD.user_id=tg.id; OD.init=tg.init;
- let r=await odApi('/api/odin/mygames?init_data='+encodeURIComponent(tg.init));
- let mine=r.games||[];
+ if(!OD.board)document.getElementById('odTurn').textContent=
+  '🛡️ Odin — ⏳ caricamento…';
  let pref=parseInt(tg.start,10)||0; if(!pref && tg.chat_instance) pref=parseInt(tg.chat_instance,10)||0;
  if(tg.start && String(tg.start).startsWith('odin')) pref=parseInt(String(tg.start).slice(4),10)||pref;
+ if(!pref){let qp=new URLSearchParams(location.search);
+  pref=parseInt(String(qp.get('app')||'').replace(/^odin/,''),10)||parseInt(qp.get('chat_id'),10)||0;}
+ // A failed mygames call must not blank the panel -- fall through
+ // to the direct game/create lookup for this chat.
+ let mine=[];
+ try{
+  let r=await odApi('/api/odin/mygames?init_data='+encodeURIComponent(tg.init));
+  mine=r.games||[];
+ }catch(e){mine=[];}
  let pick=mine.find(g=>g.chat_id===pref);
+ try{
  if(!pick && pref){ // spectate the chat's game if one exists
   let spec=await odApi('/api/odin/game?chat_id='+encodeURIComponent(pref)+'&init_data='+encodeURIComponent(tg.init));
   if(spec.ok) pick={chat_id:pref};}
  if(!pick) pick=mine.find(g=>g.phase!=='game_end') || mine[0];
- if(pick) odSelect(pick.chat_id);
+ if(pick) await odSelect(pick.chat_id);
  else if(pref){let cr=await odApi('/api/odin/create',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({init_data:tg.init,chat_id:pref})});
-  if(cr.game) odSelect(cr.game.chat_id); else odLog('⛔ '+(cr.error||'create failed'));}
+  if(cr.game) await odSelect(cr.game.chat_id);
+  else{odLog('⛔ '+(cr.error||'create failed'));odLoadError();}}
  else document.getElementById('odBoard').innerHTML='<div class="table lobby-note">No Odin game for you yet — send /odin in a chat, then open its Mini App link.</div>';
+ }catch(e){odLoadError();}
 }
-async function odSelect(chat_id){OD.chat_id=chat_id; await odRefresh();
+async function odSelect(chat_id){if(!chat_id){odLoadError();return;} OD.chat_id=chat_id; await odRefresh();
  if(OD.timer)clearInterval(OD.timer); OD.timer=setInterval(odRefresh,3000);}
 async function odRefresh(){ if(!OD.chat_id||OD.replaying)return; // poll must not stomp a replay
- let r=await odApi('/api/odin/game?chat_id='+encodeURIComponent(OD.chat_id)+'&init_data='+encodeURIComponent(OD.init));
- if(r.ok){OD.board=r.game; odRender();}}
+ let r;
+ try{r=await odApi('/api/odin/game?chat_id='+encodeURIComponent(OD.chat_id)+'&init_data='+encodeURIComponent(OD.init));}
+ catch(e){odLoadError();return;}
+ if(r.ok&&r.game){OD.board=r.game; try{odRender();}catch(e){odLoadError();}}
+ else odLoadError();}
 async function odMove(action,extra){
  if(OD.replaying)return; // input locked while the NPC turn ticks through
  let body=Object.assign({chat_id:OD.chat_id,action:action,init_data:OD.init},extra||{});
@@ -180,5 +216,6 @@ document.getElementById('odRematch').addEventListener('click',()=>odMove('rematc
 document.getElementById('odPickup').addEventListener('click',()=>{
  if(!OD.pickupSel){odLog('Tap 1 card from the previous set first');return;}
  odMove('pickup',{card:OD.pickupSel});});
-// Self-start when router (flip7.js) selected Odin mode.
-if(!document.getElementById('odin').classList.contains('hidden')) odLoad();
+// Unconditional: odLoad's route guard decides, so a stale cached
+// router that left the panel hidden can't stop the loader.
+odLoad();

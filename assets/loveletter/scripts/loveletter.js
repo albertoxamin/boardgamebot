@@ -341,13 +341,24 @@ async function llRefresh() {
     '&init_data=' + encodeURIComponent(LL_.init);
   let r;
   try { r = await llApi('/api/loveletter/game' + q); }
-  catch (e) { llSchedule(); return; }
-  if (r.game) { LL_.board = r.game; llRender(); }
-  else llSchedule();
+  catch (e) { llLoadError(); return; }
+  if (r.game) {
+    LL_.board = r.game;
+    try { llRender(); } catch (e) { llLoadError(); }
+  } else llLoadError();
 }
 function llSchedule() {
   if (LL_.retry) clearTimeout(LL_.retry);
   LL_.retry = setTimeout(llLoad, 5000);
+}
+// Never leave a blank panel (Solstis FB-0355 pattern): any load
+// failure shows a message and retries.
+function llLoadError() {
+  if (!LL_.board) {
+    document.getElementById('llTurn').textContent =
+      '💌 Love Letter — ⏳ caricamento… riprovo tra pochi secondi.';
+  }
+  llSchedule();
 }
 async function llSelect(chat_id) {
   if (!chat_id) return;
@@ -358,43 +369,59 @@ async function llSelect(chat_id) {
 }
 async function llLoad() {
   const tg = tgInit();
-  if (!tg.id) {
-    document.getElementById('llTurn').textContent =
-      'Open as Telegram Mini App via the bot link.';
-    return;
-  }
   const route = String(tg.start ||
     new URLSearchParams(location.search).get('app') || '');
   if (!route.startsWith('loveletter') &&
       document.getElementById('loveletter').classList.contains('hidden'))
     return;
+  // Never-blank loader (Solstis FB-0355 pattern): show our own
+  // panel even if a stale cached flip7.js router loaded, and
+  // say we are loading straight away.
+  document.getElementById('loveletter').classList.remove('hidden');
+  const synced = document.getElementById('synced');
+  if (synced) synced.classList.add('hidden');
+  document.body.classList.remove('f7-skeuo');
+  try { guideKey = 'loveletter'; } catch (e) {}
+  if (!tg.id) {
+    document.getElementById('llTurn').textContent =
+      'Open as Telegram Mini App via the bot link.';
+    return;
+  }
   LL_.init = tg.init;
+  if (!LL_.board) {
+    document.getElementById('llTurn').textContent =
+      '💌 Love Letter — ⏳ caricamento…';
+  }
   const qp = new URLSearchParams(location.search);
   const pref = llChatId(tg.start) || llChatId(qp.get('app')) ||
     parseInt(qp.get('chat_id'), 10) || llChatId(tg.chat_instance);
-  let r;
+  // A failed mygames call must not blank the panel -- fall through
+  // to the direct game/create lookup for this chat.
+  let mine = [];
   try {
-    r = await llApi('/api/loveletter/mygames?init_data=' +
+    const r = await llApi('/api/loveletter/mygames?init_data=' +
       encodeURIComponent(tg.init));
-  } catch (e) { llSchedule(); return; }
-  const mine = r.games || [];
+    mine = r.games || [];
+  } catch (e) { mine = []; }
   const pick = mine.find(g => g.chat_id === pref) ||
     mine.find(g => g.phase !== 'game_end') || mine[0];
-  if (pick) await llSelect(pick.chat_id || pref);
-  else if (pref) {
-    const spec = await llApi('/api/loveletter/game?chat_id=' +
-      encodeURIComponent(pref) + '&init_data=' +
-      encodeURIComponent(tg.init));
-    if (spec.ok) await llSelect(pref);
-    else {
-      const cr = await llApi('/api/loveletter/create', {method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({init_data: tg.init, chat_id: pref})});
-      if (cr.game) await llSelect(cr.game.chat_id || pref);
-      else llLog('⛔ ' + (cr.error || 'create failed'));
-    }
-  } else document.getElementById('llTurn').textContent =
-    'Send /loveletter in a chat to start.';
+  try {
+    if (pick) await llSelect(pick.chat_id || pref);
+    else if (pref) {
+      const spec = await llApi('/api/loveletter/game?chat_id=' +
+        encodeURIComponent(pref) + '&init_data=' +
+        encodeURIComponent(tg.init));
+      if (spec.ok) await llSelect(pref);
+      else {
+        const cr = await llApi('/api/loveletter/create', {method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({init_data: tg.init, chat_id: pref})});
+        if (cr.game) await llSelect(cr.game.chat_id || pref);
+        else { llLog('⛔ ' + (cr.error || 'create failed')); llLoadError(); }
+      }
+    } else document.getElementById('llTurn').textContent =
+      'Send /loveletter in a chat to start.';
+  } catch (e) { llLoadError(); }
 }
 function llOpen(url) {
   try {

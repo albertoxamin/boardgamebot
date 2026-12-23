@@ -399,13 +399,24 @@ async function knRefresh() {
   const q = '?chat_id=' + encodeURIComponent(KN_.chat_id) + '&init_data=' + encodeURIComponent(KN_.init);
   let r;
   try { r = await knApi('/api/knarr/game' + q); }
-  catch (e) { knSchedule(); return; }
-  if (r.game) { KN_.board = r.game; knRender(); }
-  else knSchedule();
+  catch (e) { knLoadError(); return; }
+  if (r.game) {
+    KN_.board = r.game;
+    try { knRender(); } catch (e) { knLoadError(); }
+  } else knLoadError();
 }
 function knSchedule() {
   if (KN_.retry) clearTimeout(KN_.retry);
   KN_.retry = setTimeout(knLoad, 5000);
+}
+// Never leave a blank panel (Solstis FB-0355 pattern): any load
+// failure shows a message and retries.
+function knLoadError() {
+  if (!KN_.board) {
+    document.getElementById('knTurn').textContent =
+      '⛵ Knarr — ⏳ caricamento… riprovo tra pochi secondi.';
+  }
+  knSchedule();
 }
 async function knSelect(chat_id) {
   if (!chat_id) return;
@@ -416,36 +427,53 @@ async function knSelect(chat_id) {
 }
 async function knLoad() {
   const tg = tgInit();
+  const route = String(tg.start || new URLSearchParams(location.search).get('app') || '');
+  if (!route.startsWith('knarr') &&
+      document.getElementById('knarr').classList.contains('hidden')) return;
+  // Never-blank loader (Solstis FB-0355 pattern): show our own
+  // panel even if a stale cached flip7.js router loaded, and
+  // say we are loading straight away.
+  document.getElementById('knarr').classList.remove('hidden');
+  const synced = document.getElementById('synced');
+  if (synced) synced.classList.add('hidden');
+  document.body.classList.remove('f7-skeuo');
+  try { guideKey = 'knarr'; } catch (e) {}
   if (!tg.id) {
     document.getElementById('knTurn').textContent = 'Open as Telegram Mini App via the bot link.';
     return;
   }
-  const route = String(tg.start || new URLSearchParams(location.search).get('app') || '');
-  if (!route.startsWith('knarr') &&
-      document.getElementById('knarr').classList.contains('hidden')) return;
   KN_.init = tg.init;
+  if (!KN_.board) {
+    document.getElementById('knTurn').textContent =
+      '⛵ Knarr — ⏳ caricamento…';
+  }
   const qp = new URLSearchParams(location.search);
   const pref = knChatId(tg.start) || knChatId(qp.get('app')) ||
     parseInt(qp.get('chat_id'), 10) || knChatId(tg.chat_instance);
-  let r;
-  try { r = await knApi('/api/knarr/mygames?init_data=' + encodeURIComponent(tg.init)); }
-  catch (e) { knSchedule(); return; }
-  const mine = r.games || [];
+  // A failed mygames call must not blank the panel -- fall through
+  // to the direct game/create lookup for this chat.
+  let mine = [];
+  try {
+    const r = await knApi('/api/knarr/mygames?init_data=' + encodeURIComponent(tg.init));
+    mine = r.games || [];
+  } catch (e) { mine = []; }
   const pick = mine.find(g => g.chat_id === pref) ||
     mine.find(g => g.phase !== 'game_end') || mine[0];
-  if (pick) await knSelect(pick.chat_id || pref);
-  else if (pref) {
-    const spec = await knApi('/api/knarr/game?chat_id=' + encodeURIComponent(pref) +
-      '&init_data=' + encodeURIComponent(tg.init));
-    if (spec.ok) await knSelect(pref);
-    else {
-      const cr = await knApi('/api/knarr/create', {method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({init_data: tg.init, chat_id: pref})});
-      if (cr.game) await knSelect(cr.game.chat_id || pref);
-      else knLog('⛔ ' + (cr.error || 'create failed'));
-    }
-  } else document.getElementById('knTurn').textContent = 'Send /knarr in a chat to start.';
+  try {
+    if (pick) await knSelect(pick.chat_id || pref);
+    else if (pref) {
+      const spec = await knApi('/api/knarr/game?chat_id=' + encodeURIComponent(pref) +
+        '&init_data=' + encodeURIComponent(tg.init));
+      if (spec.ok) await knSelect(pref);
+      else {
+        const cr = await knApi('/api/knarr/create', {method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({init_data: tg.init, chat_id: pref})});
+        if (cr.game) await knSelect(cr.game.chat_id || pref);
+        else { knLog('⛔ ' + (cr.error || 'create failed')); knLoadError(); }
+      }
+    } else document.getElementById('knTurn').textContent = 'Send /knarr in a chat to start.';
+  } catch (e) { knLoadError(); }
 }
 function knWire() {
   const on = (id, fn) => { const e = document.getElementById(id); if (e) e.addEventListener('click', fn); };

@@ -28,28 +28,64 @@ function sdCard(c,selected,extra,big,zone){
    +'" src="/assets/lsd/images/lsd_cards/'+c.slug+'.jpg" data-iid="'+c.iid+'"'+(zone?' data-zone="'+zone+'"':'')+' title="'+escapeHtml(c.name)+' ('+(c.num!==null&&c.num!==undefined?c.num:(c.nums?c.nums.join('/'):'∞'))+')" alt="'+escapeHtml(c.name)+'">';}
 function sdNew(prev,keys){let pool=[...prev],out=new Set();keys.forEach((k,i)=>{let j=pool.indexOf(k);if(j>=0)pool.splice(j,1);else out.add(i);});return out;}
 function sdApi(path, opts) { return window.apiJson(path, opts); }
+function sdSchedule(){
+ if(SD.retry)clearTimeout(SD.retry);
+ SD.retry=setTimeout(sdLoad,5000);
+}
+// Never leave a blank panel (Solstis FB-0355 pattern): any load
+// failure shows a message and retries.
+function sdLoadError(){
+ if(!SD.board)document.getElementById('lsdTurn').textContent=
+  '😈 Summon Demons — ⏳ caricamento… riprovo tra pochi secondi.';
+ sdSchedule();
+}
 async function sdLoad(){
  let tg=tgInit();
+ let route=String(tg.start||new URLSearchParams(location.search).get('app')||'');
+ if(!route.startsWith('lsd')&&
+     document.getElementById('lsd').classList.contains('hidden'))return;
+ // Never-blank loader: show our own panel even if a stale cached
+ // flip7.js router loaded, and say we are loading straight away.
+ document.getElementById('lsd').classList.remove('hidden');
+ let synced=document.getElementById('synced');
+ if(synced)synced.classList.add('hidden');
+ document.body.classList.remove('f7-skeuo');
+ try{guideKey='lsd';}catch(e){}
  if(!tg.id){document.getElementById('lsdBoard').innerHTML='<div class="table lobby-note">Open as Telegram Mini App via the bot\'s Summon Demons link.</div>';return;}
  SD.user_id=tg.id; SD.init=tg.init;
- let r=await sdApi('/api/lsd/mygames?init_data='+encodeURIComponent(tg.init));
- let mine=r.games||[];
+ if(!SD.board)document.getElementById('lsdTurn').textContent=
+  '😈 Summon Demons — ⏳ caricamento…';
  let pref=parseInt(tg.start,10)||0; if(!pref && tg.chat_instance) pref=parseInt(tg.chat_instance,10)||0;
  if(tg.start && String(tg.start).startsWith('lsd')) pref=parseInt(String(tg.start).slice(3),10)||pref;
+ if(!pref){let qp=new URLSearchParams(location.search);
+  pref=parseInt(String(qp.get('app')||'').replace(/^lsd/,''),10)||parseInt(qp.get('chat_id'),10)||0;}
+ // A failed mygames call must not blank the panel -- fall through
+ // to the direct game/create lookup for this chat.
+ let mine=[];
+ try{
+  let r=await sdApi('/api/lsd/mygames?init_data='+encodeURIComponent(tg.init));
+  mine=r.games||[];
+ }catch(e){mine=[];}
  let pick=mine.find(g=>g.chat_id===pref);
+ try{
  if(!pick && pref){let spec=await sdApi('/api/lsd/game?chat_id='+encodeURIComponent(pref)+'&init_data='+encodeURIComponent(tg.init));
   if(spec.ok) pick={chat_id:pref};}
  if(!pick) pick=mine.find(g=>g.phase!=='game_end') || mine[0];
- if(pick) sdSelect(pick.chat_id);
+ if(pick) await sdSelect(pick.chat_id);
  else if(pref){let cr=await sdApi('/api/lsd/create',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({init_data:tg.init,chat_id:pref})});
-  if(cr.game) sdSelect(cr.game.chat_id); else sdLog('⛔ '+(cr.error||'create failed'));}
+  if(cr.game) await sdSelect(cr.game.chat_id);
+  else{sdLog('⛔ '+(cr.error||'create failed'));sdLoadError();}}
  else document.getElementById('lsdBoard').innerHTML='<div class="table lobby-note">No Summon Demons game for you yet — send /lsd in a chat, then open its Mini App link.</div>';
+ }catch(e){sdLoadError();}
 }
-async function sdSelect(chat_id){SD.chat_id=chat_id; await sdRefresh();
+async function sdSelect(chat_id){if(!chat_id){sdLoadError();return;} SD.chat_id=chat_id; await sdRefresh();
  if(SD.timer)clearInterval(SD.timer); SD.timer=setInterval(sdRefresh,3000);}
 async function sdRefresh(){ if(!SD.chat_id||SD.replaying)return; // poll must not stomp a replay
- let r=await sdApi('/api/lsd/game?chat_id='+encodeURIComponent(SD.chat_id)+'&init_data='+encodeURIComponent(SD.init));
- if(r.ok){SD.board=r.game; sdRender();}}
+ let r;
+ try{r=await sdApi('/api/lsd/game?chat_id='+encodeURIComponent(SD.chat_id)+'&init_data='+encodeURIComponent(SD.init));}
+ catch(e){sdLoadError();return;}
+ if(r.ok&&r.game){SD.board=r.game; try{sdRender();}catch(e){sdLoadError();}}
+ else sdLoadError();}
 function sdLogEvents(events,game){
  (events||[]).forEach(e=>{sdLog(e);let name=sdEventName(e);if(name&&game){let entry=Object.values(sdPublic(game)).find(x=>x.card.name===name);
   if(entry)FX.popup('<div class="small">'+escapeHtml(e)+'</div><img src="/assets/lsd/images/lsd_cards/'+entry.card.slug+'.jpg" style="width:110px;height:150px;border:2px solid #84cc16;border-radius:8px"><div><b>'+escapeHtml(name)+'</b></div>');}});}
@@ -204,5 +240,6 @@ document.getElementById('lsdHowTo').addEventListener('click', () => {
 });
 document.getElementById('lsdRematch').addEventListener('click',()=>sdMove('rematch'));
 document.getElementById('lsdSummon').addEventListener('click',()=>{SD.summonMode=!SD.summonMode; SD.sacSel=[]; SD.demonSel=null; sdRender();});
-// Self-start when router (flip7.js) selected LSD mode.
-if(!document.getElementById('lsd').classList.contains('hidden')) sdLoad();
+// Unconditional: sdLoad's route guard decides, so a stale cached
+// router that left the panel hidden can't stop the loader.
+sdLoad();

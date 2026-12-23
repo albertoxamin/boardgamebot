@@ -554,14 +554,25 @@ async function hvRefresh() {
   const q = '?chat_id=' + encodeURIComponent(HV_.chat_id) + '&init_data=' + encodeURIComponent(HV_.init);
   let r;
   try { r = await hvApi('/api/harvest/game' + q); }
-  catch (e) { hvSchedule(); return; }
-  if (r.game) { HV_.board = r.game; hvRender(); }
-  else hvSchedule();
+  catch (e) { hvLoadError(); return; }
+  if (r.game) {
+    HV_.board = r.game;
+    try { hvRender(); } catch (e) { hvLoadError(); }
+  } else hvLoadError();
 }
 
 function hvSchedule() {
   if (HV_.retry) clearTimeout(HV_.retry);
   HV_.retry = setTimeout(hvLoad, 5000);
+}
+// Never leave a blank panel (Solstis FB-0355 pattern): any load
+// failure shows a message and retries.
+function hvLoadError() {
+  if (!HV_.board) {
+    document.getElementById('hvTurn').textContent =
+      '🌾 Harvest — ⏳ caricamento… riprovo tra pochi secondi.';
+  }
+  hvSchedule();
 }
 
 async function hvSelect(chat_id) {
@@ -574,33 +585,50 @@ async function hvSelect(chat_id) {
 
 async function hvLoad() {
   const tg = tgInit();
-  if (!tg.id) {
-    document.getElementById('hvTurn').textContent = 'Open as Telegram Mini App via the bot link.';
-    return;
-  }
   // FB-0227: only load when this game's panel is the routed one (Café
   // Baras pattern) — otherwise opening e.g. Flip 7 (startapp=<chat>)
   // would fall through to creating a Harvest game in that chat.
   const route = String(tg.start || new URLSearchParams(location.search).get('app') || '');
   if (!route.startsWith('harvest') && document.getElementById('harvest').classList.contains('hidden')) return;
+  // Never-blank loader (Solstis FB-0355 pattern): show our own
+  // panel even if a stale cached flip7.js router loaded, and
+  // say we are loading straight away.
+  document.getElementById('harvest').classList.remove('hidden');
+  const synced = document.getElementById('synced');
+  if (synced) synced.classList.add('hidden');
+  document.body.classList.remove('f7-skeuo');
+  try { guideKey = 'harvest'; } catch (e) {}
+  if (!tg.id) {
+    document.getElementById('hvTurn').textContent = 'Open as Telegram Mini App via the bot link.';
+    return;
+  }
   HV_.init = tg.init;
+  if (!HV_.board) {
+    document.getElementById('hvTurn').textContent =
+      '🌾 Harvest — ⏳ caricamento…';
+  }
   const qp = new URLSearchParams(location.search);
   const pref = hvChatId(tg.start) || hvChatId(qp.get('app')) || parseInt(qp.get('chat_id'), 10) || hvChatId(tg.chat_instance);
-  let r;
-  try { r = await hvApi('/api/harvest/mygames?init_data=' + encodeURIComponent(tg.init)); }
-  catch (e) { hvSchedule(); return; }
-  const mine = r.games || [];
+  // A failed mygames call must not blank the panel -- fall through
+  // to the direct game/create lookup for this chat.
+  let mine = [];
+  try {
+    const r = await hvApi('/api/harvest/mygames?init_data=' + encodeURIComponent(tg.init));
+    mine = r.games || [];
+  } catch (e) { mine = []; }
   const pick = mine.find(g => g.chat_id === pref) || mine.find(g => g.phase !== 'game_end') || mine[0];
-  if (pick) await hvSelect(pick.chat_id || pref);
-  else if (pref) {
-    const spec = await hvApi('/api/harvest/game?chat_id=' + encodeURIComponent(pref) + '&init_data=' + encodeURIComponent(tg.init));
-    if (spec.ok) await hvSelect(pref);
-    else {
-      const cr = await hvApi('/api/harvest/create', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({init_data: tg.init, chat_id: pref})});
-      if (cr.game) await hvSelect(cr.game.chat_id || pref);
-      else hvLog('⛔ ' + (cr.error || 'create failed'));
-    }
-  } else document.getElementById('hvTurn').textContent = 'Send /harvest in a chat to start.';
+  try {
+    if (pick) await hvSelect(pick.chat_id || pref);
+    else if (pref) {
+      const spec = await hvApi('/api/harvest/game?chat_id=' + encodeURIComponent(pref) + '&init_data=' + encodeURIComponent(tg.init));
+      if (spec.ok) await hvSelect(pref);
+      else {
+        const cr = await hvApi('/api/harvest/create', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({init_data: tg.init, chat_id: pref})});
+        if (cr.game) await hvSelect(cr.game.chat_id || pref);
+        else { hvLog('⛔ ' + (cr.error || 'create failed')); hvLoadError(); }
+      }
+    } else document.getElementById('hvTurn').textContent = 'Send /harvest in a chat to start.';
+  } catch (e) { hvLoadError(); }
 }
 
 function hvWire() {

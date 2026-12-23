@@ -22,19 +22,40 @@ function fgChatId(raw) {
 }
 async function fgLoad() {
   const tg = tgInit();
+  const route = String(tg.start ||
+    new URLSearchParams(location.search).get('app') || '');
+  if (!route.startsWith('fugu') &&
+      document.getElementById('fugu').classList.contains('hidden'))
+    return;
+  // Never-blank loader (Solstis FB-0355 pattern): show our own
+  // panel even if a stale cached flip7.js router loaded, and
+  // say we are loading straight away.
+  document.getElementById('fugu').classList.remove('hidden');
+  const synced = document.getElementById('synced');
+  if (synced) synced.classList.add('hidden');
+  document.body.classList.remove('f7-skeuo');
+  try { guideKey = 'fugu'; } catch (e) {}
   if (!tg.id) {
     document.getElementById('fgTurn').textContent = 'Open as Telegram Mini App via the bot link.';
     return;
   }
   FG_.init = tg.init;
+  if (!FG_.board) {
+    document.getElementById('fgTurn').textContent =
+      '🐡 Fugu — ⏳ caricamento…';
+  }
   const qp = new URLSearchParams(location.search);
   const pref = fgChatId(tg.start) || fgChatId(qp.get('app')) ||
                parseInt(qp.get('chat_id'), 10) || fgChatId(tg.chat_instance);
-  let r;
-  try { r = await fgApi('/api/fugu/mygames?init_data=' + encodeURIComponent(tg.init)); }
-  catch (e) { fgLoadFail('mygames'); return; }
-  const mine = r.games || [];
+  // A failed mygames call must not blank the panel -- fall through
+  // to the direct game/create lookup for this chat.
+  let mine = [];
+  try {
+    const r = await fgApi('/api/fugu/mygames?init_data=' + encodeURIComponent(tg.init));
+    mine = r.games || [];
+  } catch (e) { mine = []; }
   let pick = mine.find(g => g.chat_id === pref) || mine.find(g => g.phase !== 'game_end') || mine[0];
+  try {
   if (!pick && pref) {
     // Spectate the chat's game if one exists (Flip 7 / Odin pattern) —
     // without this a spectator falls through to create and, after
@@ -43,21 +64,22 @@ async function fgLoad() {
       '&init_data=' + encodeURIComponent(tg.init));
     if (spec.ok) pick = {chat_id: pref};
   }
-  if (pick) fgSelect(pick.chat_id || pref);
+  if (pick) await fgSelect(pick.chat_id || pref);
   else if (pref) {
-    let cr;
-    try {
-      cr = await fgApi('/api/fugu/create', {method: 'POST', headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({init_data: tg.init, chat_id: pref})});
-    } catch (e) { fgLoadFail('create'); return; }
-    if (cr.game) fgSelect(cr.game.chat_id || pref);
-    else fgLog('⛔ ' + (cr.error || 'create failed'));
+    const cr = await fgApi('/api/fugu/create', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({init_data: tg.init, chat_id: pref})});
+    if (cr.game) await fgSelect(cr.game.chat_id || pref);
+    else { fgLog('⛔ ' + (cr.error || 'create failed')); fgLoadFail('create'); }
   } else {
     document.getElementById('fgTurn').textContent = 'No Fugu game yet — send /fugu in a chat.';
   }
+  } catch (e) { fgLoadFail('load'); }
 }
 function fgLoadFail(what) {
-  document.getElementById('fgTurn').textContent = '⚠️ Couldn\'t load the Fugu game — retrying…';
+  if (!FG_.board) {
+    document.getElementById('fgTurn').textContent =
+      '🐡 Fugu — ⏳ caricamento… riprovo tra pochi secondi.';
+  }
   fgLog('⛔ load failed (' + what + '), retrying in 5s');
   if (FG_.retry) clearTimeout(FG_.retry);
   FG_.retry = setTimeout(fgLoad, 5000);
@@ -78,8 +100,10 @@ async function fgRefresh() {
   let r;
   try { r = await fgApi('/api/fugu/game' + q); }
   catch (e) { fgLoadFail('game'); return; }
-  if (r.game) { FG_.board = r.game; fgRender(); }
-  else fgLoadFail('game');
+  if (r.game) {
+    FG_.board = r.game;
+    try { fgRender(); } catch (e) { fgLoadFail('render'); }
+  } else fgLoadFail('game');
 }
 async function fgMove(action, extra) {
   // Optimistic update: one move in flight at a time — input locks while

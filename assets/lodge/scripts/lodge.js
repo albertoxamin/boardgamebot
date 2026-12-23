@@ -23,15 +23,44 @@ const LD_GUEST_ROW={34:0,25:1,15:2,23:3,12:4,35:5,24:6,13:7,14:8,45:9};
 function ldLog(s){const e=document.getElementById('ldLog');if(e)e.textContent+=s+'\n';}
 function ldApi(path, opts) { return window.apiJson(path, opts); }
 function ldChatId(raw){let s=String(raw||'');if(s.startsWith('lodge'))s=s.slice(5);const n=parseInt(s,10);return isNaN(n)?0:n;}
+function ldSchedule(){
+ if(LDG.retry)clearTimeout(LDG.retry);
+ LDG.retry=setTimeout(ldLoad,5000);
+}
+// Never leave a blank panel (Solstis FB-0355 pattern): any load
+// failure shows a message and retries.
+function ldLoadError(){
+ if(!LDG.board)document.getElementById('ldTurn').textContent=
+  '🏔️ Lodge — ⏳ caricamento… riprovo tra pochi secondi.';
+ ldSchedule();
+}
 async function ldLoad(){
  const tg=tgInit();
+ const route=String(tg.start||new URLSearchParams(location.search).get('app')||'');
+ if(!route.startsWith('lodge')&&
+     document.getElementById('lodge').classList.contains('hidden'))return;
+ // Never-blank loader: show our own panel even if a stale cached
+ // flip7.js router loaded, and say we are loading straight away.
+ document.getElementById('lodge').classList.remove('hidden');
+ const synced=document.getElementById('synced');
+ if(synced)synced.classList.add('hidden');
+ document.body.classList.remove('f7-skeuo');
+ try{guideKey='lodge';}catch(e){}
  if(!tg.id){document.getElementById('ldTurn').textContent='Open as Telegram Mini App via the bot link.';return;}
  LDG.init=tg.init;
+ if(!LDG.board)document.getElementById('ldTurn').textContent=
+  '🏔️ Lodge — ⏳ caricamento…';
  const qp=new URLSearchParams(location.search);
  const pref=ldChatId(tg.start)||ldChatId(qp.get('app'))||parseInt(qp.get('chat_id'),10)||ldChatId(tg.chat_instance);
- const r=await ldApi('/api/lodge/mygames?init_data='+encodeURIComponent(tg.init));
- const mine=r.games||[];
+ // A failed mygames call must not blank the panel -- fall through
+ // to the direct game/create lookup for this chat.
+ let mine=[];
+ try{
+  const r=await ldApi('/api/lodge/mygames?init_data='+encodeURIComponent(tg.init));
+  mine=r.games||[];
+ }catch(e){mine=[];}
  let pick=mine.find(g=>g.chat_id===pref)||mine.find(g=>g.phase!=='game_end')||mine[0];
+ try{
  if(!pick&&pref){
   // FB-0195: spectate the chat's game first (Fugu pattern) — without
   // this a spectator falls through to create and, after game_end,
@@ -39,21 +68,27 @@ async function ldLoad(){
   const spec=await ldApi('/api/lodge/game?chat_id='+encodeURIComponent(pref)+'&init_data='+encodeURIComponent(tg.init));
   if(spec.ok)pick={chat_id:pref};
  }
- if(pick)ldSelect(pick.chat_id||pref);
+ if(pick)await ldSelect(pick.chat_id||pref);
  else if(pref){
   const cr=await ldApi('/api/lodge/create',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({init_data:tg.init,chat_id:pref})});
-  if(cr.game)ldSelect(cr.game.chat_id||pref);else ldLog('⛔ '+(cr.error||'create failed'));
+  if(cr.game)await ldSelect(cr.game.chat_id||pref);
+  else{ldLog('⛔ '+(cr.error||'create failed'));ldLoadError();}
  }else document.getElementById('ldTurn').textContent='No Lodge game yet — send /lodge in a chat.';
+ }catch(e){ldLoadError();}
 }
 async function ldSelect(chat_id){
+ if(!chat_id){ldLoadError();return;}
  LDG.chat_id=chat_id;await ldRefresh();
  if(LDG.timer)clearInterval(LDG.timer);LDG.timer=setInterval(ldRefresh,3000);
 }
 async function ldRefresh(){
  if(!LDG.chat_id||LDG.replaying)return; // poll must not stomp a replay
  const q='?chat_id='+encodeURIComponent(LDG.chat_id)+'&init_data='+encodeURIComponent(LDG.init);
- const r=await ldApi('/api/lodge/game'+q);
- if(r.game){LDG.board=r.game;ldRender();}
+ let r;
+ try{r=await ldApi('/api/lodge/game'+q);}
+ catch(e){ldLoadError();return;}
+ if(r.game){LDG.board=r.game;try{ldRender();}catch(e){ldLoadError();}}
+ else ldLoadError();
 }
 async function ldMove(action,extra){
  if(LDG.replaying)return; // input locked while the NPC turn ticks through

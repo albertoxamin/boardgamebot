@@ -668,13 +668,26 @@ async function soRefresh() {
     '&init_data=' + encodeURIComponent(SO_.init);
   let r;
   try { r = await soApi('/api/solstis/game' + q); }
-  catch (e) { soSchedule(); return; }
-  if (r.game) { SO_.board = r.game; soRender(); }
-  else soSchedule();
+  catch (e) { soLoadError(); return; }
+  if (r.game) {
+    SO_.board = r.game;
+    try { soRender(); } catch (e) { soLoadError(); }
+  } else soLoadError();
 }
 function soSchedule() {
   if (SO_.retry) clearTimeout(SO_.retry);
   SO_.retry = setTimeout(soLoad, 5000);
+}
+// FB-0355: never leave a blank panel (Annalisa's photo: title and an
+// empty bar, nothing else). Any load failure shows a message and
+// retries, instead of an empty Mini App -- same hardening Shallow
+// Sea got in FB-0352, which Solstis never received.
+function soLoadError() {
+  if (!SO_.board) {
+    document.getElementById('soTurn').textContent =
+      '🏔️ Solstis — ⏳ caricamento… riprovo tra pochi secondi.';
+  }
+  soSchedule();
 }
 async function soSelect(chat_id) {
   if (!chat_id) return;
@@ -685,43 +698,60 @@ async function soSelect(chat_id) {
 }
 async function soLoad() {
   const tg = tgInit();
-  if (!tg.id) {
-    document.getElementById('soTurn').textContent =
-      'Open as Telegram Mini App via the bot link.';
-    return;
-  }
   const route = String(tg.start ||
     new URLSearchParams(location.search).get('app') || '');
   if (!route.startsWith('solstis') &&
       document.getElementById('solstis').classList.contains('hidden'))
     return;
+  // FB-0355: show our own panel even if a stale cached flip7.js
+  // router is what loaded, and say we are loading straight away --
+  // a slow or hanging first request used to leave the empty bar
+  // from Annalisa's photo, with no hint anything was happening.
+  document.getElementById('solstis').classList.remove('hidden');
+  const synced = document.getElementById('synced');
+  if (synced) synced.classList.add('hidden');
+  document.body.classList.remove('f7-skeuo');
+  try { guideKey = 'solstis'; } catch (e) {}
+  if (!tg.id) {
+    document.getElementById('soTurn').textContent =
+      'Open as Telegram Mini App via the bot link.';
+    return;
+  }
   SO_.init = tg.init;
+  if (!SO_.board) {
+    document.getElementById('soTurn').textContent =
+      '🏔️ Solstis — ⏳ caricamento…';
+  }
   const qp = new URLSearchParams(location.search);
   const pref = soChatId(tg.start) || soChatId(qp.get('app')) ||
     parseInt(qp.get('chat_id'), 10) || soChatId(tg.chat_instance);
-  let r;
+  // FB-0355: a failed mygames call must not blank the panel --
+  // fall through to the direct game/create lookup for this chat.
+  let mine = [];
   try {
-    r = await soApi('/api/solstis/mygames?init_data=' +
+    const r = await soApi('/api/solstis/mygames?init_data=' +
       encodeURIComponent(tg.init));
-  } catch (e) { soSchedule(); return; }
-  const mine = r.games || [];
+    mine = r.games || [];
+  } catch (e) { mine = []; }
   const pick = mine.find(g => g.chat_id === pref) ||
     mine.find(g => g.phase !== 'game_end') || mine[0];
-  if (pick) await soSelect(pick.chat_id || pref);
-  else if (pref) {
-    const spec = await soApi('/api/solstis/game?chat_id=' +
-      encodeURIComponent(pref) + '&init_data=' +
-      encodeURIComponent(tg.init));
-    if (spec.ok) await soSelect(pref);
-    else {
-      const cr = await soApi('/api/solstis/create', {method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({init_data: tg.init, chat_id: pref})});
-      if (cr.game) await soSelect(cr.game.chat_id || pref);
-      else soLog('⛔ ' + (cr.error || 'create failed'));
-    }
-  } else document.getElementById('soTurn').textContent =
-    'Send /solstis in a chat to start.';
+  try {
+    if (pick) await soSelect(pick.chat_id || pref);
+    else if (pref) {
+      const spec = await soApi('/api/solstis/game?chat_id=' +
+        encodeURIComponent(pref) + '&init_data=' +
+        encodeURIComponent(tg.init));
+      if (spec.ok) await soSelect(pref);
+      else {
+        const cr = await soApi('/api/solstis/create', {method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({init_data: tg.init, chat_id: pref})});
+        if (cr.game) await soSelect(cr.game.chat_id || pref);
+        else soLoadError();
+      }
+    } else document.getElementById('soTurn').textContent =
+      'Send /solstis in a chat to start.';
+  } catch (e) { soLoadError(); }
 }
 function soSpiritTap(kind, i, el) {
   const b = SO_.board;

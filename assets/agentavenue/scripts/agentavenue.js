@@ -331,13 +331,26 @@ async function aaRefresh() {
     '&init_data=' + encodeURIComponent(AA_.init);
   let r;
   try { r = await aaApi('/api/agentavenue/game' + q); }
-  catch (e) { aaSchedule(); return; }
-  if (r.game) { AA_.board = r.game; aaRender(); }
-  else aaSchedule();
+  catch (e) { aaLoadError(); return; }
+  if (r.game) {
+    AA_.board = r.game;
+    try { aaRender(); }
+    catch (e) { AA_.sig = ''; aaLoadError(); }
+  } else aaLoadError();
 }
 function aaSchedule() {
   if (AA_.retry) clearTimeout(AA_.retry);
   AA_.retry = setTimeout(aaLoad, 5000);
+}
+// Never-blank loader (caricamento hardening, Solstis FB-0355
+// pattern): any load failure shows a message and retries,
+// instead of leaving an empty Mini App panel.
+function aaLoadError() {
+  if (!AA_.board) {
+    document.getElementById('aaTurn').textContent =
+      '🕵️ Agent Avenue — ⏳ caricamento… riprovo tra pochi secondi.';
+  }
+  aaSchedule();
 }
 async function aaSelect(chat_id) {
   if (!chat_id) return;
@@ -348,28 +361,42 @@ async function aaSelect(chat_id) {
 }
 async function aaLoad() {
   const tg = tgInit();
-  if (!tg.id) {
-    document.getElementById('aaTurn').textContent =
-      'Open as Telegram Mini App via the bot link.';
-    return;
-  }
   const route = String(tg.start ||
     new URLSearchParams(location.search).get('app') || '');
   if (!route.startsWith('agentavenue') &&
       document.getElementById('agentavenue').classList.contains('hidden'))
     return;
+  // Show our own panel even if a stale cached flip7.js router is
+  // what loaded, and say we are loading straight away.
+  document.getElementById('agentavenue').classList.remove('hidden');
+  const synced = document.getElementById('synced');
+  if (synced) synced.classList.add('hidden');
+  document.body.classList.remove('f7-skeuo');
+  try { guideKey = 'agentavenue'; } catch (e) {}
+  if (!tg.id) {
+    document.getElementById('aaTurn').textContent =
+      'Open as Telegram Mini App via the bot link.';
+    return;
+  }
   AA_.init = tg.init;
+  if (!AA_.board) {
+    document.getElementById('aaTurn').textContent =
+      '🕵️ Agent Avenue — ⏳ caricamento…';
+  }
   const qp = new URLSearchParams(location.search);
   const pref = aaChatId(tg.start) || aaChatId(qp.get('app')) ||
     parseInt(qp.get('chat_id'), 10) || aaChatId(tg.chat_instance);
-  let r;
+  // A failed mygames call must not blank the panel -- fall
+  // through to the direct game/create lookup for this chat.
+  let mine = [], mineFailed = false;
   try {
-    r = await aaApi('/api/agentavenue/mygames?init_data=' +
+    const r = await aaApi('/api/agentavenue/mygames?init_data=' +
       encodeURIComponent(tg.init));
-  } catch (e) { aaSchedule(); return; }
-  const mine = r.games || [];
+    mine = r.games || [];
+  } catch (e) { mine = []; mineFailed = true; }
   const pick = mine.find(g => g.chat_id === pref) ||
     mine.find(g => g.phase !== 'game_end') || mine[0];
+  try {
   if (pick) await aaSelect(pick.chat_id || pref);
   else if (pref) {
     const spec = await aaApi('/api/agentavenue/game?chat_id=' +
@@ -381,10 +408,12 @@ async function aaLoad() {
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({init_data: tg.init, chat_id: pref})});
       if (cr.game) await aaSelect(cr.game.chat_id || pref);
-      else aaLog('⛔ ' + (cr.error || 'create failed'));
+      else aaLoadError();
     }
-  } else document.getElementById('aaTurn').textContent =
+  } else if (mineFailed) aaLoadError();
+  else document.getElementById('aaTurn').textContent =
     'Send /agentavenue in a chat to start.';
+  } catch (e) { aaLoadError(); }
 }
 function aaHandTap(j) {
   const b = AA_.board;

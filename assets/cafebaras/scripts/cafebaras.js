@@ -1,4 +1,4 @@
-const CBG={chat_id:null,init:'',board:null,timer:null,picks:[],sig:'',replaying:false,prevBoard:null,snapMem:{},sigFull:''};
+const CBG={chat_id:null,init:'',board:null,timer:null,picks:[],sig:'',replaying:false,prevBoard:null,snapMem:{},sigFull:'',retry:null};
 // NPC replay ticks: an NPC turn is ~3 frames (opening, Add/Serve,
 // Refill) at the flat 700ms tick, and even three back-to-back NPCs
 // stay around 7 frames, so no maxTotalMs cap is needed here.
@@ -84,23 +84,52 @@ function cbButton(label,fn,cls){
  const b=document.createElement('button');b.type='button';b.className=cls||'primary';b.textContent=label;
  b.addEventListener('click',fn);return b;
 }
+function cbSchedule(){
+ if(CBG.retry)clearTimeout(CBG.retry);
+ CBG.retry=setTimeout(cbLoad,5000);
+}
+// Never-blank loader (caricamento hardening, Solstis FB-0355
+// pattern): any load failure shows a message and retries,
+// instead of leaving an empty Mini App panel.
+function cbLoadError(){
+ if(!CBG.board)document.getElementById('cbTurn').textContent=
+  '☕ Café Baras — ⏳ caricamento… riprovo tra pochi secondi.';
+ cbSchedule();
+}
 async function cbLoad(){
  const tg=tgInit();
- if(!tg.id){document.getElementById('cbTurn').textContent='Open as Telegram Mini App via the bot link.';return;}
  const route=String(tg.start||new URLSearchParams(location.search).get('app')||'');
  if(!route.startsWith('cafebaras')&&document.getElementById('cafebaras').classList.contains('hidden'))return;
+ // Show our own panel even if a stale cached flip7.js router is
+ // what loaded, and say we are loading straight away.
+ document.getElementById('cafebaras').classList.remove('hidden');
+ const synced=document.getElementById('synced');
+ if(synced)synced.classList.add('hidden');
+ document.body.classList.remove('f7-skeuo');
+ try{guideKey='cafebaras';}catch(e){}
+ if(!tg.id){document.getElementById('cbTurn').textContent='Open as Telegram Mini App via the bot link.';return;}
  CBG.init=tg.init;
+ if(!CBG.board)document.getElementById('cbTurn').textContent=
+  '☕ Café Baras — ⏳ caricamento…';
  const qp=new URLSearchParams(location.search);
  const pref=cbChatId(tg.start)||cbChatId(qp.get('app'))||parseInt(qp.get('chat_id'),10)||cbChatId(tg.chat_instance);
- const r=await cbApi('/api/cafebaras/mygames?init_data='+encodeURIComponent(tg.init));
- const mine=r.games||[];
+ // A failed mygames call must not blank the panel -- fall
+ // through to the direct create lookup for this chat.
+ let mine=[],mineFailed=false;
+ try{
+  const r=await cbApi('/api/cafebaras/mygames?init_data='+encodeURIComponent(tg.init));
+  mine=r.games||[];
+ }catch(e){mine=[];mineFailed=true;}
  const pick=mine.find(g=>g.chat_id===pref)||mine.find(g=>g.phase!=='game_end')||mine[0];
- if(pick)cbSelect(pick.chat_id);
- else if(pref){
-  const cr=await cbApi('/api/cafebaras/create',{method:'POST',headers:{'Content-Type':'application/json'},
-   body:JSON.stringify({init_data:tg.init,chat_id:pref})});
-  if(cr.game)cbSelect(cr.game.chat_id);else cbLog('⛔ '+(cr.error||'create failed'));
- }else document.getElementById('cbTurn').textContent='No Café Baras game yet — send /cafebaras in a chat.';
+ try{
+  if(pick)await cbSelect(pick.chat_id);
+  else if(pref){
+   const cr=await cbApi('/api/cafebaras/create',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({init_data:tg.init,chat_id:pref})});
+   if(cr.game)await cbSelect(cr.game.chat_id);else cbLoadError();
+  }else if(mineFailed)cbLoadError();
+  else document.getElementById('cbTurn').textContent='No Café Baras game yet — send /cafebaras in a chat.';
+ }catch(e){cbLoadError();}
 }
 async function cbSelect(chat_id){
  CBG.chat_id=chat_id;await cbRefresh();
@@ -109,8 +138,12 @@ async function cbSelect(chat_id){
 async function cbRefresh(){
  if(!CBG.chat_id||CBG.replaying)return; // poll must not stomp a replay
  const q='?chat_id='+encodeURIComponent(CBG.chat_id)+'&init_data='+encodeURIComponent(CBG.init);
- const r=await cbApi('/api/cafebaras/game'+q);
- if(r.game){CBG.board=r.game;cbRender();}
+ let r;
+ try{r=await cbApi('/api/cafebaras/game'+q);}
+ catch(e){cbLoadError();return;}
+ if(r.game){CBG.board=r.game;
+  try{cbRender();}catch(e){cbLoadError();}}
+ else cbLoadError();
 }
 async function cbMove(action,extra){
  if(CBG.replaying)return; // input locked while the NPC turn ticks through

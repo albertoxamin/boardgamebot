@@ -3,7 +3,7 @@
 const AZ_HOW_TO_PLAY_URL = 'https://youtu.be/byHjDCxF5WU?si=aTYP9yfTQMTcqRXY';
 const AZ = {user_id: 0, chat_id: null, board: null, timer: null, init: '',
             pick: null, pickKey: '', replaying: false,
-            prevBoard: null, animNext: false, srcMem: {}};
+            prevBoard: null, animNext: false, srcMem: {}, retry: null};
 // NPC replay ticks: one NPC turn is 3 frames (to-move, drafted,
 // placed) at flat 700ms ticks, but back-to-back NPCs and a
 // round-ending placement (placed / wall-tiled / next round dealt,
@@ -28,31 +28,69 @@ function azChatId(raw) {
   const n = parseInt(s, 10);
   return isNaN(n) ? 0 : n;
 }
+function azSchedule() {
+  if (AZ.retry) clearTimeout(AZ.retry);
+  AZ.retry = setTimeout(azLoad, 5000);
+}
+// Never-blank loader (caricamento hardening, Solstis FB-0355
+// pattern): any load failure shows a message and retries,
+// instead of leaving an empty Mini App panel.
+function azLoadError() {
+  if (!AZ.board) {
+    document.getElementById('azTurn').textContent =
+      '🔷 Azul — ⏳ caricamento… riprovo tra pochi secondi.';
+  }
+  azSchedule();
+}
 async function azLoad() {
   const tg = tgInit();
+  const route = String(tg.start ||
+    new URLSearchParams(location.search).get('app') || '');
+  if (!route.startsWith('azul') &&
+      document.getElementById('azul').classList.contains('hidden'))
+    return;
+  // Show our own panel even if a stale cached flip7.js router is
+  // what loaded, and say we are loading straight away.
+  document.getElementById('azul').classList.remove('hidden');
+  const synced = document.getElementById('synced');
+  if (synced) synced.classList.add('hidden');
+  document.body.classList.remove('f7-skeuo');
+  try { guideKey = 'azul'; } catch (e) {}
   if (!tg.id) {
     document.getElementById('azTurn').textContent = 'Open as Telegram Mini App via the bot link.';
     return;
   }
   AZ.user_id = tg.id;
   AZ.init = tg.init;
+  if (!AZ.board) {
+    document.getElementById('azTurn').textContent =
+      '🔷 Azul — ⏳ caricamento…';
+  }
   const qp = new URLSearchParams(location.search);
   const pref = azChatId(tg.start) || azChatId(qp.get('app')) ||
                parseInt(qp.get('chat_id'), 10) || azChatId(tg.chat_instance);
-  const r = await azApi('/api/azul/mygames?init_data=' + encodeURIComponent(tg.init));
-  const mine = r.games || [];
+  // A failed mygames call must not blank the panel -- fall
+  // through to the direct create lookup for this chat.
+  let mine = [], mineFailed = false;
+  try {
+    const r = await azApi('/api/azul/mygames?init_data=' + encodeURIComponent(tg.init));
+    mine = r.games || [];
+  } catch (e) { mine = []; mineFailed = true; }
   const pick = mine.find(g => g.chat_id === pref) || mine.find(g => g.phase !== 'game_end') || mine[0];
-  if (pick) azSelect(pick.chat_id);
-  else if (pref) {
-    const cr = await azApi('/api/azul/create', {
-      method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({init_data: tg.init, chat_id: pref})
-    });
-    if (cr.game) azSelect(cr.game.chat_id);
-    else azLog('⛔ ' + (cr.error || 'create failed'));
-  } else {
-    document.getElementById('azTurn').textContent = 'No Azul game yet — send /azul in a chat.';
-  }
+  try {
+    if (pick) await azSelect(pick.chat_id);
+    else if (pref) {
+      const cr = await azApi('/api/azul/create', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({init_data: tg.init, chat_id: pref})
+      });
+      if (cr.game) await azSelect(cr.game.chat_id);
+      else azLoadError();
+    } else if (mineFailed) azLoadError();
+    else {
+      document.getElementById('azTurn').textContent = 'No Azul game yet — send /azul in a chat.';
+    }
+  } catch (e) { azLoadError(); }
 }
 async function azSelect(chat_id) {
   AZ.chat_id = chat_id;
@@ -63,8 +101,13 @@ async function azSelect(chat_id) {
 async function azRefresh() {
   if (!AZ.chat_id || AZ.replaying) return; // poll must not stomp a replay
   const q = '?chat_id=' + encodeURIComponent(AZ.chat_id) + '&init_data=' + encodeURIComponent(AZ.init);
-  const r = await azApi('/api/azul/game' + q);
-  if (r.game) { AZ.board = r.game; azRender(); }
+  let r;
+  try { r = await azApi('/api/azul/game' + q); }
+  catch (e) { azLoadError(); return; }
+  if (r.game) {
+    AZ.board = r.game;
+    try { azRender(); } catch (e) { azLoadError(); }
+  } else azLoadError();
 }
 async function azMove(action, extra) {
   if (AZ.replaying) return; // input locked while the NPC turn ticks through
@@ -501,5 +544,6 @@ document.getElementById('azHowTo').addEventListener('click', () => {
   } catch (e) { window.open(AZ_HOW_TO_PLAY_URL, '_blank'); }
 });
   document.getElementById('azRematch').addEventListener('click', () => azMove('rematch'));
-  if (!document.getElementById('azul').classList.contains('hidden')) azLoad();
+  azLoad(); // route guard inside: a stale cached router may
+  // have left the Azul panel hidden, so don't gate on visibility
 })();

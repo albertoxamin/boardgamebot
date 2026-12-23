@@ -1,4 +1,4 @@
-const BFG = {user_id: 0, chat_id: null, board: null, timer: null, init: '', mode: null, replaying: false, prevBoard: null, snapMem: {}};
+const BFG = {user_id: 0, chat_id: null, board: null, timer: null, init: '', mode: null, replaying: false, prevBoard: null, snapMem: {}, retry: null};
 // NPC replay ticks: one NPC turn is a handful of frames (flat 700ms
 // ticks), but back-to-back NPCs plus pending defences between them
 // can run well past 8. Cap the whole replay at this budget - the
@@ -18,32 +18,69 @@ function bfChatId(raw) {
   const n = parseInt(s, 10);
   return isNaN(n) ? 0 : n;
 }
+function bfSchedule() {
+  if (BFG.retry) clearTimeout(BFG.retry);
+  BFG.retry = setTimeout(bfLoad, 5000);
+}
+// Never-blank loader (caricamento hardening, Solstis FB-0355
+// pattern): any load failure shows a message and retries,
+// instead of leaving an empty Mini App panel.
+function bfLoadError() {
+  if (!BFG.board) {
+    document.getElementById('bfTurn').textContent =
+      '🏴‍☠️ Black Flag — ⏳ caricamento… riprovo tra pochi secondi.';
+  }
+  bfSchedule();
+}
 async function bfLoad() {
-  if (document.getElementById('blackflag').classList.contains('hidden')) return;
   const tg = tgInit();
+  const route = String(tg.start ||
+    new URLSearchParams(location.search).get('app') || '');
+  if (!route.startsWith('blackflag') &&
+      document.getElementById('blackflag').classList.contains('hidden'))
+    return;
+  // Show our own panel even if a stale cached flip7.js router is
+  // what loaded, and say we are loading straight away.
+  document.getElementById('blackflag').classList.remove('hidden');
+  const synced = document.getElementById('synced');
+  if (synced) synced.classList.add('hidden');
+  document.body.classList.remove('f7-skeuo');
+  try { guideKey = 'blackflag'; } catch (e) {}
   if (!tg.id) {
     document.getElementById('bfTurn').textContent = 'Open as Telegram Mini App via the bot link.';
     return;
   }
   BFG.user_id = tg.id;
   BFG.init = tg.init;
+  if (!BFG.board) {
+    document.getElementById('bfTurn').textContent =
+      '🏴‍☠️ Black Flag — ⏳ caricamento…';
+  }
   const qp = new URLSearchParams(location.search);
   const pref = bfChatId(tg.start) || bfChatId(qp.get('app')) ||
     parseInt(qp.get('chat_id'), 10) || bfChatId(tg.chat_instance);
-  const r = await bfApi('/api/blackflag/mygames?init_data=' + encodeURIComponent(tg.init));
-  const mine = r.games || [];
+  // A failed mygames call must not blank the panel -- fall
+  // through to the direct create lookup for this chat.
+  let mine = [], mineFailed = false;
+  try {
+    const r = await bfApi('/api/blackflag/mygames?init_data=' + encodeURIComponent(tg.init));
+    mine = r.games || [];
+  } catch (e) { mine = []; mineFailed = true; }
   const pick = mine.find(g => g.chat_id === pref) || mine.find(g => g.phase !== 'game_end') || mine[0];
-  if (pick) bfSelect(pick.chat_id);
-  else if (pref) {
-    const cr = await bfApi('/api/blackflag/create', {
-      method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({init_data: tg.init, chat_id: pref})
-    });
-    if (cr.game) bfSelect(cr.game.chat_id);
-    else bfLog('⛔ ' + (cr.error || 'create failed'));
-  } else {
-    document.getElementById('bfTurn').textContent = 'No Black Flag game yet — send /blackflag in a chat.';
-  }
+  try {
+    if (pick) await bfSelect(pick.chat_id);
+    else if (pref) {
+      const cr = await bfApi('/api/blackflag/create', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({init_data: tg.init, chat_id: pref})
+      });
+      if (cr.game) await bfSelect(cr.game.chat_id);
+      else bfLoadError();
+    } else if (mineFailed) bfLoadError();
+    else {
+      document.getElementById('bfTurn').textContent = 'No Black Flag game yet — send /blackflag in a chat.';
+    }
+  } catch (e) { bfLoadError(); }
 }
 async function bfSelect(chatId) {
   BFG.chat_id = chatId;
@@ -54,8 +91,13 @@ async function bfSelect(chatId) {
 async function bfRefresh() {
   if (!BFG.chat_id || BFG.replaying) return; // poll must not stomp a replay
   const q = '?chat_id=' + encodeURIComponent(BFG.chat_id) + '&init_data=' + encodeURIComponent(BFG.init);
-  const r = await bfApi('/api/blackflag/game' + q);
-  if (r.game) { BFG.board = r.game; bfRender(); }
+  let r;
+  try { r = await bfApi('/api/blackflag/game' + q); }
+  catch (e) { bfLoadError(); return; }
+  if (r.game) {
+    BFG.board = r.game;
+    try { bfRender(); } catch (e) { bfLoadError(); }
+  } else bfLoadError();
 }
 async function bfMove(action, extra) {
   if (BFG.replaying) return; // input locked while the NPC turn ticks through

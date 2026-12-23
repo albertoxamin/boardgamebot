@@ -1,4 +1,4 @@
-const ATG = {user_id: 0, chat_id: null, board: null, timer: null, init: '', mode: null, msgs: [], webVer: null, newVer: false, verAt: 0, replaying: false, prevBoard: null, snapMem: {}};
+const ATG = {user_id: 0, chat_id: null, board: null, timer: null, init: '', mode: null, msgs: [], webVer: null, newVer: false, verAt: 0, replaying: false, prevBoard: null, snapMem: {}, retry: null};
 // NPC replay ticks: an Altay NPC turn is ~9 moves (median 10 frames),
 // so flat 700ms ticks would run ~7s. Cap the whole replay at this
 // budget instead - the shared stepper shrinks the per-frame tick to
@@ -48,32 +48,70 @@ function alChatId(raw) {
   const n = parseInt(s, 10);
   return isNaN(n) ? 0 : n;
 }
+function alSchedule() {
+  if (ATG.retry) clearTimeout(ATG.retry);
+  ATG.retry = setTimeout(alLoad, 5000);
+}
+// Never-blank loader (caricamento hardening, Solstis FB-0355
+// pattern): any load failure shows a message and retries,
+// instead of leaving an empty Mini App panel.
+function alLoadError() {
+  if (!ATG.board) {
+    document.getElementById('ayTurn').textContent =
+      '🏜️ Altay — ⏳ caricamento… riprovo tra pochi secondi.';
+  }
+  alSchedule();
+}
 async function alLoad() {
   const tg = tgInit();
+  const route = String(tg.start ||
+    new URLSearchParams(location.search).get('app') || '');
+  if (!route.startsWith('altay') &&
+      document.getElementById('altay').classList.contains('hidden'))
+    return;
+  // Show our own panel even if a stale cached flip7.js router is
+  // what loaded, and say we are loading straight away.
+  document.getElementById('altay').classList.remove('hidden');
+  const synced = document.getElementById('synced');
+  if (synced) synced.classList.add('hidden');
+  document.body.classList.remove('f7-skeuo');
+  try { guideKey = 'altay'; } catch (e) {}
   if (!tg.id) {
     document.getElementById('ayTurn').textContent = 'Open as Telegram Mini App via the bot link.';
     return;
   }
   ATG.user_id = tg.id;
   ATG.init = tg.init;
+  if (!ATG.board) {
+    document.getElementById('ayTurn').textContent =
+      '🏜️ Altay — ⏳ caricamento…';
+  }
   const qp = new URLSearchParams(location.search);
   ATG.webVer = parseInt(qp.get('v'), 10) || null;
   const pref = alChatId(tg.start) || alChatId(qp.get('app')) ||
                parseInt(qp.get('chat_id'), 10) || alChatId(tg.chat_instance);
-  const r = await alApi('/api/altay/mygames?init_data=' + encodeURIComponent(tg.init));
-  const mine = r.games || [];
+  // A failed mygames call must not blank the panel -- fall
+  // through to the direct create lookup for this chat.
+  let mine = [], mineFailed = false;
+  try {
+    const r = await alApi('/api/altay/mygames?init_data=' + encodeURIComponent(tg.init));
+    mine = r.games || [];
+  } catch (e) { mine = []; mineFailed = true; }
   const pick = mine.find(g => g.chat_id === pref) || mine.find(g => g.phase !== 'over') || mine[0];
-  if (pick) alSelect(pick.chat_id);
-  else if (pref) {
-    const cr = await alApi('/api/altay/create', {
-      method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({init_data: tg.init, chat_id: pref})
-    });
-    if (cr.game) alSelect(cr.game.chat_id);
-    else alLog('⛔ ' + (cr.error || 'create failed'));
-  } else {
-    document.getElementById('ayTurn').textContent = 'No Altay game yet — send /altay in a chat.';
-  }
+  try {
+    if (pick) await alSelect(pick.chat_id);
+    else if (pref) {
+      const cr = await alApi('/api/altay/create', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({init_data: tg.init, chat_id: pref})
+      });
+      if (cr.game) await alSelect(cr.game.chat_id);
+      else alLoadError();
+    } else if (mineFailed) alLoadError();
+    else {
+      document.getElementById('ayTurn').textContent = 'No Altay game yet — send /altay in a chat.';
+    }
+  } catch (e) { alLoadError(); }
 }
 async function alSelect(chat_id) {
   ATG.chat_id = chat_id;
@@ -85,8 +123,13 @@ async function alRefresh() {
   if (!ATG.chat_id || ATG.replaying) return; // poll must not stomp a replay
   alCheckVer();
   const q = '?chat_id=' + encodeURIComponent(ATG.chat_id) + '&init_data=' + encodeURIComponent(ATG.init);
-  const r = await alApi('/api/altay/game' + q);
-  if (r.game) { ATG.board = r.game; alRender(); }
+  let r;
+  try { r = await alApi('/api/altay/game' + q); }
+  catch (e) { alLoadError(); return; }
+  if (r.game) {
+    ATG.board = r.game;
+    try { alRender(); } catch (e) { alLoadError(); }
+  } else alLoadError();
 }
 async function alMove(action, extra) {
   if (ATG.replaying) return; // input locked while the NPC turn ticks through

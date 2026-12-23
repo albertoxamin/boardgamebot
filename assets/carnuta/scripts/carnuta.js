@@ -443,13 +443,26 @@ async function caRefresh() {
     '&init_data=' + encodeURIComponent(CA_.init);
   let r;
   try { r = await caApi('/api/carnuta/game' + q); }
-  catch (e) { caSchedule(); return; }
-  if (r.game) { CA_.board = r.game; caRender(); }
-  else caSchedule();
+  catch (e) { caLoadError(); return; }
+  if (r.game) {
+    CA_.board = r.game;
+    try { caRender(); }
+    catch (e) { CA_.sig = ''; caLoadError(); }
+  } else caLoadError();
 }
 function caSchedule() {
   if (CA_.retry) clearTimeout(CA_.retry);
   CA_.retry = setTimeout(caLoad, 5000);
+}
+// Never-blank loader (caricamento hardening, Solstis FB-0355
+// pattern): any load failure shows a message and retries,
+// instead of leaving an empty Mini App panel.
+function caLoadError() {
+  if (!CA_.board) {
+    document.getElementById('caTurn').textContent =
+      '🧙 Carnuta — ⏳ caricamento… riprovo tra pochi secondi.';
+  }
+  caSchedule();
 }
 async function caSelect(chat_id) {
   if (!chat_id) return;
@@ -460,28 +473,42 @@ async function caSelect(chat_id) {
 }
 async function caLoad() {
   const tg = tgInit();
-  if (!tg.id) {
-    document.getElementById('caTurn').textContent =
-      'Open as Telegram Mini App via the bot link.';
-    return;
-  }
   const route = String(tg.start ||
     new URLSearchParams(location.search).get('app') || '');
   if (!route.startsWith('carnuta') &&
       document.getElementById('carnuta').classList.contains('hidden'))
     return;
+  // Show our own panel even if a stale cached flip7.js router is
+  // what loaded, and say we are loading straight away.
+  document.getElementById('carnuta').classList.remove('hidden');
+  const synced = document.getElementById('synced');
+  if (synced) synced.classList.add('hidden');
+  document.body.classList.remove('f7-skeuo');
+  try { guideKey = 'carnuta'; } catch (e) {}
+  if (!tg.id) {
+    document.getElementById('caTurn').textContent =
+      'Open as Telegram Mini App via the bot link.';
+    return;
+  }
   CA_.init = tg.init;
+  if (!CA_.board) {
+    document.getElementById('caTurn').textContent =
+      '🧙 Carnuta — ⏳ caricamento…';
+  }
   const qp = new URLSearchParams(location.search);
   const pref = caChatId(tg.start) || caChatId(qp.get('app')) ||
     parseInt(qp.get('chat_id'), 10) || caChatId(tg.chat_instance);
-  let r;
+  // A failed mygames call must not blank the panel -- fall
+  // through to the direct game/create lookup for this chat.
+  let mine = [], mineFailed = false;
   try {
-    r = await caApi('/api/carnuta/mygames?init_data=' +
+    const r = await caApi('/api/carnuta/mygames?init_data=' +
       encodeURIComponent(tg.init));
-  } catch (e) { caSchedule(); return; }
-  const mine = r.games || [];
+    mine = r.games || [];
+  } catch (e) { mine = []; mineFailed = true; }
   const pick = mine.find(g => g.chat_id === pref) ||
     mine.find(g => g.phase !== 'game_end') || mine[0];
+  try {
   if (pick) await caSelect(pick.chat_id || pref);
   else if (pref) {
     const spec = await caApi('/api/carnuta/game?chat_id=' +
@@ -493,10 +520,12 @@ async function caLoad() {
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({init_data: tg.init, chat_id: pref})});
       if (cr.game) await caSelect(cr.game.chat_id || pref);
-      else caLog('⛔ ' + (cr.error || 'create failed'));
+      else caLoadError();
     }
-  } else document.getElementById('caTurn').textContent =
+  } else if (mineFailed) caLoadError();
+  else document.getElementById('caTurn').textContent =
     'Send /carnuta in a chat to start.';
+  } catch (e) { caLoadError(); }
 }
 function caOpen(url) {
   try {

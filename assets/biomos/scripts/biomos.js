@@ -433,13 +433,26 @@ async function biRefresh() {
     '&init_data=' + encodeURIComponent(BI_.init);
   let r;
   try { r = await biApi('/api/biomos/game' + q); }
-  catch (e) { biSchedule(); return; }
-  if (r.game) { BI_.board = r.game; biRender(); }
-  else biSchedule();
+  catch (e) { biLoadError(); return; }
+  if (r.game) {
+    BI_.board = r.game;
+    try { biRender(); }
+    catch (e) { BI_.sig = ''; biLoadError(); }
+  } else biLoadError();
 }
 function biSchedule() {
   if (BI_.retry) clearTimeout(BI_.retry);
   BI_.retry = setTimeout(biLoad, 5000);
+}
+// Never-blank loader (caricamento hardening, Solstis FB-0355
+// pattern): any load failure shows a message and retries,
+// instead of leaving an empty Mini App panel.
+function biLoadError() {
+  if (!BI_.board) {
+    document.getElementById('biTurn').textContent =
+      '🌍 Biomos — ⏳ caricamento… riprovo tra pochi secondi.';
+  }
+  biSchedule();
 }
 async function biSelect(chat_id) {
   if (!chat_id) return;
@@ -450,28 +463,42 @@ async function biSelect(chat_id) {
 }
 async function biLoad() {
   const tg = tgInit();
-  if (!tg.id) {
-    document.getElementById('biTurn').textContent =
-      'Open as Telegram Mini App via the bot link.';
-    return;
-  }
   const route = String(tg.start ||
     new URLSearchParams(location.search).get('app') || '');
   if (!route.startsWith('biomos') &&
       document.getElementById('biomos').classList.contains('hidden'))
     return;
+  // Show our own panel even if a stale cached flip7.js router is
+  // what loaded, and say we are loading straight away.
+  document.getElementById('biomos').classList.remove('hidden');
+  const synced = document.getElementById('synced');
+  if (synced) synced.classList.add('hidden');
+  document.body.classList.remove('f7-skeuo');
+  try { guideKey = 'biomos'; } catch (e) {}
+  if (!tg.id) {
+    document.getElementById('biTurn').textContent =
+      'Open as Telegram Mini App via the bot link.';
+    return;
+  }
   BI_.init = tg.init;
+  if (!BI_.board) {
+    document.getElementById('biTurn').textContent =
+      '🌍 Biomos — ⏳ caricamento…';
+  }
   const qp = new URLSearchParams(location.search);
   const pref = biChatId(tg.start) || biChatId(qp.get('app')) ||
     parseInt(qp.get('chat_id'), 10) || biChatId(tg.chat_instance);
-  let r;
+  // A failed mygames call must not blank the panel -- fall
+  // through to the direct game/create lookup for this chat.
+  let mine = [], mineFailed = false;
   try {
-    r = await biApi('/api/biomos/mygames?init_data=' +
+    const r = await biApi('/api/biomos/mygames?init_data=' +
       encodeURIComponent(tg.init));
-  } catch (e) { biSchedule(); return; }
-  const mine = r.games || [];
+    mine = r.games || [];
+  } catch (e) { mine = []; mineFailed = true; }
   const pick = mine.find(g => g.chat_id === pref) ||
     mine.find(g => g.phase !== 'game_end') || mine[0];
+  try {
   if (pick) await biSelect(pick.chat_id || pref);
   else if (pref) {
     const spec = await biApi('/api/biomos/game?chat_id=' +
@@ -483,10 +510,12 @@ async function biLoad() {
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({init_data: tg.init, chat_id: pref})});
       if (cr.game) await biSelect(cr.game.chat_id || pref);
-      else biLog('⛔ ' + (cr.error || 'create failed'));
+      else biLoadError();
     }
-  } else document.getElementById('biTurn').textContent =
+  } else if (mineFailed) biLoadError();
+  else document.getElementById('biTurn').textContent =
     'Send /biomos in a chat to start.';
+  } catch (e) { biLoadError(); }
 }
 function biOpen(url) {
   try {

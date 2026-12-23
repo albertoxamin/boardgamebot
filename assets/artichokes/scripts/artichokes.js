@@ -1,4 +1,4 @@
-const ATAPP={user_id:0,chat_id:null,board:null,timer:null,init:'',err:'',sel:[],pass:new Set(),popupTimer:null,sig:'',replaying:false};
+const ATAPP={user_id:0,chat_id:null,board:null,timer:null,init:'',err:'',sel:[],pass:new Set(),popupTimer:null,sig:'',replaying:false,retry:null};
 const AT_HOW_TO_PLAY_URL = 'https://youtu.be/WP1hqBnqAiY';
 const AT_VER=4;
 const AT_SPRITE={beet:0,broccoli:1,carrot:2,corn:3,eggplant:4,leek:5,onion:6,peas:7,
@@ -42,18 +42,55 @@ function atApi(path, opts) { return window.apiJson(path, opts); }
 function atLog(s){
  let e=document.getElementById('atLog');if(e)e.textContent+=s+'\n';
  let cards=atRevealCards(s);if(cards.length)atPopup(cards,s);}
-function atLoadFail(){let board=document.getElementById('atBoard');
- if(board)board.innerHTML='<div class="table lobby-note">⚠️ Could not load the game — connection error.</div><button class="primary" id="atRetry">🔄 Retry</button>';}
+function atSchedule(){
+ if(ATAPP.retry)clearTimeout(ATAPP.retry);
+ ATAPP.retry=setTimeout(atLoad,5000);
+}
+// Never-blank loader (caricamento hardening, Solstis FB-0355
+// pattern): any load failure shows a message and retries by
+// itself (the Retry button stays as a manual shortcut),
+// instead of leaving an empty Mini App panel.
+function atLoadFail(){
+ if(!ATAPP.board){
+  let turn=document.getElementById('atTurn');
+  if(turn)turn.textContent=
+   '🥬 Abandon All Artichokes — ⏳ caricamento… riprovo tra pochi secondi.';
+  let board=document.getElementById('atBoard');
+  if(board)board.innerHTML='<div class="table lobby-note">⏳ caricamento… riprovo tra pochi secondi.</div><button class="primary" id="atRetry">🔄 Retry</button>';
+ }
+ atSchedule();
+}
 async function atLoad(){
  let tg=tgInit(); let board=document.getElementById('atBoard');
+ const route=String(tg.start||
+  new URLSearchParams(location.search).get('app')||'');
+ if(!route.startsWith('artichokes')&&
+     document.getElementById('artichokes').classList.contains('hidden'))
+  return;
+ // Show our own panel even if a stale cached flip7.js router is
+ // what loaded, and say we are loading straight away.
+ document.getElementById('artichokes').classList.remove('hidden');
+ const synced=document.getElementById('synced');
+ if(synced)synced.classList.add('hidden');
+ document.body.classList.remove('f7-skeuo');
+ try{guideKey='artichokes';}catch(e){}
  if(!tg.id){board.innerHTML='<div class="table lobby-note">Open as Telegram Mini App via the bot\'s Abandon All Artichokes link.</div>';return;}
  ATAPP.user_id=tg.id; ATAPP.init=tg.init;
+ if(!ATAPP.board){
+  let turn=document.getElementById('atTurn');
+  if(turn)turn.textContent='🥬 Abandon All Artichokes — ⏳ caricamento…';
+ }
  try{
  let qp=new URLSearchParams(location.search);
  let pref=atChatId(tg.start)||atChatId(qp.get('app'))||parseInt(qp.get('chat_id'),10)||0;
  if(!pref&&tg.chat_instance)pref=parseInt(tg.chat_instance,10)||0;
- let r=await atApi('/api/artichokes/mygames?init_data='+encodeURIComponent(tg.init));
- let mine=r.games||[];
+ // A failed mygames call must not blank the panel -- fall
+ // through to the direct game/create lookup for this chat.
+ let mine=[],mineFailed=false;
+ try{
+  let r=await atApi('/api/artichokes/mygames?init_data='+encodeURIComponent(tg.init));
+  mine=r.games||[];
+ }catch(e){mine=[];mineFailed=true;}
  if(pref){
   let pick=mine.find(g=>g.chat_id===pref);
   if(!pick){let spec=await atApi('/api/artichokes/game?chat_id='+encodeURIComponent(pref)+'&init_data='+encodeURIComponent(tg.init));
@@ -62,11 +99,12 @@ async function atLoad(){
   let cr=await atApi('/api/artichokes/create',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({init_data:tg.init,chat_id:pref})});
   if(cr.game){atSelect(cr.game.chat_id);return;}
   ATAPP.err=cr.error||'could not create the game';
-  board.innerHTML='<div class="table lobby-note">⛔ '+escapeHtml(ATAPP.err)+'</div>';return;
+  atLoadFail();return;
  }
  let cands=mine.slice().sort((a,b)=>((a.phase==='game_end')-(b.phase==='game_end'))||
   ((b.players?b.players.length:0)-(a.players?a.players.length:0)));
  if(cands.length){atSelect(cands[0].chat_id);return;}
+ if(mineFailed){atLoadFail();return;}
  board.innerHTML='<div class="table lobby-note">No Abandon All Artichokes game for you yet — send /artichokes in a chat, then open its Mini App link.</div>';
  }catch(e){atLoadFail();}
 }
@@ -79,8 +117,11 @@ async function atRefresh(){if(!ATAPP.chat_id||ATAPP.replaying)return; // poll mu
  if(r.ok){ATAPP.board=r.game;ATAPP.err='';atAutoLog();
   let sig=JSON.stringify(ATAPP.board);
   if(sig===ATAPP.sig)return;
-  ATAPP.sig=sig;atRender();}
- else if(ATAPP.board){ATAPP.err=r.error||'game not found';atRender();}}
+  ATAPP.sig=sig;
+  try{atRender();}catch(e){ATAPP.sig='';atLoadFail();}}
+ else if(ATAPP.board){ATAPP.err=r.error||'game not found';
+  try{atRender();}catch(e){ATAPP.sig='';atLoadFail();}}
+ else atLoadFail();}
 function atAutoLog(){let b=ATAPP.board;if(!b||!b.events)return;b.events.forEach(e=>atLog(e));delete b.events;}
 async function atMove(action,extra){
  if(ATAPP.replaying)return; // input locked while the NPC turn ticks through

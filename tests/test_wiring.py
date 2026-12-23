@@ -971,6 +971,31 @@ class NpcTests(unittest.TestCase):
             self.assertTrue("phase === 'lobby'" in js
                             or "phase==='lobby'" in js, game)
 
+    def test_every_loader_is_never_blank(self):
+        # FB-0348/0352/0353/0355 + 2026-12-23 rollout: every game
+        # loader must unhide its own panel (stale cached router
+        # can't hide it), show caricamento immediately, and on
+        # failure show riprovo and retry -- never a blank panel.
+        # A new game shipping without the pattern fails here.
+        skip = {"castlecombo-faces.js", "npc-replay.js"}
+        missing = []
+        for root, _dirs, files in os.walk(web_assets.ASSETS_DIR):
+            if os.path.basename(root) != "scripts":
+                continue
+            for name in files:
+                if not name.endswith(".js") or name in skip:
+                    continue
+                path = os.path.join(root, name)
+                with open(path, encoding="utf-8",
+                          errors="ignore") as handle:
+                    js = handle.read()
+                for needle in ("caricamento", "riprovo",
+                               "classList.remove('hidden')"):
+                    if needle not in js:
+                        missing.append(
+                            f"{needle} in {os.path.relpath(path, ROOT)}")
+        self.assertEqual(sorted(missing), [])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

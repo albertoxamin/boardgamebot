@@ -66,22 +66,33 @@ else if(String(start).startsWith('wanderingtowers')){document.getElementById('wa
   // Skeuomorphism theme scope: Flip 7 only (no other panel shown).
   if(guideKey==='games')document.body.classList.add('f7-skeuo');
   let btn=document.getElementById('guideBtn');if(btn)btn.classList.remove('hidden');
-  // FB-0154: bottom-right rulebook button, always visible during the
-  // game, linking to this game's rulebook PDF in the repo. guideKey is
-  // 'games' for Flip 7; every other key is its assets/ directory.
-  // FB-0156: the 13 Leaves rulebook is now stored, so the button shows
-  // there too.
+  // Flip 7 is the one guide key that differs from its assets directory.
   let rb=document.getElementById('rulebookBtn');
   if(rb){let dir=guideKey==='games'?'flip7':guideKey;
    rb.href='https://github.com/albertoxamin/boardgamebot/blob/main/assets/'+dir+'/rulebook.pdf';
    rb.classList.remove('hidden');}
  })();
+// Sticky dice trays and fixed action buttons must clear the actual
+// header / action rows, including when long labels wrap on a phone.
+(function layout(){
+ if(!window.ResizeObserver)return;
+ const header=document.querySelector('.app-header');
+ const panel=document.getElementById(guideKey==='games'?'synced':guideKey);
+ const actions=panel&&panel.querySelector('[id$="Actions"]');
+ const observer=new ResizeObserver(()=>{
+  const style=document.documentElement.style;
+  style.setProperty('--header-height',header.offsetHeight+'px');
+  if(actions)style.setProperty('--action-height',actions.querySelector('button')?actions.offsetHeight+'px':'0px');
+ });
+ observer.observe(header);
+ if(actions)observer.observe(actions);
+})();
 (function guide(){
  let btn=document.getElementById('guideBtn'),box=document.getElementById('guideOverlay'),
      closeBtn=document.getElementById('guideClose'),title=document.getElementById('guideTitle'),
      body=document.getElementById('guideBody'),cache={};
  if(!btn||!box||!closeBtn||!title||!body)return;
- function hide(){box.classList.add('hidden');}
+ function hide(){box.close();box.classList.add('hidden');btn.focus({preventScroll:true});}
  async function load(){
   let key=guideKey;
   title.textContent='How to play';
@@ -93,12 +104,19 @@ else if(String(start).startsWith('wanderingtowers')){document.getElementById('wa
    cache[key]={name:r.name,guide:r.guide};
    title.textContent='How to play — '+r.name;
    body.innerHTML=r.guide;
-  }catch(e){body.textContent='Guide unavailable for this game.';}
+  }catch(e){
+   body.textContent='Could not load the guide. ';
+   let retry=document.createElement('button');
+   retry.className='primary';retry.textContent='Try again';
+   retry.addEventListener('click',load);body.appendChild(retry);
+  }
  }
- btn.addEventListener('click',()=>{box.classList.remove('hidden');load();});
+ btn.addEventListener('click',()=>{
+  box.classList.remove('hidden');box.showModal();body.scrollTop=0;load();
+ });
  closeBtn.addEventListener('click',hide);
  box.addEventListener('click',e=>{if(e.target===box)hide();});
- document.addEventListener('keydown',e=>{if(e.key==='Escape')hide();});
+ box.addEventListener('cancel',e=>{e.preventDefault();hide();});
 })();
 function buildDeck(){let d=[{k:'n',v:0}];for(let n=1;n<=12;n++)for(let i=0;i<n;i++)d.push({k:'n',v:n});
 ['+2','+4','+6','+8','+10','x2'].forEach(m=>d.push({k:'m',v:m}));
@@ -205,14 +223,15 @@ let saved=localStorage.getItem('flip7_save');
 if(saved){try{G=JSON.parse(saved);document.getElementById('setup').classList.add('hidden');document.getElementById('game').classList.remove('hidden');log('↩️ Restored saved game');render();}catch(e){}}
 
 // ---------- Synced mode: live Telegram games via /api (Mini App auto-login) ----------
-const SYNC={user_id:0,chat_id:null,board:null,timer:null,retry:null,name:'',init:'',prevPiles:{},prevStatus:{},prevDeck:-1,prevAll:null,replaying:false};
+const SYNC={user_id:0,chat_id:null,board:null,timer:null,retry:null,name:'',init:'',prevPiles:{},prevStatus:{},prevAll:null,replaying:false,moving:false};
 // NPC replay ticks: several NPCs hitting in a row can run long; cap
 // the whole replay here (shared stepper shrinks the tick, floor
 // 300ms). Tune here.
 const F7_REPLAY_MAX_MS=5600;
+function f7Scored(b){return b.phase==='game_end'||b.phase==='round_end';}
 function f7Counts(b){let c={'f:deck':b.deck_count};(b.players||[]).forEach((p,i)=>{
  let hs=handScore(p);
- c['f:'+i+':total']=p.total;c['f:'+i+':hand']=hs;c['f:'+i+':handtotal']=p.total+hs;});return c;}
+ c['f:'+i+':total']=p.total;c['f:'+i+':hand']=hs;c['f:'+i+':handtotal']=f7Scored(b)?p.total:p.total+hs;});return c;}
 function syncLog(s){document.getElementById('syncLog').textContent+=s+'\n';}
 function tgInit(){try{let id=Telegram.WebApp.initData||'';
  let p=new URLSearchParams(id);let u=p.get('user');if(u){let o=JSON.parse(u);
@@ -258,19 +277,24 @@ async function loadGames(){
   else if(pref){ // no game in this chat yet: create it automatically (you are creator)
    let cr=await api('/api/create',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({init_data:tg.init})});
    if(cr.game) await selectGame(cr.game.chat_id||pref); else f7LoadError();
-  } else document.getElementById('syncBoard').innerHTML='<div class="table lobby-note">No game for you yet — create one in Telegram with /flip7, then open the Mini App from the board.</div>';
+ } else {
+  document.getElementById('syncTurn').textContent='';
+  document.getElementById('syncBoard').innerHTML='<div class="table lobby-note">No game yet. Send /flip7 in Telegram, then open the Mini App from the board.</div>';
+ }
  }catch(e){f7LoadError();}
 }
 async function selectGame(chat_id){if(!chat_id)return; SYNC.chat_id=chat_id;
  if(SYNC.timer)clearInterval(SYNC.timer); SYNC.timer=setInterval(refreshBoard,3000);
  await refreshBoard();}
-async function refreshBoard(){ if(!SYNC.chat_id||SYNC.replaying)return; // poll must not stomp a replay
- let r;
+async function refreshBoard(){ if(!SYNC.chat_id||SYNC.replaying||SYNC.moving)return;
+ let r,previous=SYNC.board;
  try{r=await api('/api/game?chat_id='+encodeURIComponent(SYNC.chat_id)+'&init_data='+encodeURIComponent(SYNC.init));}
- catch(e){f7LoadError();return;}
- if(!r.ok||!r.game){f7LoadError();return;}
+ catch(e){r=null;}
+ if(SYNC.moving||SYNC.replaying||previous!==SYNC.board)return;
+ if(!r||!r.ok||!r.game){f7LoadError();return;}
+ if(previous&&JSON.stringify(previous)===JSON.stringify(r.game))return;
  SYNC.board=r.game;
- try{renderSync();}catch(e){f7LoadError();}}
+ try{renderSync();}catch(e){SYNC.board=previous;f7LoadError();}}
 // Flip 7 sprite: 7 cols x 4 rows (cell 130x204 at full size)
 const F7_POS={'0':[0,0],'1':[1,0],'10':[2,0],'11':[3,0],'12':[4,0],'2':[5,0],'+8':[6,0],
  '3':[0,1],'4':[1,1],'5':[2,1],'6':[3,1],'7':[4,1],'8':[5,1],'Second Chance':[6,1],
@@ -289,7 +313,7 @@ function cardImg(kind,v,extra,mode,choice){let revenge=mode==='revenge';
  let pos=(revenge?F7V_POS:F7_POS)[String(v)]||(revenge?[2,2]:[1,2]);
  let label=F7V_LABEL[String(v)]||String(v);
  return '<div class="fcard'+(revenge?' revenge':'')+(extra?' '+extra:'')+'" title="'+escapeHtml(label)+'"'
-  +(choice?' data-choice="'+escapeHtml(choice)+'"':'')
+  +(choice?' role="button" tabindex="0" data-choice="'+escapeHtml(choice)+'"':'')
   +' style="background-position:-'+(pos[0]*44)+'px -'+(pos[1]*69)+'px"></div>';}
 function f7Tokens(p){ // face-up card tokens, mirroring game.py player_cards
  let specials=[...(p.specials||[])],tokens=[];
@@ -322,19 +346,34 @@ function handScore(p){ // hypothetical hand if stayed now; bust = 0
  }
  if(p.numbers.length===7) t+=15;
  return t;}
+function f7Player(p){
+ let initial=Array.from(p.name.replace(/^🤖\s*/,''))[0]||'•';
+ return '<span class="avatar" aria-hidden="true">'+escapeHtml(initial.toUpperCase())+'</span>'
+  +'<span class="player-name">'+escapeHtml(p.name)+'</span>'
+  +(p.user_id===SYNC.user_id?'<span class="badge you">You</span>':'');
+}
+function f7Lobby(b,seated){
+ let n=b.players.length;
+ let hint=!seated?'Join to take a seat.':n<2?'Invite a friend or send /join_npc in Telegram.':'Any seated player can start the game.';
+ let fan=['4','7','10'].map(v=>cardImg('n',v,'',b.mode)).join('');
+ let seats=b.players.map(p=>'<div class="seat seat-head">'+f7Player(p)+'</div>').join('');
+ return '<div class="lobby-note"><div class="fan" aria-hidden="true">'+fan+'</div>'
+  +'<b>Game lobby</b><div>'+hint+'</div></div>'
+  +'<div class="roster-title">Players <b>'+n+'</b></div><div class="seats">'+seats+'</div>';
+}
 function seatHtml(p,i,b){
  let isDealer=b.dealer===p.name, isTurn=b.phase==='playing'&&i===b.current_index;
  let isFlipping=!!(b.flip3&&b.flip3.target_index===i), f3cards=p.flip3_cards||[], isFlip3=isFlipping||f3cards.length>0;
  let tokens=f7Tokens(p);
  let cards=tokens.map(t=>({v:f7TokenFace(t),token:t}));
  if(p.second_chance)cards.push({v:'Second Chance',token:'sc'});
- let pileKeys=cards.map(c=>c.token), newCards=newIdx(SYNC.prevPiles[p.name]||[],pileKeys); SYNC.prevPiles[p.name]=pileKeys;
+ let pileKeys=cards.map(c=>c.token), newCards=newIdx(SYNC.prevPiles[p.user_id]||[],pileKeys); SYNC.prevPiles[p.user_id]=pileKeys;
  let f3pool=[...f3cards];
- let pa=b.pending_action, iAmChooser=!SYNC.replaying&&pa&&(pa.chooser_id===SYNC.user_id||((b.players.find(q=>q.user_id===pa.chooser_id)||{}).npc));
+ let pa=b.pending_action, iAmChooser=!SYNC.replaying&&b.is_player!==false&&pa&&pa.chooser_id===SYNC.user_id;
  let options=(pa&&pa.step==='card'&&iAmChooser)?(pa.options||[]):[];
  let targetable=!!(pa&&pa.step!=='card'&&iAmChooser&&(pa.targets||[]).includes(i));
- let justStayed=p.status==='stayed'&&SYNC.prevStatus[p.name]&&SYNC.prevStatus[p.name]!=='stayed';
- SYNC.prevStatus[p.name]=p.status;
+ let justStayed=p.status==='stayed'&&SYNC.prevStatus[p.user_id]&&SYNC.prevStatus[p.user_id]!=='stayed';
+ SYNC.prevStatus[p.user_id]=p.status;
  let pile=cards.map((c,ci)=>{let cls=[]; if(newCards.has(ci))cls.push('card-in');
    // Stayed: last card turned 90deg, the classic table signal.
    if(p.status==='stayed'&&ci===cards.length-1){cls.push('stayed-card'); if(justStayed)cls.push('stay-turn');}
@@ -344,79 +383,105 @@ function seatHtml(p,i,b){
    if(clickable)cls.push('clickable');
    if(pa&&pa.first&&pa.first[0]===i&&pa.first[1]===c.token)cls.push('selected');
    return cardImg('n',c.v,cls.join(' '),b.mode,clickable?choice:null);}).join('')
-  ||'<span class="small">'+(b.phase==='lobby'?'waiting…':'no cards')+'</span>';
+  ||'<span class="small">No cards</span>';
  let statusBadge=p.status==='active'?'': '<span class="badge">'+p.status+'</span>';
- return '<div class="seat '+(isFlip3?'flip3 ':'')+(isTurn?'current ':'')+(targetable?'targetable ':'')+p.status+'"'+(targetable?' data-target="'+i+'" title="Tap to give them the card"':'')+'>'
-  +'<div class="seat-head"><span><span class="avatar">'+escapeHtml(p.name.slice(0,1).toUpperCase())+'</span>'+escapeHtml(p.name)
-  +(isDealer?'<span class="badge dealer">🎩 Dealer</span>':'')+(isTurn?'<span class="badge turn">▶ Turn</span>':'')
-  +(isFlip3?'<span class="badge flip3">🎲 '+(isFlipping?'Flipping '+b.flip3.remaining+'…':(b.mode==='revenge'?'Flip Four':'Flip Three'))+'</span>':'')+statusBadge+'</span>'
-   +'<span class="score"><span data-fx-count="f:'+i+':total">'+p.total+'</span></span></div>'
+ let scored=f7Scored(b),hand=handScore(p);
+ return '<div class="seat '+(isFlip3?'flip3 ':'')+(isTurn?'current ':'')+(targetable?'targetable ':'')+p.status+'"'+(targetable?' role="button" tabindex="0" data-target="'+i+'" title="Tap to give them the card"':'')+'>'
+  +'<div class="seat-head">'+f7Player(p)
+  +(isDealer?'<span class="badge dealer">Dealer</span>':'')+(isTurn?'<span class="badge turn">Turn</span>':'')
+  +(isFlip3?'<span class="badge flip3">'+(isFlipping?'Flipping '+b.flip3.remaining+'…':(b.mode==='revenge'?'Flip Four':'Flip Three'))+'</span>':'')+statusBadge
+  +'<span class="score"><span data-fx-count="f:'+i+':total">'+p.total+'</span> pts</span></div>'
   +'<div class="pile">'+pile+'</div>'
   +(isFlip3&&!isFlipping?'<div class="small">🎲 Subjected to Flip '+(b.mode==='revenge'?'Four':'Three')+' this round — forced card(s) have a dashed outline</div>':'')
-   +'<div class="small">Hand <b><span data-fx-count="f:'+i+':hand">'+handScore(p)+'</span></b> → total <b><span data-fx-count="f:'+i+':handtotal">'+(p.total+handScore(p))+'</span></b>'+(p.status==='busted'?' (bust: hand 0)':'')+'</div>'
-  +(p.last_round!==null&&p.last_round!==undefined?'<div class="small">last round: +'+p.last_round+'</div>':'')
-  +'</div>';}
-function renderSync(){let b=SYNC.board; if(!b)return;
- let old=SYNC.prevAll,oldCounts=old&&old.counts||{};
- let _ch=b.pending_action?b.players.find(p=>p.user_id===b.pending_action.chooser_id):null;
- SYNC.spectating=b.is_player===false&&!((b.players[b.current_index]||{}).npc)&&!(_ch&&_ch.npc);
- let deckAnim=(SYNC.prevDeck>=0&&b.deck_count<SYNC.prevDeck)?'card-in':''; SYNC.prevDeck=b.deck_count;
- let seats='<div class="seats">'+b.players.map((p,i)=>seatHtml(p,i,b)).join('')+'</div>';
- let specBar=SYNC.spectating?'<div class="lobby-note">👁 Spectating — view only (join in Telegram to play)</div>':'';
- let revenge=b.mode==='revenge';
- document.querySelector('h1').textContent=revenge?'😈 Flip 7 Revenge':'🎴 Flip 7';
- if(b.phase==='lobby'){
-  document.getElementById('syncBoard').innerHTML='<div class="table">'+specBar+'<div class="lobby-note"><b>'+(revenge?'😈 Revenge lobby':'🎴 Lobby')+'</b> — '+b.players.length+' player(s) seated<br><span class="small">Anyone can tap Start (or send <b>/flip7_start</b> in Telegram).'+(revenge?' With a Vengeance: stayed players are not safe!':'')+'</span></div>'+seats+'</div>';
- } else {
-  document.getElementById('syncBoard').innerHTML='<div class="table">'+specBar+'<div class="deckpile"><div class="fcard'+(revenge?' revenge':'')+'" title="deck" style="background-position:'+(revenge?'-88px':'-44px')+' -138px"></div><div><b>Deck</b> ×<span data-fx-count="f:deck">'+b.deck_count+'</span><br><span class="small">Round '+b.round+' · Dealer '+escapeHtml(b.dealer)+'</span></div></div>'+seats+'</div>';
+  +'<div class="small breakdown"><span>Hand <b data-fx-count="f:'+i+':hand">+'+hand+'</b> → '
+  +(scored?'Final':'Total')+' <b data-fx-count="f:'+i+':handtotal">'+(scored?p.total:p.total+hand)+'</b></span>'
+  +(!scored&&p.last_round!=null?'<span>Last round +'+p.last_round+'</span>':'')
+  +'</div></div>';}
+function renderSync(){
+ let b=SYNC.board;if(!b)return;
+ let lobby=b.phase==='lobby',revenge=b.mode==='revenge',cur=b.players[b.current_index];
+ let seated=b.is_player!==false&&b.players.some(p=>p.user_id===SYNC.user_id);
+ let myTurn=seated&&!SYNC.replaying&&b.phase==='playing'&&!b.pending_action&&cur&&cur.user_id===SYNC.user_id;
+ let board=document.getElementById('syncBoard');
+ document.querySelector('h1').textContent=revenge?'Flip 7 Revenge':'Flip 7';
+ if(window.showFlip7Turn)window.showFlip7Turn(SYNC.replaying?null:b);
+ if(lobby){
+  board.innerHTML=f7Lobby(b,seated);
+ }else{
+  let seats=b.players.map((p,i)=>seatHtml(p,i,b)).join('');
+  let winner=b.players.find(p=>p.user_id===b.winner_id);
+  let spec=seated?'':'<div class="lobby-note">Spectating · View only</div>';
+  let deckAnim=SYNC.prevAll&&b.deck_count<SYNC.prevAll.counts['f:deck']?'card-in':'';
+  board.innerHTML=spec+(winner?'<div class="lobby-note"><b>'+escapeHtml(winner.name)+' wins!</b></div>':'')
+   +'<div class="deckpile"><span>'+cardImg('n','back',deckAnim,b.mode)
+   +'<span data-fx-count="f:deck">'+b.deck_count+'</span> left</span>'
+   +'<b>Round '+b.round+'</b><span>Goal '+WIN+'</span></div>'
+   +'<div class="seats">'+seats+'</div>';
  }
- document.querySelectorAll('#syncBoard .fcard.clickable').forEach(el=>{
-  el.addEventListener('click',()=>move('action',el.dataset.choice));});
- document.querySelectorAll('#syncBoard .seat.targetable').forEach(el=>{
-  el.addEventListener('click',()=>move('action',+el.dataset.target));});
- let me=b.players.find(p=>p.user_id===SYNC.user_id); let cur=b.players[b.current_index]; let myTurn=!SYNC.replaying&&b.phase==='playing'&&!b.pending_action&&cur&&(cur.user_id===SYNC.user_id||cur.npc);
- document.getElementById('syncHit').classList.toggle('hidden',!myTurn);
- let zeroForced=cur&&(cur.specials||[]).includes('zero');
- document.getElementById('syncStay').classList.toggle('hidden',!myTurn||zeroForced);
- document.getElementById('syncHit').textContent=zeroForced?'🎴 Hit (The Zero forces it)':'🎴 Hit';
- document.getElementById('syncStart').classList.toggle('hidden',!(b.phase==='lobby'&&me));
- let revBtn=document.getElementById('syncRevenge');
- if(revBtn){revBtn.classList.toggle('hidden',!(b.phase==='lobby'&&me));
-  revBtn.textContent=revenge?'😈 Revenge: ON (tap for classic)':'😈 Revenge: off (tap for With a Vengeance)';}
- document.getElementById('syncHowTo').classList.toggle('hidden', b.phase !== 'lobby');
- document.getElementById('syncJoin').classList.toggle('hidden',!(b.phase==='lobby'&&!me));
- document.getElementById('syncRematch').classList.toggle('hidden',!(b.phase==='game_end'));
- let t=document.getElementById('syncTurn'),ab=document.getElementById('syncActions'); ab.innerHTML='';
- if(b.flip3){let tgt=b.players[b.flip3.target_index];
-  t.textContent='🎲 '+tgt.name+' is flipping '+(b.flip3.count===4?'four':'three')+' ('+b.flip3.remaining+' left)';}
- else if(b.pending_action){let iAmChooser=!SYNC.replaying&&(b.pending_action.chooser_id===SYNC.user_id||(_ch&&_ch.npc));
-  let act=b.pending_action.action;
-  if(b.pending_action.step==='card'){
-   let verb=act==='Steal'?'tap a card on the board to steal it':act==='Discard'?'tap a card on the board to discard it':b.pending_action.first?'tap a card from another player to swap with the selected one':'tap a card on the board to swap';
-   t.textContent=iAmChooser? '❓ '+act+': '+verb : '⏳ Waiting for '+act+' card choice';
-  }else{
-   t.textContent=iAmChooser? '❓ '+act+': tap a player on the board' : '⏳ Waiting for action choice ('+act+')';
-  }}
- else if(b.phase==='playing') t.textContent=myTurn? '👉 Your turn - Hit or Stay?' : '👉 '+b.players[b.current_index].name+"'s turn";
- else if(b.phase==='lobby') t.textContent='🪑 Lobby - tap Start';
- if(SYNC.replaying) t.textContent='🤖 NPC is playing… tap to skip';
- else if(b.phase==='round_end') t.textContent='Round scored!';
-  else if(b.phase==='game_end') t.textContent='🏆 Game over!';
-  if(old)FX.bump(document.getElementById('syncBoard'),'data-fx-count',oldCounts,f7Counts(b));
-  SYNC.prevAll={counts:f7Counts(b)};
+ let hit=document.getElementById('syncHit'),stay=document.getElementById('syncStay');
+ let zero=cur&&(cur.specials||[]).includes('zero');
+ let canStay=myTurn&&!zero&&(cur.numbers.length||cur.modifiers.length||cur.second_chance);
+ hit.classList.toggle('hidden',!myTurn);
+ stay.classList.toggle('hidden',!canStay);
+ if(myTurn){
+  hit.textContent=canStay?'Hit':zero?'Hit · The Zero forces it':'Hit · No cards yet';
+  stay.textContent='Stay · +'+handScore(cur);
+ }
+ let start=document.getElementById('syncStart'),rev=document.getElementById('syncRevenge');
+ start.classList.toggle('hidden',!(lobby&&seated));
+ start.disabled=b.players.length<2;
+ start.textContent=start.disabled?'Waiting for another player':'Start game';
+ rev.classList.toggle('hidden',!(lobby&&seated));
+ rev.setAttribute('aria-checked',String(revenge));
+ document.getElementById('syncHowTo').classList.toggle('hidden',!lobby);
+ document.getElementById('syncJoin').classList.toggle('hidden',!lobby||seated);
+ document.getElementById('syncRematch').classList.toggle('hidden',b.phase!=='game_end');
+ let t=document.getElementById('syncTurn'),pa=b.pending_action;
+ let hint='';
+ if(SYNC.replaying)hint='NPC is playing… Tap to skip.';
+ else if(pa&&pa.chooser_id===SYNC.user_id&&pa.first)hint='Tap another player’s card to swap.';
+ else if(pa&&pa.chooser_id===SYNC.user_id&&!window.showFlip7Turn)hint=pa.action+' — tap a '+(pa.step==='card'?'card':'player');
+ else if(pa&&!seated)hint='Waiting for '+pa.action+' choice';
+ else if(b.phase==='playing'&&!seated&&cur)hint=cur.name+'’s turn';
+ else if(b.phase==='round_end')hint='Round scored!';
+ if(t.textContent!==hint)t.textContent=hint;
+ let counts=f7Counts(b);
+ if(SYNC.prevAll)FX.bump(board,'data-fx-count',SYNC.prevAll.counts,counts);
+ SYNC.prevAll={counts};
 }
-async function move(action,target){ if(!SYNC.chat_id||SYNC.replaying)return;
- let r;
- try{r=await api('/api/move',{method:'POST',headers:{'Content-Type':'application/json'},
-  body:JSON.stringify({chat_id:SYNC.chat_id,action:action,target_index:target,init_data:SYNC.init})});}
- catch(e){syncLog('⛔ move failed');return;}
- if(r.error) syncLog('⛔ '+r.error);
+const syncBoard=document.getElementById('syncBoard');
+syncBoard.addEventListener('click',e=>{
+ let card=e.target.closest('[data-choice]'),seat=e.target.closest('[data-target]');
+ if(card)move('action',card.dataset.choice);
+ else if(seat)move('action',+seat.dataset.target);
+});
+syncBoard.addEventListener('keydown',e=>{
+ if((e.key==='Enter'||e.key===' ')&&e.target.matches('[role="button"]')){
+  e.preventDefault();if(!e.repeat)e.target.click();
+ }
+});
+async function move(action,target){
+ if(!SYNC.chat_id||SYNC.replaying||SYNC.moving)return;
+ let panel=document.getElementById('synced'),r;
+ SYNC.moving=true;panel.setAttribute('aria-busy','true');
+ try{
+  r=await api('/api/move',{method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({chat_id:SYNC.chat_id,action:action,target_index:target,init_data:SYNC.init})});
+ }catch(e){
+  syncLog('Could not confirm the move. Checking the board…');
+ }finally{
+  SYNC.moving=false;panel.removeAttribute('aria-busy');
+ }
+ if(!r)return refreshBoard();
+ if(r.error)syncLog('Move not accepted: '+r.error);
  if(r.game&&r.npc_replay&&r.npc_replay.length>2){
   // Events log after the replay: they would spoil the very cards
   // the ticks are showing.
   f7Replay(r.npc_replay,r.game,r.events||[]);return;}
- if(r.events) r.events.forEach(e=>syncLog(e));
- if(r.game) SYNC.board=r.game; renderSync();}
+ if(r.events)r.events.forEach(e=>syncLog(e));
+ if(r.game)SYNC.board=r.game;
+ renderSync();
+}
 // NPC replay ticks: shared stepper (assets/shared/scripts/
 // npc-replay.js) ticks through the server's board snapshots of the
 // NPC turns; SYNC.replaying locks input and suppresses the poll.
@@ -441,6 +506,6 @@ document.getElementById('syncHowTo').addEventListener('click', () => {
   } catch (e) { window.open(F7_HOW_TO_PLAY_URL, '_blank'); }
 });
 document.getElementById('syncRematch').addEventListener('click',()=>move('rematch'));
-(function autoSync(){let tg=tgInit(); if(!tg.id)return;
+(function autoSync(){
  // Regicide/Odin/LSD/Spots modes are started by their own scripts (loaded after this file).
   if(document.getElementById('regicide').classList.contains('hidden')&&document.getElementById('odin').classList.contains('hidden')&&document.getElementById('leaves').classList.contains('hidden')&&document.getElementById('lsd').classList.contains('hidden')&&document.getElementById('spots').classList.contains('hidden')&&document.getElementById('yahtzee').classList.contains('hidden')&&document.getElementById('fliptoons').classList.contains('hidden')&&document.getElementById('tornado').classList.contains('hidden')&&document.getElementById('castlecombo').classList.contains('hidden')&&document.getElementById('artichokes').classList.contains('hidden')&&document.getElementById('azul').classList.contains('hidden')&&document.getElementById('toybattle').classList.contains('hidden')&&document.getElementById('tokaidoduo').classList.contains('hidden')&&document.getElementById('altay').classList.contains('hidden')&&document.getElementById('blackflag').classList.contains('hidden')&&document.getElementById('rumblenation').classList.contains('hidden')&&document.getElementById('fadenfroh').classList.contains('hidden')&&document.getElementById('popcorn').classList.contains('hidden')&&document.getElementById('fugu').classList.contains('hidden')&&document.getElementById('lodge').classList.contains('hidden')&&document.getElementById('cafebaras').classList.contains('hidden')&&document.getElementById('harvest').classList.contains('hidden')&&document.getElementById('rivervalleyglassworks').classList.contains('hidden')&&document.getElementById('knarr').classList.contains('hidden')&&document.getElementById('agentavenue').classList.contains('hidden')&&document.getElementById('solstis').classList.contains('hidden')&&document.getElementById('coffeerush').classList.contains('hidden')&&document.getElementById('pointsalad').classList.contains('hidden')&&document.getElementById('forestshuffle').classList.contains('hidden')&&document.getElementById('potionexplosion').classList.contains('hidden')&&document.getElementById('thecrew').classList.contains('hidden')&&document.getElementById('biomos').classList.contains('hidden')&&document.getElementById('carnuta').classList.contains('hidden')&&document.getElementById('wanderingtowers').classList.contains('hidden')&&document.getElementById('resarcana').classList.contains('hidden')&&document.getElementById('seasaltpaper').classList.contains('hidden')&&document.getElementById('reforest').classList.contains('hidden')&&document.getElementById('harmonies').classList.contains('hidden')&&document.getElementById('parks').classList.contains('hidden')&&document.getElementById('citadelsduel').classList.contains('hidden')&&document.getElementById('finca').classList.contains('hidden')&&document.getElementById('loveletter').classList.contains('hidden')&&document.getElementById('sevenwondersduel').classList.contains('hidden')&&document.getElementById('pixies').classList.contains('hidden')&&document.getElementById('shallowsea').classList.contains('hidden')&&document.getElementById('everbloom').classList.contains('hidden')&&document.getElementById('rummikub').classList.contains('hidden')) loadGames();})();

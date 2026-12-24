@@ -73,6 +73,15 @@ def test_table_controls(browser, tmp_path, monkeypatch, key, prefix, minimum, ma
         expect(start).to_be_enabled()
         assert page.evaluate("document.body.scrollWidth <= innerWidth")
 
+        # A ready NPC-only table has no seated human to press Start.
+        seats = game["players"]
+        game["players"] = [dict(p, user_id=-i, npc=True) for i, p in enumerate(seats, 1)]
+        page.evaluate(refresh)
+        expect(start).to_be_visible()
+        expect(start).to_be_enabled()
+        expect(start).to_have_text("Start NPC game")
+        game["players"] = seats
+
         # Start in the engine so we can always exercise the viewer's own turn.
         assert not engine.start_game(game, [])
         if key == "tokaidoduo":

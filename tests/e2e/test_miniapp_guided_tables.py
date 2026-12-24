@@ -53,7 +53,10 @@ def test_table(browser, monkeypatch, tmp_path, key, prefix):
         wire(page, errors, errors)
         param = f"{key}{T.CHAT_ID}"
         page.add_init_script(init_script(param))
-        page.goto(f"http://127.0.0.1:{server.server_port}/flip7.html?app={param}")
+        with page.expect_response("**/table-scene.svg") as scene:
+            page.goto(f"http://127.0.0.1:{server.server_port}/flip7.html?app={param}")
+        assert scene.value.ok
+        assert scene.value.url.endswith(f"/assets/{key}/images/table-scene.svg")
         start = page.locator(f"#{prefix}Start")
         start.wait_for()
         assert start.is_enabled() == (key == "harmonies")
@@ -69,6 +72,8 @@ def test_table(browser, monkeypatch, tmp_path, key, prefix):
         page.reload()
         start.wait_for()
         assert start.is_enabled()
+        accent = page.locator(f"#{key} .table-status").evaluate("el => getComputedStyle(el).color")
+        expect(start).to_have_css("background-color", accent)
         rng = random.Random(1)  # Love Letter starts with a Guard
         assert not engine.start_game(game, rng)
         # View the opening turn from the active seat, even for a random starter.
@@ -78,6 +83,7 @@ def test_table(browser, monkeypatch, tmp_path, key, prefix):
         hint = page.locator(f"#{prefix}Actions p")
         hint.wait_for()
         expect(hint).to_be_in_viewport(ratio=1)
+        expect(hint).to_have_css("border-left-color", accent)
         assert page.evaluate("document.body.scrollWidth <= innerWidth")
         assert "undefined" not in page.locator("body").inner_text()
         if key == "harmonies":

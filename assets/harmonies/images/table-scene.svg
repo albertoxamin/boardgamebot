@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 72">
+  <defs>
+    <linearGradient id="dawn" x2="0" y2="1">
+      <stop stop-color="#87cfc4"/><stop offset="1" stop-color="#fff0b5"/>
+    </linearGradient>
+    <g id="tree">
+      <ellipse rx="12" ry="21"/>
+      <path d="M0 26V-11M0 6l-7-8m7 1 6-8" stroke="#124940" fill="none"/>
+    </g>
+  </defs>
+  <path fill="url(#dawn)" d="M0 0h360v72H0z"/>
+  <circle cx="224" cy="32" r="23" fill="#fff6cb"/>
+  <path fill="#81b69c" d="M0 42Q43-4 113 27T223 39Q307 7 360 42V72H0Z"/>
+  <path fill="#4b9988" d="M0 48Q37 21 95 43Q161 23 202 47Q302 20 360 48V72H0Z"/>
+  <path fill="#9ddaca" d="M0 47H360V72H0Z"/>
+  <path stroke="#fff6cb" stroke-width="2" stroke-linecap="round" d="M199 49h47m-42 5h23m-42 5h27m1 5h14m-87-13h14m-42 6h16"/>
+  <g fill="#26766b">
+    <use href="#tree" x="32" y="30"/><use href="#tree" x="62" y="38"/>
+    <use href="#tree" x="296" y="39"/><use href="#tree" x="325" y="28"/>
+  </g>
+  <g fill="#e99b4d"><use href="#tree" x="48" y="40"/><use href="#tree" x="309" y="44"/></g>
+  <path fill="#175950" d="M0 41Q43 55 86 52T175 72H0ZM360 41Q310 57 290 55T232 72H360Z"/>
+  <path fill="#113f39" d="M0 57Q70 50 131 72H0ZM360 57Q315 52 272 72H360Z"/>
+  <g fill="#123f38">
+    <path d="M87 54l-7-16 14 7 8-12 4-8 3 5 9 1-10 3-3 11 15 1-12 4-7 6Z"/>
+    <path fill="none" stroke="#123f38" stroke-width="2" d="M97 53l2 8m3-8 5 9M156 19q5-3 9 3 2-6 8-6m7-7q3-1 6 3 2-4 5-4"/>
+  </g>
+</svg>

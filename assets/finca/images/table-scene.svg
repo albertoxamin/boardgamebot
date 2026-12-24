@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 72">
+  <defs>
+    <g id="orange">
+      <path stroke="#74391b" stroke-width="4" d="M0 22V4"/>
+      <circle r="15" fill="#456337"/>
+      <path fill="none" stroke="#f7a42b" stroke-width="6" stroke-linecap="round" d="M-8 2h.1m6-10h.1M5 5h.1m2-10h.1"/>
+    </g>
+    <path id="sail" fill="#6b3926" d="M0 0V-27H6L2-8Z"/>
+  </defs>
+  <path fill="#85d7de" d="M0 0h360v72H0z"/>
+  <circle cx="93" cy="29" r="23" fill="#ffefac"/>
+  <path fill="#fff7d4" d="M19 21q4-8 13-6 11-15 22 0 13-2 17 6ZM255 15q10-7 17-4 8-10 17 0 7-3 11 4Z"/>
+  <path fill="#298899" d="M0 33h360v39H0z"/>
+  <path fill="#abc05d" d="M0 31Q48 27 105 45T236 43Q306 21 360 31V72H0Z"/>
+  <path fill="#ffcb5c" d="M0 50Q156 25 262 58L360 42V72H0Z"/>
+  <path fill="#e88839" d="M65 72l94-29-62 29zm58 0 44-29-21 29zm43 0 9-29 18 29z"/>
+  <path fill="#fff6d2" d="M191 49l3-25h23l3 25zm30 2V37h26v14Z"/>
+  <path fill="#bd5131" d="M190 25l15-12 16 12zm28 13 8-8h16l9 8Z"/>
+  <path fill="#72351f" d="M201 49v-7a4 4 0 018 0v7zm25-8h4v5h-4zm11 0h4v5h-4z"/>
+  <g transform="translate(205 28) rotate(38)">
+    <use href="#sail"/><use href="#sail" transform="rotate(90)"/>
+    <use href="#sail" transform="rotate(180)"/><use href="#sail" transform="rotate(270)"/>
+    <circle r="3" fill="#b9502e"/>
+  </g>
+  <path fill="#7b942e" d="M0 49Q42 50 94 72H0ZM360 49Q280 34 179 72H360Z"/>
+  <use href="#orange" x="46" y="39"/><use href="#orange" x="19" y="49"/>
+  <use href="#orange" x="298" y="42"/><use href="#orange" x="327" y="32"/>
+</svg>

@@ -55,12 +55,13 @@ function pxFace(b, cid, cls, act) {
   const giantCls = m.giant
     ? (m.giant.direction === 'col' ? ' px-giant-col' : ' px-giant-row')
     : '';
-  return `<div class="px-card ${cls || ''}${giantCls}` +
+  const tag = act ? 'button' : 'div';
+  return `<${tag} class="px-card ${cls || ''}${giantCls}` +
     (act ? ' px-clickable" data-px-act="' + escapeHtml(act) : '') +
     `" data-px-cid="${cid}" ` +
     `style="background-image:url(${PX_SHEETS[m.sheet] || PX_SHEETS.back});` +
     `background-size:${size * 100}% 100%;background-position:${x}% 0"` +
-    ` title="${escapeHtml(m.label || 'Pixie')}"></div>`;
+    ` title="${escapeHtml(m.label || 'Pixie')}"></${tag}>`;
 }
 function pxBack(cls, act, badge, cid) {
   return `<div class="px-card px-back ${cls || ''}` +
@@ -112,11 +113,11 @@ function pxDisplay(b) {
     const num = pxMeta(b, PX_.sel).number;
     const old = ((me.grid || [])[num - 1] || {}).up;
     html += '<div class="px-keep"><span>Keep face up:</span>' +
-      pxFace(b, PX_.sel, 'px-sz-display px-target',
-             keeps.find(t => t.index === 'new').id) +
+      '<span>New' + pxFace(b, PX_.sel, 'px-sz-display px-target',
+             keeps.find(t => t.index === 'new').id) + '</span>' +
       (old !== null && old !== undefined
-        ? pxFace(b, old, 'px-sz-display px-target',
-                 keeps.find(t => t.index === 'old').id) : '') +
+        ? '<span>Yours' + pxFace(b, old, 'px-sz-display px-target',
+                 keeps.find(t => t.index === 'old').id) + '</span>' : '') +
       '</div>';
   }
   return html;
@@ -142,9 +143,10 @@ function pxSlot(b, p, i, targets, mine) {
   } else {
     inner = `<div class="px-card px-sz-grid px-empty">${i + 1}</div>`;
   }
-  return `<div class="px-slot${t ? ' px-clickable px-target' : ''}"` +
+  const tag = t ? 'button' : 'div';
+  return `<${tag} class="px-slot${t ? ' px-clickable px-target' : ''}"` +
     (t ? ` data-px-act="${escapeHtml(t.id)}"` : '') +
-    ` title="Space ${i + 1}">${inner}</div>`;
+    ` title="Space ${i + 1}">${inner}</${tag}>`;
 }
 
 function pxGiantSpace(b, p, direction, i, targets, mine) {
@@ -159,10 +161,11 @@ function pxGiantSpace(b, p, direction, i, targets, mine) {
   else
     inner = `<div class="px-card px-sz-grid px-empty px-giant-empty">` +
       (direction === 'col' ? '⬇️' : '➡️') + '</div>';
-  return `<div class="px-slot${t ? ' px-clickable px-target' : ''}"` +
+  const tag = t ? 'button' : 'div';
+  return `<${tag} class="px-slot${t ? ' px-clickable px-target' : ''}"` +
     (t ? ` data-px-act="${escapeHtml(t.id)}"` : '') +
     ` title="Giant ${direction === 'col' ? 'column' : 'row'} ${i + 1}">` +
-    inner + '</div>';
+    inner + `</${tag}>`;
 }
 
 function pxPlayer(b, p, i) {
@@ -296,14 +299,11 @@ function pxRender() {
   const order = (b.players || []).map((p, i) => i)
     .sort((x, y) => (x === b.me ? -1 : y === b.me ? 1 : x - y));
   document.getElementById('pxPlayers').innerHTML =
-    order.map(i => pxPlayer(b, b.players[i], i)).join('');
+    b.phase === 'lobby' ? '' : order.map(i => pxPlayer(b, b.players[i], i)).join('');
   let html = '';
   if (b.phase === 'lobby') {
-    html = '<p>Join and start when ready (' +
-      (b.players || []).length + '/' + (b.max_players || 5) +
-      ' players, 2-' + (b.max_players || 5) + ')' +
-      (b.flower_power ? ' · 🌸 Flower Power' : '') +
-      (b.little_giants ? ' · 🧌 Piccoli Giganti' : '') + '.</p>';
+    document.getElementById('pxTurn').innerHTML = seatLobby('px', b, 2);
+    html = '<p>Each expansion allows a sixth player.</p>';
   } else if (b.phase === 'game_end') {
     html = '';
   } else if (PX_.replaying) {
@@ -313,7 +313,7 @@ function pxRender() {
     html = '<p class="lobby-note">👁 Spectating — view only ' +
       '(join in Telegram to play)</p>';
   } else if (!pxCanAct(b)) {
-    html = '<p>Waiting for the active player.</p>';
+    html = '<p>Waiting for ' + escapeHtml(cur) + '.</p>';
   } else {
     html = '<p class="px-hint">' + escapeHtml(pxHint(b)) + '</p>';
   }
@@ -330,11 +330,11 @@ function pxRender() {
   if (lobby && b.is_player) {
     show('pxFlower'); show('pxGiants');
     const f = document.getElementById('pxFlower');
-    if (f) f.textContent = (b.flower_power ? '✅' : '⬜') +
-      ' 🌸 Flower Power expansion';
+    f.setAttribute('aria-pressed', String(!!b.flower_power));
+    f.textContent = '🌸 Flower Power: ' + (b.flower_power ? 'On' : 'Off');
     const gg = document.getElementById('pxGiants');
-    if (gg) gg.textContent = (b.little_giants ? '✅' : '⬜') +
-      ' 🧌 Piccoli Giganti (Little Giants) expansion';
+    gg.setAttribute('aria-pressed', String(!!b.little_giants));
+    gg.textContent = '🧌 Little Giants: ' + (b.little_giants ? 'On' : 'Off');
   } else { hide('pxFlower'); hide('pxGiants'); }
   if (b.phase === 'game_end' && !PX_.replaying) show('pxRematch');
   else hide('pxRematch');

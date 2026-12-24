@@ -1836,6 +1836,148 @@ body:not(.tv-spectator) #aaMain .aa-street{order:1}
 .aa-hint{font-size:12px;color:#cbd5e1;width:100%}
 @media (max-width:600px){.aa-player{min-width:100%}.aa-card{width:64px}.aa-card.aa-mini{width:46px}}
 
+/* Seat tables: keep the palette on each panel, including its pinned controls. */
+:is(#popcorn,#fugu,#harvest,#rivervalleyglassworks,#knarr,#agentavenue){
+ color:#fff;border:1px solid var(--trim);border-radius:var(--corner);
+ box-shadow:inset 0 1px 0 #ffffff30,0 5px 14px #02061766}
+:is(#popcorn,#fugu,#harvest,#rivervalleyglassworks,#knarr,#agentavenue) :is(.seat-summary,.log:not(:empty)){
+ background:var(--felt);color:#f9fafb;border:1px solid var(--trim);border-radius:var(--corner);padding:12px}
+:is(#popcorn,#fugu,#harvest,#rivervalleyglassworks,#knarr,#agentavenue) :is(.seat-summary strong,.seat-roster span){
+ color:var(--accent)}
+:is(#popcorn,#fugu,#harvest,#rivervalleyglassworks,#knarr,#agentavenue) .seat-roster span{
+ background:#ffffff14;max-width:100%;box-sizing:border-box}
+:is(#popcorn,#fugu,#harvest,#rivervalleyglassworks,#knarr,#agentavenue)>button.primary{
+ background:var(--felt);color:#fff;border-color:var(--trim);border-radius:var(--corner)}
+:is(#popcorn,#fugu,#harvest,#rivervalleyglassworks,#knarr,#agentavenue)>button.primary:is([id$=Start],[id$=Join],[id$=Rematch]),
+#popcorn :is(#pcActions,.pc-destinations) button,#fugu #fgActions button,
+#rivervalleyglassworks #rvActions button,#knarr #knActions button,#agentavenue #aaActions button{
+ background:var(--accent);color:var(--felt);border:1px solid #ffffff66;border-radius:var(--corner);
+ font-weight:800;box-shadow:inset 0 -3px 0 #0002,0 2px 3px #0003}
+:is(#popcorn,#fugu,#harvest,#rivervalleyglassworks,#knarr,#agentavenue)>button.primary:disabled,
+#fugu #fgActions button:disabled{background:var(--felt);color:#ced5dc;border-color:#ffffff50;box-shadow:none;opacity:1}
+#popcorn #pcActions:not(:empty),#fugu #fgActions:not(:empty),#harvest #hvActions:has(button):not(:has(.hv-setuprow,.hv-sunchoice)),
+#rivervalleyglassworks #rvActions:not(:empty),#knarr #knActions:not(:empty),#agentavenue #aaActions:not(:empty){
+ box-sizing:border-box;background:var(--felt);border:1px solid var(--trim);border-radius:var(--corner);margin:0}
+
+/* Popcorn — velvet curtains, marquee lights and ticket stubs. */
+#popcorn{
+ --felt:#400f23;--trim:#dd855c;--accent:#ffda78;--corner:10px;
+ background:repeating-linear-gradient(90deg,#32041777,transparent 12px,#32041777 24px),
+ radial-gradient(ellipse at top,#98213a,#340b20 490px)}
+#popcorn #pcTurn{
+ color:#431625;text-align:center;margin:0;padding:12px 7px;
+ background:radial-gradient(circle,#fffbd3 2px,#ffb432 3px,transparent 4px) top/15px 10px repeat-x,
+ radial-gradient(circle,#fffbd3 2px,#ffb432 3px,transparent 4px) bottom/15px 10px repeat-x,
+ linear-gradient(#a51c32 10px,#fff1cf 10px calc(100% - 10px),#a51c32 0);
+ border:1px solid var(--accent);box-shadow:0 2px 8px #1f000b99}
+#popcorn .pclabel{color:var(--accent);letter-spacing:.06em;text-transform:uppercase;
+ display:flex;gap:8px;align-items:center;text-shadow:0 1px 2px #250410}
+#popcorn .pclabel::after{content:"";flex:1;border-top:3px double var(--trim)}
+#popcorn #pcMarket{justify-content:space-evenly}
+#popcorn #pcMarket .pc-offer{background:#561629;border-color:var(--accent);box-shadow:0 3px 0 #250410}
+#popcorn #pcMarket .pc-offer[aria-expanded=true]{background:#a31e34;border-color:white;box-shadow:0 0 0 2px #ffb53a}
+#popcorn #pcMarket .pc-offer:disabled{background:#2d1421;border-color:#986778}
+#popcorn #pcMarket small{color:#fff3d8;border-top:1px dashed var(--trim);padding-top:3px;margin-top:4px}
+#popcorn :is(.pcposter,.pctile,.pcplayer){border-color:var(--trim)}
+#popcorn :is(.pctheater,.pc-destinations){background:var(--felt);border:1px dashed var(--trim)}
+#popcorn #pcActions .pc-hint{background:none;color:#fff3d8;text-align:center;padding:0}
+
+/* Fugu — sunlight through water and a field of bubbles. */
+#fugu{
+ --felt:#072950;--trim:#50c9db;--accent:#93f8ed;--corner:18px;
+ background:radial-gradient(circle at 12% 13%,transparent 5px,#b8ffff66 6px,transparent 7px) 0 0/95px 117px,
+ radial-gradient(circle at 85% 45%,#e1ffff77 2px,transparent 3px) 0 0/67px 83px,
+ linear-gradient(155deg,#008ea7cc,#14479166 42%,#1d1752aa),
+ url(/assets/fugu/images/front-parallax.webp?v=1) center/cover}
+#fugu #fgTurn{text-align:center;text-shadow:0 2px 3px #052f50}
+#fugu .fglabel{color:#fff;background:#072950ce;border-radius:20px;padding:6px;text-wrap:balance}
+#fugu .fgcentrecard{border-color:#e1ffff;box-shadow:0 4px 0 #04265388,0 7px 12px #04133566}
+#fugu .fgplayer{background:#061b46e8;border-color:#5478aa;border-radius:14px;padding:8px}
+#fugu .fgcurrent{border-color:var(--accent);background:#063951f2;box-shadow:inset 0 0 0 1px var(--accent)}
+#fugu .fgseat{margin:0 0 9px;color:#e5faff}
+#fugu .fgnumbadge{background:var(--felt);border-color:var(--accent)}
+#fugu .fghint{color:#d0ffff}
+#fugu #fgActions button[aria-pressed=true]{background:#ffe399}
+#fugu #fgActions button.fg-confirm{background:#ab3444;color:white}
+
+/* Harvest — picnic gingham, seed packets and painted farm signs. */
+#harvest{
+ --felt:#204633;--trim:#b2cc80;--accent:#ffdc84;--corner:12px;
+ background:linear-gradient(90deg,#fdffc321 50%,transparent 50%) 0 0/18px 18px,
+ linear-gradient(#fdffc321 50%,transparent 50%) 0 0/18px 18px,#41693c}
+#harvest #hvTurn{font:bold 18px/1.35 Georgia,serif;text-align:center;color:#fff6d2;text-shadow:0 2px 2px #1e391c}
+#harvest .hv-prompt{background:#773421;color:#fff3ce;border-color:#e6af6f;text-align:center;
+ outline:1px dashed #efbe8e;outline-offset:-4px;padding:10px}
+#harvest :is(.hv-choice,.hv-charability,.hv-player,.hv-marketrow,.hv-workshop){
+ box-sizing:border-box;background:#fff7dc;color:#442c1a;border:1px solid #ce944d;
+ border-radius:10px;box-shadow:0 3px 0 #704023}
+#harvest .hv-choice{line-height:1.35;gap:5px}
+#harvest .hv-choice b{font:bold 16px/1.15 Georgia,serif;color:#30532c}
+#harvest .hv-choice .hv-tap{margin-top:auto;background:var(--felt);color:#fff7dc;border-radius:16px;padding:4px 8px}
+#harvest .hv-charblank{border:4px double #eed79a;box-sizing:border-box;border-radius:8px;
+ background:repeating-linear-gradient(45deg,#285939 0 6px,#346644 6px 12px)}
+#harvest .hv-charability{font-size:12px}
+#harvest .hv-player.hv-active{box-shadow:0 0 0 3px var(--accent)}
+#harvest :is(.hv-marketrow,.hv-workshop,.hv-player) .small{color:#6c4222}
+
+/* River Valley Glassworks — faceted glass and enamel workshop trays. */
+#rivervalleyglassworks{
+ --felt:#063d46;--trim:#73ddd9;--accent:#acf5df;--corner:14px;
+ padding:8px;background:linear-gradient(120deg,#ffffff14 25%,transparent 25% 75%,#ffffff14 75%) 0 0/60px 90px,
+ linear-gradient(60deg,#021d351a 25%,transparent 25% 75%,#021d351a 75%) 0 0/60px 90px,
+ linear-gradient(#137888,#164569 600px)}
+#rivervalleyglassworks:not(.hidden){display:flex;flex-direction:column;gap:8px}
+#rivervalleyglassworks #rvTurn{text-align:center;color:#eaffff;text-shadow:0 1px 2px #073444}
+#rivervalleyglassworks .rv-water{filter:drop-shadow(0 3px 3px #002339aa)}
+#rivervalleyglassworks .rv-player{color:#083a40;border-radius:14px;border-color:var(--trim);
+ background:linear-gradient(150deg,#f6ffff,#c6efed 52%,#a6deda)}
+#rivervalleyglassworks .rv-active{border-color:#ffda70;box-shadow:0 0 0 2px #ffda70}
+#rivervalleyglassworks .rv-handlabel{font:bold 16px/1.3 Georgia,serif;margin:2px 0 5px}
+#rivervalleyglassworks .rv-hand{background:var(--felt);border-radius:18px;padding:4px;
+ box-shadow:inset 0 2px 4px #001f25aa;gap:8px}
+#rivervalleyglassworks .rv-hint{color:#cdfff9}
+#rivervalleyglassworks .rv-line{font-weight:600;line-height:1.4}
+#rivervalleyglassworks #rvActions button[data-act=draw]{background:#ffdda2}
+
+/* Knarr — brass inlay on a dark fjord, parchment destination charts. */
+#knarr{
+ --felt:#122837;--trim:#bf9960;--accent:#f6d18c;--corner:5px;
+ background:linear-gradient(#061c2ec9,#0b2c39ef),url(/assets/knarr/images/knarr-bg.jpg) center top/cover}
+#knarr .kn-section{display:flex;align-items:center;gap:8px;color:var(--accent);
+ font:bold 15px/1.35 Georgia,serif;text-transform:uppercase;letter-spacing:.06em;margin:10px 0 7px}
+#knarr .kn-section::after{content:"";flex:1;height:6px;border-block:1px solid var(--trim);
+ background:linear-gradient(45deg,transparent 40%,#bf996099 40% 60%,transparent 60%) 0 0/10px 6px}
+#knarr #knMain .kn-hand,#knarr .kn-player{background:#091c2adc;border:1px solid var(--trim);border-radius:4px}
+#knarr #knMain .kn-hand{padding:12px 4px}
+#knarr .kn-destwrap{background:linear-gradient(145deg,#fff1d1,#e6c693);padding:5px;
+ border-radius:4px;box-shadow:inset 0 0 0 2px #a77a48;box-sizing:border-box}
+#knarr .kn-dest{box-sizing:border-box;border-radius:2px}
+#knarr .kn-destlabel{color:#603311;font-size:12px;font-weight:800;margin:5px 0}
+#knarr .kn-destwrap .kn-carddesc{color:#342413;font-size:12px}
+#knarr .kn-pill{background:#183b48;border-color:#568487}
+#knarr .kn-player.kn-current{box-shadow:inset 0 0 0 2px var(--accent)}
+
+/* Agent Avenue — manila dossiers, typewritten labels and red stamps. */
+#agentavenue{
+ --felt:#172c2c;--trim:#caab73;--accent:#ffd882;--corner:4px;
+ background:repeating-linear-gradient(0deg,#ffffff06 0 1px,transparent 1px 4px),
+ radial-gradient(ellipse at top,#375851,#122821 580px)}
+#agentavenue .aa-offerlabel,#agentavenue .aa-section{
+ font:bold 13px/1.4 ui-monospace,monospace;text-transform:uppercase;letter-spacing:.04em}
+#agentavenue .aa-offerlabel{color:var(--accent);margin-bottom:4px}
+#agentavenue .aa-deck{box-shadow:2px 2px #e7d5ab,3px 3px var(--felt),5px 5px #bca47b,6px 7px 4px #0007}
+#agentavenue .aa-player{background:repeating-linear-gradient(#76654412 0 1px,transparent 1px 21px),#f3e6c7;
+ border:1px solid var(--trim);border-radius:3px;color:#242d28;padding:9px;box-shadow:0 3px 0 #a9905e}
+#agentavenue .aa-current{background-color:#fff4d8;box-shadow:0 3px 0 #b7382d,inset 4px 0 #b7382d}
+#agentavenue .aa-phead{border-bottom:1px dashed #896f49;padding-bottom:6px}
+#agentavenue .aa-pill{background:var(--felt);color:#fff4d8;border:0;border-radius:3px}
+#agentavenue .aa-section{color:#962f24;margin:7px 0 10px}
+#agentavenue .aa-hand .aa-agent{font:600 12px/1.3 Arial,sans-serif}
+#agentavenue .aa-agent small{color:#135652}
+#agentavenue .aa-hand .aa-clickable:not(.aa-selected){outline-color:#14726a}
+#agentavenue .aa-hint{color:#f4ead1}
+#agentavenue #aaActions button.aa-mode-on{background:#ab3327;color:#fff}
+
 .soboard{background:linear-gradient(rgba(10,40,60,.88),rgba(10,40,60,.88)),url(/assets/solstis/images/solstis-texture.webp) center/cover;border:1px solid #475569;border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px}
 .soturn{font-size:18px;font-weight:700}
 .soturn:empty{display:none}

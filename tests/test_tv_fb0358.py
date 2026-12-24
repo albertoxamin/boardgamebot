@@ -583,7 +583,7 @@ class WaitingTests(TvTestCase):
         html = open(os.path.join(ROOT, "assets/tv/tv.html")).read()
         self.assertIn('id="waitbar"', html)
         self.assertIn("body.my-turn #waitbar", html)
-        self.assertIn("tv.js?v=15", html)
+        self.assertIn("tv.js?v=17", html)
         js = open(os.path.join(
             ROOT, "assets/tv/scripts/tv.js")).read()
         for needle in ("tvRenderWaiting", "navigator.vibrate",
@@ -645,7 +645,7 @@ class WaitingTests(TvTestCase):
         # silent.
         html = open(os.path.join(ROOT, "assets/tv/tv.html")).read()
         self.assertIn('id="soundbtn"', html)
-        self.assertIn("tv.js?v=15", html)
+        self.assertIn("tv.js?v=17", html)
         js = open(os.path.join(
             ROOT, "assets/tv/scripts/tv.js")).read()
         for needle in ("TV_SOUND_FILES", "tvSoundDiff",
@@ -708,8 +708,8 @@ class WaitingTests(TvTestCase):
                 "box-shadow:0 0 0 4px #a3e635",
                 ".pile .fcard.stayed-card{transform:rotate(90deg)}",
                 "#hitbtn{color:#fff",
-                "body.tv-generic{background:",
-                "#312e81 42%,#0f172a 100%)"):
+                '[data-game="games"]',
+                '[data-game="yahtzee"]'):
             self.assertIn(needle, html)
         # Same palette as the Mini App theme it mirrors.
         app = open(os.path.join(
@@ -751,7 +751,7 @@ class WaitingTests(TvTestCase):
         # ☀️/🌙 indicator in header and picker.
         html = open(os.path.join(ROOT, "assets/tv/tv.html")).read()
         for needle in ('id="wakebtn"', 'id="wakebtn-landing"',
-                       'class="wakebtn hidden"', "tv.js?v=15"):
+                       'class="wakebtn hidden"', "tv.js?v=17"):
             self.assertIn(needle, html)
         js = open(os.path.join(
             ROOT, "assets/tv/scripts/tv.js")).read()

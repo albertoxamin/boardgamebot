@@ -317,6 +317,43 @@ class AuditLeakTests(TvAllGamesTestCase):
 
 
 class LobbySemanticsTests(TvAllGamesTestCase):
+    def test_change_game_rebuilds_seats_for_each_engine(self):
+        state = {}
+        code, _ = bot.tv_create(state, "regicide")
+        room = state["tv"][code]
+        player, _ = bot.tv_join(state, code, "Ada")
+        self.assertIsNone(bot.add_npc("regicide", room["g"]))
+        for key in bot.TV_ENABLED_KEYS:
+            with self.subTest(key=key):
+                err = bot.tv_host_action(state, {
+                    "room": code, "host_token": room["host_token"],
+                    "action": "change", "game": key})
+                self.assertIsNone(err)
+                board = bot.tv_board(state, code, player["token"])
+                self.assertEqual(board["game_key"], key)
+                self.assertEqual(board["me"], 0)
+                self.assertEqual(board["lobby_ids"], [player["player_id"], -1])
+                self.assertTrue(bot._is_npc(bot._tv_game(room)["players"][1]))
+                self.assertEqual(bot._tv_game(room)["created_by"], player["player_id"])
+
+    def test_change_capacity_and_last_player_removal(self):
+        state = {}
+        code, _ = bot.tv_create(state)
+        room = state["tv"][code]
+        host = {"room": code, "host_token": room["host_token"]}
+        seats = [bot.tv_join(state, code, name)[0] for name in ("A", "B", "C")]
+        for game in ("unknown", "toybattle"):
+            self.assertIsNotNone(bot.tv_host_action(state, dict(
+                host, action="change", game=game)))
+        self.assertEqual(bot.tv_board(state, code)["game_key"], "games")
+        for seat in seats:
+            remove = dict(host, action="remove", player_id=seat["player_id"])
+            self.assertIsNone(bot.tv_host_action(state, remove))
+            self.assertIsNotNone(bot.tv_host_action(state, remove))
+            self.assertNotIn(seat["token"], room["tokens"])
+        self.assertFalse(bot.tv_board(state, code)["players"])
+        self.assertEqual(room["flip7"]["created_by"], 0)
+
     def test_npc_fill_and_start_spots_blackflag(self):
         for key, npcs in (("spots", 1), ("blackflag", 3)):
             if key not in bot.TV_ENABLED_KEYS:
@@ -363,6 +400,11 @@ class LobbySemanticsTests(TvAllGamesTestCase):
 
 
 class FrontendWiringTests(unittest.TestCase):
+    def test_every_enabled_game_has_a_tv_theme(self):
+        html = open(os.path.join(ROOT, "assets/tv/tv.html")).read()
+        for key in bot.TV_ENABLED_KEYS:
+            self.assertIn(f'[data-game="{key}"]{{', html)
+
     def test_tv_page_picker_and_frame(self):
         html = open(os.path.join(ROOT, "assets/tv/tv.html")).read()
         js = open(os.path.join(ROOT, "assets/tv/scripts/tv.js")).read()
@@ -378,7 +420,7 @@ class FrontendWiringTests(unittest.TestCase):
         # maximise; a TV does not scroll, whole board on screen.
         html = open(os.path.join(ROOT, "assets/tv/tv.html")).read()
         js = open(os.path.join(ROOT, "assets/tv/scripts/tv.js")).read()
-        self.assertIn("tv.js?v=15", html)
+        self.assertIn("tv.js?v=17", html)
         # Fixed one-screen TV layout, side panel gone once started
         # (returns in lobby: class is phase-driven in tv.js).
         self.assertIn("body.tv-screen{height:100dvh;overflow:hidden",
@@ -412,8 +454,7 @@ class FrontendWiringTests(unittest.TestCase):
         # hides the inner h1 in both TV views (scoped to the TV
         # body classes, so the Telegram Mini App is unchanged),
         # Harvest/RVG turn-line name <b> too; the frame loses its
-        # radius and the page background matches the Mini App
-        # slate under body.tv-generic.  Unique h1 suffixes (Knarr
+        # radius and the page uses the game's theme. Unique h1 suffixes (Knarr
         # final round, Pixies round x/y, Coffee Rush closed) move
         # to the TV header turn line.
         shared = open(os.path.join(
@@ -430,10 +471,7 @@ class FrontendWiringTests(unittest.TestCase):
         self.assertIn("#gameframe{width:100%", html)
         self.assertIn("border:0;border-radius:0;background:#0f172a",
                       html)
-        self.assertIn("body.tv-generic{background:", html)
-        # Deep poster variant (modern skeuomorphism shell,
-        # Albert 2026-12-24) still lands on the Mini App slate.
-        self.assertIn("#312e81 42%,#0f172a 100%)", html)
+        self.assertIn("body{background:var(--table,", html)
         self.assertIn("body.tv-started.tv-generic #layout{padding:0}",
                       html)
         js = open(os.path.join(ROOT, "assets/tv/scripts/tv.js")).read()
@@ -482,6 +520,33 @@ class HttpGenericTests(TvAllGamesTestCase):
                 return r.status, json.loads(r.read() or b"{}")
         except urllib.error.HTTPError as e:
             return e.code, json.loads(e.read() or b"{}")
+
+    def test_host_only_changes_removal_and_cancellation(self):
+        _, created = self.req("/api/tv/create", {"game": "games"})
+        code = created["room"]
+        host = {"room": code, "host_token": created["host_token"]}
+        first, second = [self.req("/api/tv/join", {"room": code, "name": name})[1]
+                         for name in ("Ada", "Bea")]
+        for public in (created["board"], created["join_path"], first,
+                       self.req(f"/api/tv/game?room={code}")[1]):
+            self.assertNotIn(host["host_token"], json.dumps(public))
+        path = "/api/tv/host"
+        for token in (None, first["token"], "bad"):
+            self.assertEqual(self.req(path, dict(host, action="cancel", host_token=token))[0], 400)
+        self.assertEqual(self.req(path, dict(host, action="remove",
+                                             player_id=first["player_id"]))[0], 200)
+        self.assertEqual(self.state["tv"][code]["flip7"]["created_by"], second["player_id"])
+        self.assertEqual(self.req(path, dict(host, action="change", game="regicide"))[0], 200)
+        self.assertEqual(self.req("/api/tv/join", {"room": code, "name": "Cal"})[0], 200)
+        move = {"room": code, "action": "start", "token": second["token"]}
+        self.assertEqual(self.req("/api/tv/move", dict(move, token=first["token"]))[0], 400)
+        self.assertEqual(self.req("/api/tv/move", dict(move, tv_game_key="games"))[0], 400)
+        self.assertEqual(self.req("/api/tv/move", move)[0], 200)
+        self.assertEqual(self.req(path, dict(host, action="change", game="spots"))[0], 400)
+        self.assertEqual(self.req(path, dict(host, action="remove",
+                                             player_id=second["player_id"]))[0], 400)
+        self.assertEqual(self.req(path, dict(host, action="cancel"))[0], 200)
+        self.assertEqual(self.req(f"/api/tv/game?room={code}")[0], 404)
 
     def test_picker_create_join_start_private_hand(self):
         status, payload = self.req("/api/tv/games")

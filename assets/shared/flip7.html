@@ -1302,6 +1302,8 @@ h1.azmyturn{color:#4ade80}
 #lodge .ldroomgrid{width:100%}
 #lodge .ldplayer{min-width:0}
 #lodge .ldactions button{max-width:100%;margin:0;flex:1 1 120px;padding:8px;font-size:14px}
+#lodge .ldrefresh{display:flex;align-items:center;gap:4px;width:100%;font-size:13px}
+#lodge .ldrefresh button{flex:1 0 44px;padding:4px}
 #lodge .ldguest.ldtap{display:inline-flex;align-items:center;min-height:44px}
 #lodge .ldturn{font-size:15px;line-height:1.45}
 @media (max-width:389px){
@@ -3224,7 +3226,7 @@ function seatLobby(prefix, board, minimum) {
   const seats = board.players.map((p, i) => {
     const mine = board.is_player && (board.me === i ||
       (viewer != null && viewer === p.user_id));
-    return '<span>' + escapeHtml(p.name) + (p.npc ? ' 🤖' : '') +
+    return '<span>' + escapeHtml(p.name) + (p.npc && !p.name.includes('🤖') ? ' 🤖' : '') +
       (mine ? ' (you)' : '') + '</span>';
   });
   return '<div class="seat-lobby"><strong>Lobby <span>' + count + '/' + max +

@@ -72,6 +72,7 @@ def test_lobby(open_game, key, prefix, solo):
         expect(start).to_be_disabled()
         page.locator(f"#{prefix}Npc").tap()
         expect(start).to_be_enabled()
+        assert lobby.inner_text().count("🤖") == 1
     if key == "pixies":
         page.locator("#pxFlower").tap()
         expect(lobby).to_contain_text("2/6")
@@ -166,6 +167,9 @@ def test_rummikub_initial_meld(open_game):
 def test_lodge_find_targets(open_game):
     page = open_game("lodge")
     page.locator("#ldStart").tap()
+    refresh = page.locator("#ldActions .ldrefresh button")
+    expect(refresh).to_have_count(4)
+    assert len({button.bounding_box()["y"] for button in refresh.all()}) == 1
     page.locator("#ldDisplay [data-ldtile]").first.tap()
     page.get_by_text("Show spots", exact=False).tap()
     expect(page.locator(".ldghost").first).to_be_in_viewport()

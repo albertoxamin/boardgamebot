@@ -501,7 +501,20 @@ function ldRender(){
    LDG.sel=null;LDG.why=null;LDG.whyGuest=null;ldRender();
   }));
  }else{
-  groups.other.forEach(o=>actions.appendChild(ldButton(o.label,()=>ldMove('move',{code:o.code}))));
+  const refresh=groups.other.filter(o=>o.action==='refresh_rooms');
+  if(refresh.length){
+   const row=document.createElement('div');
+   row.className='ldrefresh';
+   row.textContent='Refresh rooms ('+g.players[g.actor].refresh_tokens+' left)';
+   refresh.forEach(o=>{
+    const button=ldButton('F'+o.params.floor,()=>ldMove('move',{code:o.code}));
+    button.setAttribute('aria-label',o.label);
+    row.appendChild(button);
+   });
+   actions.appendChild(row);
+  }
+  groups.other.filter(o=>o.action!=='refresh_rooms').forEach(o=>
+   actions.appendChild(ldButton(o.label,()=>ldMove('move',{code:o.code}))));
  }
  ldFinish(g,animate,flightSrc);
 }

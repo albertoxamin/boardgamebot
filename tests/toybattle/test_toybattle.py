@@ -278,7 +278,7 @@ class EngineTests(unittest.TestCase):
         self.assertIn(".tbmedal{position:absolute;width:28px;height:28px;", html)
         self.assertIn(".tbmedal.tbunclaimed{box-shadow:0 0 0 2px #f8fafc", html)
         self.assertNotIn(".tbmedal.tbunclaimed{opacity", html)
-        self.assertIn("toybattle.js?v=10", html)
+        self.assertIn("toybattle.js?v=11", html)
 
 
     def test_miniapp_turn_banner_npc_log_rack_lock(self):
@@ -313,7 +313,8 @@ class EngineTests(unittest.TestCase):
         # FB-0179: the NPC plays by itself now — 🎁 Draw is only on the
         # viewer's own turn, and the banner says the NPC is playing alone.
         self.assertIn("sta giocando da solo", js)
-        self.assertIn("if (myTurn) draw.classList.remove('hidden');", js)
+        self.assertIn("else if (myTurn && g.can_act)", js)
+        self.assertIn("draw.disabled = count <= 0", js)
         self.assertNotIn("the NPC has no AI", js)
 
     def test_miniapp_base_numbers_and_pending_tap_to_place(self):

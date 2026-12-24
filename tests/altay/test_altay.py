@@ -273,7 +273,7 @@ class AltayEngineTests(unittest.TestCase):
         self.assertIn("★ VP", js)
         with open(os.path.join(ROOT, "assets", "shared", "flip7.html"), encoding="utf-8") as f:
             html = f.read()
-        self.assertIn("altay.js?v=15", html)
+        self.assertIn("altay.js?v=16", html)
 
     def test_market_limits_and_costs(self):
         game, events = self.new_game()
@@ -425,7 +425,7 @@ class AltayEngineTests(unittest.TestCase):
         with open(os.path.join(ROOT, "assets", "altay", "scripts", "altay.js"),
                   encoding="utf-8") as f:
             js = f.read()
-        self.assertIn("g.players.length + '/' + (g.max_players || 2)", js)
+        self.assertIn("min: 2, max: g.max_players || 4", js)
 
     def test_play_event_names_card_effect_and_board_json_exposes_played(self):
         # FB-0013: the effect of a played card must be visible — in the
@@ -676,7 +676,7 @@ class AltayEngineTests(unittest.TestCase):
         base = ROOT
         with open(os.path.join(ROOT, "assets", "shared", "flip7.html"), encoding="utf-8") as f:
             html = f.read()
-        self.assertIn("altay:['/assets/altay/scripts/altay.js?v=15']", html)
+        self.assertIn("altay:['/assets/altay/scripts/altay.js?v=16']", html)
         self.assertIn("url(/assets/altay/images/altay-markers.webp?v=", html)
         with open(os.path.join(ROOT, "assets", "altay", "scripts", "altay.js"), encoding="utf-8") as f:
             js = f.read()

@@ -356,6 +356,8 @@ function tbRender() {
   const howto = document.getElementById('tbHowTo');
   const rematch = document.getElementById('tbRematch');
   const draw = document.getElementById('tbDraw');
+  // Keep the wired button when clearing the previous turn's action bar.
+  actions.before(draw);
   [join, start, howto, rematch, draw].forEach(el => el.classList.add('hidden'));
   actions.innerHTML = '';
   document.getElementById('tbLog').textContent = (g.log || []).join('\n');
@@ -375,13 +377,13 @@ function tbRender() {
   const turnSuffix = g.phase === 'play'
     ? (TBG.replaying ? ' · <b>🤖 ' + escapeHtml(npcTurn ? actorName : 'NPC') +
          ' is playing… tap to skip</b>' :
-       myTurn ? ' · <b>your move</b>' : npcTurn ? ' · <b>NPC\'s turn</b>' :
+       myTurn ? '' : npcTurn ? ' · <b>NPC\'s turn</b>' :
        ' · <b>' + escapeHtml(actorName) + '\'s turn</b>')
     : '';
-  turn.innerHTML = g.phase === 'lobby' ? '🎯 Toy Battle lobby — ' + g.players.length + '/2 · ' + names :
+  turn.innerHTML =
                    g.phase === 'game_end' && TBG.replaying ? '🤖 NPC is playing… tap to skip · ' + names :
                    g.phase === 'game_end' ? '🏆 ' + (g.winner === null ? 'Draw' :
-                     escapeHtml((g.players[g.winner] || {}).name || 'Winner')) + ' wins! · ' + names :
+                     escapeHtml((g.players[g.winner] || {}).name || 'Winner') + ' wins!') + ' · ' + names :
                    '🎯 Turn ' + g.turn + ' · ' + names + turnSuffix;
   // Prominent turn banner + recent moves (FB-0095, FB-0096 b): the log at
   // the bottom is easy to miss, so the last moves and whose turn it is
@@ -427,9 +429,10 @@ function tbRender() {
     recent.classList.add('hidden');
   }
   if (g.phase === 'lobby') {
-    board.innerHTML = '<div class="tblobby">Join, then anyone taps Start.</div>';
-    if (!g.is_player) join.classList.remove('hidden');
-    start.classList.remove('hidden');
+    board.innerHTML = '';
+    renderTableLobby(g, TBG.user_id, {turn, join, start, min: 2, max: 2,
+      title: 'Toy Battle lobby', art: 'tblobby',
+      intro: 'Take the enemy HQ or collect seven medals.'});
     howto.classList.remove('hidden');
     tbFinish(g, animate, flightSrc);
     return;
@@ -496,7 +499,7 @@ function tbRender() {
       hint.textContent = '⏳ ' + (actorName || '🤖 NPC') +
         ' to choose… 🤖 NPC is playing… tap to skip';
       actions.appendChild(hint);
-    } else if (g.pending) {
+    } else if (g.pending && myTurn) {
       // FB-0180: no wall of "Place X → N" buttons — the choice is made by
       // tapping on the board (troop, then glowing base for captain; the
       // target troop's base for jumbo/recall). Only Skip stays a button.
@@ -523,11 +526,28 @@ function tbRender() {
       skip.textContent = 'Skip';
       skip.addEventListener('click', () => tbMove('choose', {value: 'skip'}));
       actions.appendChild(skip);
-    } else if (g.can_act) {
-      // FB-0179: the NPC plays by itself now, so 🎁 Draw is only for the
-      // viewer's own turn — on the NPC's turn there is nothing to tap.
-      if (myTurn) draw.classList.remove('hidden');
-      if (myTurn && TBG.selected !== null && (g.legal[String(TBG.selected)] || []).length) {
+    } else if (myTurn && g.can_act) {
+      const count = Math.min(2, actorP.reserve, g.rack_limit - actorP.rack_count);
+      if (TBG.selected === null) {
+        const rack = board.querySelector('[data-tb-rackrow="' + g.actor + '"]');
+        if (rack.querySelector('[data-index]')) {
+          const pick = document.createElement('button');
+          pick.type = 'button';
+          pick.className = 'primary';
+          pick.textContent = 'Choose a troop';
+          pick.addEventListener('click', () => rack.scrollIntoView({block: 'center'}));
+          actions.appendChild(pick);
+        }
+        draw.disabled = count <= 0;
+        draw.textContent = count > 0 ? 'Draw ' + count + (count === 1 ? ' troop' : ' troops') :
+          actorP.reserve ? 'Rack full' : 'Reserve empty';
+        draw.classList.remove('hidden');
+        actions.appendChild(draw);
+      } else if ((g.legal[String(TBG.selected)] || []).length) {
+        const hint = document.createElement('div');
+        hint.className = 'move-hint';
+        hint.textContent = g.troop_names[actorP.rack[TBG.selected]] + ' · Tap a glowing base or choose below.';
+        actions.appendChild(hint);
         const back = document.createElement('button');
         back.type = 'button';
         back.className = 'tbopt';

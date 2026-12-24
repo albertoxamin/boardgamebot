@@ -964,7 +964,8 @@ def legal_actions(g, viewer_id=None, allow_npc=True):
         result["pending"] = dict(pending)
         result["defend"] = [i for i, card in enumerate(g["players"][who]["hand"])
                             if _valid_defense(g, who, card)]
-        result["pass"] = bool(result["defend"] or not g["players"][who]["hand"])
+        # Passing is also the only move when a nonempty hand has no defense.
+        result["pass"] = True
         return result
     player = g["players"][who]
     result["ships"] = list(range(len(g["ship_row"]))) + ["deck"] if not player["ship"] else []

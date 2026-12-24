@@ -529,10 +529,10 @@ function tdRender() {
   const names = g.players.map(p => escapeHtml(p.name) + (p.npc ? ' 🤖' : '') +
     ' <b>' + (p.faith + p.commerce + p.culture) + ' pts</b>').join(' vs ');
   if (g.phase === 'lobby') {
-    turn.innerHTML = '🗾 Tokaido Duo lobby — ' + g.players.length + '/2 · ' + names;
-    board.innerHTML = '<div class="tdlobby">Join, then anyone taps Start.<br>Each player controls a Pilgrim, a Merchant and an Artist.</div>';
-    if (!g.is_player) join.classList.remove('hidden');
-    start.classList.remove('hidden');
+    board.innerHTML = '';
+    renderTableLobby(g, TDG.user_id, {turn, join, start, min: 2, max: 2,
+      title: 'Tokaido Duo lobby', art: 'tdlobby',
+      intro: 'Guide your Pilgrim, Merchant and Artist around Shikoku.'});
     howto.classList.remove('hidden');
     TDG.prevBoard = g;
     TDG.anim = false;
@@ -549,9 +549,9 @@ function tdRender() {
     ? '🤖 ' + escapeHtml(actorP ? actorP.name : 'NPC') + ' is playing… tap to skip · ' + names
     : g.phase === 'game_end'
     ? '🏆 ' + (g.winner === null ? 'Shared victory!' :
-        escapeHtml((g.players[g.winner] || {}).name || 'Winner')) + ' wins! · ' + names
+        escapeHtml((g.players[g.winner] || {}).name || 'Winner') + ' wins!') + ' · ' + names
     : '🗾 Round ' + g.round + ' · 🎲 ' + dice + ' · ' + names +
-      (canAct ? ' · <b>your move</b>' : '');
+      (canAct ? '' : ' · ' + escapeHtml(actorP.name) + ' to act') + (!g.is_player ? ' · Spectating' : '');
   if (TDG.newVer) turn.innerHTML += ' · 🔄 <b>New version — reopen the Mini App</b>';
   if (g.phase === 'game_end' && !TDG.replaying) rematch.classList.remove('hidden');
   let html = '<div class="tdboard">';
@@ -696,13 +696,15 @@ function tdRender() {
     hint.textContent = '⏳ ' + ((g.players[g.pending.by] || {}).name || '🤖 NPC') +
       ' to choose… 🤖 NPC is playing… tap to skip';
     actions.appendChild(hint);
-  } else if (g.pending) {
-    if (canAct && board.querySelector('[data-tap]')) {
-      const hint = document.createElement('div');
-      hint.className = 'small';
-      hint.textContent = '👆 Tap a glowing spot on the board — or use a button below.';
-      actions.appendChild(hint);
-    }
+  } else if (g.pending && canAct) {
+    const prompts = {hotspring: 'Choose a Hot Spring benefit', wave_take: 'Choose a Wave tile',
+      keep_wares: 'Choose a Ware to return', sell: 'Choose what to sell', artist_action: 'Choose an Artist action'};
+    const hint = document.createElement('div');
+    hint.className = 'move-hint';
+    hint.textContent = board.querySelector('[data-tap]')
+      ? 'Tap a glowing destination on the map or choose below.'
+      : prompts[g.pending.kind] || 'Choose your next move';
+    actions.appendChild(hint);
     (g.options || []).forEach(o => {
       const b = document.createElement('button');
       b.type = 'button';
@@ -722,6 +724,7 @@ function tdRender() {
       actions.appendChild(c);
     }
   } else if (canAct) {
+    actions.innerHTML = '<div class="move-hint">Pick a die to move that character.</div>';
     (g.legal.dice || []).forEach(ch => {
       const b = document.createElement('button');
       b.type = 'button';

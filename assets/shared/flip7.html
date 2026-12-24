@@ -3268,6 +3268,170 @@ body.my-turn:has(.guided-board[aria-busy="true"]:not(.hidden))::after{display:no
 :is(#shActions,#evbActions) button{min-height:44px;font-size:14px;max-width:100%}
 #pixies button.px-card,#pixies button.px-slot{margin:0;border:0;padding:0;background-color:transparent;color:inherit}
 #pixies .px-keep span{text-align:center;display:grid;gap:3px}
+
+/* Illustrated seat tables. Keep the palette on each panel: the pinned
+   controls inherit it without changing the shared header or overlays. */
+#pixies{
+ --scene:url(/assets/pixies/images/table.svg);--paper:#fff2ce;--ink:#43331c;
+ --key:#435f38;--edge:#233e28;--accent:#ffd56d;--dock:#243d2c;
+ background:radial-gradient(circle,#ffe59d38 1px,transparent 2px) 0 0/23px 27px,
+ linear-gradient(#4a5d2c99,#233d2bea),url(/assets/pixies/images/pixies-background.webp) center/cover;
+ color:#fff6dc}
+#shallowsea{
+ --scene:url(/assets/shallowsea/images/table.svg);--paper:#d4f9f5;--ink:#074461;
+ --key:#075978;--edge:#033552;--accent:#ffbf85;--dock:#064364;
+ background:linear-gradient(#02687e55,#003952c9 520px),url(/assets/shallowsea/images/shallowsea-background.webp) center top/auto 550px no-repeat,#053550;
+ color:#edffff}
+#everbloom{
+ --scene:url(/assets/everbloom/images/table.svg);--paper:#ffedf1;--ink:#5e234a;
+ --key:#774174;--edge:#411f43;--accent:#ffcca1;--dock:#38213e;
+ background:radial-gradient(ellipse at top right,#bb628977,transparent 440px),
+ radial-gradient(circle,#ffc38d30 1px,transparent 1.5px) 0 0/20px 20px,#301f3d;
+ color:#fff1f6}
+#rummikub{
+ --scene:url(/assets/rummikub/images/table.svg);--paper:#233e67;--ink:#fff3d9;
+ --key:#325884;--edge:#142846;--accent:#ffcc66;--dock:#11223a;
+ background:repeating-linear-gradient(45deg,#ffffff04 0 1px,transparent 1px 4px),
+ radial-gradient(ellipse at top,#284d75,#11213e);
+ color:#fff6da;font-variant-numeric:tabular-nums}
+#lodge{
+ --scene:url(/assets/lodge/images/table.svg);--paper:#e4f6ff;--ink:#143951;
+ --key:#205774;--edge:#11364d;--accent:#ffbc81;--dock:#123e57;
+ background:linear-gradient(#eefbff77,#eefbffcf),url(/assets/lodge/images/lodge-bg.webp) center top/380px;
+ color:#143951;border-color:#92bed1}
+#cafebaras{
+ --scene:url(/assets/cafebaras/images/table.svg);--paper:#fff1d8;--ink:#582c24;
+ --key:#91462d;--edge:#622918;--accent:#abebcf;--dock:#552f2c;
+ background:repeating-linear-gradient(90deg,#b65036 0 18px,#ffe3af 18px 36px) top/100% 10px no-repeat,
+ repeating-linear-gradient(#ad51320c 0 10px,transparent 10px 20px),
+ repeating-linear-gradient(90deg,#ad51320c 0 10px,transparent 10px 20px),#f5d6ac;
+ color:#582c24;border-color:#e2a568;padding-top:18px}
+:is(#pixies,#shallowsea,#everbloom,#rummikub,#lodge,#cafebaras){
+ box-shadow:inset 0 0 0 1px #ffffff40,0 5px 12px #0003;border-radius:15px}
+:is(#pixies,#shallowsea,#everbloom,#rummikub,#lodge,#cafebaras) .seat-lobby,
+#pixies:not(:has(.seat-lobby)) #pxActions p,
+#shallowsea:not(:has(.seat-lobby)) #shActions:not(:has(button)) p,
+#everbloom .evb-phaseline,#rummikub #rkTurn:not(:empty):not(:has(div)),
+#lodge #ldTurn:not(:has(.seat-lobby)),#cafebaras #cbTurn:not(:has(.seat-lobby)){
+ color:var(--ink);background:var(--paper) var(--scene) right bottom/96px auto no-repeat;
+ box-sizing:border-box;min-height:60px;padding:10px 98px 10px 12px;margin:0 0 8px;
+ align-content:center;border-radius:10px;font-size:15px;font-weight:700;line-height:1.35;
+ box-shadow:0 2px 4px #0002;opacity:1}
+:is(#pixies,#shallowsea,#everbloom,#rummikub,#lodge,#cafebaras) .seat-lobby{
+ padding-right:min(32%,144px);background-size:min(31%,140px) auto;line-height:1.5}
+:is(#pixies,#shallowsea,#everbloom,#rummikub,#lodge,#cafebaras) .seat-lobby small{color:inherit}
+:is(#pixies,#shallowsea,#everbloom,#rummikub,#lodge,#cafebaras) .seat-names span{
+ background:var(--key);color:white;font-size:13px}
+:is(#pixies,#shallowsea,#everbloom,#rummikub,#lodge,#cafebaras) button.primary,
+#rummikub .rk-controls button{
+ background:var(--key);border:1px solid #ffffff40;color:white;
+ box-shadow:inset 0 1px #ffffff21,0 2px 0 var(--edge);font-weight:700}
+:is(#pixies,#shallowsea,#everbloom,#rummikub,#lodge,#cafebaras) button.primary:is([id$="Start"],[id$="Join"],[id$="Rematch"]),
+#cafebaras :is([data-serve],#cbActions button:first-child),#rummikub .rk-controls :is(#rkDone,#rkDraw),
+#pixies button[aria-pressed="true"],#shallowsea .sh-chip{
+ color:var(--edge);background:var(--accent);border-color:#ffffff99;box-shadow:0 3px 0 var(--edge)}
+:is(#pixies,#shallowsea,#everbloom,#rummikub,#lodge,#cafebaras) button.primary[id$="Start"]:disabled,
+#rummikub .rk-controls #rkDone:disabled{
+ background:var(--dock);color:#c9d4dc;border:1px dashed #ffffff6b;box-shadow:none;opacity:1}
+:is(#shallowsea,#everbloom,#rummikub,#lodge,#cafebaras) [id$="Actions"]:has(button){
+ background:var(--dock);color:white;margin:0;box-shadow:0 -3px 14px #0004}
+:is(#pixies,#shallowsea,#everbloom,#rummikub,#lodge,#cafebaras) .log:not(:empty){
+ font-size:13px;line-height:1.5;padding:8px;margin:8px 0 0;border-radius:8px;background:#0002;opacity:1}
+:is(#pixies,#shallowsea,#everbloom,#rummikub) :is(.px-player,.sh-player,.evb-player,.rk-player){
+ padding:8px;margin:10px 1px;border-radius:12px;box-shadow:0 3px 5px #0002}
+:is(#pixies,#shallowsea,#everbloom,#rummikub) :is(.px-pill,.sh-pill,.evb-pill,.rk-pill){
+ padding:3px 7px;font-weight:600}
+:is(#pixies,#shallowsea,#everbloom,#rummikub) :is(.px-current,.sh-current,.evb-current,.rk-current){
+ outline:2px solid var(--accent)}
+
+/* Woodland field journal */
+#pixies :is(.seat-lobby strong,.px-phead b,.px-empty){font:700 18px Georgia,serif}
+#pixies .px-display{background:#25341fba;padding:10px 5px;gap:7px;box-shadow:inset 0 2px 5px #0005}
+#pixies .px-player{background:#f7e8bd;color:#42371f}
+#pixies .px-player.px-current{background:#fff4d5;outline-offset:1px}
+#pixies .px-pill{background:#e2d6a7}
+#pixies .px-grid{margin:10px auto 4px}
+#pixies .px-empty{
+ color:#705135;font-size:23px;border:1px dashed #a68e5c;box-sizing:border-box;
+ background:radial-gradient(ellipse at bottom,#ead196,#f7e8c0);box-shadow:inset 0 0 0 3px #ffffff50}
+#pixies .px-slot.px-target{outline-color:#884114}
+#pixies .px-selected{outline-color:#ffc56b}
+#pixies .px-validated{background:#346243}
+
+/* Sunlit tide pools */
+#shallowsea .sh-pools{
+ border-radius:22px;background:linear-gradient(#075178b8,#023c5eba);
+ box-shadow:inset 0 2px 6px #00365299,0 1px #bbffff99;padding:8px 5px}
+#shallowsea .sh-refresh{background:#ccf6f3;color:#04425a;font-weight:700;border-radius:14px}
+#shallowsea .sh-chip{font-weight:700}
+#shallowsea .sh-rules{margin:7px 0;background:#013953a8;border-radius:12px}
+#shallowsea summary{font-weight:700;padding-left:12px}
+#shallowsea .sh-player{background:#063f61cc;box-shadow:inset 0 0 0 1px #87e9ff70}
+#shallowsea .sh-pill{background:#baf3ed;color:#063d53}
+#shallowsea .sh-ocean{margin-top:8px}
+
+/* Everbloom's rose garden */
+#everbloom .evb-phaseline,#everbloom .seat-lobby strong{font:700 20px Georgia,serif}
+#everbloom :is(.evb-wild,.evb-habitat,.evb-bloomrow){box-shadow:0 0 0 1px #ffd0a9,0 3px 9px #1f0e33}
+#everbloom .evb-player{background:linear-gradient(125deg,#693b5e,#422647)}
+#everbloom .evb-pill{color:#ffeaeb;background:#321431bd}
+#everbloom .evb-biome-head{background:#2e102ecf}
+#everbloom .evb-chip-btn{border-radius:22px;background:#f8cee3;color:#482043;border-color:#fff3df;font-weight:700;padding:7px}
+#everbloom .evb-tray{gap:7px;padding:4px 0}
+
+/* Brass-edged felt and a walnut rack */
+#rummikub #rkTurn:not(:empty):not(:has(div)){box-shadow:inset 0 0 0 1px #e7bf72}
+#rummikub .rk-table{background:#0b203e;box-shadow:inset 0 2px 6px #0008;border:1px solid #b38a4b}
+#rummikub .rk-ghost{color:#ffe3a1;border-color:#e4b261}
+#rummikub .rk-ghost:disabled{opacity:.8}
+#rummikub .rk-player{background:#294668}
+#rummikub .rk-pill{background:#122c48;color:#ffe7b2}
+#rummikub .rk-rack{
+ gap:6px 4px;padding:10px 5px 6px;margin-top:8px;
+ background:repeating-linear-gradient(3deg,#45170326 0 1px,transparent 1px 4px),linear-gradient(#633220,#ac6240);
+ box-shadow:inset 0 2px 5px #341603,0 3px #68321f,0 5px #271c17;border-bottom:4px solid #db9264}
+#rummikub .rk-tile:not(.rk-back){
+ font:800 19px/1 Arial,sans-serif;padding-bottom:4px;box-sizing:border-box;
+ background:radial-gradient(ellipse 5px 2px at 50% 77%,#e2c494 90%,transparent),linear-gradient(#fffef8,#ffedca);
+ box-shadow:inset 0 -4px #c5a776,0 2px 3px #170f0caa}
+#rummikub .rk-racktile{width:clamp(31px,9.5vw,42px);height:50px}
+#rummikub .rk-back{background:linear-gradient(130deg,#4d85ad,#153456);box-shadow:inset 0 0 0 2px #e8c789,0 2px 3px #0006}
+#rummikub .rk-fan{padding:4px 0 10px 10px}
+
+/* Alpine trail signs */
+#lodge .ldlabel,#lodge .ldliftinfo,#lodge .ldtiledesc{color:var(--ink)}
+#lodge .ldlabel{font-weight:900;letter-spacing:.4px}
+#lodge .lddisplay>.ldlabel{
+ background:#1b4c66;color:white;padding:5px 9px;border-radius:5px;
+ text-transform:uppercase;letter-spacing:1px;border-left:5px solid #d8503e}
+#lodge .ldroomgrid .ldlabel{align-self:center;background:#b83930;color:white;text-align:center;border-radius:4px;padding:5px 0}
+#lodge :is(.ldtile,.ldliftboard,.ldelevatorcell){border-color:#35627b;box-shadow:0 2px 3px #18435e55}
+#lodge :is(.ldplayer,.ldguest){background:#f5fbff;border-color:#90b5c7;box-shadow:0 2px #17415b26}
+#lodge .ldguest{font-weight:700}
+#lodge .ldempty:not(.ldghost){background:#c7e1ed}
+#lodge .ldghost{outline:2px dashed #196046}
+#lodge .ldsel .ldtile,#lodge .ldguest.ldsel{outline-color:#196046}
+#lodge .ldhint{color:inherit}
+#lodge .ldrefresh button{background:#e1f6ff;color:#143951}
+
+/* Café Baras: gingham, caramel menus and mint service buttons */
+#cafebaras :is(.cbturn,.seat-lobby strong,.cbname){font-family:Georgia,serif}
+#cafebaras #cbTurn:not(:has(.seat-lobby)){font-size:17px}
+#cafebaras .cbplayer,#cafebaras .cbguest{background:#fff4d9;border-color:#c59063}
+#cafebaras .cbplayer.turn{border-color:#89472c;box-shadow:inset 0 0 0 1px #ae6941,0 3px #ba815a}
+#cafebaras .cbsec{color:#72351e;font-weight:800;margin:8px 0 5px}
+#cafebaras .cbcard{background:#fffbef;border-color:#c68c54;box-shadow:0 2px #d7aa7c}
+#cafebaras .cbmeta{padding:5px}
+#cafebaras .cbtxt{color:#5b3426}
+#cafebaras .cbbadge{background:#f9e3bc;border-color:#eacfa3}
+#cafebaras .cbdes .off{opacity:.5}
+#cafebaras .cbrow{gap:10px 7px}
+#cafebaras .cbcard.pick{outline:3px solid #167560}
+#cafebaras .cbcard.pick::after{background:#146854}
+#cafebaras .cbactions button{border-radius:8px}
+#cafebaras :is([data-serve],#cbActions button:first-child){color:#104d41;box-shadow:0 2px #317460}
+/* End illustrated seat tables */
+
 /* Pixies (FB-0338) - paste into flip7.html <style>.
    Root div pixies.pxboard with pxTurn, pxMain, pxPlayers,
    pxActions, pxLog and pxJoin/pxNpc/pxFlower/pxGiants/pxStart/

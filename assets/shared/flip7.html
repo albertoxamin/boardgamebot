@@ -2227,7 +2227,6 @@ body:not(.tv-spectator) #aaMain .aa-street{order:1}
 .table-panel .table-seat+.table-seat{margin-top:5px}
 .table-panel .table-seat span{font-size:12px;font-weight:700;padding:2px 9px;
  border-radius:16px;background:#ccfbf1;color:#134e4a}
-.ssboard .table-seat{background:#ffffffaa;border-color:#7dd3fc}
 .table-panel button.primary:disabled{background:#334155;color:#cbd5e1;opacity:1;box-shadow:none;border-color:#64748b}
 .table-panel [id$="Actions"]{display:flex;flex-wrap:wrap;gap:6px;box-sizing:border-box}
 .table-panel [id$="Actions"]>*:not(button){flex:1 0 100%;box-sizing:border-box}
@@ -2239,15 +2238,62 @@ body:not(.tv-spectator) #aaMain .aa-street{order:1}
  color:#f8fafc;background:#223149;border:1px solid #64748b}
 .table-panel [id$="Actions"] button:active:not(:disabled){background:#155e75}
 .table-panel .log{font-size:13px;line-height:1.45;max-height:9em}
+/* Illustrated tables: the landscape scrolls with the board, never the action tray. */
+.illustrated-table{
+ padding:var(--rim);border:1px solid var(--edge);border-radius:16px;
+ color:var(--ink);background:var(--table);font-variant-numeric:tabular-nums}
+.illustrated-table::before{
+ content:"";order:-3;flex:none;margin:calc(-1 * var(--rim)) calc(-1 * var(--rim)) 0;
+ aspect-ratio:360/64;max-height:96px;border-radius:15px 15px 0 0;
+ background:var(--tray) var(--scene) center/contain no-repeat;pointer-events:none}
+.illustrated-table :is(.bi-end,.ca-end,.wt-end,.ra-end,.ss-end,.rf-end){
+ text-align:center;padding:8px;border-radius:var(--corner);background:var(--accent);color:var(--contrast)}
+.illustrated-table :is(.table-seat,.bi-player,.ca-player,.wt-player,.ra-player,.ss-player,.rf-player){
+ background:var(--surface);border:1px solid var(--edge);border-radius:var(--corner)}
+.illustrated-table :is(.bi-current,.ca-current,.wt-current,.ra-current,.ss-current,.rf-current){
+ border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.illustrated-table :is(.bi-pill,.ca-pill,.wt-pill,.ra-pill,.ss-pill,.rf-pill,.ra-ess){
+ background:var(--tray);font-weight:700}
+.illustrated-table :is(.table-ready,[id$="Actions"] p,[id$="Turn"]){
+ color:var(--ink);background:var(--surface);border-inline-start:4px solid var(--accent);
+ border-radius:var(--corner)}
+.illustrated-table .table-ready{border-color:var(--accent)}
+.illustrated-table .table-ready span{color:var(--accent)}
+.illustrated-table .table-seat span{background:var(--accent);color:var(--contrast)}
+.illustrated-table>.log:not(:empty){border-color:var(--edge);color:var(--ink)}
+.illustrated-table button:is(.primary,.ra-toggle,.ss-toggle,.ra-chip),
+.illustrated-table .wt-choices button,
+.illustrated-table [id$="Actions"] button{
+ background:linear-gradient(#ffffff0e,transparent),var(--surface);color:var(--ink);
+ border:1px solid var(--edge);border-radius:var(--corner);box-shadow:0 2px 0 var(--tray)}
+.illustrated-table button.primary:is([id$="Start"],[id$="Rematch"],[id$="Join"]):enabled,
+.illustrated-table button[aria-pressed="true"]{
+ color:var(--contrast);background:var(--accent);border-color:var(--accent);
+ box-shadow:0 3px 0 var(--edge),0 5px 12px #0003}
+.illustrated-table button.primary:disabled{
+ background:var(--surface);color:var(--ink);border:1px dashed var(--edge);box-shadow:none}
+.illustrated-table [id$="Actions"] button:active:not(:disabled){
+ background:var(--accent);color:var(--contrast)}
+@media(max-width:760px){
+ :is(#biomos,#carnuta,#wanderingtowers,#resarcana,#seasaltpaper,#reforest)>[id$="Actions"]:has(button){
+  background:var(--tray);border-top:1px solid var(--edge)}
+}
 /* Biomos (FB-0313) - paste into flip7.html <style>. Root div
    biomos.biboard with biTurn, biMain, biPlayers, biActions, biLog
    and biJoin/biNpc/biStart/biRematch/biHowTo/biRulebook buttons.
    All classes bi-* only. */
 .biboard.hidden{display:none}
-.biboard{background:linear-gradient(180deg,#0b2239,#071627);border:1px solid #1d4e6b;border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px;color:#e8f4ff}
+#biomos{
+ --scene:url(/assets/biomos/images/biomos-scene.svg);--rim:10px;--corner:16px;
+ --ink:#e1fbff;--accent:#75f5e0;--contrast:#092c3c;--edge:#367492;
+ --surface:#123350;--tray:#081e36;
+ --table:radial-gradient(circle,#b2f8ff55 .7px,transparent 1px) 0 0/39px 43px,
+ radial-gradient(ellipse at top,#154569,#0c1732 65%)}
+#biomos .bi-poolrow{padding:6px 0;background:var(--tray);border-radius:32px}
+#biomos .bi-planet{box-shadow:0 0 0 1px var(--edge),0 0 14px #23dfe322}
+#biomos .bi-phead{letter-spacing:.02em}
 .biturn{font-size:18px;font-weight:700}
 .biturn:empty{display:none}
-.bi-end{background:#14532d;border:1px solid #4ade80;border-radius:10px;padding:10px 12px;text-align:center;color:#f0fdf4}
 .bi-end b{font-size:20px}
 .bi-end-line{font-size:13px;font-weight:700;margin-top:3px}
 .bimain,.biplayers,.biactions{width:100%}
@@ -2265,10 +2311,9 @@ body:not(.tv-spectator) #aaMain .aa-street{order:1}
 .bi-target{box-shadow:0 0 0 3px #f59e0b,1px 2px 5px #0007}
 .bi-claimable{box-shadow:0 0 0 3px #4ade80,1px 2px 5px #0007}
 .bi-picked{transform:scale(1.18);box-shadow:0 0 0 4px #38bdf8,0 8px 14px #0008}
-.bi-player{background:#ffffff14;border:1px solid #2b6a8f;border-radius:8px;padding:8px;font-size:12px;margin-bottom:8px}
-.bi-player.bi-current{border-color:#f59e0b;box-shadow:0 0 0 2px #f59e0b inset}
+.illustrated-table .bi-player{padding:8px;font-size:12px;margin-bottom:8px}
 .bi-phead{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px}
-.bi-pill{background:#0e3a56;border:1px solid #2b6a8f;border-radius:999px;padding:2px 8px;display:inline-flex;align-items:center;gap:3px;font-weight:700}
+.illustrated-table .bi-pill{border-radius:999px;padding:2px 8px;display:inline-flex;align-items:center;gap:3px}
 .bi-planet{position:relative;width:100%;max-width:460px;margin:0 auto;aspect-ratio:567/397;background-image:url(/assets/biomos/images/biomos-boards.webp);background-size:400% 100%;background-repeat:no-repeat;border-radius:10px;overflow:hidden}
 .bi-slotwrap{position:absolute;transform:translate(-50%,-50%)}
 .bi-slotwrap .bi-token,.bi-moonwrap .bi-token{width:34px;height:34px}
@@ -2290,8 +2335,15 @@ body:not(.tv-spectator) #aaMain .aa-street{order:1}
    Root div carnuta.caboard with caTurn, caMain, caPlayers,
    caActions, caLog and caJoin/caNpc/caStart/caRematch/
    caHowTo/caRulebook buttons.  All classes ca* only. */
-.caboard{background:linear-gradient(180deg,#20382a,#152619);border-radius:12px;padding:6px;color:#eef5e9}
-.ca-end{background:#2e5d33;border:1px solid #7fb069;border-radius:10px;padding:8px;text-align:center;margin-bottom:6px}
+#carnuta{
+ --scene:url(/assets/carnuta/images/carnuta-scene.svg);--rim:6px;--corner:12px 4px;
+ --ink:#fff2d9;--accent:#ffd084;--contrast:#462033;--edge:#ac6777;
+ --surface:#552c43;--tray:#30192f;
+ --table:linear-gradient(120deg,#622c3f,#30192f 46%,#452840)}
+#carnuta .ca-market{box-shadow:0 0 0 2px #cf9064,0 4px 10px #230b2266}
+#carnuta .ca-reserve{background:#30192fd9}
+#carnuta .ca-runes{padding:5px;background:var(--tray);border-radius:var(--corner)}
+#carnuta .ca-phead b{font:700 16px Georgia,serif;color:var(--accent)}
 .ca-end-line{font-size:14px}
 .ca-final{background:rgba(255,209,102,.18);border:1px solid #ffd166;border-radius:10px;padding:6px;text-align:center;margin-bottom:6px;font-size:13.5px}
 .ca-market{background:url(/assets/carnuta/images/carnuta-back.webp) center/cover;border-radius:10px;padding:6px}
@@ -2327,11 +2379,10 @@ body:not(.tv-spectator) #aaMain .aa-street{order:1}
 .ca-target{outline:2px solid #ffd166;outline-offset:1px}
 .ca-selected{outline:3px solid #7fb069;outline-offset:1px;transform:translateY(-4px)}
 .ca-dim{filter:grayscale(70%);opacity:.55}
-.ca-player{background:rgba(255,255,255,.06);border-radius:10px;padding:5px 6px;margin-top:6px}
-.ca-current{outline:2px solid #ffd166}
+.illustrated-table .ca-player{padding:5px 6px;margin-top:6px}
 .ca-phead{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:14px}
 .ca-boardart{width:52px;height:38px;background-repeat:no-repeat;border-radius:6px;flex:none}
-.ca-pill{background:rgba(0,0,0,.35);border-radius:9px;padding:1px 7px;font-size:12px;display:inline-flex;align-items:center;gap:2px}
+.illustrated-table .ca-pill{border-radius:9px;padding:1px 7px;font-size:12px;display:inline-flex;align-items:center;gap:2px}
 .ca-runes{display:flex;gap:3px;align-items:center;margin-top:4px}
 .ca-rune{display:inline-block;width:26px;height:36px;background-repeat:no-repeat;flex:none}
 .ca-slot{width:26px;height:36px;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;background:rgba(0,0,0,.25)}
@@ -2353,8 +2404,15 @@ body:not(.tv-spectator) #aaMain .aa-street{order:1}
    Root div wanderingtowers.wtboard with wtTurn, wtMain,
    wtPlayers, wtActions, wtLog and wtJoin/wtNpc/wtStart/
    wtRematch/wtHowTo/wtRulebook buttons.  All classes wt* only. */
-.wtboard{background:linear-gradient(180deg,#173a4d,#102a38);border-radius:12px;padding:6px;color:#eef7ee}
-.wt-end{background:#14532d;border:1px solid #4ade80;border-radius:10px;padding:8px;text-align:center;margin-bottom:6px}
+#wanderingtowers{
+ --scene:url(/assets/wanderingtowers/images/wanderingtowers-scene.svg);--rim:6px;--corner:12px;
+ --ink:#fff6e9;--accent:#ffda80;--contrast:#362252;--edge:#9783ca;
+ --surface:#4b3777;--tray:#271941;
+ --table:linear-gradient(160deg,#39275b,#624386 55%,#30224f)}
+#wanderingtowers .wt-board{box-shadow:0 0 0 2px #f5ca80,0 4px 0 2px #241940;margin-bottom:6px}
+#wanderingtowers .wt-move-label{background:var(--tray);color:var(--accent);border:1px solid}
+#wanderingtowers .wt-flasks{background:var(--tray);border-radius:20px;padding:2px 8px;width:fit-content}
+#wanderingtowers .wt-phead b{font:700 16px Georgia,serif}
 .wt-end-line{font-size:14px}
 .wt-board{position:relative;aspect-ratio:1;max-width:430px;margin:0 auto;background:url(/assets/wanderingtowers/images/wanderingtowers-board.webp) center/cover;border-radius:12px;overflow:hidden}
 .wt-centre{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:48%;z-index:6;display:flex;flex-direction:column;align-items:center;gap:4px}
@@ -2384,10 +2442,9 @@ body:not(.tv-spectator) #aaMain .aa-street{order:1}
 .wt-clickable:active{transform:scale(.96)}
 .wt-target{outline:3px solid #fbbf24;outline-offset:1px}
 .wt-selected{transform:translateY(-6px);outline:3px solid #4ade80;outline-offset:1px}
-.wt-player{background:rgba(255,255,255,.08);border-radius:10px;padding:5px 6px;margin-top:6px}
-.wt-current{outline:2px solid #fbbf24}
+.illustrated-table .wt-player{padding:5px 6px;margin-top:6px}
 .wt-phead{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:14px}
-.wt-pill{background:rgba(0,0,0,.35);border-radius:9px;padding:1px 7px;font-size:12px}
+.illustrated-table .wt-pill{border-radius:9px;padding:1px 7px;font-size:12px}
 .wt-flasks{display:flex;gap:2px;margin-top:3px}
 .wt-flask{width:22px;height:29px;background-repeat:no-repeat;flex:none}
 .wt-hand{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin:10px 0 20px}
@@ -2402,10 +2459,16 @@ body:not(.tv-spectator) #aaMain .aa-street{order:1}
 @media (max-width:600px){.wt-spell{width:44px}.wt-card{width:82px}.wt-card-sm{width:48px}}
 /* Res Arcana (FB-0314) */
 .raboard.hidden{display:none}
-.raboard{background:linear-gradient(rgba(43,32,64,.92),rgba(43,32,64,.92)),url(/assets/resarcana/images/resarcana-parchment.webp);border:1px solid #7c5cbf;border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px;color:#f3efff}
+#resarcana{
+ --scene:url(/assets/resarcana/images/resarcana-scene.svg);--rim:10px;--corner:4px;
+ --ink:#fff2d7;--accent:#ffcf79;--contrast:#470f23;--edge:#b17a53;
+ --surface:#48182a;--tray:#270f1d;
+ --table:linear-gradient(#300e22ee,#1d091aec),url(/assets/resarcana/images/resarcana-parchment.webp)}
+#resarcana :is(.ra-phead b,.ra-lobby b){font:700 16px Georgia,serif;letter-spacing:.04em;color:var(--accent)}
+#resarcana .ra-pill{border-radius:4px}
+#resarcana .ra-current{border:3px double var(--accent);padding:6px;box-shadow:none}
 .raturn{font-size:18px;font-weight:700}
 .raturn:empty{display:none}
-.ra-end{background:#3b2a63;border:1px solid #a78bfa;border-radius:10px;padding:10px 12px;text-align:center;color:#f5f0ff}
 .ra-end b{font-size:20px}
 .ra-end-line{font-size:13px;font-weight:700;margin-top:3px}
 .ramain,.raplayers,.raactions{width:100%}
@@ -2427,26 +2490,32 @@ body:not(.tv-spectator) #aaMain .aa-street{order:1}
 .ra-choosing #raPlayers{order:-1}
 .ra-hand:not(:empty),.ra-centre:not(:empty){margin:8px 0}
 .ra-ess.ra-target{display:grid;place-items:center;min-width:44px;min-height:44px;box-sizing:border-box}
-.ra-player{background:#ffffff22;border:1px solid #7c5cbf;border-radius:8px;padding:8px;font-size:12px}
-.ra-player.ra-current{border-color:#f59e0b;box-shadow:0 0 0 2px #f59e0b inset}
+.illustrated-table .ra-player{padding:8px;font-size:12px}
 .ra-phead{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px}
-.ra-pill{background:#3b2a63;border:1px solid #a78bfa;border-radius:999px;padding:2px 8px;display:inline-flex;align-items:center;gap:3px;font-weight:700}
+.illustrated-table .ra-pill{border-radius:999px;padding:2px 8px;display:inline-flex;align-items:center;gap:3px}
 .ra-pool{display:inline-flex;gap:4px;flex-wrap:wrap}
-.ra-ess{background:#ffffff2b;border-radius:999px;padding:2px 7px;font-weight:700}
+.illustrated-table .ra-ess{box-shadow:inset 0 0 0 1px var(--edge);border-radius:999px;padding:2px 7px;font-weight:700}
 .ra-ess.ra-target{box-shadow:0 0 0 2px #f59e0b}
 .ra-powers{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:6px}
 .ra-chip,.ra-actbtn{max-width:100%}
 .ra-lobby{text-align:center}
-.ra-toggle{display:block;width:100%;margin:6px 0;padding:12px;font-size:16px;font-weight:700;border-radius:10px;border:2px solid #7c5cbf;background:#ffffff22;color:inherit}
-.ra-toggle.ra-on{background:#5b21b6;border-color:#a78bfa;color:#fff}
+.illustrated-table .ra-toggle{display:block;width:100%;margin:6px 0;padding:12px;font-size:16px;font-weight:700}
 .ra-note,.ra-hint{font-size:13px;font-weight:600}
 .ra-scrolls{text-align:center;font-size:12px;margin-top:4px}
 .raactions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .ssboard.hidden{display:none}
-.ssboard{background:linear-gradient(rgba(224,242,254,.92),rgba(224,242,254,.92)),url(/assets/seasaltpaper/images/seasaltpaper-bg.webp);border:1px solid #0369a1;border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px;color:#082f49}
+#seasaltpaper{
+ --scene:url(/assets/seasaltpaper/images/seasaltpaper-scene.svg);--rim:10px;--corner:3px 12px;
+ --ink:#103f51;--accent:#b73726;--contrast:#fffaf2;--edge:#4a9297;
+ --surface:#fffdf1;--tray:#bce7e6;
+ --table:linear-gradient(#b3ececde,#edf8efef),url(/assets/seasaltpaper/images/seasaltpaper-bg.webp)}
+#seasaltpaper .ss-centre{padding:10px 0;background:#ffffff61;border-radius:var(--corner)}
+#seasaltpaper .ss-left{color:#146272}
+#seasaltpaper .ss-player{border-radius:var(--corner);box-shadow:0 3px 0 #20687740}
+#seasaltpaper .ss-current{border-inline-start:5px solid var(--accent);padding-inline-start:4px}
+#seasaltpaper .ss-badge{background:#114757;color:white}
 .ssturn{font-size:18px;font-weight:700}
 .ssturn:empty{display:none}
-.ss-end{background:#075985;border:1px solid #38bdf8;border-radius:10px;padding:10px 12px;text-align:center;color:#f0f9ff}
 .ss-end b{font-size:20px}
 .ss-end-line{font-size:13px;font-weight:700;margin-top:3px}
 .ssmain,.ssplayers,.ssactions{width:100%}
@@ -2459,8 +2528,6 @@ body:not(.tv-spectator) #aaMain .aa-street{order:1}
 .ss-empty{background:#ffffff55;box-shadow:none}
 .ss-drop{margin:0;padding:4px;font-size:13px;font-weight:700;background:#fff;color:#075985;border:2px dashed}
 .ss-centre+.ss-centre,.ss-hand:not(:empty){margin-top:14px}
-.ssboard #ssActions{color:#f0f9ff}
-.ssboard #ssActions p{background:#075985}
 .ssboard .ss-left{display:block;font-size:12px;opacity:1;color:#bae6fd}
 .ss-event{width:208px;max-width:100%;aspect-ratio:208/149;background-image:url(/assets/seasaltpaper/images/seasaltpaper-events.webp);background-size:100% 1200%;background-repeat:no-repeat;border-radius:8px;border:1px solid #0006;box-shadow:1px 2px 5px #0007;position:relative;margin:0 auto}
 .ss-event-sm{width:150px;margin:4px 0}
@@ -2472,13 +2539,11 @@ body:not(.tv-spectator) #aaMain .aa-street{order:1}
 .ss-clickable:hover{filter:brightness(1.1)}
 .ss-badge{position:absolute;right:-6px;top:-8px;background:#082f49;color:#fff;border:2px solid #fff;border-radius:999px;min-height:20px;padding:0 5px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;box-shadow:0 2px 5px #0008;z-index:3}
 .ssplayers{display:flex;flex-direction:column;gap:8px}
-.ss-player{background:#ffffff88;border:1px solid #0369a1;border-radius:8px;padding:8px;font-size:12px}
-.ss-player.ss-current{border-color:#f59e0b;box-shadow:0 0 0 2px #f59e0b inset}
+.illustrated-table .ss-player{padding:8px;font-size:12px}
 .ss-phead{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px}
 .ss-target-head{box-shadow:0 0 0 3px #f59e0b;border-radius:8px;padding:4px}
-.ss-pill{background:#e0f2fe;border:1px solid #0369a1;border-radius:999px;padding:2px 8px;display:inline-flex;align-items:center;gap:3px;font-weight:700}
-.ss-toggle{display:block;width:100%;margin:6px 0;padding:12px;font-size:16px;font-weight:700;border-radius:10px;border:2px solid #0369a1;background:#ffffff88;color:inherit}
-.ss-toggle.ss-on{background:#075985;border-color:#38bdf8;color:#fff}
+.illustrated-table .ss-pill{border-radius:999px;padding:2px 8px;display:inline-flex;align-items:center;gap:3px}
+.illustrated-table .ss-toggle{display:block;width:100%;margin:6px 0;padding:12px;font-size:16px;font-weight:700}
 .ss-note,.ss-hint{font-size:13px;font-weight:600;text-align:center}
 .ss-left{opacity:.75}
 .ss-breakdown{font-size:12px;font-weight:600;text-align:center;margin-top:4px}
@@ -2486,35 +2551,47 @@ body:not(.tv-spectator) #aaMain .aa-street{order:1}
 /* Reforest (FB-0327). Root div reforest.rfboard with rfTurn,
    rfMain, rfPlayers, rfActions, rfLog and rfJoin/rfNpc/rfStart/
    rfRematch/rfHowTo/rfRulebook buttons. All classes rf-* only. */
-.rfboard{background:linear-gradient(180deg,#22452b,#16281b);border-radius:12px;padding:6px;color:#eef5e9}
-.rf-end{background:#2e5d33;border:1px solid #7fb069;border-radius:10px;padding:8px;text-align:center;margin-bottom:6px}
+#reforest{
+ --scene:url(/assets/reforest/images/reforest-scene.svg);--rim:6px;--corner:16px 3px;
+ --ink:#173f33;--accent:#225b42;--contrast:#fff8d6;--edge:#78a18a;
+ --surface:#fff9e6;--tray:#d2e5cc;
+ --table:linear-gradient(160deg,#edf2d6,#bddbbd)}
+#reforest .rf-top{padding:7px;border-radius:var(--corner);background:#305e4e;color:#fff8d6}
+#reforest :is(.rf-goals,.rf-nursery,.rf-hand){justify-content:center}
+#reforest .rf-round{align-self:center}
+#reforest :is(.rf-sz-goal,.rf-sz-visitor){
+ display:flex;flex-direction:column;justify-content:end;width:min(94px,calc((100% - 10px)/3));aspect-ratio:461/644}
+#reforest .rf-sz-goal .rf-badge{top:2px;bottom:auto;background:var(--accent)}
+#reforest .rf-handname{font:italic 13px/1.1 Georgia,serif}
+#reforest .rf-empty{background:var(--tray);border-color:var(--edge)}
+#reforest .rf-ghost{background:#ffedb5cc;color:#873e0e;border-color:currentColor}
+#reforest .rf-hand .rf-target{outline-color:#bd5917}
 .rf-end-line{font-size:14px}
 .rf-top{display:flex;flex-direction:column;gap:6px}
 .rf-goals,.rf-nursery,.rf-visitors{display:flex;flex-wrap:wrap;gap:5px;align-items:flex-start}
 .rf-none{opacity:.65;font-size:13px}
 .rf-round{font-size:13px;font-weight:700;padding:4px}
 .rf-card{position:relative;background-repeat:no-repeat;border-radius:6px;box-shadow:0 1px 4px rgba(0,0,0,.55);flex:none;overflow:hidden}
-.rf-sz-goal,.rf-sz-nursery{width:54px;height:76px}
+.illustrated-table .rf-sz-nursery{width:54px;height:76px}
 .rf-sz-region{width:54px;height:76px}
 .rf-sz-hand{width:66px;height:93px}
-.rf-sz-visitor{width:46px;height:65px}
 .rf-empty{background:rgba(255,255,255,.08);border:2px dashed rgba(255,255,255,.35);box-shadow:none}
 .rf-badge{position:absolute;right:2px;bottom:2px;background:rgba(0,0,0,.72);color:#fff;border-radius:8px;padding:0 5px;font-size:11px;line-height:16px;pointer-events:none;z-index:3}
 .rf-effect{position:absolute;left:3%;right:3%;bottom:16%;background:rgba(255,255,248,.88);color:#24351c;border-radius:3px;padding:1px 2px;font-size:6.5px;line-height:1.15;pointer-events:none}
 .rf-effect-played{border-left:3px solid #e5e5e5}.rf-effect-passive{border-left:3px solid #4caf50}
 .rf-effect-reaction{border-left:3px solid #e88bb0}.rf-effect-gather{border-left:3px solid #4a90d9}
 .rf-effect-covered{border-left:3px solid #8b5a2b}.rf-effect-scoring{border-left:3px solid #f2c230}
-.rf-visitor-name{position:absolute;left:2%;right:2%;bottom:22%;background:rgba(255,255,248,.88);color:#24351c;border-radius:3px;font-size:7px;font-weight:700;line-height:1.1;padding:1px 2px;pointer-events:none}
-.rf-visitor-goal{position:absolute;left:2%;right:2%;bottom:3%;background:rgba(0,0,0,.68);color:#fff;border-radius:3px;font-size:6.5px;line-height:1.1;padding:1px 2px;pointer-events:none}
+#reforest :is(.rf-visitor-name,.rf-visitor-goal){font-size:10px;line-height:1.1;padding:2px 4px;pointer-events:none}
+.illustrated-table .rf-visitor-name{background:#fffdf0eb;color:#24351c;font-weight:700}
+.illustrated-table .rf-visitor-goal{background:#193c32ed;color:#fff}
 .rf-clickable{cursor:pointer}.rf-clickable:active{transform:scale(.96)}
 .rf-target{outline:2px solid #ffd166;outline-offset:1px}
 .rf-selected{outline:3px solid #7fb069;outline-offset:1px;transform:translateY(-4px)}
 .rf-dim{filter:grayscale(70%);opacity:.55}
 .rf-understory{filter:brightness(.82)}
-.rf-player{background:rgba(255,255,255,.06);border-radius:10px;padding:5px 6px;margin-top:6px}
-.rf-current{outline:2px solid #ffd166}
+.illustrated-table .rf-player{padding:5px 6px;margin-top:6px}
 .rf-phead{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:14px}
-.rf-pill{background:rgba(0,0,0,.35);border-radius:9px;padding:1px 7px;font-size:12px}
+.illustrated-table .rf-pill{border-radius:9px;padding:1px 7px;font-size:12px}
 .rf-region{display:flex;flex-direction:column;gap:4px;margin-top:4px}
 .rf-row{display:flex;gap:6px;align-items:flex-start;justify-content:center}
 .rf-rowlabel{font-size:15px;padding-top:26px;width:22px;text-align:center}
@@ -3601,7 +3678,7 @@ function renderTableSeats(prefix, b, playerHtml) {
   <button class="primary hidden" id="tcRulebook">📖 Rulebook</button>
   <div class="log" id="tcLog"></div>
 </div>
-<div id="biomos" class="hidden biboard table-panel">
+<div id="biomos" class="hidden biboard table-panel illustrated-table">
   <div id="biTurn" class="biturn"></div>
   <div id="biActions" class="biactions" aria-live="polite"></div>
   <div id="biMain" class="bimain"></div>
@@ -3614,7 +3691,7 @@ function renderTableSeats(prefix, b, playerHtml) {
   <button class="primary hidden" id="biRulebook">📖 Rulebook</button>
   <div class="log" id="biLog"></div>
 </div>
-<div id="carnuta" class="hidden caboard table-panel">
+<div id="carnuta" class="hidden caboard table-panel illustrated-table">
   <div id="caTurn" class="caturn"></div>
   <div id="caActions" class="caactions" aria-live="polite"></div>
   <div id="caMain" class="camain"></div>
@@ -3627,7 +3704,7 @@ function renderTableSeats(prefix, b, playerHtml) {
   <button class="primary hidden" id="caRulebook">📖 Rulebook</button>
   <div class="log" id="caLog"></div>
 </div>
-<div id="wanderingtowers" class="hidden wtboard table-panel">
+<div id="wanderingtowers" class="hidden wtboard table-panel illustrated-table">
   <div id="wtTurn" class="wtturn"></div>
   <div id="wtActions" class="wtactions" aria-live="polite"></div>
   <div id="wtMain" class="wtmain"></div>
@@ -3640,7 +3717,7 @@ function renderTableSeats(prefix, b, playerHtml) {
   <button class="primary hidden" id="wtRulebook">📖 Rulebook</button>
   <div class="log" id="wtLog"></div>
 </div>
-<div id="resarcana" class="hidden raboard table-panel">
+<div id="resarcana" class="hidden raboard table-panel illustrated-table">
   <div id="raTurn" class="raturn"></div>
   <div id="raActions" class="raactions" aria-live="polite"></div>
   <div id="raMain" class="ramain"></div>
@@ -3654,7 +3731,7 @@ function renderTableSeats(prefix, b, playerHtml) {
   <button class="primary hidden" id="raRulebookPea">📖 Perlae Imperii rulebook</button>
   <div class="log" id="raLog"></div>
 </div>
-<div id="seasaltpaper" class="hidden ssboard table-panel">
+<div id="seasaltpaper" class="hidden ssboard table-panel illustrated-table">
   <div id="ssTurn" class="ssturn"></div>
   <div id="ssActions" class="ssactions" aria-live="polite"></div>
   <div id="ssMain" class="ssmain"></div>
@@ -3669,7 +3746,7 @@ function renderTableSeats(prefix, b, playerHtml) {
   <button class="primary hidden" id="ssRulebookPepper">📖 Extra Pepper rulebook</button>
   <div class="log" id="ssLog"></div>
 </div>
-<div id="reforest" class="hidden rfboard table-panel">
+<div id="reforest" class="hidden rfboard table-panel illustrated-table">
   <div id="rfTurn" class="rfturn"></div>
   <div id="rfActions" class="rfactions" aria-live="polite"></div>
   <div id="rfMain" class="rfmain"></div>

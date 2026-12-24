@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 64">
+  <defs>
+    <radialGradient id="velvet">
+      <stop stop-color="#8d263e"/><stop offset="1" stop-color="#300e22"/>
+    </radialGradient>
+    <g id="filigree" fill="none" stroke="#dfb568">
+      <path d="M0 12h74l20 20-20 20H0M0 17h72l15 15-15 15H0M30 32h124M118 32l20-20h43m-63 20 20 20h43"/>
+      <path d="M49 32l12-11 12 11-12 11zM127 32l7-7 7 7-7 7z"/>
+      <circle cx="106" cy="32" r="4" fill="#ffd98f"/>
+    </g>
+  </defs>
+  <path fill="url(#velvet)" d="M0 0h360v64H0z"/>
+  <use href="#filigree"/><use href="#filigree" transform="translate(360) scale(-1 1)"/>
+  <g stroke="#ffda8f" fill="none" transform="translate(180 32)">
+    <circle r="30" fill="#430f21"/><circle r="26" stroke-dasharray="1 3"/>
+    <path d="M-21-12h42L0 25zM-21 12h42L0-25z"/>
+    <path d="M0-16l12 12-12 20-12-20z" fill="#cf3956"/>
+    <path d="M-11-4H0v18z" fill="#8f1238" stroke="none"/>
+    <path d="M-11-4H0v-11z" fill="#ff9c85" stroke="none"/>
+    <circle r="42" stroke="#dda968" stroke-dasharray="12 6"/>
+  </g>
+</svg>

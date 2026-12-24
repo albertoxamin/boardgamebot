@@ -70,7 +70,7 @@ STATE_FILE = os.environ.get("FLIP7_STATE") or os.path.join(
 #                     -> legacy Telegram HTML5 Game; currently unused (no
 #                     /play command sends a game message)
 WEB_URL = os.environ.get("FLIP7_WEB_URL", "")
-WEB_VER = 226
+WEB_VER = 227
 GAME_URL = os.environ.get("FLIP7_GAME_URL", "")
 GAME_SHORT_NAME = os.environ.get("FLIP7_GAME_SHORT_NAME", "")
 # Mini App assets: per-game scripts in assets/<game>/scripts/, per-game
@@ -4432,7 +4432,9 @@ def artichokes_board_text(g):
         mine = ""
         if i == actor and p["hand"] and int(g.get("chat_id", 0)) > 0:
             mine = f" · hand: {_at_hand_text(p)}"
-        lines.append(f"• <b>{html.escape(p['name'])}</b> - 🥬 {AT.artichokes(p)} · "
+        # No Artichoke count here: chat text is public to the whole
+        # group and hands are hidden in the real game.
+        lines.append(f"• <b>{html.escape(p['name'])}</b> - "
                      f"hand {len(p['hand'])} · deck {len(p['deck'])} · discard {len(p['discard'])}{mine}{mark}")
     pend = g.get("pending")
     if pend:
@@ -4687,10 +4689,14 @@ def _artichokes_board_json(g, viewer_id=None):
     players = []
     for i, p in enumerate(g["players"]):
         entry = {"user_id": p["user_id"], "name": p["name"], "npc": bool(p.get("npc")),
-                 "artichokes": AT.artichokes(p), "hand_count": len(p["hand"]),
+                 "hand_count": len(p["hand"]),
                  "deck": len(p["deck"]), "discard": len(p["discard"]),
                  "is_current": i == actor}
         if p["user_id"] == viewer_id:
+            # Hands are hidden in the real game: only the viewer learns
+            # their own Artichoke count. Opponents (NPCs included) and
+            # spectators get no count at all; hand size stays public.
+            entry["artichokes"] = AT.artichokes(p)
             entry["my_hand"] = [_at_card_json(c) for c in p["hand"]]
         players.append(entry)
     pend = g.get("pending")

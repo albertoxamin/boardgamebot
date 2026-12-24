@@ -54,14 +54,37 @@ def test_card_descriptions():
     assert "Don't break my heart!" in A.card_desc({"v": "artichoke"})
 
 
-def test_board_text_shows_public_artichoke_counts():
+def test_artichoke_counts_hidden_from_opponents_and_chat():
+    # Hands are hidden in the real game: only the viewer learns their
+    # own Artichoke count. Opponents, NPC seats and spectators get no
+    # count in board_json, and public chat text shows none either.
+    # Hand size stays public (the card-back fan needs it).
     import bot
     g, ev = mk(3)
     set_hand(g, 0, ["artichoke", "artichoke", "carrot"])
     set_hand(g, 1, ["pepper", "artichoke"])
+    set_hand(g, 2, ["artichoke", "artichoke", "artichoke", "beet"])
+    g["players"][2]["npc"] = True
+    for viewer_idx in (0, 1):
+        board = bot.artichokes_board_json(
+            g, g["players"][viewer_idx]["user_id"])
+        for i, entry in enumerate(board["players"]):
+            assert entry["hand_count"] == len(g["players"][i]["hand"])
+            if i == viewer_idx:
+                assert entry["artichokes"] == A.artichokes(g["players"][i])
+                assert "my_hand" in entry
+            else:
+                assert "artichokes" not in entry, (viewer_idx, i)
+                assert "my_hand" not in entry
+    for spectator in (None, 999999):
+        board = bot._artichokes_board_json(g, spectator)
+        assert all("artichokes" not in e for e in board["players"])
+        assert all("my_hand" not in e for e in board["players"])
     text = bot.artichokes_board_text(g)
-    assert "🥬 2" in text
-    assert "🥬 1" in text
+    assert "🥬 2" not in text
+    assert "🥬 1" not in text
+    assert "🥬 3" not in text
+    assert "hand 3" in text and "hand 2" in text and "hand 4" in text
 
 
 def test_eggplant_pending_hides_other_hands():

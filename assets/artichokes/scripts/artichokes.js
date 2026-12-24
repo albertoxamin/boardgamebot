@@ -158,13 +158,37 @@ function atCard(c,cls,extra){
   '<img class="atart" src="/assets/artichokes/images/artichokes_cards/'+num+'.jpg?v='+AT_VER+'" alt="'+escapeHtml(name)+'">'+
   '<div class="atname'+art+'" style="color:'+(AT_COLOR[c.v]||'#fff')+'">'+escapeHtml(name)+'</div>'+
   '<div class="atdesc'+(light?' light-text':'')+'"><span>'+escapeHtml(desc)+'</span></div></div>';}
+function atFan(p,i,b){
+ // Opponent hand as a fan of card backs, like a held hand.
+ // Own hand renders face-up below; spectators see every fan.
+ if(p.my_hand||b.phase==='lobby'||!p.hand_count)return '';
+ let n=p.hand_count,mid=(n-1)/2;
+ let spread=Math.min(9,42/Math.max(1,n-1)); // deg between cards
+ let old=ATAPP.prevBoard&&ATAPP.prevBoard.counts;
+ let changed=old&&old[i+':hand']!==undefined&&old[i+':hand']!==n;
+ let cards='';
+ for(let k=0;k<n;k++){
+  let a=(k-mid)*spread;
+  let dip=Math.abs(k-mid)*Math.abs(k-mid)*0.55;
+  cards+='<img class="atfancard'+(changed?' atfanin':'')+'" style="transform:translateX(-50%) rotate('+a.toFixed(1)+'deg) translateY('+dip.toFixed(1)+'px);z-index:'+k+'" src="/assets/artichokes/images/artichokes_cards/'+AT_SPRITE.back+'.jpg?v='+AT_VER+'" alt="">';
+ }
+ return '<div class="atfan" data-at-fan="'+i+'" aria-label="'+n+' cards in hand">'+cards+'</div>';
+}
+function atArtichokes(p){
+ // Own count only: hands are hidden, so opponents/spectators never
+ // see a number -- even if an older server still sends one. Fall
+ // back to counting my_hand if the field is missing.
+ if(!p.my_hand)return null;
+ if(p.artichokes!==undefined&&p.artichokes!==null)return p.artichokes;
+ return p.my_hand.filter(c=>c.v==='artichoke').length;}
 function atPlayer(p,i,b){
  let bits=[];
  if(b.phase!=='lobby'&&i===b.actor)bits.push('👉');
  if(p.npc)bits.push('🤖');
+ let art=atArtichokes(p);
  return '<div class="atseat'+(i===b.actor?' atcurrent':'')+'" data-at-seat="'+i+'">'+
-  '<div class="atseatname">'+bits.join(' ')+' '+escapeHtml(p.name)+'</div>'+
-  '<div class="small">🥬 <span class="atcount" data-at-count="'+i+':artichokes">'+p.artichokes+'</span> · '+
+  '<div class="atseatname">'+bits.join(' ')+' '+escapeHtml(p.name)+'</div>'+atFan(p,i,b)+
+  '<div class="small">'+(art===null?'':'🥬 <span class="atcount" data-at-count="'+i+':artichokes">'+art+'</span> · ')+
   '✋ <span class="atcount" data-at-count="'+i+':hand">'+p.hand_count+'</span> · '+
   '🎴 <span class="atcount" data-at-count="'+i+':deck">'+p.deck+'</span> · '+
   '♻️ <span class="atcount" data-at-count="'+i+':discard">'+p.discard+'</span></div></div>';}
@@ -172,7 +196,7 @@ function atToggle(list,v){let i=list.indexOf(v);if(i<0)list.push(v);else list.sp
 function atCounts(b){
  let out={};
  (b.players||[]).forEach((p,i)=>{
-  out[i+':artichokes']=p.artichokes;
+  out[i+':artichokes']=atArtichokes(p);
   out[i+':hand']=p.hand_count;
   out[i+':deck']=p.deck;
   out[i+':discard']=p.discard;

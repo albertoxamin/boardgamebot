@@ -17514,6 +17514,7 @@ TV_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  # no 0/O/1/I/L
 TV_MAX_PLAYERS = 6  # Flip 7 cap; other games use their registry max
 TV_MAX_ROOMS = 200
 TV_ROOM_TTL = 24 * 3600  # rooms older than a day are pruned
+TV_LOBBY_TTL = 30 * 60  # lobby/finished rooms idle this long are deleted (Albert)
 TV_ACTIONS = ("start", "hit", "stay", "action", "next", "rematch",
               "revenge")  # Flip 7 prototype whitelist
 # Games that cannot be made safe/correct in TV mode, key -> reason.
@@ -17575,11 +17576,24 @@ def _tv_rooms(state):
 
 
 def _tv_prune(state, now=None):
+    """Delete stale TV rooms.  Lobby and finished rooms idle
+    >30 min go (Albert); in-progress games are kept however
+    long the table thinks, up to the 24h hard cap.  Activity
+    is create/join/successful move only -- a TV screen left
+    polling a lobby does not keep it alive.  Legacy rooms
+    without "active" fall back to "created", so stale rooms
+    persisted across a restart prune on first sweep."""
     now = time.time() if now is None else now
     rooms = _tv_rooms(state)
-    for code in [c for c, r in rooms.items()
-                 if now - r.get("created", 0) > TV_ROOM_TTL]:
-        del rooms[code]
+    for code, room in list(rooms.items()):
+        if now - room.get("created", 0) > TV_ROOM_TTL:
+            del rooms[code]
+            continue
+        phase = (_tv_game(room) or {}).get("phase")
+        idle = now - room.get("active", room.get("created", 0))
+        if phase in ("lobby", "game_end", "finished") \
+                and idle > TV_LOBBY_TTL:
+            del rooms[code]
 
 
 def _tv_room(state, code):
@@ -17653,6 +17667,7 @@ def tv_create(state, game="flip7", now=None):
         g["created_by"] = 0
         rooms[code] = {"game": "flip7",
                        "created": time.time() if now is None else now,
+                       "active": time.time() if now is None else now,
                        "flip7": g, "tokens": {}, "events": []}
         return code, None
     used = {_tv_chat_id(r) for r in rooms.values()}
@@ -17667,6 +17682,7 @@ def tv_create(state, game="flip7", now=None):
     g["chat_type"] = "private"
     rooms[code] = {"game": spec.key,
                    "created": time.time() if now is None else now,
+                   "active": time.time() if now is None else now,
                    "chat_id": chat_id, "g": g,
                    "tokens": {}, "events": []}
     return code, None
@@ -17721,12 +17737,14 @@ def _tv_waiting(key, g, board, actor):
     return {"actor": actor, "kind": "turn"}
 
 
-def tv_board(state, code, token=None):
+def tv_board(state, code, token=None, now=None):
     """Board for a TV room, or None if the room is unknown.
     Spectator (no/bad token) gets board_json(g, None) — public
     info only; a seated phone gets its own view.  Plus room
     facts: code, game, viewer's seat ("me"), events, caps.
-    Safe with 0 players (several board_json fns assume a seat)."""
+    Safe with 0 players (several board_json fns assume a seat).
+    Polling sweeps stale lobbies but is not activity itself."""
+    _tv_prune(state, now)
     room = _tv_room(state, code)
     if room is None:
         return None
@@ -17823,9 +17841,10 @@ def _tv_clean_name(raw, taken):
     return None
 
 
-def tv_join(state, code, raw_name):
+def tv_join(state, code, raw_name, now=None):
     """Seat a phone player in a lobby.  Returns (resp, error):
     resp carries the identity token to store on the phone."""
+    _tv_prune(state, now)
     room = _tv_room(state, code)
     if room is None:
         return None, "room not found"
@@ -17854,6 +17873,7 @@ def tv_join(state, code, raw_name):
         # First joiner is the creator: creator-gated lobby options
         # (Altay seafarers, expansion toggles) work from their phone.
         g["created_by"] = pid
+    room["active"] = time.time() if now is None else now
     room.setdefault("tokens", {})[token] = pid
     room.setdefault("events", []).append(f"🙋 {name} joined.")
     return {"token": token, "player_id": pid, "name": name}, None
@@ -17870,12 +17890,13 @@ def _tv_render(g, events, plain=False):
 
 
 def tv_move(state, code, token, action=None, target_index=None,
-            body=None, replay=None):
+            body=None, replay=None, now=None):
     """One phone player's move.  Only the token's own seat may
     act; turn/chooser validation is the game's api_move, exactly
     as the Mini App.  body carries the Mini App move payload for
     generic games; Flip 7 keeps action/target_index.
     Returns (events, error_or_None)."""
+    _tv_prune(state, now)
     room = _tv_room(state, code)
     if room is None:
         return [], "room not found"
@@ -17928,6 +17949,10 @@ def tv_move(state, code, token, action=None, target_index=None,
                 print(f"TV move {key}/{action} failed: {exc!r}",
                       file=sys.stderr)
                 return [], "move failed - try again"
+    if not err:
+        # Start/option/move/rematch all count as activity;
+        # failed moves and polls do not.
+        room["active"] = time.time() if now is None else now
     if not err and events:
         room.setdefault("events", []).extend(events)
         del room["events"][:-40]

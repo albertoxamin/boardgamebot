@@ -698,5 +698,89 @@ class WaitingTests(TvTestCase):
         self.assertIn("body.yz-skeuo", app)
 
 
+class LobbyExpiryTests(unittest.TestCase):
+    """Albert: TV lobbies auto-delete after 30 min inactivity.
+    Activity = create/join/successful move; polls don't count.
+    In-progress games are kept; finished rooms expire too."""
+
+    T0 = 1_000_000.0
+
+    def _lobby(self, state=None, game="flip7"):
+        state = {} if state is None else state
+        code, err = bot.tv_create(state, game, now=self.T0)
+        self.assertIsNone(err)
+        return state, code
+
+    def test_lobby_kept_at_29min_deleted_at_31min(self):
+        state, code = self._lobby()
+        self.assertIsNotNone(
+            bot.tv_board(state, code, now=self.T0 + 29 * 60))
+        self.assertIsNone(
+            bot.tv_board(state, code, now=self.T0 + 31 * 60))
+        self.assertNotIn(code, state["tv"])
+
+    def test_poll_does_not_reset_timer(self):
+        state, code = self._lobby()
+        for m in (10, 20, 29):
+            self.assertIsNotNone(
+                bot.tv_board(state, code, now=self.T0 + m * 60))
+        self.assertIsNone(
+            bot.tv_board(state, code, now=self.T0 + 31 * 60))
+
+    def test_join_resets_timer(self):
+        state, code = self._lobby()
+        resp, err = bot.tv_join(state, code, "Ada",
+                                now=self.T0 + 29 * 60)
+        self.assertIsNone(err)
+        self.assertIsNotNone(
+            bot.tv_board(state, code, now=self.T0 + 58 * 60))
+        self.assertIsNone(
+            bot.tv_board(state, code, now=self.T0 + 60 * 60))
+
+    def test_expired_code_join_and_move_clean_error(self):
+        state, code = self._lobby()
+        resp, err = bot.tv_join(state, code, "Ada",
+                                now=self.T0 + 31 * 60)
+        self.assertIsNone(resp)
+        self.assertEqual(err, "room not found")
+        events, err = bot.tv_move(state, code, "tok", "start",
+                                  now=self.T0 + 31 * 60)
+        self.assertEqual(err, "room not found")
+
+    def test_in_progress_kept_finished_expires(self):
+        state, code = self._lobby()
+        joins = [bot.tv_join(state, code, n, now=self.T0)[0]
+                 for n in ("Ada", "Bob", "Cid")]
+        _, err = bot.tv_move(state, code, joins[0]["token"],
+                             "start", now=self.T0)
+        self.assertIsNone(err)
+        # Mid-game, idle way past 30 min: kept.
+        self.assertIsNotNone(
+            bot.tv_board(state, code, now=self.T0 + 5 * 3600))
+        # Finished + 31 min idle since last activity: deleted.
+        g = state["tv"][code]["flip7"]
+        g["phase"] = "game_end"
+        state["tv"][code]["active"] = self.T0
+        self.assertIsNone(
+            bot.tv_board(state, code, now=self.T0 + 31 * 60))
+
+    def test_generic_game_lobby_expires(self):
+        state, code = self._lobby(game="azul")
+        self.assertIsNone(
+            bot.tv_board(state, code, now=self.T0 + 31 * 60))
+
+    def test_legacy_room_without_active_uses_created(self):
+        state, code = self._lobby()
+        del state["tv"][code]["active"]  # pre-feature persisted room
+        self.assertIsNone(
+            bot.tv_board(state, code, now=self.T0 + 31 * 60))
+
+    def test_create_sweeps_stale_lobbies(self):
+        state, code = self._lobby()
+        bot.tv_create(state, "flip7", now=self.T0 + 31 * 60)
+        self.assertNotIn(code, state["tv"])
+        self.assertEqual(len(state["tv"]), 1)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

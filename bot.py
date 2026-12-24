@@ -17663,33 +17663,92 @@ def tv_create(state, game="flip7", now=None):
             break
     else:
         return None, "could not allocate a room code - try again"
-    if spec.key == "games":
+    timestamp = time.time() if now is None else now
+    rooms[code] = {**_tv_new_lobby(rooms, spec.key),
+                   "created": timestamp, "active": timestamp,
+                   "host_token": secrets.token_urlsafe(24),
+                   "tokens": {}, "events": []}
+    return code, None
+
+
+def _tv_new_lobby(rooms, key):
+    if key == "games":
         # Prototype shape kept: chat_id 0, game under "flip7",
         # custom TV UI, cap 6.
         g = G.new_game(0, 0, "")
         g["players"] = []  # lobby fills via /api/tv/join
         g["created_by"] = 0
-        rooms[code] = {"game": "flip7",
-                       "created": time.time() if now is None else now,
-                       "active": time.time() if now is None else now,
-                       "flip7": g, "tokens": {}, "events": []}
-        return code, None
+        return {"game": "flip7", "flip7": g}
     used = {_tv_chat_id(r) for r in rooms.values()}
     while True:
         chat_id = TV_CHAT_ID_BASE + secrets.randbelow(
             TV_CHAT_ID_LIMIT - TV_CHAT_ID_BASE)
         if chat_id not in used:
             break
-    g = GAME_MAKERS[spec.key](chat_id, 0, "")
+    g = GAME_MAKERS[key](chat_id, 0, "")
     g["players"] = []  # lobby fills via /api/tv/join, not a creator
     g["created_by"] = 0
     g["chat_type"] = "private"
-    rooms[code] = {"game": spec.key,
-                   "created": time.time() if now is None else now,
-                   "active": time.time() if now is None else now,
-                   "chat_id": chat_id, "g": g,
-                   "tokens": {}, "events": []}
-    return code, None
+    return {"game": key, "chat_id": chat_id, "g": g}
+
+
+def tv_host_action(state, body, now=None):
+    """Manage a room from the creating TV, independently of player seats."""
+    _tv_prune(state, now)
+    code = body.get("room")
+    room = _tv_room(state, code)
+    if room is None:
+        return "room not found"
+    token = body.get("host_token")
+    if not (room.get("host_token") and isinstance(token, str)
+            and token.isascii() and secrets.compare_digest(token, room["host_token"])):
+        return "only the TV that created the room can manage it"
+    action = body.get("action")
+    if action == "cancel":
+        del _tv_rooms(state)[code.strip().upper()]
+        return None
+    g = _tv_game(room)
+    if g["phase"] != "lobby":
+        return "game already started"
+    if action == "remove":
+        pid = body.get("player_id")
+        target = next((p for p in g["players"] if p["user_id"] == pid), None)
+        if target is None:
+            return "player already left"
+        g["players"].remove(target)
+        room["tokens"] = {t: uid for t, uid in room["tokens"].items() if uid != pid}
+        if g["created_by"] == pid:
+            g["created_by"] = next((p["user_id"] for p in g["players"]
+                                    if not _is_npc(p)), 0)
+        room["events"].append(f"{target['name']} was removed from the lobby.")
+    elif action == "change":
+        spec = _tv_spec(body.get("game"))
+        if not spec or spec.key not in TV_ENABLED_KEYS:
+            return "unknown game"
+        if spec.key == _tv_key(room):
+            return "already playing that game"
+        if len(g["players"]) > spec.max_players:
+            return f"Remove players first — {spec.name} seats at most {spec.max_players}."
+        # Rebuild game-specific player state, not identities or the room code.
+        lobby = _tv_new_lobby(_tv_rooms(state), spec.key)
+        new_game = _tv_game(lobby)
+        new_game["created_by"] = g["created_by"]
+        for player in g["players"]:
+            uid, name = player["user_id"], player["name"]
+            if _is_npc(player):
+                seat = NPC_PLAYERS[spec.key](uid, name)
+                seat.update(user_id=uid, name=name, npc=True)
+            else:
+                seat = PLAYER_MAKERS[spec.key](uid, name)
+            new_game["players"].append(seat)
+        for field in ("flip7", "chat_id", "g"):
+            room.pop(field, None)
+        room.update(lobby)
+        room["events"] = [f"Game changed to {spec.name}."]
+    else:
+        return "unknown host action"
+    room["active"] = time.time() if now is None else now
+    return None
 
 
 def _tv_me_index(room, token):
@@ -17777,6 +17836,9 @@ def tv_board(state, code, token=None, now=None):
     board["room"] = code.strip().upper()
     board["game_key"] = key
     board["game_name"] = spec.name
+    if g["phase"] == "lobby":
+        # Not every game's public player rows include a stable seat ID.
+        board["lobby_ids"] = [p["user_id"] for p in g["players"]]
     board["web_module"] = spec.web_module
     board["me"] = me
     board["is_player"] = me is not None
@@ -17911,6 +17973,8 @@ def tv_move(state, code, token, action=None, target_index=None,
     g = _tv_game(room)
     pid = g["players"][me]["user_id"]
     body = dict(body or {})
+    if body.pop("tv_game_key", key) != key:
+        return [], "the TV changed games — refresh the board"
     action = action or body.get("action")
     if key == "games":
         if action not in TV_ACTIONS:
@@ -19891,7 +19955,8 @@ def start_web_server(state):
 
         def do_POST(self):
             path = urllib.parse.urlparse(self.path).path
-            if path in ("/api/tv/create", "/api/tv/join", "/api/tv/move"):
+            if path in ("/api/tv/create", "/api/tv/join", "/api/tv/move",
+                        "/api/tv/host"):
                 try:
                     length = int(self.headers.get("Content-Length", 0))
                     if length > 65536:
@@ -19912,10 +19977,17 @@ def start_web_server(state):
                         return self._send(200, {
                             "ok": True, "room": code,
                             "join_path": f"/tv?room={code}",
+                            "host_token": _tv_room(state, code)["host_token"],
                             "game_key": board["game_key"],
                             "game_name": board["game_name"],
                             "web_module": board["web_module"],
                             "board": board})
+                    if path == "/api/tv/host":
+                        err = tv_host_action(state, body)
+                        if err:
+                            return self._send(400, {"ok": False, "error": err})
+                        save_state(state)
+                        return self._send(200, {"ok": True})
                     if path == "/api/tv/join":
                         resp, err = tv_join(state, body.get("room"),
                                             body.get("name"))

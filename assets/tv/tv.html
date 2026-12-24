@@ -695,16 +695,16 @@ body.my-turn .wait-sub{color:#6b5200}
 #landing .joinrow :is(input,button){border-radius:12px;border:1px solid #ffffff50;box-shadow:0 2px 5px #0003}
 #landing .joinrow button{background:#ffda62;color:#1d2340}
 #landing #err:empty{display:none}
-#picker button{display:grid;grid-template-columns:auto 1fr;align-content:center;
+:is(#picker,#othergames) button{display:grid;grid-template-columns:auto 1fr;align-content:center;
   column-gap:.55em;row-gap:.25em;line-height:1.12;letter-spacing:0;
   background:var(--table,#243350);color:var(--ink);
   border:1px solid #ffffff40;border-radius:var(--edge,12px);
   box-shadow:0 3px 6px #0004,inset 0 1px #ffffff26;
   transition:transform .15s ease}
-#picker .symbol{grid-row:1/3;align-self:center;font-size:1.55em}
-#picker .game-name{font-family:var(--heading,inherit);overflow-wrap:anywhere}
-#picker .meta{font-size:max(12px,.7em);font-weight:700;color:var(--accent)}
-#picker button:is(:focus-visible,:hover){outline:3px solid #fff;outline-offset:2px;
+:is(#picker,#othergames) .symbol{grid-row:1/3;align-self:center;font-size:1.55em}
+:is(#picker,#othergames) .game-name{font-family:var(--heading,inherit);overflow-wrap:anywhere}
+:is(#picker,#othergames) .meta{font-size:max(12px,.7em);font-weight:700;color:var(--accent)}
+:is(#picker,#othergames) button:is(:focus-visible,:hover){outline:3px solid #fff;outline-offset:2px;
   transform:translateY(-2px);z-index:1}
 @media(min-width:1000px) and (max-width:1249px){
   #picker button{column-gap:.4em;font-size:1.27vw}
@@ -755,6 +755,32 @@ body.tv-generic #controls button,body.tv-generic.my-turn #waitbar{
 body.tv-generic.my-turn .wait-sub{color:inherit}
 body.tv-generic.my-turn::after{box-shadow:none}
 body.tv-generic :focus-visible{outline-color:var(--accent)}
+#hosttools{display:flex;gap:8px;flex:none}
+#hosttools button,#hostdialog button:not([data-game]){
+  width:auto;margin:0;padding:8px 12px;white-space:nowrap;
+  background:var(--panel);color:var(--ink);font-size:clamp(15px,1.2vw,22px);
+  border:1px solid var(--accent);border-radius:var(--edge,12px);box-shadow:none}
+#hosttools button:hover,#hostdialog button:not([data-game]):hover{
+  background:var(--accent);color:var(--on-accent)}
+#hosttools #cancelgame,#hostdialog #confirmcancel{background:#92243b;color:white;border-color:#ff91a5}
+#hostdialog{background:var(--panel);color:var(--ink);padding:22px;
+  border:2px solid var(--accent);border-radius:var(--edge,16px);
+  width:min(94vw,520px);max-height:92dvh;overflow:auto}
+#hostdialog::backdrop{background:#070919bd}
+#hostdialog:has(#othergames){width:96vw}
+#hostdialog h2{margin:0}
+#hostdialog .hostrow{display:flex;align-items:center;justify-content:space-between;
+  gap:10px;overflow-wrap:anywhere}
+#hostdialog .hostrow + .hostrow{margin-top:10px}
+#hosterror:not(:empty){padding:8px;background:#ffe6eb;color:#81152b;margin:10px 0}
+#othergames{display:grid;gap:10px;padding:6px;max-height:64dvh;overflow:auto;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr))}
+#othergames button{font-size:16px;text-align:left;margin:0;padding:12px}
+@media(max-width:960px){
+  body.tv-screen:has(#hosttools:not(.hidden)) header{flex-wrap:wrap;gap:6px}
+  #hosttools{order:1;flex-basis:100%;gap:4px}
+  #hosttools button{padding:7px;font-size:14px}
+}
 </style></head>
 <body>
 <header>
@@ -766,7 +792,20 @@ body.tv-generic :focus-visible{outline-color:var(--accent)}
   <button id="wakebtn" type="button" class="wakebtn hidden"
           aria-label="Keep screen awake"
           title="Keep screen awake">🌙</button>
+  <div id="hosttools" class="hidden">
+    <button id="changegame" type="button">Change game</button>
+    <button id="playersbtn" type="button">Players</button>
+    <button id="cancelgame" type="button">Cancel game</button>
+  </div>
 </header>
+<dialog id="hostdialog" aria-labelledby="hosttitle">
+  <div class="hostrow">
+    <h2 id="hosttitle"></h2>
+    <form method="dialog"><button autofocus>Back</button></form>
+  </div>
+  <div id="hosterror" role="alert"></div>
+  <div id="hostbody"></div>
+</dialog>
 <div id="waitbar" class="hidden" role="status" aria-live="polite"></div>
 <div id="events"></div>
 <div id="landing" class="hidden">
@@ -787,5 +826,5 @@ body.tv-generic :focus-visible{outline-color:var(--accent)}
   <main id="board"><div class="banner">⏳ caricamento…</div></main>
   <aside id="side"></aside>
 </div>
-<script data-cfasync="false" src="/assets/tv/scripts/tv.js?v=16"></script>
+<script data-cfasync="false" src="/assets/tv/scripts/tv.js?v=17"></script>
 </body></html>

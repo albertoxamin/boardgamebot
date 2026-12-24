@@ -41,7 +41,7 @@
  var name=q.get('tvname')||(spec?'TV':'Player');
  var app=q.get('app')||'';
  var chat=app.replace(/^[a-z]+/,'');
- window.__TV={room:room,token:q.get('tvtoken')||'',pid:pid,
+ window.__TV={room:room,token:q.get('tvtoken')||'',pid:pid,game:q.get('tvgame'),
               name:name,spectator:spec};
  var user={id:pid,first_name:name};
  var init='user='+encodeURIComponent(JSON.stringify(user))+
@@ -4347,6 +4347,7 @@ window.retryMs = function(state) {
      var body={};
      try{body=JSON.parse((opts||{}).body||'{}');}catch(e){}
      body.room=tv.room;body.token=tv.token;
+     if(tv.game)body.tv_game_key=tv.game;
      return orig('/api/tv/move',{method:'POST',
        headers:{'Content-Type':'application/json'},
        body:JSON.stringify(body)},ms);

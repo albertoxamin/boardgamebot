@@ -83,3 +83,43 @@ def test_illustrated_lobby_and_active_turn(tv):
     expect(tv.locator("#waitbar")).to_have_css("border-top-color", accent)
     expect(scene).to_be_hidden()
     expect(tv.locator("#side")).to_be_hidden()
+
+
+def test_host_changes_removes_and_cancels(tv, browser):
+    tv.locator('#picker [data-game="regicide"]').click()
+    room = tv.locator("#code").inner_text()
+    tv.reload()
+    expect(tv.locator("#changegame")).to_be_visible()
+    phone = browser.new_page(viewport={"width": 390, "height": 844})
+    phone.route("https://telegram.org/**", lambda route: route.fulfill(
+        body="", content_type="text/javascript"))
+    try:
+        phone.goto(tv.url.replace("&tv=1", ""))
+        expect(phone.locator("#hosttools")).to_be_hidden()
+        phone.locator("#nameinput").fill("Ada")
+        phone.locator("#joinroom").click()
+        expect(phone.locator("#npcbtn")).to_be_visible()
+        tv.locator("#changegame").click()
+        tv.locator('#othergames [data-game="games"]').click()
+        expect(tv.locator("#title")).to_contain_text("Flip 7")
+        expect(phone.locator("#startbtn")).to_be_visible()
+        expect(tv.locator("#code")).to_have_text(room)
+        tv.locator("#playersbtn").click()
+        tv.get_by_role("button", name="Remove Ada").click()
+        expect(phone.locator("#joinroom")).to_be_visible()
+        phone.locator("#joinroom").click()
+        expect(phone.locator("#startbtn")).to_be_visible()
+        assert tv.request.post("/api/tv/join", data={"room": room, "name": "Bea"}).ok
+        phone.locator("#startbtn").click()
+        expect(tv.locator("#waitbar")).to_be_visible()
+        expect(tv.locator("#changegame")).to_be_hidden()
+        expect(tv.locator("#playersbtn")).to_be_hidden()
+        tv.locator("#cancelgame").click()
+        tv.get_by_role("button", name="Back", exact=True).click()
+        expect(tv.locator("#waitbar")).to_be_visible()
+        tv.locator("#cancelgame").click()
+        tv.locator("#confirmcancel").click()
+        expect(tv.locator("#picker")).to_be_visible()
+        expect(phone.locator("#backbtn")).to_be_visible()
+    finally:
+        phone.close()

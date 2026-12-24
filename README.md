@@ -163,6 +163,13 @@ live in `state["tv"]`, expire after 24 h, and never send Telegram
 messages (synthetic chat ids in a reserved range are guarded in
 `api()`/`send()`/`send_board()` and friends).
 
+The TV tab that created the room can **Change game** or remove seats
+under **Players** before play starts. Switching keeps the QR code, room
+code, players and NPCs but resets game options. Remove extra seats before
+choosing a smaller game. **Cancel game** closes the room for everyone
+after confirmation, even during play. These controls use a separate
+host token kept in the creating tab, never the shared join link.
+
 All 49 games are enabled: 🎴 Flip 7, ⚔️ Regicide, 🛡️ Odin,
 🍃 13 Leaves, 😈 Let's Summon Demons, 🐶 Spots, 🎲 Yahtzee,
 🦋 Fliptoons, 🏰 Castle Combo, 🛥️ Tornado Splash,
@@ -189,7 +196,7 @@ code is generated locally (`qr.py`, stdlib-only byte-mode encoder,
 EC level M — no external QR service), and the join URL is built
 from the page's own origin so it works on any host.
 Page: `assets/tv/tv.html` + `assets/tv/scripts/tv.js`;
-API: `POST /api/tv/create|join|move`,
+API: `POST /api/tv/create|join|move|host`,
 `GET /api/tv/game|games|qr`.
 Tests: `tests/test_tv_fb0358.py`, `tests/test_tv_all_games.py`
 (picker/dispatch, start + first move + spectator privacy per game).

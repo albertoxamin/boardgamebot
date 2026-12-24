@@ -4,9 +4,9 @@
    board big + QR; a phone (?room=CODE) joins with a name, stores
    its identity token in localStorage and plays from there.
    Identity = token, so a refresh rejoins the same seat. */
-const TV = {room: null, token: null, tvMode: false, board: null,
+const TV = {room: null, token: null, hostToken: null, tvMode: false, board: null,
             prevPiles: null, lastJson: '', sideSig: '', busy: false,
-            connErr: false, timer: null, frameSrc: '',
+            connErr: false, timer: null, frameSrc: '', generation: 0,
             fitTimer: null, fitInfo: null, frameObserver: null,
             waitKey: '', turnExtra: '',
             prevStatus: null, prevNames: null, prevBustSeq: null,
@@ -1094,7 +1094,8 @@ function tvRenderSide(b) {
 function tvFrameSrc(b) {
   const seated = !TV.tvMode && b.me !== null && TV.token;
   let src = '/?app=' + encodeURIComponent(b.web_module + b.chat_id) +
-    '&tvroom=' + encodeURIComponent(TV.room);
+    '&tvroom=' + encodeURIComponent(TV.room) +
+    '&tvgame=' + encodeURIComponent(b.game_key);
   if (seated) {
     const me = b.players[b.me] || {};
     src += '&tvtoken=' + encodeURIComponent(TV.token) +
@@ -1334,9 +1335,16 @@ function tvRenderWaiting(b) {
 }
 
 function tvRenderNow(b) {
+  if (TV.board && TV.board.game_key !== b.game_key) {
+    TV.sideSig = TV.lastJson = TV.frameSrc = '';
+    if (TV.frameObserver) TV.frameObserver.disconnect();
+    TV.frameObserver = null;
+    hostDialog.close();
+  }
   TV.board = b;
   TV.turnExtra = '';
   tvApplyScreenClass(b);
+  if (TV.hostToken) tvRenderHost(b);
   if (b.game_key && b.game_key !== 'games') {
     tvRenderGeneric(b);
   } else {
@@ -1513,15 +1521,25 @@ function tvSideError(msg) {
 }
 
 async function tvLoad() {
+  const token = TV.token;
+  const generation = TV.generation;
   try {
     const r = await tvApi('/api/tv/game?room=' +
       encodeURIComponent(TV.room) +
       (TV.token ? '&token=' + encodeURIComponent(TV.token) : ''));
+    if (generation !== TV.generation || token !== TV.token) return;
     if (r._status === 404) {
+      TV.generation++;
       clearInterval(TV.timer);
+      clearTimeout(TV.bustTimer);
+      hostDialog.close();
+      document.getElementById('hosttools').classList.add('hidden');
+      document.getElementById('events').textContent = '';
+      sessionStorage.removeItem('tv_host_' + TV.room);
+      localStorage.removeItem('tv_token_' + TV.room);
       document.getElementById('board').innerHTML =
         '<div class="banner">⛔ Room ' + tvEsc(TV.room) +
-        ' not found — it may have expired.</div>' +
+        ' was cancelled or has expired.</div>' +
         '<button id="backbtn" type="button">📺 Create a new room</button>';
       document.getElementById('side').innerHTML = '';
       document.getElementById('turn').textContent = '';
@@ -1530,9 +1548,15 @@ async function tvLoad() {
       return;
     }
     if (!r.ok || !r.board) throw new Error(r.error || 'load failed');
+    if (token && r.board.me === null) {
+      localStorage.removeItem('tv_token_' + TV.room);
+      TV.token = null;
+    }
     TV.connErr = false;
     tvRender(r.board);
+    TV.generation++;
   } catch (e) {
+    if (generation !== TV.generation || token !== TV.token) return;
     TV.connErr = true;
     if (!TV.board) {
       document.getElementById('turn').textContent =
@@ -1550,7 +1574,8 @@ async function tvMove(action, target) {
   if (TV.board) tvRender(TV.board);
   try {
     const r = await tvPost('/api/tv/move', {room: TV.room,
-      token: TV.token, action: action, target_index: target});
+      token: TV.token, tv_game_key: TV.board.game_key,
+      action: action, target_index: target});
     if (r.board) tvRender(r.board);
     if (r.error) tvSideError(r.error);
   } catch (e) {
@@ -1596,6 +1621,118 @@ function tvInitRoom() {
   TV.timer = setInterval(tvLoad, 1600);
 }
 
+function tvGameTiles(list, board) {
+  const plain = n => n.replace(/^[^\p{L}\p{N}]+/u, '');
+  const games = [...list].sort((a, b) =>
+    (a.key === 'games' ? -1 : b.key === 'games' ? 1
+      : plain(a.name).localeCompare(plain(b.name))));
+  return games.map(g => {
+    const name = plain(g.name);
+    const icon = g.name.slice(0, g.name.length - name.length).trim();
+    const seats = g.min_players === g.max_players
+      ? g.max_players : g.min_players + '–' + g.max_players;
+    const unavailable = board && (board.game_key === g.key || board.players.length > g.max_players);
+    return '<button type="button" data-game="' + tvEsc(g.key) + '"' +
+      (unavailable ? ' disabled' : '') + '>' +
+      '<span class="symbol" aria-hidden="true">' + tvEsc(icon) + '</span>' +
+      '<span class="game-name">' + tvEsc(name) + '</span>' +
+      '<span class="meta">' + tvEsc(seats) + ' players</span></button>';
+  }).join('');
+}
+
+const hostDialog = document.getElementById('hostdialog');
+const hostBody = document.getElementById('hostbody');
+const hostError = document.getElementById('hosterror');
+let hostGames;
+
+function tvRenderHost(b) {
+  const lobby = b.phase === 'lobby';
+  document.getElementById('hosttools').classList.remove('hidden');
+  document.getElementById('changegame').hidden = !lobby;
+  const players = document.getElementById('playersbtn');
+  players.hidden = !lobby;
+  players.textContent = 'Players (' + b.players.length + ')';
+  if (!hostDialog.open || hostDialog.dataset.action === 'cancelgame') return;
+  if (!lobby) { hostDialog.close(); return; }
+  const seats = JSON.stringify(b.lobby_ids);
+  if (hostBody.dataset.seats === seats) return;
+  if (hostDialog.dataset.action === 'playersbtn') {
+    hostBody.innerHTML = '<p>Room ' + tvEsc(TV.room) + ' · ' + b.players.length +
+      ' of ' + b.max_players + ' seats filled</p>' +
+      b.players.map((p, i) => '<div class="hostrow"><strong>' + tvEsc(p.name) +
+        '</strong><button type="button" data-remove="' + b.lobby_ids[i] +
+        '" aria-label="Remove ' + tvEsc(p.name) + '">Remove</button></div>').join('');
+  } else if (hostGames) {
+    hostBody.innerHTML = '<p>Keep this room and everyone seated. Game options reset. ' +
+      'For smaller games, remove players first.</p><div id="othergames">' +
+      tvGameTiles(hostGames, b) + '</div>';
+  } else return;
+  hostBody.dataset.seats = seats;
+}
+
+document.getElementById('hosttools').addEventListener('click', async e => {
+  const button = e.target.closest('button');
+  if (!button || TV.busy) return;
+  hostDialog.dataset.action = button.id;
+  document.getElementById('hosttitle').textContent =
+    button.id === 'playersbtn' ? 'Players' : button.textContent;
+  hostError.textContent = '';
+  hostBody.textContent = '';
+  delete hostBody.dataset.seats;
+  hostDialog.showModal();
+  if (button.id === 'cancelgame') {
+    hostBody.innerHTML = '<p>This closes the room for everyone. Progress cannot be restored.</p>' +
+      '<button id="confirmcancel" type="button">Yes, cancel game</button>';
+    return;
+  }
+  if (button.id === 'changegame' && !hostGames) {
+    hostBody.textContent = 'Loading games…';
+    try {
+      const r = await tvApi('/api/tv/games');
+      if (!r.ok) throw new Error();
+      hostGames = r.games;
+    } catch (err) {
+      if (hostDialog.dataset.action === 'changegame')
+        hostBody.textContent = 'Could not load games. Go back and try again.';
+      return;
+    }
+  }
+  tvRenderHost(TV.board);
+});
+
+hostBody.addEventListener('click', async e => {
+  const button = e.target.closest('button');
+  if (!button || TV.busy) return;
+  const body = {room: TV.room, host_token: TV.hostToken};
+  if (button.dataset.game) {
+    body.action = 'change';
+    body.game = button.dataset.game;
+  } else if (button.dataset.remove) {
+    body.action = 'remove';
+    body.player_id = Number(button.dataset.remove);
+  } else if (button.id === 'confirmcancel') {
+    body.action = 'cancel';
+  } else return;
+  TV.busy = true;
+  try {
+    const r = await tvPost('/api/tv/host', body);
+    if (!r.ok) { hostError.textContent = r.error; return; }
+    TV.generation++;
+    if (body.action === 'cancel') {
+      sessionStorage.removeItem('tv_host_' + TV.room);
+      localStorage.removeItem('tv_token_' + TV.room);
+      location.replace(location.pathname);
+      return;
+    }
+    hostDialog.close();
+    await tvLoad();
+  } catch (err) {
+    hostError.textContent = 'Could not reach the room. Check the connection and try again.';
+  } finally {
+    TV.busy = false;
+  }
+});
+
 function tvInitLanding() {
   document.body.classList.remove('tv-screen', 'tv-started',
                                  'tv-lobby', 'wait-on', 'my-turn');
@@ -1616,20 +1753,7 @@ function tvInitLanding() {
     try {
       const r = await tvApi('/api/tv/games');
       if (!r.ok || !r.games) throw new Error('no games');
-      const plain = n => n.replace(/^[^\p{L}\p{N}]+/u, '');
-      const games = [...r.games].sort((a, b) =>
-        (a.key === 'games' ? -1 : b.key === 'games' ? 1
-          : plain(a.name).localeCompare(plain(b.name))));
-      picker.innerHTML = games.map(g => {
-        const name = plain(g.name);
-        const icon = g.name.slice(0, g.name.length - name.length).trim();
-        const seats = g.min_players === g.max_players
-          ? g.max_players : g.min_players + '–' + g.max_players;
-        return '<button type="button" data-game="' + tvEsc(g.key) + '">' +
-          '<span class="symbol" aria-hidden="true">' + tvEsc(icon) + '</span>' +
-          '<span class="game-name">' + tvEsc(name) + '</span>' +
-          '<span class="meta">' + tvEsc(seats) + ' players</span></button>';
-      }).join('');
+      picker.innerHTML = tvGameTiles(r.games);
     } catch (e) {
       picker.innerHTML = '<p class="note">⏳ caricamento… ' +
         'riprovo tra pochi secondi.</p>';
@@ -1638,7 +1762,7 @@ function tvInitLanding() {
   };
   loadPicker();
   picker.addEventListener('click', async e => {
-    const btn = e.target.closest('[data-game]');
+    const btn = e.target.closest('button[data-game]');
     if (!btn || TV.busy) return;
     TV.busy = true;
     const err = document.getElementById('err');
@@ -1647,6 +1771,7 @@ function tvInitLanding() {
       const r = await tvPost('/api/tv/create',
                              {game: btn.dataset.game});
       if (!r.ok) throw new Error(r.error || 'create failed');
+      sessionStorage.setItem('tv_host_' + r.room, r.host_token);
       location.search = '?room=' + r.room + '&tv=1';
     } catch (e2) {
       err.textContent = '⛔ Could not create a room — riprovo? ' +
@@ -1709,6 +1834,7 @@ window.addEventListener('resize', tvScheduleFit);
   tvSoundPreload();
   if (/^[A-Z2-9]{5}$/.test(room)) {
     TV.room = room;
+    if (TV.tvMode) TV.hostToken = sessionStorage.getItem('tv_host_' + room);
     TV.token = localStorage.getItem('tv_token_' + room);
     tvInitRoom();
   } else {

@@ -59,6 +59,22 @@ class LobbyTests(unittest.TestCase):
         self.assertEqual({s: len(H.BOARDS[s]) for s in "ABCD"},
                          {"A": 23, "B": 25, "C": 26, "D": 25})
         self.assertNotIn((3, 0), H.BOARDS["C"])
+        self.assertEqual([r for q, r in H.BOARDS["C"] if q == 3],
+                         [-2, -1, 1, 2])
+
+    def test_side_c_saved_pieces_follow_corrected_hex(self):
+        g = make_game(side="C")
+        p = g["players"][0]
+        p["board"]["3,3"] = ["brown", "green"]
+        p["cubes"]["3,3"] = 1
+        p["whisper_cubes"]["3,3"] = 2
+        g["players"][1]["sanctuaries"] = [{"cell": "3,3"}]
+        H.migrate_side_c(g)
+        H.migrate_side_c(g)
+        self.assertEqual(p["board"], {"3,-2": ["brown", "green"]})
+        self.assertEqual(p["cubes"], {"3,-2": 1})
+        self.assertEqual(p["whisper_cubes"], {"3,-2": 2})
+        self.assertEqual(g["players"][1]["sanctuaries"][0]["cell"], "3,-2")
 
 
 class SetupTests(unittest.TestCase):

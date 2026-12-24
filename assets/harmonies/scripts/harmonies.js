@@ -22,6 +22,13 @@ const HM_BOARD_IMG = {
   B: '/assets/harmonies/images/harmonies-board-b.webp',
   C: '/assets/harmonies/images/harmonies-board-c.webp',
   D: '/assets/harmonies/images/harmonies-board-d.webp'};
+// Native WebP pixels: centre of axial (0,0), column/row spacing and
+// painted hex size. The illustrated margins differ on each side.
+const HM_GRID = {
+  A: {w:726, h:579, x:201, y:94, dx:80.6, dy:91.5, hexW:98, hexH:88},
+  B: {w:800, h:643, x:134, y:156.5, dx:88.5, dy:100.5, hexW:108, hexH:97},
+  C: {w:800, h:637, x:136, y:154.5, dx:88, dy:100, hexW:108, hexH:97},
+  D: {w:800, h:637, x:93, y:138, dx:88, dy:100, hexW:108, hexH:97}};
 // Token sprite rows top-to-bottom (harmonies-tokens.webp, 131x756).
 const HM_TOKEN_ROW = {blue: 0, brown: 1, green: 2, gray: 3,
   red: 4, yellow: 5};
@@ -65,8 +72,7 @@ function hmStyles() {
 .hm-break{font-size:12px;opacity:.85}
 .hm-hexwrap{position:relative;width:100%;max-width:430px;margin:4px auto;background-size:100% 100%;border-radius:10px}
 .hm-hexwrap.hm-mini{max-width:215px}
-.hm-hex{position:absolute;clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%);background:rgba(250,244,220,.82)}
-.hm-hex.hm-dry{background:rgba(226,199,160,.9)}
+.hm-hex{position:absolute;clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%)}
 .hm-hex.hm-legal{background:rgba(158,208,126,.95);cursor:pointer}
 .hm-hex.hm-cube-target{background:rgba(255,214,120,.97);cursor:pointer}
 .hm-hex .hm-stack{position:absolute;inset:0}
@@ -129,25 +135,20 @@ function hmSanc(b, sid, complete, cls, act) {
     `${row * 100}%"></div>`;
 }
 
-// Hex board: flat-top axial layout x=.75q, y=.866*(r+q/2), drawn
-// over the BGA personal-board art for the side.
 function hmHexBoard(b, p, opts) {
   const pIdx = (opts && opts.player) || 0;
   opts = opts || {};
   const cells = b.cells || [];
   if (!cells.length) return '';
-  const pos = cells.map(c => ({q: c.q, r: c.r, dry: c.dry,
-    x: 0.75 * c.q, y: 0.866 * (c.r + c.q / 2)}));
-  const minX = Math.min(...pos.map(c => c.x));
-  const minY = Math.min(...pos.map(c => c.y));
-  const totW = Math.max(...pos.map(c => c.x)) - minX + 1;
-  const totH = Math.max(...pos.map(c => c.y)) - minY + 0.866;
+  const grid = HM_GRID[b.side] || HM_GRID.A;
   const legal = opts.legal || {};       // "q,r" -> action id
   const cubeT = opts.cubeTargets || {}; // "q,r" -> action id
   let html = `<div class="hm-hexwrap${opts.mini ? ' hm-mini' : ''}" ` +
-    `style="aspect-ratio:${totW.toFixed(3)}/${totH.toFixed(3)};` +
+    `style="aspect-ratio:${grid.w}/${grid.h};` +
     `background-image:url(${HM_BOARD_IMG[b.side] || HM_BOARD_IMG.A})">`;
-  for (const c of pos) {
+  for (const c of cells) {
+    const left = grid.x + grid.dx * c.q - grid.hexW / 2;
+    const top = grid.y + grid.dy * (c.r + c.q / 2) - grid.hexH / 2;
     const key = c.q + ',' + c.r;
     const stack = (p.board || {})[key] || [];
     const act = cubeT[key] || legal[key] || '';
@@ -155,10 +156,8 @@ function hmHexBoard(b, p, opts) {
       : legal[key] ? ' hm-legal' : c.dry ? ' hm-dry' : '';
     html += `<div class="hm-hex${cls}" ` +
       (act ? `data-hm-act="${escapeHtml(act)}" ` : '') +
-      `style="left:${((c.x - minX) / totW * 100).toFixed(2)}%;` +
-      `top:${((c.y - minY) / totH * 100).toFixed(2)}%;` +
-      `width:${(100 / totW).toFixed(2)}%;` +
-      `height:${(0.866 / totH * 100).toFixed(2)}%">` +
+      `style="left:${100 * left / grid.w}%;top:${100 * top / grid.h}%;` +
+      `width:${100 * grid.hexW / grid.w}%;height:${100 * grid.hexH / grid.h}%">` +
       '<span class="hm-stack">' +
       stack.map((colour, i) => {
         const row = HM_TOKEN_ROW[colour] || 0;

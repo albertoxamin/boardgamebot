@@ -69,7 +69,7 @@ BOARDS = {
                   [0, 0, -1, -1, -2, -2, -3]),
     "C": [cell for cell in
           _columns([3, 4, 4, 5, 4, 4, 3],
-                   [1, 0, -1, -1, -2, -2, -2])
+                   [1, 0, -1, -2, -2, -2, -2])
           if cell != (3, 0)],
     "D": ([(0, 1), (0, 2), (1, 0), (1, 1), (1, 2)]
           + _columns([3, 4, 3, 4, 4], [0, -1, -1, -2, -3])[0:0]
@@ -100,6 +100,22 @@ def _parse(key):
 
 def board_cells(side):
     return list(BOARDS[side])
+
+
+def migrate_side_c(g):
+    """Keep pieces from saves where the top hex was below the centre column."""
+    if g.get("side") != "C":
+        return
+    for p in g.get("players") or []:
+        if not isinstance(p, dict):
+            continue
+        for field in ("board", "cubes", "whisper_cubes"):
+            pieces = p.get(field, {})
+            if "3,3" in pieces:
+                pieces["3,-2"] = pieces.pop("3,3")
+        for entry in p.get("sanctuaries", []):
+            if entry.get("cell") == "3,3":
+                entry["cell"] = "3,-2"
 
 
 def neighbours(cell, side):

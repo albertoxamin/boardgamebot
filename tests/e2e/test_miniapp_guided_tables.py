@@ -32,11 +32,37 @@ def submit(page, selector):
     assert response.value.json()["ok"]
 
 
-@pytest.mark.parametrize("key,prefix", [
-    ("harmonies", "hm"), ("parks", "pk"), ("citadelsduel", "cd"),
-    ("finca", "fi"), ("loveletter", "ll"), ("sevenwondersduel", "sw"),
+def check_harmonies_grid(page, side):
+    # Bounding boxes of the painted slots in the uncropped board WebPs.
+    width, height, edges = {
+        "A": (726, 579, [152, 50, 573, 505]),
+        "B": (800, 643, [80, 108, 720, 507]),
+        "C": (800, 637, [82, 56, 718, 553]),
+        "D": (800, 637, [39, 90, 763, 537]),
+    }[side]
+    boards = page.locator(".hm-hexwrap")
+    expect(boards).to_have_count(2)
+    for board in boards.all():
+        box = board.bounding_box()
+        scale = box["width"] / width
+        assert box["height"] == pytest.approx(height * scale, abs=1)
+        bounds = board.evaluate("""el => {
+            const rect = el.getBoundingClientRect();
+            const slots = [...el.children].map(c => c.getBoundingClientRect());
+            return [Math.min(...slots.map(c => c.left)) - rect.left,
+                    Math.min(...slots.map(c => c.top)) - rect.top,
+                    Math.max(...slots.map(c => c.right)) - rect.left,
+                    Math.max(...slots.map(c => c.bottom)) - rect.top];
+        }""")
+        assert bounds == pytest.approx([v * scale for v in edges], abs=1)
+
+
+@pytest.mark.parametrize("key,prefix,side", [
+    *(("harmonies", "hm", side) for side in "ABCD"),
+    ("parks", "pk", None), ("citadelsduel", "cd", None), ("finca", "fi", None),
+    ("loveletter", "ll", None), ("sevenwondersduel", "sw", None),
 ])
-def test_table(browser, monkeypatch, tmp_path, key, prefix):
+def test_table(browser, monkeypatch, tmp_path, key, prefix, side):
     monkeypatch.setattr(BOT, "WEB_PORT", 0)
     monkeypatch.setattr(BOT, "TOKEN", T.TOKEN)
     monkeypatch.setattr(BOT, "STATE_FILE", str(tmp_path / "state.json"))
@@ -44,6 +70,8 @@ def test_table(browser, monkeypatch, tmp_path, key, prefix):
         monkeypatch.setattr(BOT, name, lambda *a, **kw: {"ok": True, "result": {"message_id": 1}})
     engine = importlib.import_module(key)
     game = engine.new_game(T.CHAT_ID, T.USER_ID, T.USER_NAME)
+    if side:
+        assert not engine.set_option(game, "side", side)
     server = BOT.start_web_server({key: {str(T.CHAT_ID): game}, "games": {}})
     page = browser.new_page(viewport={"width": 320, "height": 568}, has_touch=True,
                             is_mobile=True)
@@ -90,6 +118,8 @@ def test_table(browser, monkeypatch, tmp_path, key, prefix):
             submit(page, ".hm-space.hm-target")
             page.locator("#hmActions a").tap()
             page.locator(".hm-hand button").first.tap()
+            expect(page.locator(".hm-legal")).to_have_count(len(engine.BOARDS[side]))
+            check_harmonies_grid(page, side)
             submit(page, ".hm-legal")
         elif key == "parks":
             page.locator('[data-pk-hiker="1"]').tap()

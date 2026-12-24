@@ -286,12 +286,10 @@ function crRender() {
           `⚠️ ${pl.penalties})</div>`).join('') + '</div>'
       : '';
   document.getElementById('crMain').innerHTML = crBoard(b);
-  document.getElementById('crPlayers').innerHTML =
-    (b.players || []).map((p, i) => crPlayer(b, p, i)).join('');
+  renderTableSeats('cr', b, crPlayer);
   let html = '';
   if (b.phase === 'lobby') {
-    html = '<p>Join and start when ready (' + (b.players || []).length +
-      '/' + (b.max_players || 4) + ' players, 2-4).</p>';
+    html = '<p>Move around the board, fill cups and serve orders before they expire.</p>';
   } else if (b.phase === 'game_end') {
     html = '';  // result banner is at the top (crTurn)
   } else if (CR_.replaying) {
@@ -306,9 +304,12 @@ function crRender() {
       'you will take its ingredient into a cup.</p>';
   } else if (b.step === 'move') {
     const p = b.players[b.actor] || {};
-    html = '<p class="cr-hint">Tap an adjacent cell to step ' +
-      `(${b.moves}/3${b.moves >= 3 ? ', extra steps cost 1 Rush' : ''}` +
-      `, Rush: ${p.rush}).` +
+    const next = !b.moves ? 'Tap an adjacent cell to move.'
+      : !crCan(b, 'endmove') ? 'Occupied. Move on or undo.'
+      : b.moves < 3 ? 'Move again or finish.'
+      : p.rush ? 'Each extra step costs 1 Rush.' : 'Finish or undo a step.';
+    html = '<p class="cr-hint">' +
+      `<b>${b.moves} steps · ${p.rush} Rush</b> ${next}` +
       ((b.gained || []).length
         ? ' Gained: ' + b.gained.map(ing => crIng(ing)).join('') : '') +
       '</p>';
@@ -317,12 +318,16 @@ function crRender() {
     if (crCan(b, 'endmove'))
       html += '<button class="cr-actbtn" data-cr-act="endmove">✅ Done moving</button>';
   } else if (b.step === 'pour') {
-    html = '<p class="cr-hint">Tap an ingredient, then tap a cup ' +
-      'to pour it in. Tap a poured ingredient to take it back.</p>';
+    html = '<p class="cr-hint">' + (CR_.selIng
+      ? 'Choose a cup for ' + escapeHtml(CR_.selIng) + '. Tap the ingredient again to cancel.'
+      : (b.gained || []).length
+      ? 'Choose an ingredient, then a cup.'
+      : 'All poured. Tap an ingredient in a cup to undo.') + '</p>';
     html += '<div class="cr-gained">' +
       [...new Set(b.gained || [])].map(ing =>
         `<button class="cr-ingbtn${CR_.selIng === ing ? ' cr-sel' : ''}" ` +
-        `data-cr-ing="${ing}">${crIng(ing)} ×` +
+        `aria-pressed="${CR_.selIng === ing}" data-cr-ing="${ing}">` +
+        `${crIng(ing)} ${escapeHtml(ing)} ×` +
         `${(b.gained || []).filter(x => x === ing).length}</button>`
       ).join('') + '</div>';
     if (crCan(b, 'pourdone'))
@@ -331,8 +336,10 @@ function crRender() {
         ((b.gained || []).length ? ' (return the rest)' : '') +
         '</button>';
   } else if (b.step === 'process') {
-    html = '<p class="cr-hint">Tap a highlighted order to complete ' +
-      'it with its matching cup.</p>';
+    html = '<p class="cr-hint">' + ((b.pending_options || []).some(o =>
+      o.id.startsWith('complete') && o.enabled !== false)
+      ? 'Tap a highlighted order to serve it with its matching cup.'
+      : 'No matching orders. End your turn.') + '</p>';
     if (crCan(b, 'processdone'))
       html += '<button class="cr-actbtn" data-cr-act="processdone">' +
         '✅ Done — end turn</button>';
@@ -343,9 +350,6 @@ function crRender() {
   const show = id => { const e = document.getElementById(id); if (e) e.classList.remove('hidden'); };
   const hide = id => { const e = document.getElementById(id); if (e) e.classList.add('hidden'); };
   const lobby = b.phase === 'lobby';
-  if (lobby && !b.is_player) show('crJoin'); else hide('crJoin');
-  if (lobby && b.is_player) show('crNpc'); else hide('crNpc');
-  if (lobby && b.is_player) show('crStart'); else hide('crStart');
   if (b.phase === 'game_end' && b.is_player && !CR_.replaying)
     show('crRematch');
   else hide('crRematch');

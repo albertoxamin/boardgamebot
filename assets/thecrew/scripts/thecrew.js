@@ -96,13 +96,14 @@ function tcMain(b) {
     if (b.is_player) {
       html += '<div class="tc-hint">Mode:</div><div class="tc-missions">' +
         '<button class="tc-actbtn' + (!ds ? ' tc-chip-on' : '') +
-        '" data-tc-act="mode_planetnine">🚀 Planet Nine</button>' +
+        '" aria-pressed="' + !ds + '" data-tc-act="mode_planetnine">🚀 Planet Nine</button>' +
         '<button class="tc-actbtn' + (ds ? ' tc-chip-on' : '') +
-        '" data-tc-act="mode_deepsea">🌊 Mission Deep Sea</button></div>' +
-        '<div class="tc-hint">Tap a mission to start there:</div>' +
+        '" aria-pressed="' + ds + '" data-tc-act="mode_deepsea">🌊 Mission Deep Sea</button></div>' +
+        '<div class="tc-hint">Choose a starting mission:</div>' +
         '<div class="tc-missions">' +
         Array.from({length: b.max_mission || (ds ? 32 : 15)}, (_, i) => i + 1).map(m =>
           '<button class="tc-chip' + (m === b.mission ? ' tc-chip-on' : '') +
+          '" aria-pressed="' + (m === b.mission) + '" aria-label="Mission ' + m +
           '" data-tc-act="mission' + m + '">' + m + '</button>').join('') +
         '</div>';
     }
@@ -183,7 +184,7 @@ function tcPlayer(b, p, i) {
   if (p.comm) {
     html += '<div class="tc-commrow">📡 ' +
       tcCard(p.comm.card, '', 'tc-card-sm',
-        'data-tc-comm="' + i + '"') +
+        'data-tc-revealed="' + i + '"') +
       '<span class="tc-pill">' +
       (b.dead_zone ? 'dead zone — token in the middle'
         : tcIsDs(b) && b.comm_mode === 'currents'
@@ -203,8 +204,9 @@ function tcPlayer(b, p, i) {
       if (commCards.includes(card))
         return tcCard(card, 'comm' + card, 'tc-target',
           'data-tc-cid="' + card + '" data-tc-zone="hand"');
-      const act = actor && tcCan(b, 'play' + card) ? 'play' + card : '';
-      const dim = actor && b.step === 'trick' && !act && tcCanAct(b)
+      const choice = (b.step === 'distress' ? 'pass' : 'play') + card;
+      const act = !TC_.commMode && actor && tcCan(b, choice) ? choice : '';
+      const dim = TC_.commMode || (actor && ['trick', 'distress'].includes(b.step) && !act && tcCanAct(b))
         ? ' tc-dim' : '';
       return tcCard(card, act, (act ? 'tc-target' : '') + dim,
         'data-tc-cid="' + card + '" data-tc-zone="hand"');
@@ -280,7 +282,7 @@ function tcFlights(b, snaps, seats) {
       }
     });
     if (p.comm && !(pp.comm && pp.comm.card === p.comm.card)) {
-      const el = document.querySelector('[data-tc-comm="' + i + '"]');
+      const el = document.querySelector('[data-tc-revealed="' + i + '"]');
       if (el) el.classList.add('tc-pop');
     }
   });
@@ -296,7 +298,7 @@ function tcRender() {
   Object.assign(TC_.snapMem, FX.snap('[data-tc-cid]', 'data-tc-cid'));
   const flightSnaps = TC_.snapMem;
   const flightSeats = FX.snap('[data-tc-player]', 'data-tc-player');
-  if (!(b.comm_options || []).length) TC_.commMode = false;
+  if (TC_.replaying || !(b.comm_options || []).length) TC_.commMode = false;
   const curP = b.players[b.actor] || {};
   const cur = curP.name || '';
   const h1 = document.querySelector('h1');
@@ -317,13 +319,11 @@ function tcRender() {
     : '';
   document.getElementById('tcTurn').innerHTML = end;
   document.getElementById('tcMain').innerHTML = tcMain(b);
-  document.getElementById('tcPlayers').innerHTML =
-    (b.players || []).map((p, i) => tcPlayer(b, p, i)).join('');
+  renderTableSeats('tc', b, tcPlayer);
   let html = '';
   if (b.phase === 'lobby') {
-    html = '<p>Join and start when ready (' + (b.players || []).length +
-      '/' + (b.max_players || 5) + ' players, 2-5; 2 players get ' +
-      (tcIsDs(b) ? 'Tonoja' : 'JARVIS') + ').</p>';
+    html = '<p>Win tricks together to complete the mission. With two players, ' +
+      (tcIsDs(b) ? 'Tonoja' : 'JARVIS') + ' joins the crew.</p>';
   } else if (b.phase === 'game_end') {
     html = '';
   } else if (TC_.replaying) {
@@ -367,7 +367,7 @@ function tcRender() {
         : '');
   } else if (b.step === 'tasks') {
     html = '<p class="tc-hint">' + (tcCanAct(b)
-      ? 'Tap a task card above to take it.'
+      ? 'Tap a task card to take it.'
       : 'Waiting for ' + escapeHtml(cur) + ' to pick a task.') + '</p>';
     if (tcCan(b, 'taskpass')) {
       html += '<button class="tc-actbtn" data-tc-act="taskpass">' +
@@ -377,11 +377,8 @@ function tcRender() {
     html = '<p class="tc-hint">' + (tcCanAct(b)
       ? '🆘 Tap a card in your hand to pass it to your neighbour (no rockets).'
       : '🆘 Waiting for ' + escapeHtml(cur) + ' to pass a card.') + '</p>';
-    if (tcCanAct(b)) {
-      html += '<div class="tc-row">' + (b.players[b.me].hand || [])
-        .filter(c => c < 36)
-        .map(c => tcCard(c, 'pass' + c, 'tc-target')).join('') + '</div>';
-    }
+  } else if (TC_.commMode) {
+    html = '<p class="tc-hint">Tap a highlighted card in your hand to reveal it, not play it.</p>';
   } else if (b.step === 'trick') {
     html = '<p class="tc-hint">' + (tcCanAct(b)
       ? ((b.trick || []).length
@@ -396,9 +393,9 @@ function tcRender() {
     }
   }
   if ((b.comm_options || []).length && b.is_player && !TC_.replaying) {
-    html += '<button class="tc-actbtn' + (TC_.commMode ? ' tc-chip-on' : '') +
+    html += '<button class="tc-actbtn" aria-pressed="' + TC_.commMode +
       '" data-tc-comm="1">📡 ' +
-      (TC_.commMode ? 'Tap a highlighted card to reveal it'
+      (TC_.commMode ? 'Cancel communication'
         : tcIsDs(b) ? 'Sonar communication'
         : 'Communicate (once per mission)') + '</button>';
   }
@@ -409,9 +406,6 @@ function tcRender() {
   const show = id => { const e = document.getElementById(id); if (e) e.classList.remove('hidden'); };
   const hide = id => { const e = document.getElementById(id); if (e) e.classList.add('hidden'); };
   const lobby = b.phase === 'lobby';
-  if (lobby && !b.is_player) show('tcJoin'); else hide('tcJoin');
-  if (lobby && b.is_player) show('tcNpc'); else hide('tcNpc');
-  if (lobby && b.is_player) show('tcStart'); else hide('tcStart');
   if (b.phase === 'game_end' && b.is_player && !TC_.replaying)
     show('tcRematch');
   else hide('tcRematch');

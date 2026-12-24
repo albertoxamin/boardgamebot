@@ -187,12 +187,12 @@ window.GAME_SCRIPTS={
    rivervalleyglassworks:['/assets/rivervalleyglassworks/scripts/rivervalleyglassworks.js?v=15'],
    knarr:['/assets/knarr/scripts/knarr.js?v=10'],
    agentavenue:['/assets/agentavenue/scripts/agentavenue.js?v=9'],
-   solstis:['/assets/solstis/scripts/solstis.js?v=16'],
-   coffeerush:['/assets/coffeerush/scripts/coffeerush.js?v=6'],
-   pointsalad:['/assets/pointsalad/scripts/pointsalad.js?v=7'],
-   forestshuffle:['/assets/forestshuffle/scripts/forestshuffle.js?v=7'],
-   potionexplosion:['/assets/potionexplosion/scripts/potionexplosion.js?v=7'],
-   thecrew:['/assets/thecrew/scripts/thecrew.js?v=6'],
+   solstis:['/assets/solstis/scripts/solstis.js?v=17'],
+   coffeerush:['/assets/coffeerush/scripts/coffeerush.js?v=7'],
+   pointsalad:['/assets/pointsalad/scripts/pointsalad.js?v=8'],
+   forestshuffle:['/assets/forestshuffle/scripts/forestshuffle.js?v=8'],
+   potionexplosion:['/assets/potionexplosion/scripts/potionexplosion.js?v=8'],
+   thecrew:['/assets/thecrew/scripts/thecrew.js?v=7'],
    biomos:['/assets/biomos/scripts/biomos.js?v=6'],
    carnuta:['/assets/carnuta/scripts/carnuta.js?v=6'],
    wanderingtowers:['/assets/wanderingtowers/scripts/wanderingtowers.js?v=6'],
@@ -1787,6 +1787,69 @@ body:not(.tv-spectator) #aaMain .aa-street{order:1}
 .soboard{background:linear-gradient(rgba(10,40,60,.88),rgba(10,40,60,.88)),url(/assets/solstis/images/solstis-texture.webp) center/cover;border:1px solid #475569;border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px}
 .soturn{font-size:18px;font-weight:700}
 .soturn:empty{display:none}
+/* Seat tables: keep the prompt above the board unless the phone
+   action bar pins it. The bar must fit including its safe-area padding. */
+.seat-table{overflow-wrap:anywhere}
+.seat-table button.primary[id$="Start"]:disabled{
+ opacity:1;background:#334155;color:#cbd5e1;border-color:#64748b;box-shadow:none}
+.seat-table > :is([id$="Main"],[id$="Actions"],[id$="Turn"]):empty{display:none}
+.seat-table > [id$="Actions"]:not(:empty),#solstis .so-hint{
+ display:flex;flex-wrap:wrap;gap:6px;align-items:center;box-sizing:border-box;
+ background:#142238;color:#f1f5f9;border-radius:10px;padding:9px 10px;
+ border:1px solid #40526b;font:500 14px/1.4 system-ui,sans-serif}
+.seat-table > [id$="Actions"] p{margin:0;width:100%;font:inherit;color:inherit}
+.seat-table > [id$="Actions"] button{flex:1 1 auto;min-height:44px;max-width:100%;
+ margin:0;padding:8px 10px;font:700 14px/1.3 system-ui,sans-serif;
+ background:#293d59;border:1px solid #56708e;color:#fff;touch-action:manipulation}
+.seat-table > [id$="Actions"] button:is([aria-pressed="true"],[data-cr-act^="end"],[data-cr-act$="done"],[data-ps-act],[data-fo-act^="confirm"],[data-pe-act="endturn"]){
+ background:#65e5c3;border-color:#96f6d8;color:#072b2b}
+.seat-table .seat-list{padding:10px 12px;background:#0f1b2e;color:#f1f5f9;
+ border:1px solid #40526b;border-radius:12px;font-size:14px}
+.seat-table .seat-list > div{display:flex;align-items:center;gap:8px;justify-content:space-between}
+.seat-table .seat-list > div+div{margin-top:8px;border-top:1px solid #ffffff24;padding-top:8px}
+.seat-table .seat-list span{color:#b8c9de;font-size:13px}
+.seat-table .seat-list .ready{color:#65e5c3;font-weight:700}
+.seat-table .seat-list .waiting{color:#fde68a}
+#forestshuffle:not(.hidden),#potionexplosion:not(.hidden){display:flex;flex-direction:column;gap:8px}
+#potionexplosion .pe-player{color:#31174e;background:#f5edff}
+#potionexplosion .pe-burners{flex-wrap:wrap;gap:6px}
+#potionexplosion .pe-pool{flex:1;min-width:56px;box-sizing:border-box}
+#solstis button[aria-pressed="true"]{color:#99f6e4;background:#134e4a;border-color:#5eead4}
+#solstis .so-hand{margin:8px 0}
+#solstis .so-display{margin-bottom:12px}
+#coffeerush:has([data-cr-act="pourdone"],[data-cr-act="processdone"]) #crPlayers{order:-1}
+#coffeerush .cr-gained{width:100%}
+#coffeerush .cr-gained:empty{display:none}
+#coffeerush .cr-emptybtn{min-height:36px;font-size:13px}
+#pointsalad #psPlayers:has([data-flip-to]){order:-1}
+#pointsalad .ps-points:has([data-flip-to]){gap:12px 8px;padding-top:6px}
+#pointsalad [data-flip-to]{width:72px;margin-bottom:24px}
+#pointsalad [data-flip-to]::after{content:attr(data-flip-to);position:absolute;
+ inset:calc(100% + 4px) 0 auto;background:#23400a;color:white;text-align:center;
+ border-radius:5px;font-size:12px;font-weight:700;padding:3px 0}
+#forestshuffle .fo-clearing .fo-none{opacity:1;border-radius:6px;padding:4px 6px;background:#102c1ddb;color:white}
+#forestshuffle .fo-zone{margin:0;padding:0;background:transparent;border-radius:5px;
+ border:2px solid #ffd166;box-shadow:inset 0 0 0 1px #0008;touch-action:manipulation}
+#forestshuffle .fo-zone:active{background:#ffd16666}
+#forestshuffle .fo-hand{gap:10px 6px}
+#forestshuffle .fo-handcard{width:clamp(84px,26vw,94px);display:flex;flex-direction:column}
+#forestshuffle .fo-sz-hand{width:100%;height:auto;aspect-ratio:66/103}
+#forestshuffle .fo-handname{font-size:12px;display:flex;flex-direction:column;flex:1;gap:4px}
+#forestshuffle .fo-sapbtn{min-height:36px;font-size:12px;margin:auto 0 0}
+#potionexplosion .pe-draft{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#potionexplosion .pe-choice{display:flex;flex-direction:column;align-items:center;
+ gap:6px;padding:8px;background:#261c42;border-radius:12px;text-align:center;
+ color:#e9d5ff;font-size:13px;line-height:1.35}
+#potionexplosion .pe-choice b{color:white}
+#potionexplosion .pe-allocating{display:contents}
+#potionexplosion .pe-allocating :is(.pe-dispenser,.pe-tank){order:1}
+#potionexplosion #peLog{order:2}
+#thecrew #tcPlayers:has(.seat-list),#thecrew #tcNpc{order:-1}
+#thecrew .tc-missions{margin:6px 0 12px}
+#thecrew .tc-missions button{padding:6px 8px;margin:0;min-height:44px;font-size:14px}
+#thecrew .tc-chip{width:44px;border-radius:12px}
+#thecrew .tc-chip-on{box-shadow:inset 0 0 0 2px #fff}
+
 .so-end,.aa-end,.kn-end,.yz-end{background:#92400e;border:1px solid #fbbf24;border-radius:10px;padding:10px 12px;text-align:center}
 .so-end b,.aa-end b,.kn-end b,.yz-end b{font-size:20px}
 .so-end-line,.kn-end-line,.yz-end-line{font-size:13px;font-weight:700;margin-top:3px}
@@ -3250,11 +3313,41 @@ function renderSeatLobby(prefix, board, replaying, min = 2, max = board.max_play
   <button class="primary hidden" id="aaHowTo">🎥 How to play</button>
   <div class="log" id="aaLog"></div>
 </div>
-<div id="solstis" class="hidden soboard">
+<script data-cfasync="false">
+// Shared by the six tables below. Rotate the view, not the seat IDs:
+// turn order, tap targets and flight animations use the original indices.
+function renderTableSeats(prefix, b, playerHtml) {
+  const el = suffix => document.getElementById(prefix + suffix);
+  const lobby = b.phase === 'lobby';
+  const count = b.players.length;
+  const full = count >= b.max_players;
+  el('Join').classList.toggle('hidden', !lobby || b.is_player || full);
+  el('Npc').classList.toggle('hidden', !lobby || !b.is_player || full);
+  el('Start').classList.toggle('hidden', !lobby || !b.is_player);
+  el('Start').disabled = count < 2;
+  if (lobby) {
+    const status = full ? 'Table full' : !b.is_player ? 'Seat available'
+      : count < 2 ? 'Invite a friend or add an NPC' : 'Ready to start';
+    el('Players').innerHTML = '<div class="seat-list"><div><b>' +
+      count + '/' + b.max_players + ' players</b><span role="status" class="' +
+      (count < 2 ? 'waiting' : 'ready') + '">' + status + '</span></div>' +
+      b.players.map((p, i) => '<div><b>' + escapeHtml(p.name) + '</b>' +
+        (p.npc ? '<span>NPC</span>' : b.is_player && b.me === i ? '<span>You</span>' : '') +
+        '</div>').join('') + '</div>';
+    return;
+  }
+  const first = b.is_player ? b.me : 0;
+  el('Players').innerHTML = b.players.map((_, offset) => {
+    const i = (first + offset) % count;
+    return playerHtml(b, b.players[i], i);
+  }).join('');
+}
+</script>
+<div id="solstis" class="hidden soboard seat-table">
   <div id="soTurn" class="soturn"></div>
+  <div id="soActions" class="soactions" aria-live="polite"></div>
   <div id="soMain" class="somain"></div>
   <div id="soPlayers" class="soplayers"></div>
-  <div id="soActions" class="soactions"></div>
   <button class="primary hidden" id="soJoin">🙋 Join Solstis</button>
   <button class="primary hidden" id="soNpc">🤖 Add NPC</button>
   <button class="primary hidden" id="soFirefly"><span class="so-firefly-icon"></span> Fireflies: off</button>
@@ -3266,11 +3359,11 @@ function renderSeatLobby(prefix, board, replaying, min = 2, max = board.max_play
   <button class="primary hidden" id="soFireflyRulebook">📖 Firefly expansion rulebook</button>
   <div class="log" id="soLog"></div>
 </div>
-<div id="coffeerush" class="hidden crboard">
+<div id="coffeerush" class="hidden crboard seat-table">
   <div id="crTurn" class="crturn"></div>
+  <div id="crActions" class="cractions" aria-live="polite"></div>
   <div id="crMain" class="crmain"></div>
   <div id="crPlayers" class="crplayers"></div>
-  <div id="crActions" class="cractions"></div>
   <button class="primary hidden" id="crJoin">🙋 Join Coffee Rush</button>
   <button class="primary hidden" id="crNpc">🤖 Add NPC</button>
   <button class="primary hidden" id="crStart">🎮 Start game</button>
@@ -3279,11 +3372,11 @@ function renderSeatLobby(prefix, board, replaying, min = 2, max = board.max_play
   <button class="primary hidden" id="crRulebook">📖 Rulebook</button>
   <div class="log" id="crLog"></div>
 </div>
-<div id="pointsalad" class="hidden psboard">
+<div id="pointsalad" class="hidden psboard seat-table">
   <div id="psTurn" class="psturn"></div>
+  <div id="psActions" class="psactions" aria-live="polite"></div>
   <div id="psMain" class="psmain"></div>
   <div id="psPlayers" class="psplayers"></div>
-  <div id="psActions" class="psactions"></div>
   <button class="primary hidden" id="psJoin">🙋 Join Point Salad</button>
   <button class="primary hidden" id="psNpc">🤖 Add NPC</button>
   <button class="primary hidden" id="psStart">🎮 Start game</button>
@@ -3292,11 +3385,11 @@ function renderSeatLobby(prefix, board, replaying, min = 2, max = board.max_play
   <button class="primary hidden" id="psRulebook">📖 Rulebook</button>
   <div class="log" id="psLog"></div>
 </div>
-<div id="forestshuffle" class="hidden fobboard">
+<div id="forestshuffle" class="hidden fobboard seat-table">
   <div id="foTurn" class="foturn"></div>
+  <div id="foActions" class="foactions" aria-live="polite"></div>
   <div id="foMain" class="fomain"></div>
   <div id="foPlayers" class="foplayers"></div>
-  <div id="foActions" class="foactions"></div>
   <button class="primary hidden" id="foJoin">🙋 Join Forest Shuffle</button>
   <button class="primary hidden" id="foNpc">🤖 Add NPC</button>
   <button class="primary hidden" id="foStart">🎮 Start game</button>
@@ -3305,11 +3398,11 @@ function renderSeatLobby(prefix, board, replaying, min = 2, max = board.max_play
   <button class="primary hidden" id="foRulebook">📖 Rulebook</button>
   <div class="log" id="foLog"></div>
 </div>
-<div id="potionexplosion" class="hidden peboard">
+<div id="potionexplosion" class="hidden peboard seat-table">
   <div id="peTurn" class="peturn"></div>
+  <div id="peActions" class="peactions" aria-live="polite"></div>
   <div id="peMain" class="pemain"></div>
   <div id="pePlayers" class="peplayers"></div>
-  <div id="peActions" class="peactions"></div>
   <button class="primary hidden" id="peJoin">🙋 Join Potion Explosion</button>
   <button class="primary hidden" id="peNpc">🤖 Add NPC</button>
   <button class="primary hidden" id="peStart">🎮 Start game</button>
@@ -3318,11 +3411,11 @@ function renderSeatLobby(prefix, board, replaying, min = 2, max = board.max_play
   <button class="primary hidden" id="peRulebook">📖 Rulebook</button>
   <div class="log" id="peLog"></div>
 </div>
-<div id="thecrew" class="hidden tcboard">
+<div id="thecrew" class="hidden tcboard seat-table">
   <div id="tcTurn" class="tcturn"></div>
+  <div id="tcActions" class="tcactions" aria-live="polite"></div>
   <div id="tcMain" class="tcmain"></div>
   <div id="tcPlayers" class="tcplayers"></div>
-  <div id="tcActions" class="tcactions"></div>
   <button class="primary hidden" id="tcJoin">🙋 Join The Crew</button>
   <button class="primary hidden" id="tcNpc">🤖 Add NPC</button>
   <button class="primary hidden" id="tcStart">🎮 Start game</button>

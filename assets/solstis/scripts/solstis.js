@@ -192,35 +192,37 @@ function soPanorama(b, p, i) {
     `${cells}${spirits}${squares}</div>`;
 }
 
+function soHand(b) {
+  if (!b.is_player) return '';
+  const p = b.players[b.me];
+  const myTurn = soCanAct(b) &&
+    (b.step === 'play' || b.step === 'deer');
+  const forced = p.forced && b.step === 'play';
+  return '<div class="so-section">🖐 Your hand</div>' +
+    (forced ? '<div class="so-line">🦊 You must play the ' +
+      'highlighted tile this turn.</div>' : '') +
+    '<div class="so-hand">' +
+    (p.hand || []).map((tile, j) => {
+      const isForced = forced && tile.r === p.forced.r &&
+        tile.c === p.forced.c;
+      const usable = myTurn && (!forced || isForced ||
+        b.step === 'deer');
+      return soTile(tile,
+        (SO_.selHand === j ? 'so-selected' : '') +
+        (isForced ? ' so-target' : '') +
+        (usable ? ' so-clickable' : ' so-dim') +
+        (soFresh('hand', tile.r + ',' + tile.c)
+          ? ' so-anim-draw' : ''),
+        usable ? `data-so-hand="${j}"` : '');
+    }).join('') +
+    '</div>';
+}
+
 function soPlayer(b, p, i) {
   const mine = b.is_player && i === b.me;
   const s = p.score || {};
-  let hand = '';
-  if (mine && b.phase === 'play') {
-    const myTurn = soCanAct(b) &&
-      (b.step === 'play' || b.step === 'deer');
-    const forced = p.forced && b.step === 'play';
-    hand = '<div class="so-section">🖐 Your hand</div>' +
-      (forced ? '<div class="so-line">🦊 You must play the ' +
-        'highlighted tile this turn.</div>' : '') +
-      '<div class="so-hand">' +
-      (p.hand || []).map((tile, j) => {
-        const isForced = forced && tile.r === p.forced.r &&
-          tile.c === p.forced.c;
-        const usable = myTurn && (!forced || isForced ||
-          b.step === 'deer');
-        return soTile(tile,
-          (SO_.selHand === j ? 'so-selected' : '') +
-          (isForced ? ' so-target' : '') +
-          (usable ? ' so-clickable' : ' so-dim') +
-          (soFresh('hand', tile.r + ',' + tile.c)
-            ? ' so-anim-draw' : ''),
-          usable ? `data-so-hand="${j}"` : '');
-      }).join('') +
-      '</div>';
-  } else if (b.phase === 'play') {
-    hand = `<div class="so-line">🖐 Hand: ${p.hand_count} tiles</div>`;
-  }
+  const hand = !mine && b.phase === 'play'
+    ? `<div class="so-line">🖐 Hand: ${p.hand_count} tiles</div>` : '';
   const coverPick = soCanAct(b) && b.step === 'evil_cover' &&
     b.evil_holder === i;
   const spiritList = (p.spirits || []).map((x, j) =>
@@ -296,6 +298,7 @@ function soBoard(b) {
   }
   let html = '<div class="so-section">🏔️ Display</div>' +
     `<div class="so-display">${display || '<span class="so-line">empty</span>'}</div>`;
+  html += soHand(b);
   // Supplies: deck, rainbows, spirits.
   html += '<div class="so-supplies">' +
     `<div class="so-supply">${soTile(null, 'so-mini')}` +
@@ -375,10 +378,7 @@ function soHint(b) {
   let t = '';
   if (b.step === 'play') {
     if (SO_.selHand !== null && soOption(b, `play${SO_.selHand}`)) {
-      t = '🌈 That tile captures nothing — nothing matches the display. ' +
-        'Tap the ghost slot at the end of the display ' +
-        'row to play it there and draw a second-chance tile: ' +
-        'capture with it if you can, otherwise take a Rainbow.';
+      t = 'No match for this tile. Tap the dashed slot for a second chance.';
     } else if (SO_.selHand === null) {
       const noMatch = !(b.pending_options || []).some(o =>
         o.id.startsWith('capture'));
@@ -388,8 +388,8 @@ function soHint(b) {
         : 'Tap a hand tile, then a highlighted display tile to ' +
           'capture it (same row colour or column number).';
     } else {
-      t = 'Tap a highlighted display tile to capture it, or tap ' +
-        'another hand tile.';
+      t = soTileName(b.players[b.me].hand[SO_.selHand]) +
+        ' selected. Tap a highlighted tile to capture, or tap your tile again to cancel.';
     }
   } else if (b.step === 'second') {
     t = 'Tap a highlighted display tile to capture it with the ' +
@@ -480,21 +480,13 @@ function soRender(force) {
           '</div>').join('') + '</div>'
       : '';
   document.getElementById('soMain').innerHTML = soHint(b) + soBoard(b);
-  const order = (b.players || []).map((p, i) => i);
-  if (b.is_player && order.length === 2) order.sort((x, y) =>
-    (x === b.me ? -1 : 1) - (y === b.me ? -1 : 1));
-  document.getElementById('soPlayers').innerHTML =
-    order.map(i => soPlayer(b, b.players[i], i)).join('');
+  renderTableSeats('so', b, soPlayer);
   let html = '';
   if (b.phase === 'lobby') {
-    html = '<p>Join and start when ready (' + (b.players || []).length +
-      '/2 players). Capture display tiles by matching row colour or ' +
-      'column number, rebuild the mountain, meet Spirits on 2×2 ' +
-      'squares and light the peak fires.</p>' +
-      '<p><span class="so-firefly-icon"></span> Firefly expansion: <b>' + (b.firefly ? 'on' : 'off') +
-      '</b> · <span class="so-evil-icon"></span> Evil Spirit: <b>' +
-      (b.evil_spirit ? 'on' : 'off') +
-      '</b> — toggle below before starting.</p>';
+    html = '<p>Match a row colour or column number to capture tiles. ' +
+      'Build 2×2 squares to meet Spirits.</p>';
+    if (!b.is_player) html += '<p>Fireflies: ' + (b.firefly ? 'on' : 'off') +
+      ' · Evil Spirit: ' + (b.evil_spirit ? 'on' : 'off') + '</p>';
   } else if (SO_.replaying) {
     html = '<p>🤖 ' + escapeHtml(npcName) +
       ' is playing… tap to skip</p>';
@@ -510,19 +502,17 @@ function soRender(force) {
   const show = id => { const e = document.getElementById(id); if (e) e.classList.remove('hidden'); };
   const hide = id => { const e = document.getElementById(id); if (e) e.classList.add('hidden'); };
   const lobby = b.phase === 'lobby';
-  if (lobby && !b.is_player) show('soJoin'); else hide('soJoin');
-  if (lobby && b.is_player && (b.players || []).length < 2) show('soNpc');
-  else hide('soNpc');
-  if (lobby && b.is_player) show('soStart'); else hide('soStart');
   const ff = document.getElementById('soFirefly');
   const ev = document.getElementById('soEvil');
   if (ff) {
+    ff.setAttribute('aria-pressed', String(!!b.firefly));
     ff.innerHTML = '<span class="so-firefly-icon"></span> Fireflies: ' +
       (b.firefly ? 'on' : 'off');
     if (lobby && b.is_player) show('soFirefly');
     else hide('soFirefly');
   }
   if (ev) {
+    ev.setAttribute('aria-pressed', String(!!b.evil_spirit));
     ev.innerHTML = '<span class="so-evil-icon"></span> Evil Spirit: ' +
       (b.evil_spirit ? 'on' : 'off');
     if (lobby && b.is_player) show('soEvil'); else hide('soEvil');

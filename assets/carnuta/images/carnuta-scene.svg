@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 64">
+  <defs>
+    <linearGradient id="twilight" x2="1" y2=".2">
+      <stop stop-color="#ed8052"/><stop offset=".36" stop-color="#ffbc73"/>
+      <stop offset=".68" stop-color="#9b527b"/><stop offset="1" stop-color="#352250"/>
+    </linearGradient>
+    <g id="stone">
+      <path fill="#4b2946" d="M0 0l2-30 6-6 10 4 3 32z"/>
+      <path fill="#763e56" d="M0 0l2-30 6-6-2 36z"/>
+      <path fill="none" stroke="#ffcd85" stroke-width="1.4" d="M12-26l4 7-4 7-4-7zM12-12v6"/>
+    </g>
+  </defs>
+  <path fill="url(#twilight)" d="M0 0h360v64H0z"/>
+  <circle cx="95" cy="31" r="23" fill="#ffd075"/>
+  <circle cx="95" cy="31" r="17" fill="#fff3b0"/>
+  <path fill="#fff4d8" d="M271 8a16 16 0 1 0 19 18 14 14 0 0 1-19-18M226 9l1 4 4 1-4 1-1 4-1-4-4-1 4-1zM311 21l1 3 3 1-3 1-1 3-1-3-3-1 3-1z"/>
+  <path fill="#8e465e" d="M0 27q37 3 60 13t67-2q33-10 75 3t85-4 73-1v28H0z"/>
+  <path fill="#603053" d="M0 35q47 22 90 11t78 1 76 1 116-21v37H0z"/>
+  <use href="#stone" transform="translate(134 57) rotate(-9) scale(.77)"/>
+  <use href="#stone" transform="translate(168 57) scale(1.16)"/>
+  <use href="#stone" transform="translate(211 57) rotate(9) scale(.77)"/>
+  <path fill="#30192f" d="M0 42q57 23 108 13t128 0 124-12v21H0z"/>
+  <g fill="#ffc27a">
+    <circle cx="48" cy="29" r="2"/><circle cx="116" cy="50" r="1.5"/>
+    <circle cx="244" cy="43" r="2"/><circle cx="325" cy="14" r="1.5"/>
+  </g>
+</svg>

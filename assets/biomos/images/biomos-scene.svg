@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 64">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#0e1535"/><stop offset="1" stop-color="#225875"/>
+    </linearGradient>
+    <radialGradient id="ice" cx=".3" cy=".2" r=".8">
+      <stop stop-color="#effff4"/><stop offset=".4" stop-color="#77f3e2"/>
+      <stop offset=".75" stop-color="#229bc5"/><stop offset="1" stop-color="#254085"/>
+    </radialGradient>
+    <pattern id="stars" width="88" height="49" patternUnits="userSpaceOnUse" fill="#dffffa">
+      <circle cx="13" cy="26" r=".9"/><circle cx="77" cy="37" r=".6"/><circle cx="39" cy="10" r=".7"/>
+      <path d="M60 14l1 3 3 1-3 1-1 3-1-3-3-1 3-1Z"/>
+    </pattern>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h360v64H0z"/>
+  <path fill="url(#stars)" d="M0 0h360v64H0z"/>
+  <g transform="rotate(-18 180 32)">
+    <ellipse cx="180" cy="32" rx="55" ry="9" fill="none" stroke="#a7dffc" stroke-width="2"/>
+    <circle cx="180" cy="32" r="26" fill="url(#ice)"/>
+    <path d="M155 25q18 5 48-4M157 44q36 5 48-7" stroke="#eefff7" stroke-width="4" opacity=".28" fill="none"/>
+    <path d="M125 32a55 9 0 0 0 110 0" fill="none" stroke="#f5deb4" stroke-width="3"/>
+  </g>
+  <circle cx="225" cy="42" r="6" fill="url(#ice)"/>
+  <path fill="#4fb7c9" d="M0 33l24 15 21-12 57 24 23 4H0zM360 40l-22-11-36 21-17-4-38 18h113z"/>
+  <path fill="#1e6486" d="M0 39l30 12 15-15 19 16 18 2 26 10H0zM360 40l-22-11 4 17-38 13-19-13-22 18h97z"/>
+  <path fill="#0a233c" d="M0 48l45 11 14-5 51 10H0zM360 43l-54 17-24-4-28 8h106z"/>
+</svg>

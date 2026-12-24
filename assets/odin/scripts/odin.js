@@ -108,12 +108,13 @@ function odReplay(frames,finalBoard,events){
   onDone:()=>{OD.replaying=false;OD.selected=[];OD.pickupSel=null;
    (events||[]).forEach(e=>odLog(e));}});}
 function odRender(){let b=OD.board; if(!b)return;
+ if(tableLobby('od',OD,2,6,odMove))return;
  let old=OD.prev,oldCounts=old&&old.counts||{},rects=odOldRects();
  OD.spectating=b.is_player===false&&(OD.replaying||(!((b.players[b.current_index]||{}).npc)&&!((b.players[b.pickup_player]||{}).npc)));
  let tableKeys=(b.table||[]).map(c=>c.rank+c.suit), newTable=odNew(OD.prevTable,tableKeys); OD.prevTable=tableKeys;
  let tableHtml=b.table&&b.table.length
   ? '<div class="odtable">'+b.table.map((c,i)=>odCard(c,false,newTable.has(i)?'card-in':'',true)).join('')
-    +'<div class="vstack"><span class="odvalue">'+b.table_value+'</span><span class="small">to beat</span></div></div>'
+    +'<div class="vstack"><span class="odvalue">'+b.table_value+'</span><span class="small">'+(b.phase==='pickup'?'previous set':'to beat')+'</span></div></div>'
   : '<div class="small">Table empty — leader plays 1 card'+(b.phase==='playing'?'':'')+'</div>';
  let pendingHtml=(b.pending_play&&b.pending_play.length)
   ? '<div class="small">Just played:</div><div class="pile">'+b.pending_play.map(c=>odCard(c,false,'',true)).join('')+'</div>' : '';
@@ -133,7 +134,7 @@ function odRender(){let b=OD.board; if(!b)return;
   : '<b>My hand ('+hand.length+')</b><div class="pile">'
   + hand.map((c,i)=>odCard(c,OD.selected.includes(c.rank+c.suit),newHand.has(i)?'card-in':'')).join('') + '</div>';
  mh.querySelectorAll('.ocard').forEach(el=>el.addEventListener('click',()=>{
-   if(OD.replaying)return;
+   if(OD.replaying||b.phase!=='playing')return;
    let k=el.dataset.rank+el.dataset.suit;
    if(OD.selected.includes(k)) OD.selected=OD.selected.filter(x=>x!==k); else OD.selected.push(k); odRenderHandOnly();}));
  odPreview();
@@ -144,23 +145,31 @@ function odRender(){let b=OD.board; if(!b)return;
  let myPickup=(b.phase==='pickup'&&b.pickup_player!==null&&b.players[b.pickup_player]&&(b.players[b.pickup_player].user_id===OD.user_id||b.players[b.pickup_player].npc)&&!OD.replaying);
  document.getElementById('odPlay').classList.toggle('hidden',!myTurn);
  document.getElementById('odPass').classList.toggle('hidden',!(myTurn&&b.table&&b.table.length));
- document.getElementById('odPickup').classList.toggle('hidden',!myPickup);
- document.getElementById('odStart').classList.toggle('hidden',!(b.phase==='lobby'&&b.players.some(p=>p.user_id===OD.user_id)));
- document.getElementById('odHowTo').classList.toggle('hidden', b.phase !== 'lobby');
+ const pickup=document.getElementById('odPickup');
+ pickup.classList.toggle('hidden',!myPickup);
  document.getElementById('odRematch').classList.toggle('hidden',!(b.phase==='game_end'&&!OD.replaying));
  // Pickup selection: table set cards are tappable only for the picker
  let tb=document.getElementById('odBoard');
- tb.querySelectorAll('.odtable .ocard').forEach(el=>el.addEventListener('click',()=>{
-   if(!myPickup)return;
+ if(!myPickup||!b.table.some(c=>c.rank===OD.pickupSel?.rank&&c.suit===OD.pickupSel.suit))OD.pickupSel=null;
+ const options=tb.querySelectorAll('.odtable .ocard');
+ function showPickup(){
+   const card=OD.pickupSel;
+   pickup.disabled=!card;
+   pickup.textContent=card?'Take '+card.rank+' '+card.suit:'Select a card above';
+   options.forEach(el=>el.classList.toggle('sel',!!card&&el.dataset.suit===card.suit&&+el.dataset.rank===card.rank));
+ }
+ showPickup();
+ if(myPickup)options.forEach(el=>el.addEventListener('click',()=>{
    OD.pickupSel={suit:el.dataset.suit,rank:parseInt(el.dataset.rank)};
-   tb.querySelectorAll('.odtable .ocard').forEach(x=>x.classList.toggle('sel',x===el));}));
+   showPickup();}));
  let t=document.getElementById('odTurn'),ab=document.getElementById('odActions'); ab.innerHTML='';
  if(OD.replaying){let actor=b.players[b.phase==='pickup'?b.pickup_player:b.current_index];
   t.textContent=((actor&&actor.npc)?actor.name:'🤖 NPC')+' is playing… tap to skip';}
- else if(b.phase==='playing') t.textContent=myTurn?'👉 Your turn - select card(s) and Play, or Pass':'👉 '+b.players[b.current_index].name+"'s turn";
+ else if(b.phase==='playing') t.textContent=myTurn?(b.table.length?
+   'Beat '+b.table_value+' with '+b.table.length+' or '+(b.table.length+1)+' cards, or pass':
+   'Lead one card'+(hand.length>1&&odMono(hand)?' or your whole hand':'')):'👉 '+cur.name+"'s turn";
  else if(b.phase==='pickup') t.textContent=myPickup? '✋ You played - tap 1 card from the previous set to take' : '✋ '+b.players[b.pickup_player].name+' is taking a card';
- else if(b.phase==='lobby') t.textContent='🪑 Lobby - anyone taps Start';
- else if(b.phase==='game_end') t.textContent='🏆 Game over - first to 0 wins';
+ else if(b.phase==='game_end') t.textContent='🏆 '+b.winners.map(i=>b.players[i].name).join(' & ')+' reached 0!';
   else t.textContent='';
   let fresh=odCounts(b);
   if(old){

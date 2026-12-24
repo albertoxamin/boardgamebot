@@ -175,6 +175,7 @@ function spFlights(b,rects){
  });
 }
 function spRender(){let b=SP.board; if(!b)return;
+ if(tableLobby('spots',SP,2,4,spMove))return;
  let old=SP.prev,oldCounts=old&&old.counts||{},rects=spOldRects();
  let me=b.players.find(p=>p.user_id===SP.user_id);
  let cur=b.players[b.current_index];
@@ -182,7 +183,7 @@ function spRender(){let b=SP.board; if(!b)return;
  // Frames say the NPC is to act (a human may play its seat); the
  // replay locks input until it settles.
  let myTurn=(b.phase==='playing'&&cur&&(cur.user_id===SP.user_id||cur.npc)&&!b.pending&&!SP.replaying);
- let tiles='<div class="small"><b>Trick tiles</b> (tap one to do it — hover to enlarge, steps under each card)</div><div>'
+ let tiles='<b>Trick tiles</b><div class="sp-tiles">'
   + b.tiles.map(t=>'<span class="tilewrap"><span class="tiley'+(t.faceup?'':' tilety')+'" data-slug="'+t.slug+'" title="'+escapeHtml(spTileName(t.slug)+' — '+spTileDesc(t.slug))+'"><img src="/assets/spots/images/spots_tiles/'+t.slug+'.jpg?v=2" alt="'+escapeHtml(t.slug)+'">'+(t.treat_on?'<div class="tiletreats">'+Array.from({length:t.treat_on},()=>'<img class="treatic" src="/assets/spots/images/treat.png" alt="treat">').join('')+'</div>':'')+'</span><span class="tiledesc"><b>'+escapeHtml(spTileName(t.slug))+'</b> — '+escapeHtml(spTileDesc(t.slug))+'</span></span>').join('') + '</div>';
  let seats=b.players.map((p,i)=>{
    let isTurn=b.current_index===i&&b.phase==='playing';
@@ -198,19 +199,27 @@ function spRender(){let b=SP.board; if(!b)return;
  let pend=b.pending;
  let poolHtml='';
  let myPool=!!(me&&b.current_index===b.players.indexOf(me));
+ const dice=b.trick?.dice||[], search=b.trick?.tile==='search';
+ const canReroll=myPool&&me.treats>0&&!b.trick?.placed_roll;
+ const track=canReroll&&b.trick?.tile==='track';
+ if(!track||SP.prevBoard?.trick?.dice.join()!==dice.join())SP.rerollSel.clear();
+ if(track)SP.dieSel=SP.rerollSel.size===1?[...SP.rerollSel][0]:null;
+ if(dice[SP.dieSel]===undefined)SP.dieSel=null;
+ const canPlace=i=>dice[i]!==undefined&&(!search||dice[i]+b.trick.placed_sum<=8);
+ const multi=track&&SP.rerollSel.size>1;
  if(pend&&pend.kind==='place'&&(myPool||SP.replaying)){
    // During a replay the pool is read-only: the NPC's dice leave it
    // one by one, no buttons, nothing to tap.
-   let dice=(b.trick?b.trick.dice:[]);
    poolHtml='<div class="card" style="border-color:#f59e0b"><div class="small"><b>🎲 Dice to place:</b> '
     +(SP.replaying?escapeHtml((b.players[pend.player]||{}).name||'🤖 NPC')+' is placing…'
-      :'tap a die, then tap a matching spot on a dog or your yard'+(b.trick&&b.trick.tile==='search'?' — place dice totalling exactly 8, then Done':''))
+      :track?'Select one to place or several to reroll':
+       'Tap a highlighted spot or select a die to bury'+(search?' · Search: '+b.trick.placed_sum+'/8':''))
     +'</div><div>'
-    + dice.map((v,i)=>'<img class="sdice'+(!SP.replaying&&SP.dieSel===i?' sel':'')+'" data-i="'+i+'" src="/assets/spots/images/spots_dice/'+v+'.png" alt="die '+v+'" title="die showing '+v+'">').join('')+'</div>'
+    + dice.map((v,i)=>'<img class="sdice'+(!SP.replaying&&(track?SP.rerollSel.has(i):SP.dieSel===i)?' sel':'')+(!canPlace(i)?' dim':'')+'" data-i="'+i+'" src="/assets/spots/images/spots_dice/'+v+'.png" alt="die '+v+'" title="die showing '+v+'">').join('')+'</div>'
     + (!SP.replaying&&SP.dieSel!==null&&dice[SP.dieSel]!==undefined&&me.yard.reduce((a,c)=>a+c,0)+dice[SP.dieSel]>7
        ?'<div class="small" style="color:#fca5a5">⚠️ Burying this die busts you (yard '+me.yard.reduce((a,c)=>a+c,0)+' + '+dice[SP.dieSel]+' = '+(me.yard.reduce((a,c)=>a+c,0)+dice[SP.dieSel])+')</div>':'')
-    + (SP.replaying?'':'<button class="lsdchoice" id="spBury">⛏ Bury selected die in yard</button>'
-    + (me.treats>0?'<button class="lsdchoice" id="spReroll">🎲 Reroll'+(b.trick&&b.trick.tile==='track'?' selected':' all')+' (1 treat)</button>':'')
+    + (SP.replaying?'':'<button class="lsdchoice" id="spBury"'+(canPlace(SP.dieSel)?'':' disabled')+'>⛏ Bury '+(dice[SP.dieSel]||'selected die')+' in yard</button>'
+    + (canReroll?'<button class="lsdchoice" id="spReroll"'+(track&&!SP.rerollSel.size?' disabled':'')+'>🎲 Reroll '+(track?SP.rerollSel.size:'all')+' (1 treat)</button>':'')
     + (b.trick&&b.trick.tile==='search'?'<button class="lsdchoice" id="spDone">✅ Done (discard rest)</button>':''))
     +'</div>';
  }
@@ -223,7 +232,7 @@ function spRender(){let b=SP.board; if(!b)return;
    let pendPlayer=b.players[pend.player];
    choiceHtml='<div class="card"><b>⏳ '+(pendPlayer?escapeHtml(pendPlayer.name):'🤖 NPC')+' to choose…</b>'
     +'<div class="small">🤖 NPC is playing… tap to skip</div></div>';
- }else if(pend&&pend.kind!=='place'){
+ }else if(pend&&pend.kind!=='place'&&(myPool||cur.npc)){
    let pendPlayer=b.players[pend.player];
    choiceHtml='<div class="card"><b>⏳ '+(pendPlayer?escapeHtml(pendPlayer.name):'')+' to choose:</b>'
     +(pend.options_detail||[]).map(o=>'<button class="lsdchoice" data-choice="'+escapeHtml(JSON.stringify(o.choice))+'">'
@@ -234,7 +243,7 @@ function spRender(){let b=SP.board; if(!b)return;
  let actionsBar=(poolHtml||choiceHtml||scoreBtnHtml)?'<div class="spots-actions">'+poolHtml+choiceHtml+scoreBtnHtml+'</div>':'';
  document.getElementById('spotsBoard').innerHTML='<div class="table" style="position:relative">'
   +(SP.spectating?'<div class="lobby-note">👁 Spectating — view only (join in Telegram to play)</div>':'')
-  +actionsBar+lastRollHtml+tiles+seats+'</div>';
+  +actionsBar+(b.trick?seats+tiles:lastRollHtml+tiles+seats)+'</div>';
  let sdBtn=document.getElementById('spScoreDyn');
  if(sdBtn)sdBtn.addEventListener('click',()=>spMove('score'));
  document.querySelectorAll('.spots-actions [data-choice]').forEach(btn=>btn.addEventListener('click',()=>{
@@ -248,10 +257,11 @@ function spRender(){let b=SP.board; if(!b)return;
  }
  // Dice pool handlers (pool tray is inside the board, at the top)
  if(pend&&pend.kind==='place'&&myPool&&!SP.replaying){
-   document.querySelectorAll('.card .sdice').forEach(el=>el.addEventListener('click',()=>{
+   document.querySelectorAll('#spotsBoard .card .sdice[data-i]').forEach(el=>el.addEventListener('click',()=>{
      let i=parseInt(el.dataset.i);
-     if(b.trick&&b.trick.tile==='track'){SP.rerollSel.has(i)?SP.rerollSel.delete(i):SP.rerollSel.add(i); el.classList.toggle('sel');}
-     else {SP.dieSel=SP.dieSel===i?null:i; spRender();}
+     if(track)SP.rerollSel.has(i)?SP.rerollSel.delete(i):SP.rerollSel.add(i);
+     else if(canPlace(i))SP.dieSel=SP.dieSel===i?null:i;
+     spRender();
    }));
    let buryBtn=document.getElementById('spBury');
    if(buryBtn)buryBtn.addEventListener('click',()=>{if(SP.dieSel===null){spLog('Select a die first');return;} SP.flyInfo={die:(b.trick?b.trick.dice:[])[SP.dieSel],diePos:SP.dieSel,player:b.players.indexOf(me),kind:'yard'}; spMove('place',{die_pos:SP.dieSel,target:['yard']});});
@@ -259,23 +269,15 @@ function spRender(){let b=SP.board; if(!b)return;
    if(rrBtn)rrBtn.addEventListener('click',()=>spMove('reroll',{indices:b.trick&&b.trick.tile==='track'?[...SP.rerollSel]:null}));
    let dnBtn=document.getElementById('spDone');
    if(dnBtn)dnBtn.addEventListener('click',()=>spMove('choice',{choice:'done'}));
-   // yard tap = bury
-   document.querySelectorAll('#spotsBoard .tyard').forEach(el=>el.addEventListener('click',()=>{
-     if(parseInt(el.dataset.yard)!==b.players.indexOf(me))return; // only your own yard
-     if(SP.dieSel===null){spLog('Select a die first');return;}
-     SP.flyInfo={die:(b.trick?b.trick.dice:[])[SP.dieSel],diePos:SP.dieSel,player:b.players.indexOf(me),kind:'yard'}; spMove('place',{die_pos:SP.dieSel,target:['yard']});
-   }));
-   // dog spot taps
-   document.querySelectorAll('#spotsBoard .spotbox').forEach(el=>el.addEventListener('click',()=>{
-     let diePos=SP.dieSel;
-     if(diePos===null||(b.trick?b.trick.dice:[])[diePos]===undefined){
-       let dog=b.players.flatMap(p=>p.dogs).find(d=>d.iid===parseInt(el.dataset.dog));
-       let need=dog?dog.spots[parseInt(el.dataset.spot)]:null;
-       diePos=(b.trick?b.trick.dice:[]).findIndex(v=>v===need);
-       if(diePos<0){spLog('No rolled die matches that spot ('+need+')');return;}
-     }
-     SP.flyInfo={die:(b.trick?b.trick.dice:[])[diePos],diePos:diePos,dog:parseInt(el.dataset.dog),spot:parseInt(el.dataset.spot),kind:'dog'}; spMove('place',{die_pos:diePos,target:['dog',parseInt(el.dataset.dog),parseInt(el.dataset.spot)]});
-   }));
+   const seat=document.querySelector('#spotsBoard [data-sp-seat="'+b.current_index+'"]');
+   seat.querySelector('.tyard').addEventListener('click',()=>buryBtn.click());
+   if(!multi)seat.querySelectorAll('.spotbox:not(.filled)').forEach(el=>{
+     const dog=me.dogs.find(d=>d.iid===+el.dataset.dog), spot=+el.dataset.spot;
+     const diePos=dice.findIndex((v,i)=>canPlace(i)&&v===dog.spots[spot]&&(SP.dieSel===null||SP.dieSel===i));
+     if(diePos<0)return;
+     el.classList.add('match');
+     el.addEventListener('click',()=>spMove('place',{die_pos:diePos,target:['dog',dog.iid,spot]}));
+   });
  }
   let fresh=spCounts(b);
   if(old)FX.bump(document.getElementById('spotsBoard'),'data-fx-count',oldCounts,fresh);
@@ -285,15 +287,13 @@ function spRender(){let b=SP.board; if(!b)return;
   SP.flyInfo=null; SP.prev={counts:fresh};
   SP.prevBoard=b; SP.anim=false;
   document.getElementById('spotsScore').classList.add('hidden'); // score action lives in the top strip now
- document.getElementById('spotsStart').classList.toggle('hidden',!(b.phase==='lobby'&&b.players.some(p=>p.user_id===SP.user_id)));
- document.getElementById('spotsHowTo').classList.toggle('hidden', b.phase !== 'lobby');
  document.getElementById('spotsRematch').classList.toggle('hidden',!(b.phase==='game_end'&&!SP.replaying));
  let t=document.getElementById('spotsTurn');
  if(SP.replaying){let actor=b.players[pend?pend.player:b.current_index];
   t.textContent=((actor&&actor.npc)?actor.name:'🤖 NPC')+' is playing… tap to skip';}
- else if(b.phase==='playing') t.textContent=pend? '👉 '+((b.players[pend.player]||{}).name||'?')+' to choose' : (myTurn?'👉 Your turn - choose a trick or Score':'👉 '+b.players[b.current_index].name+"'s turn");
- else if(b.phase==='lobby') t.textContent='🪑 Lobby - anyone taps Start';
- else if(b.phase==='game_end') t.textContent='🏆 Game over!';
+ else if(b.phase==='playing') t.textContent=pend?spTileName(b.trick.tile)+' · '+b.players[pend.player].name+' to '+(pend.kind==='place'?'place dice':'choose') :
+   myTurn?'Choose a trick'+(scoreBtnHtml?' or score dogs':''):cur.name+"'s turn";
+ else if(b.phase==='game_end') t.textContent='🏆 Winner: '+nameOf(b,b.winner);
  else t.textContent='';
 }
 function nameOf(b,uid){let p=b.players.find(p=>p.user_id===uid);return p?p.name:'?';}

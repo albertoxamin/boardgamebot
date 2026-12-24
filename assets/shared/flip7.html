@@ -161,12 +161,12 @@
 // away, so they download in parallel with the HTML.  Execution
 // order is unchanged (tags/loader at the end of body).
 window.GAME_SCRIPTS={
-   regicide:['/assets/regicide/scripts/regicide.js?v=24'],
-   odin:['/assets/odin/scripts/odin.js?v=15'],
-   leaves:['/assets/leaves/scripts/leaves.js?v=12'],
-   lsd:['/assets/lsd/scripts/lsd.js?v=10'],
-   spots:['/assets/spots/scripts/spots.js?v=22'],
-   yahtzee:['/assets/yahtzee/scripts/yahtzee.js?v=12'],
+   regicide:['/assets/regicide/scripts/regicide.js?v=25'],
+   odin:['/assets/odin/scripts/odin.js?v=16'],
+   leaves:['/assets/leaves/scripts/leaves.js?v=13'],
+   lsd:['/assets/lsd/scripts/lsd.js?v=11'],
+   spots:['/assets/spots/scripts/spots.js?v=23'],
+   yahtzee:['/assets/yahtzee/scripts/yahtzee.js?v=13'],
    fliptoons:['/assets/fliptoons/scripts/fliptoons.js?v=20'],
    castlecombo:['/assets/castlecombo/scripts/castlecombo-faces.js?v=2','/assets/castlecombo/scripts/castlecombo.js?v=13'],
    tornado:['/assets/tornado/scripts/tornado.js?v=12'],
@@ -301,6 +301,60 @@ h1{font-size:22px;margin:6px 0} .card{background:#1e293b;border-radius:12px;padd
 .rcard{width:36px;height:50px;border-radius:6px;background:#f8fafc;font-weight:900;display:flex;align-items:center;justify-content:center;font-size:15px;box-shadow:1px 2px 3px #0008;border:2px solid #cbd5e1;cursor:pointer}
 .rcard.big{width:54px;height:74px;font-size:24px;margin:0 auto}
 .rcard.sel{outline:3px solid #f59e0b;transform:translateY(-4px)}
+:is(#regicide,#odin,#leaves,#lsd,#spots,#yahtzee){overflow-wrap:anywhere}
+:is(#rgTurn,#odTurn,#lvTurn,#lsdTurn,#spotsTurn):not(:empty){
+ background:#1e293b;border-radius:12px;padding:10px 12px;font-size:16px;font-weight:700}
+:is(#regicide,#odin,#leaves,#lsd,#spots,#yahtzee) .table-lobby{
+ display:grid;gap:8px;color:#f8fafc;font:600 16px/1.4 system-ui}
+:is(#regicide,#odin,#leaves,#lsd,#spots,#yahtzee) .lobby-player{
+ display:flex;align-items:center;gap:8px;border-radius:10px;background:#0f172acc;padding:10px}
+:is(#regicide,#odin,#leaves,#lsd,#spots,#yahtzee) .lobby-player small{margin-left:auto;color:#65e5c3}
+:is(#regicide,#odin,#leaves,#lsd,#spots) .seat-head{gap:6px}
+:is(#regicide,#odin,#leaves,#lsd,#spots) .score{flex:none;font-size:14px}
+:is(#regicide,#odin,#leaves) .reg-row{margin-top:10px;gap:6px}
+:is(#regicide,#odin,#leaves) .reg-row .seat{min-width:0;flex-basis:125px;padding:6px}
+:is(#regicide,#odin) .reg-row .seat-head{flex-wrap:wrap;font-size:14px}
+:is(#regicide,#odin) .handbacks{display:none}
+:is(#rgHand,#odHand,#lvHand) .pile{gap:9px 7px;margin-top:12px}
+:is(#regicide,#odin,#leaves,#lsd) .move-row:has(button:not(.hidden)){
+ display:flex;gap:8px;padding:8px 0;background:#0f172af5;position:sticky;bottom:var(--vvgap,0px);z-index:44}
+body :is(#regicide,#odin,#leaves,#lsd) .move-row button:not(.hidden){
+ flex:1;margin:0;min-height:48px;padding:10px 6px;position:static}
+#regicide .rg-battle{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#regicide .castle-tr{position:static}
+#regicide .castle-tr .rcimg{display:none}
+#regicide .deckpile{margin:0}
+#odin .odtable{flex-wrap:wrap}
+#leaves .lvrow-item.sel{outline:3px solid #f59e0b;border-radius:8px}
+#lsd .lsd-option{display:grid;justify-items:center;gap:4px;width:84px;font-size:13px;text-align:center}
+#lsd .lsdrow{gap:10px 6px;margin:10px 0}
+#lsd .lsdchoice,#spots .lsdchoice{min-height:44px}
+#lsd .lsdchoice{margin-inline:0}
+#spots .sp-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(120px,100%),1fr));gap:10px}
+#spots .tilewrap{width:auto;margin:0}
+#spots .tiledesc{font-size:13px;line-height:1.35}
+#spots .tiley>img{max-width:100%;object-fit:contain}
+#spots .spotbox{width:44px;height:44px;border-radius:10px;background:#334155;font-weight:bold}
+#spots .spotbox.match{cursor:pointer;opacity:1;background:#65e5c3;color:#072b2b}
+#spots .sdice[data-i]{width:42px;height:44px}
+#spots .sdice.dim{opacity:.4}
+#spots .spots-actions{max-height:40dvh;overflow:auto}
+#spots .spots-actions .card{margin:0;padding:6px}
+#spots .spots-actions .small{color:#d0daea}
+#spots .spots-actions button{position:static;margin-inline:0}
+body.yz-skeuo #yahtzee :is(#yzStart,#yzRematch){max-width:calc(100% - 20px)}
+body.yz-skeuo #yahtzee .ydice{display:grid;grid-template-columns:repeat(5,minmax(0,56px));gap:8px;padding:10px 5px}
+body.yz-skeuo #yahtzee .ydie{margin:0;width:100%;height:auto;aspect-ratio:1;padding:12%}
+body.yz-skeuo #yahtzee .ydie i{width:82%;height:82%}
+body.yz-skeuo #yahtzee .ysgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:3px 8px}
+body.yz-skeuo #yahtzee .yscore{min-width:0;font-family:inherit;margin:0;text-align:left}
+body.yz-skeuo #yahtzee button.yscore{min-height:44px;background:#fff7df;border:1px solid #c5a358;border-radius:6px}
+body.yz-skeuo #yahtzee button.yscore:active{background:#ffda78}
+body.yz-skeuo #yahtzee #yzRoll:not(.hidden){position:static;letter-spacing:1px;padding:10px 0}
+@media(max-height:480px){
+ #spots .spots-actions,body.yz-skeuo #yahtzee .yzbar{position:static;max-height:none}}
+@media(hover:none){
+ #regicide .rcimg:hover,#lsd .lsdcard:is(:hover,:active),#spots .tiley:hover{transform:none}}
 /* Regicide sprite sheet: 14 cols (Jester/back, A..K) x 4 rows (spade,heart,club,diamond), cell 240x336 */
 .rcimg{width:48px;height:67px;border-radius:6px;background-image:url(/assets/regicide/images/regicide-cards.webp);background-size:672px 268px;box-shadow:1px 2px 3px #0008;cursor:pointer;flex:none}
 .seats.reg-row{flex-direction:row;flex-wrap:wrap}.seats.reg-row .seat{flex:1 1 180px;min-height:0}
@@ -2671,60 +2725,108 @@ h1.azmyturn{color:#4ade80}
 </a>
 <div id="turnBanner" aria-live="polite"></div>
 </header>
+<script data-cfasync="false">
+// These tables all support joining directly from a shared game link.
+function tableLobby(prefix,state,min,max,move){
+ const b=state.board, lobby=b.phase==='lobby', get=s=>document.getElementById(prefix+s);
+ const start=get('Start'), seated=b.players.some(p=>p.user_id===state.user_id);
+ start.classList.toggle('hidden',!lobby||!seated||state.replaying);
+ get('HowTo').classList.toggle('hidden',!lobby);
+ if(!lobby)return false;
+ const board=get('Board'), panel=board.parentElement, n=b.players.length;
+ panel.querySelectorAll('.hit,.stay,[id$="Rematch"]').forEach(el=>el.classList.add('hidden'));
+ panel.querySelectorAll('[id$="Hand"],[id$="Actions"],[id$="Choice"],[id$="Dice"]').forEach(el=>el.replaceChildren());
+ if(get('Preview'))get('Preview').style.display='none';
+ start.disabled=n<min;
+ get('Turn').textContent=n<min?'Waiting for '+(min-n)+' more player'+(min-n===1?'':'s'):
+   seated?'Ready to start':n===max?'Table full · Watching':'A seat is open';
+ const list=document.createElement('div');
+ list.className='table table-lobby';
+ list.textContent='Players · '+n+'/'+max+' seated';
+ for(const p of b.players){
+   const row=document.createElement('div');
+   row.className='lobby-player';
+   row.textContent=p.name;
+   const tag=document.createElement('small');
+   tag.textContent=p.user_id===state.user_id?'You':p.npc?'NPC':'';
+   row.append(tag);
+   list.append(row);
+ }
+ if(!seated&&n<max&&!state.replaying){
+   const join=document.createElement('button');
+   join.className='primary';
+   join.id=prefix+'Join';
+   join.textContent='Join game';
+   join.onclick=()=>move('join');
+   list.append(join);
+ }
+ board.replaceChildren(list);
+ return true;
+}
+</script>
 <div id="regicide" class="hidden">
+<div id="rgTurn" role="status"></div>
 <div id="rgBoard"></div>
-<div id="rgTurn" style="font-size:18px;font-weight:700"></div>
 <div id="rgActions"></div>
 <div id="rgHand"></div>
 <div id="rgPreview" class="card" style="display:none"></div>
+<div class="move-row">
 <button class="hit hidden" id="rgPlay">⚔️ Play selected</button>
 <button class="stay hidden" id="rgYield">⏭ Yield</button>
+<button class="hit hidden" id="rgDiscard">🗑 Discard selected</button>
+</div>
 <button class="primary hidden" id="rgStart">🎮 Start game</button>
 <button class="primary hidden" id="rgHowTo">🎥 How to play</button>
 <button class="primary hidden" id="rgRematch">🔄 Rematch!</button>
-<button class="hit hidden" id="rgDiscard">🗑 Discard selected</button>
 <div class="log" id="rgLog"></div>
 </div>
 <div id="odin" class="hidden">
+<div id="odTurn" role="status"></div>
 <div id="odBoard"></div>
-<div id="odTurn" style="font-size:18px;font-weight:700"></div>
 <div id="odActions"></div>
 <div id="odHand"></div>
 <div id="odPreview" class="card" style="display:none"></div>
+<div class="move-row">
 <button class="hit hidden" id="odPlay">⚔️ Play selected</button>
 <button class="stay hidden" id="odPass">⏭ Pass</button>
 <button class="hit hidden" id="odPickup">✋ Take selected</button>
+</div>
 <button class="primary hidden" id="odStart">🎮 Start game</button>
 <button class="primary hidden" id="odHowTo">🎥 How to play</button>
 <button class="primary hidden" id="odRematch">🔄 Rematch!</button>
 <div class="log" id="odLog"></div>
 </div>
 <div id="leaves" class="hidden">
+<div id="lvTurn" role="status"></div>
 <div id="lvBoard"></div>
-<div id="lvTurn" style="font-size:18px;font-weight:700"></div>
 <div id="lvHand"></div>
+<div class="move-row">
 <button class="hit hidden" id="lvPlay">▶️ Play selected</button>
 <button class="stay hidden" id="lvPass">⏭ Pass</button>
+</div>
 <button class="primary hidden" id="lvStart">🎮 Start game</button>
 <button class="primary hidden" id="lvHowTo">🎥 How to play</button>
 <button class="primary hidden" id="lvRematch">🔄 Rematch!</button>
 <div class="log" id="lvLog"></div>
 </div>
 <div id="lsd" class="hidden">
-<div id="lsdBoard"></div>
-<div id="lsdTurn" style="font-size:18px;font-weight:700"></div>
+<div id="lsdTurn" role="status"></div>
 <div id="lsdChoice"></div>
+<div id="lsdBoard"></div>
 <div id="lsdActions"></div>
+<div class="move-row">
 <button class="hit hidden" id="lsdRoll">🎲 Roll dice</button>
 <button class="hit hidden" id="lsdSummon">😈 Summon (select cards)</button>
+<button class="hit hidden" id="lsdConfirm">Confirm summon</button>
 <button class="stay hidden" id="lsdEnd">🏁 End turn</button>
+</div>
 <button class="primary hidden" id="lsdStart">🎮 Start game</button>
 <button class="primary hidden" id="lsdHowTo">🎥 How to play</button>
 <button class="primary hidden" id="lsdRematch">🔄 Rematch!</button>
 <div class="log" id="lsdLog"></div>
 </div>
 <div id="spots" class="hidden">
-<div id="spotsTurn" style="font-size:19px;font-weight:800;background:#1e293b;border-radius:10px;padding:8px 10px;margin-bottom:8px"></div>
+<div id="spotsTurn" role="status"></div>
 <div id="spotsBoard"></div>
 <div id="spotsChoice"></div>
 <div id="spotsPool"></div>

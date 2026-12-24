@@ -6,7 +6,7 @@ Add the bot to a group, make it admin (or disable privacy via @BotFather
 /setprivacy) so it reads commands, then: /games.
 State file: state.json next to this script (override with FLIP7_STATE).
 """
-import copy, gzip, hashlib, hmac, html, json, os, re, sys, threading, time, urllib.parse, urllib.request, urllib.error
+import copy, gzip, hashlib, hmac, html, json, os, re, secrets, sys, threading, time, urllib.parse, urllib.request, urllib.error
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import game as G
@@ -56,6 +56,7 @@ import sevenwondersduel as SW
 import pixies as PX
 import shallowsea as SH
 import game_registry as GR
+import qr as QR
 import web_assets
 from game_modules.leaves import LEAVES_MODULE
 
@@ -70,7 +71,7 @@ STATE_FILE = os.environ.get("FLIP7_STATE") or os.path.join(
 #                     -> legacy Telegram HTML5 Game; currently unused (no
 #                     /play command sends a game message)
 WEB_URL = os.environ.get("FLIP7_WEB_URL", "")
-WEB_VER = 227
+WEB_VER = 228
 GAME_URL = os.environ.get("FLIP7_GAME_URL", "")
 GAME_SHORT_NAME = os.environ.get("FLIP7_GAME_SHORT_NAME", "")
 # Mini App assets: per-game scripts in assets/<game>/scripts/, per-game
@@ -79,6 +80,10 @@ GAME_SHORT_NAME = os.environ.get("FLIP7_GAME_SHORT_NAME", "")
 # too, so it lives in assets/shared/scripts/ with flip7.html.
 ASSETS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
 HTML_PATH = os.path.join(ASSETS_DIR, "shared", "flip7.html")
+# FB-0358 TV mode: a plain-browser page (no Telegram) — the TV shows
+# the public Flip 7 board + a QR code, phones join with a name.
+TV_HTML_PATH = os.path.join(ASSETS_DIR, "tv", "tv.html")
+TV_JS_PATH = os.path.join(ASSETS_DIR, "tv", "scripts", "tv.js")
 WEB_PORT = int(os.environ.get("FLIP7_WEB_PORT", "8080"))
 HEALTH_PATHS = ("/healthz", "/health")
 
@@ -409,6 +414,7 @@ def load_state():
             pass
     for key in GR.GAME_KEYS:
         s.setdefault(key, {})
+    s.setdefault("tv", {})  # FB-0358 TV rooms (not a Telegram game)
     # FB-0302: legacy NPC seats (negative user_id, no "npc" flag) get
     # the flag so every engine's autoplay recognises them.
     for games in s.values():
@@ -13565,12 +13571,16 @@ GAME_MAKERS = {"games": G.new_game, "regicide": R.new_game, "odin": O.new_game,
                  "shallowsea": SH.new_game}
 
 
-def rematch_game(state, key, chat_id, uid):
+def rematch_game(state, key, chat_id, uid, game=None, render=True):
     """Reset a finished game to the lobby with the same players.
     Anyone in the chat may trigger it (FB-0190) — the lobby keeps the
     same players, and the triggerer can Join from the lobby if they
-    want in; anyone may then tap Start."""
-    g = state.get(key, {}).get(str(chat_id))
+    want in; anyone may then tap Start.
+
+    game/render (FB-0358): TV rooms hold their Flip 7 game outside
+    state["games"] and must never send Telegram messages, so they
+    pass their game dict directly with render=False."""
+    g = game if game is not None else state.get(key, {}).get(str(chat_id))
     if not g:
         return [], "no game in that chat"
     if g["phase"] not in REMATCH_END_PHASES[key]:
@@ -13620,7 +13630,8 @@ def rematch_game(state, key, chat_id, uid):
         pm["npc"] = npc_
         g["players"].append(pm)
     ev = [f"🔄 Rematch! {len(keep)} player(s) - anyone taps Start."]
-    RENDERERS[key](g, ev)
+    if render:
+        RENDERERS[key](g, ev)
     return ev, None
 
 
@@ -16703,11 +16714,16 @@ def init_user(init_data):
         return None
 
 
-def api_move(state, chat_id, user_id, action, target_index=None, name="", replay=None):
-    """Same rules as text callbacks. Returns (events, error_or_None)."""
-    g = state["games"].get(str(chat_id))
-    if not g:
-        return [], "no game in that chat"
+def _flip7_move(g, user_id, action, target_index=None, name="",
+                render_fn=None):
+    """Flip 7 move core shared by the Mini App API and TV mode
+    (FB-0358).  Same rules as text callbacks; returns
+    (events, error_or_None).  render_fn(g, events, plain=False) is
+    called where the Telegram board would be re-rendered — the Mini
+    App passes render() (group board stays in sync), TV passes a
+    sink that only advances/autoplays and never sends anything.
+    "rematch" is handled by the wrappers (it resets the game dict).
+    """
     events = []
     if action == "revenge":
         if g["phase"] != "lobby":
@@ -16716,7 +16732,7 @@ def api_move(state, chat_id, user_id, action, target_index=None, name="", replay
         G.set_mode(g, mode)
         events.append("😈 Revenge mode on - With a Vengeance!"
                       if mode == "revenge" else "🎴 Classic Flip 7 mode.")
-        render(g, events)
+        render_fn(g, events, plain=True)
         return events, None
     if action == "join":
         if g["phase"] != "lobby":
@@ -16758,9 +16774,6 @@ def api_move(state, chat_id, user_id, action, target_index=None, name="", replay
             if target_index not in G.eligible_targets(g, pa["action"]):
                 return [], "invalid target"
             do_action_choice(g, int(target_index), events)
-    elif action == "rematch":
-        ev, err = rematch_game(state, "games", chat_id, user_id)
-        return ev, err
     elif action == "start":
         if g["phase"] != "lobby":
             return [], "already started"
@@ -16778,8 +16791,231 @@ def api_move(state, chat_id, user_id, action, target_index=None, name="", replay
         advance(g, events)
     else:
         return [], "unknown action"
-    render(g, events, replay=replay, viewer_id=user_id)  # keep the Telegram group board in sync too
+    render_fn(g, events)
     return events, None
+
+
+def api_move(state, chat_id, user_id, action, target_index=None, name="", replay=None):
+    """Same rules as text callbacks. Returns (events, error_or_None)."""
+    g = state["games"].get(str(chat_id))
+    if not g:
+        return [], "no game in that chat"
+    if action == "rematch":
+        return rematch_game(state, "games", chat_id, user_id)
+
+    def _render(gg, events, plain=False):
+        # Keep the Telegram group board in sync too.  plain=True is
+        # the revenge toggle, which historically renders without
+        # NPC replay snapshots.
+        if plain:
+            render(gg, events)
+        else:
+            render(gg, events, replay=replay, viewer_id=user_id)
+
+    return _flip7_move(g, user_id, action, target_index, name,
+                       render_fn=_render)
+
+
+# ---------- TV mode (FB-0358 prototype: Flip 7 only) ----------
+# A plain URL, no Telegram: the TV opens /tv, creates a room and
+# shows the public board big with a QR code + room code; each player
+# scans it on their phone, enters a name (no Telegram account) and
+# plays from the phone while the TV only ever shows public info
+# (Flip 7 hands are face-up, so the TV showing every pile is
+# correct).  Identity is a per-player token stored on the phone, so
+# a refresh rejoins the same seat.  Rooms live in state["tv"] and
+# persist via save_state like everything else; moves reuse the
+# _flip7_move core with a render sink that never sends to Telegram.
+TV_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  # no 0/O/1/I/L
+TV_MAX_PLAYERS = 6  # same cap as /flip7_join
+TV_MAX_ROOMS = 200
+TV_ROOM_TTL = 24 * 3600  # rooms older than a day are pruned
+TV_ACTIONS = ("start", "hit", "stay", "action", "next", "rematch",
+              "revenge")
+
+
+def _tv_rooms(state):
+    return state.setdefault("tv", {})
+
+
+def _tv_prune(state, now=None):
+    now = time.time() if now is None else now
+    rooms = _tv_rooms(state)
+    for code in [c for c, r in rooms.items()
+                 if now - r.get("created", 0) > TV_ROOM_TTL]:
+        del rooms[code]
+
+
+def _tv_room(state, code):
+    if not isinstance(code, str):
+        return None
+    return _tv_rooms(state).get(code.strip().upper())
+
+
+def tv_create(state, game="flip7", now=None):
+    """Create a TV room.  Returns (room_code, error_or_None)."""
+    if game != "flip7":
+        return None, "TV mode is Flip 7 only for now"
+    _tv_prune(state, now)
+    rooms = _tv_rooms(state)
+    if len(rooms) >= TV_MAX_ROOMS:
+        return None, "too many TV rooms right now - try again later"
+    for _ in range(100):
+        code = "".join(secrets.choice(TV_ALPHABET) for _ in range(5))
+        if code not in rooms:
+            break
+    else:
+        return None, "could not allocate a room code - try again"
+    g = G.new_game(0, 0, "")
+    g["players"] = []  # lobby fills via /api/tv/join, not a creator
+    g["created_by"] = 0
+    rooms[code] = {"game": "flip7",
+                   "created": time.time() if now is None else now,
+                   "flip7": g, "tokens": {}, "events": []}
+    return code, None
+
+
+def _tv_me_index(room, token):
+    """Player index for a token, or None (spectator / bad token —
+    deliberately indistinguishable, no error leak)."""
+    if not token or not isinstance(token, str):
+        return None
+    pid = room.get("tokens", {}).get(token)
+    if pid is None:
+        return None
+    return next((i for i, p in enumerate(room["flip7"]["players"])
+                 if p["user_id"] == pid), None)
+
+
+def tv_board(state, code, token=None):
+    """Public board for a TV room, or None if the room is unknown.
+    Same shape as _board_json (deck order never exposed) plus the
+    room code, the viewer's seat index ("me", None = spectator),
+    recent events and lobby facts.  Safe with 0 players."""
+    room = _tv_room(state, code)
+    if room is None:
+        return None
+    g = room["flip7"]
+    me = _tv_me_index(room, token)
+    viewer_id = g["players"][me]["user_id"] if me is not None else None
+    if g["players"]:
+        board = _board_json(g, viewer_id)
+    else:
+        # _board_json assumes players[dealer_index] exists.
+        board = {"chat_id": g["chat_id"], "phase": g["phase"],
+                 "round": g["round"], "mode": g.get("mode", "classic"),
+                 "created_by": g["created_by"], "is_player": False,
+                 "dealer": None, "deck_count": len(g["deck"]),
+                 "current_index": g["current_index"],
+                 "winner_id": g["winner_id"], "players": [],
+                 "flip3": None, "pending_action": None}
+    board["room"] = code.strip().upper()
+    board["me"] = me
+    board["dealer_index"] = g["dealer_index"] if g["players"] else None
+    board["events"] = list(room.get("events", []))[-12:]
+    board["max_players"] = TV_MAX_PLAYERS
+    board["join_open"] = (g["phase"] == "lobby"
+                          and len(g["players"]) < TV_MAX_PLAYERS)
+    return board
+
+
+def _tv_clean_name(raw, taken):
+    """Trimmed, control-char-free, <=24 chars, unique in the room
+    ("Sam", "Sam 2", ...).  None if nothing usable remains.  The
+    name is stored raw (minus controls); clients escape on render."""
+    if not isinstance(raw, str):
+        return None
+    name = " ".join(raw.split())
+    name = "".join(ch for ch in name if ch.isprintable()).strip()[:24].strip()
+    if not name:
+        return None
+    if name.lower() not in taken:
+        return name
+    for n in range(2, 100):
+        suffix = f" {n}"
+        cand = name[:24 - len(suffix)].rstrip() + suffix
+        if cand.lower() not in taken:
+            return cand
+    return None
+
+
+def tv_join(state, code, raw_name):
+    """Seat a phone player in a lobby.  Returns (resp, error):
+    resp carries the identity token to store on the phone."""
+    room = _tv_room(state, code)
+    if room is None:
+        return None, "room not found"
+    g = room["flip7"]
+    if g["phase"] != "lobby":
+        return None, "game already started"
+    if len(g["players"]) >= TV_MAX_PLAYERS:
+        return None, "room is full"
+    taken = {p["name"].lower() for p in g["players"]}
+    name = _tv_clean_name(raw_name, taken)
+    if name is None:
+        return None, "enter a name (1-24 characters)"
+    used = {p["user_id"] for p in g["players"]}
+    while True:
+        # Synthetic ids far above Telegram user ids, never negative
+        # (negative means NPC to load_state/autoplay).
+        pid = 10 ** 12 + secrets.randbelow(10 ** 12)
+        if pid not in used:
+            break
+    token = secrets.token_urlsafe(18)
+    g["players"].append(G.new_player(pid, name))
+    if g["created_by"] == 0:
+        g["created_by"] = pid
+    room["tokens"][token] = pid
+    room.setdefault("events", []).append(f"🙋 {name} joined.")
+    return {"token": token, "player_id": pid, "name": name}, None
+
+
+def _tv_render(g, events, plain=False):
+    """Render sink for TV moves: exactly render()'s state
+    advancement (deal the round, autoplay NPCs — none in the
+    prototype, but the path must not break) with no Telegram send."""
+    if g["phase"] == "dealing":
+        advance(g, events)
+    flip7_autoplay_npcs(g, events)
+
+
+def tv_move(state, code, token, action, target_index=None):
+    """One phone player's move.  Only the token's own seat may act;
+    turn/chooser validation is _flip7_move's, exactly as the Mini
+    App.  Returns (events, error_or_None)."""
+    room = _tv_room(state, code)
+    if room is None:
+        return [], "room not found"
+    me = _tv_me_index(room, token)
+    if me is None:
+        return [], "not seated in this room"
+    if action not in TV_ACTIONS:
+        return [], "unknown action"
+    g = room["flip7"]
+    pid = g["players"][me]["user_id"]
+    if action == "rematch":
+        events, err = rematch_game(state, "games", g["chat_id"], pid,
+                                    game=g, render=False)
+    else:
+        events, err = _flip7_move(g, pid, action, target_index,
+                                  render_fn=_tv_render)
+    if not err and events:
+        room.setdefault("events", []).extend(events)
+        del room["events"][:-40]
+    return events, err
+
+
+_TV_QR_URL = re.compile(r"^https?://[^/\s]+/tv\?room=[A-Z2-9]{5}$")
+
+
+def tv_qr_svg(url):
+    """QR SVG for a TV join URL, or None if the URL is not one.
+    The page builds the URL from location.origin, so the server
+    only ever encodes its own /tv?room=CODE shape — this is not an
+    open QR-generation service."""
+    if not isinstance(url, str) or not _TV_QR_URL.match(url):
+        return None
+    return QR.svg(url)
 
 
 def rg_board_json(g, viewer_id=None):
@@ -17540,6 +17776,31 @@ def start_web_server(state):
                                   payload or {"ok": False, "error": "unknown game"})
             if u.path in ("/", "/flip7.html"):
                 return self._send(200, open(HTML_PATH, "rb").read(), "text/html")
+            if u.path in ("/tv", "/tv.html"):
+                # FB-0358 TV mode: plain browser, no Telegram initData.
+                return self._send(200, open(TV_HTML_PATH, "rb").read(),
+                                  "text/html")
+            if u.path == "/assets/tv/scripts/tv.js":
+                return self._send(200, open(TV_JS_PATH, "rb").read(),
+                                  "text/javascript",
+                                  cache=self._asset_cache(u.path, u.query))
+            if u.path == "/api/tv/game":
+                q = urllib.parse.parse_qs(u.query)
+                with STATE_LOCK:
+                    board = tv_board(state, q.get("room", [""])[0],
+                                     q.get("token", [""])[0] or None)
+                if board is None:
+                    return self._send(404, {"ok": False,
+                                            "error": "room not found"})
+                return self._send(200, {"ok": True, "room": board["room"],
+                                        "me": board["me"], "board": board})
+            if u.path == "/api/tv/qr":
+                q = urllib.parse.parse_qs(u.query)
+                svg = tv_qr_svg(q.get("u", [""])[0])
+                if svg is None:
+                    return self._send(400, {"ok": False,
+                                            "error": "bad join url"})
+                return self._send(200, svg.encode(), "image/svg+xml")
             if u.path in GAME_JS_FILES:
                 return self._send(200, open(GAME_JS_FILES[u.path], "rb").read(),
                                   "text/javascript",
@@ -18604,6 +18865,51 @@ def start_web_server(state):
 
         def do_POST(self):
             path = urllib.parse.urlparse(self.path).path
+            if path in ("/api/tv/create", "/api/tv/join", "/api/tv/move"):
+                try:
+                    length = int(self.headers.get("Content-Length", 0))
+                    if length > 65536:
+                        raise ValueError("body too large")
+                    body = json.loads(self.rfile.read(length))
+                    if not isinstance(body, dict):
+                        raise ValueError("body must be an object")
+                except Exception:
+                    return self._send(400, {"ok": False, "error": "bad json"})
+                with STATE_LOCK:
+                    if path == "/api/tv/create":
+                        code, err = tv_create(state, body.get("game", "flip7"))
+                        if err:
+                            return self._send(400, {"ok": False,
+                                                    "error": err})
+                        save_state(state)
+                        return self._send(200, {
+                            "ok": True, "room": code,
+                            "join_path": f"/tv?room={code}"})
+                    if path == "/api/tv/join":
+                        resp, err = tv_join(state, body.get("room"),
+                                            body.get("name"))
+                        if err:
+                            return self._send(400, {"ok": False,
+                                                    "error": err})
+                        save_state(state)
+                        board = tv_board(state, body.get("room"),
+                                         resp["token"])
+                        return self._send(200, {"ok": True, **resp,
+                                                "me": board["me"],
+                                                "board": board})
+                    # /api/tv/move
+                    events, err = tv_move(state, body.get("room"),
+                                          body.get("token"),
+                                          body.get("action"),
+                                          body.get("target_index"))
+                    save_state(state)
+                    board = tv_board(state, body.get("room"),
+                                     body.get("token"))
+                return self._send(200 if not err else 400,
+                                  {"ok": not err, "error": err,
+                                   "events": events,
+                                   "me": board["me"] if board else None,
+                                   "board": board})
             if path in ("/api/spots/create", "/api/spots/move"):
                 try:
                     body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))

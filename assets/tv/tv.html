@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Flip 7 — TV mode</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📺</text></svg>">
+<style>
+/* FB-0358 TV mode: one plain-browser page, no Telegram, no CDN.
+   The TV shows the public board big + QR; phones join by name and
+   play from their own screen.  Dark felt table, big type. */
+*{box-sizing:border-box}
+:root{--cw:54px;--ink:#f4f1e6;--muted:#b9c4b4;--accent:#ffd94d;
+  --panel:rgba(0,0,0,.28);--line:rgba(255,255,255,.16)}
+html,body{margin:0;padding:0}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  color:var(--ink);min-height:100vh;
+  background:radial-gradient(120% 90% at 50% 0%,#1d6b45 0%,#14532f 55%,#0b3a20 100%)}
+.hidden{display:none!important}
+header{display:flex;align-items:center;gap:14px;flex-wrap:wrap;
+  padding:12px 18px 4px}
+h1{font-size:clamp(24px,3.4vw,44px);margin:0;letter-spacing:.5px}
+#turn{font-size:clamp(16px,2.2vw,30px);font-weight:700;color:var(--accent)}
+#roomchip{margin-left:auto;font-size:clamp(14px,1.8vw,24px);font-weight:800;
+  background:var(--panel);border:1px solid var(--line);border-radius:999px;
+  padding:4px 16px;letter-spacing:2px}
+#events{padding:2px 18px 6px;color:var(--muted);
+  font-size:clamp(13px,1.5vw,20px);min-height:1.4em}
+#events div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#layout{display:flex;gap:16px;align-items:flex-start;padding:6px 18px 22px}
+#board{flex:1 1 auto;min-width:0}
+#side{flex:0 0 340px;background:var(--panel);border:1px solid var(--line);
+  border-radius:18px;padding:16px;text-align:center}
+#side.small{flex-basis:190px;padding:10px}
+#side h2{margin:0 0 8px;font-size:clamp(18px,2vw,28px)}
+#qr{width:100%;max-width:320px;aspect-ratio:1;background:#fff;
+  border-radius:12px;padding:0}
+#side.small #qr{max-width:170px}
+#code{font-size:clamp(34px,4.5vw,58px);font-weight:900;letter-spacing:8px;
+  margin:6px 0 0}
+#side.small #code{font-size:30px;letter-spacing:5px}
+#joinurl{color:var(--muted);font-size:clamp(12px,1.3vw,17px);
+  word-break:break-all;margin:2px 0 8px}
+.note{color:var(--muted);font-size:clamp(13px,1.4vw,18px)}
+input[type=text]{width:100%;font-size:20px;padding:12px 14px;border-radius:12px;
+  border:2px solid var(--line);background:rgba(255,255,255,.94);color:#14301f;
+  margin:8px 0}
+button{font:inherit;font-weight:800;border:0;border-radius:14px;cursor:pointer;
+  padding:14px 20px;background:var(--accent);color:#3a2c00;
+  box-shadow:0 4px 0 rgba(0,0,0,.35);width:100%;margin:6px 0;
+  font-size:clamp(17px,1.9vw,24px)}
+button:active{transform:translateY(2px);box-shadow:0 2px 0 rgba(0,0,0,.35)}
+button:disabled{opacity:.45;cursor:default;transform:none}
+button.ghost{background:rgba(255,255,255,.14);color:var(--ink);
+  box-shadow:none;border:1px solid var(--line)}
+#controls .row{display:flex;gap:10px}
+#controls .row button{flex:1}
+#hitbtn{background:#ffcf3f}
+#staybtn{background:#7ee08a;color:#0d3316}
+#err,#sideerr{color:#ffb3ab;font-weight:700;min-height:1.3em;margin:6px 0}
+.toggle{color:var(--muted);font-size:14px;text-decoration:underline;
+  cursor:pointer;background:none;box-shadow:none;width:auto;padding:4px;
+  font-weight:600}
+/* Board */
+.banner{font-size:clamp(22px,3vw,40px);font-weight:900;text-align:center;
+  padding:10px;margin:0 0 12px;background:var(--panel);
+  border:1px solid var(--line);border-radius:16px}
+.deckpile{display:flex;align-items:center;gap:14px;margin:0 0 12px;
+  font-size:clamp(15px,1.8vw,24px)}
+.seats{display:grid;gap:14px;
+  grid-template-columns:repeat(auto-fit,minmax(330px,1fr))}
+.seat{background:var(--panel);border:2px solid var(--line);
+  border-radius:18px;padding:12px 14px}
+.seat.current{border-color:var(--accent);
+  box-shadow:0 0 0 3px rgba(255,217,77,.35)}
+.seat.me{border-color:#7ee08a}
+.seat.busted,.seat.frozen{filter:grayscale(85%);opacity:.75}
+.seat.targetable{cursor:pointer;border-color:#7ee08a;
+  box-shadow:0 0 0 3px rgba(126,224,138,.45)}
+.seat-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+  font-size:clamp(18px,2.2vw,30px);font-weight:800}
+.avatar{display:inline-flex;align-items:center;justify-content:center;
+  width:1.5em;height:1.5em;border-radius:50%;background:var(--accent);
+  color:#3a2c00;font-weight:900}
+.badge{font-size:.55em;font-weight:800;background:rgba(255,255,255,.16);
+  border-radius:999px;padding:2px 10px;vertical-align:middle}
+.badge.turn{background:var(--accent);color:#3a2c00}
+.score{margin-left:auto;font-size:1.25em;font-weight:900}
+.pile{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 6px;min-height:calc(var(--cw)*204/130)}
+.seats.lobby .pile{min-height:1.6em}
+.fcard{width:var(--cw);height:calc(var(--cw)*204/130);border-radius:8%;
+  background-image:url(/assets/flip7/images/flip7-cards.webp);
+  background-size:700% 400%;flex:0 0 auto;
+  box-shadow:0 3px 8px rgba(0,0,0,.45)}
+.fcard.revenge{background-image:url(/assets/flip7/images/flip7-revenge-cards.webp)}
+.fcard.clickable{cursor:pointer;outline:3px solid #7ee08a;outline-offset:1px}
+.fcard.selected{outline:4px solid var(--accent);outline-offset:1px}
+.handline{color:var(--muted);font-size:clamp(14px,1.6vw,21px)}
+.handline b{color:var(--ink)}
+@keyframes cardin{from{transform:translateY(-26px) scale(.6) rotate(-6deg);
+  opacity:0}to{transform:none;opacity:1}}
+.card-in{animation:cardin .45s ease-out}
+.fxflight{position:fixed;z-index:50;pointer-events:none;margin:0;
+  transition:transform .55s cubic-bezier(.2,.8,.3,1),opacity .55s}
+@media (prefers-reduced-motion:reduce){
+  .card-in{animation:none}.fxflight{transition:none}}
+/* Landing */
+#landing{max-width:640px;margin:6vh auto;padding:0 20px;text-align:center}
+#landing h1{font-size:clamp(40px,8vw,76px)}
+#landing p{font-size:clamp(16px,2.4vw,22px);color:var(--muted)}
+#landing button{font-size:clamp(20px,3vw,30px);padding:20px}
+#landing .joinrow{display:flex;gap:10px;margin-top:26px}
+#landing .joinrow input{margin:0;text-transform:uppercase;
+  letter-spacing:4px;text-align:center;font-weight:800}
+#landing .joinrow button{width:auto;margin:0;flex:0 0 auto}
+/* Phone: single column, controls first, own pile big, others compact */
+@media (max-width:760px){
+  :root{--cw:42px}
+  #layout{flex-direction:column;padding:6px 12px 20px}
+  #side{order:-1;flex:none;width:100%;display:flex;
+    flex-direction:column}
+  #controls{order:-1}
+  #side.small{padding:8px 12px}
+  #side.small #qr,#side.small #joinurl{display:none}
+  #side.small #code{font-size:22px;letter-spacing:4px;margin:0}
+  #qr{max-width:210px}
+  .seats{grid-template-columns:1fr}
+  .seat.me{--cw:66px;order:-1}
+  header{padding:10px 12px 2px}
+  #events{padding:2px 12px 4px}
+}
+/* TV / wide: cards scale up for across-the-room reading */
+@media (min-width:1100px){:root{--cw:84px}}
+@media (min-width:1700px){:root{--cw:104px}}
+</style></head>
+<body>
+<header>
+  <h1 id="title">📺 Flip 7</h1>
+  <span id="turn">⏳ caricamento…</span>
+  <span id="roomchip" class="hidden"></span>
+</header>
+<div id="events"></div>
+<div id="landing" class="hidden">
+  <h1>📺 TV mode — Flip 7</h1>
+  <p>Put the Flip 7 board on the big screen. Everyone joins from
+     their phone with a QR code — no Telegram needed.</p>
+  <button id="createbtn" type="button">🎴 Create room</button>
+  <div id="err"></div>
+  <div class="joinrow">
+    <input id="codeinput" type="text" maxlength="5" placeholder="CODE"
+           autocomplete="off" autocapitalize="characters">
+    <button id="joinbtn" type="button">Join</button>
+  </div>
+  <p class="note">Got a room code from the TV? Type it here.</p>
+</div>
+<div id="layout" class="hidden">
+  <main id="board"><div class="banner">⏳ caricamento…</div></main>
+  <aside id="side"></aside>
+</div>
+<script data-cfasync="false" src="/assets/tv/scripts/tv.js?v=1"></script>
+</body></html>

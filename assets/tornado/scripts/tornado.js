@@ -31,7 +31,7 @@ function tsBoatStars(n){let s='';for(let i=0;i<n;i++)s+='⭐';return s;}
 // Never-blank loader (FB-0355 Solstis pattern): any load
 // failure shows caricamento/riprovo and retries instead of
 // leaving a blank panel.
-function tsSchedule(){if(TSV.retry)clearTimeout(TSV.retry);TSV.retry=setTimeout(tsLoad,5000);}
+function tsSchedule(){if(TSV.retry)clearTimeout(TSV.retry);TSV.retry=setTimeout(tsLoad, window.retryMs(TSV));}
 function tsLoadError(){if(!TSV.board)document.getElementById('tsTurn').textContent='🛥️ Tornado Splash — ⏳ caricamento… riprovo tra pochi secondi.';tsSchedule();}
 async function tsLoad(){
  let tg=tgInit();

@@ -28,7 +28,7 @@ function odMono(cards){return cards.length>0&&(cards.every(c=>c.suit===cards[0].
 function odApi(path, opts) { return window.apiJson(path, opts); }
 function odSchedule(){
  if(OD.retry)clearTimeout(OD.retry);
- OD.retry=setTimeout(odLoad,5000);
+ OD.retry=setTimeout(odLoad, window.retryMs(OD));
 }
 // Never leave a blank panel (Solstis FB-0355 pattern): any load
 // failure shows a message and retries.

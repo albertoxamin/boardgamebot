@@ -407,7 +407,7 @@ async function knRefresh() {
 }
 function knSchedule() {
   if (KN_.retry) clearTimeout(KN_.retry);
-  KN_.retry = setTimeout(knLoad, 5000);
+  KN_.retry = setTimeout(knLoad, window.retryMs(KN_));
 }
 // Never leave a blank panel (Solstis FB-0355 pattern): any load
 // failure shows a message and retries.

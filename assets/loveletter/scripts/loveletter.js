@@ -349,7 +349,7 @@ async function llRefresh() {
 }
 function llSchedule() {
   if (LL_.retry) clearTimeout(LL_.retry);
-  LL_.retry = setTimeout(llLoad, 5000);
+  LL_.retry = setTimeout(llLoad, window.retryMs(LL_));
 }
 // Never leave a blank panel (Solstis FB-0355 pattern): any load
 // failure shows a message and retries.

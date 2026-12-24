@@ -495,7 +495,7 @@ async function cdRefresh() {
 }
 function cdSchedule() {
   if (CD_.retry) clearTimeout(CD_.retry);
-  CD_.retry = setTimeout(cdLoad, 5000);
+  CD_.retry = setTimeout(cdLoad, window.retryMs(CD_));
 }
 // Never leave a blank panel: any load failure shows a message
 // and retries (Solstis FB-0355 pattern).

@@ -452,7 +452,7 @@ async function caRefresh() {
 }
 function caSchedule() {
   if (CA_.retry) clearTimeout(CA_.retry);
-  CA_.retry = setTimeout(caLoad, 5000);
+  CA_.retry = setTimeout(caLoad, window.retryMs(CA_));
 }
 // Never-blank loader (caricamento hardening, Solstis FB-0355
 // pattern): any load failure shows a message and retries,

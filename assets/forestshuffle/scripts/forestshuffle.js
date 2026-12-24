@@ -449,7 +449,7 @@ async function foRefresh() {
 }
 function foSchedule() {
   if (FO_.retry) clearTimeout(FO_.retry);
-  FO_.retry = setTimeout(foLoad, 5000);
+  FO_.retry = setTimeout(foLoad, window.retryMs(FO_));
 }
 // Never leave a blank panel: any load failure shows a message
 // and retries (Solstis FB-0355 pattern).

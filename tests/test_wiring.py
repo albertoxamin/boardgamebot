@@ -140,7 +140,7 @@ class RegistryTests(unittest.TestCase):
             self.assertEqual(h.get("Content-Encoding"), "gzip")
             self.assertEqual(h.get("Cache-Control"), "no-store")
             self.assertIn(b"GAME_SCRIPTS", gzmod.decompress(body))
-            h, body = get("/assets/solstis/scripts/solstis.js?v=15")
+            h, body = get("/assets/solstis/scripts/solstis.js?v=16")
             self.assertIn("immutable", h.get("Cache-Control", ""))
             self.assertEqual(h.get("Content-Encoding"), "gzip")
             h, _ = get("/assets/solstis/scripts/solstis.js")
@@ -179,6 +179,71 @@ class RegistryTests(unittest.TestCase):
                                        js)):
                 self.assertRegex(js, r"function\s+" + name + r"\b",
                                  f"{route}: {name} called, not defined")
+
+    def test_loader_retry_is_fast_not_flat_5s(self):
+        # 2026-12-24: Albert's Solstis took ~6 s to show the board on
+        # every open -- one transient first-load failure plus every
+        # loader's flat 5 s retry.  Retries now go through the shared
+        # window.retryMs (900 ms, doubling to a 5 s cap); no loader
+        # may hard-code the old flat delay again.
+        with open(os.path.join(web_assets.ASSETS_DIR, "shared",
+                               "flip7.html"), encoding="utf-8") as fh:
+            html = fh.read()
+        self.assertIn("window.retryMs", html)
+        self.assertNotIn("setTimeout(load,5000)", html)
+        for route, path in bot.GAME_JS_FILES.items():
+            with open(path, encoding="utf-8") as fh:
+                js = fh.read()
+            self.assertNotRegex(
+                js, r"\.retry\s*=\s*setTimeout\(\w+,\s*5000\)", route)
+            if ".retry" in js and "setTimeout" in js:
+                self.assertIn("window.retryMs(", js, route)
+
+    def test_solstis_demo_route_is_isolated_dummy_only(self):
+        # 2026-12-24 (Albert): a Solstis board reachable without a
+        # Telegram signature, to measure live load time in a plain
+        # browser.  It must serve only a seeded dummy game: real
+        # routes still 403 without signed initData, and the demo
+        # can neither read nor mutate real state.
+        import copy
+        import urllib.error
+        import urllib.request
+        real = bot.GAME_MAKERS["solstis"](-1004393094474, 42, "Real")
+        state = {"solstis": {"-1004393094474": real}}
+        before = copy.deepcopy(state)
+        srv = bot.start_web_server(state)
+        try:
+            base = f"http://127.0.0.1:{srv.server_address[1]}"
+
+            def get(path):
+                try:
+                    with urllib.request.urlopen(base + path,
+                                                timeout=10) as r:
+                        return r.status, json.loads(r.read())
+                except urllib.error.HTTPError as e:
+                    return e.code, json.loads(e.read())
+
+            status, payload = get("/api/solstis/demo")
+            self.assertEqual(status, 200)
+            board = payload["game"]
+            self.assertTrue(board["demo"])
+            self.assertEqual(board["chat_id"], 0)
+            self.assertEqual(board["phase"], "play")
+            self.assertEqual([p["name"] for p in board["players"]],
+                             ["Demo", "🤖 NPC"])
+            # Deterministic seed: same board every call.
+            _, again = get("/api/solstis/demo")
+            self.assertEqual(again["game"], board)
+            # Real routes unchanged: no signature, no access -- not
+            # even to the demo chat id.
+            for path in ("/api/solstis/mygames",
+                         "/api/solstis/game?chat_id=-1004393094474",
+                         "/api/solstis/game?chat_id=0"):
+                status, _ = get(path)
+                self.assertEqual(status, 403, path)
+            self.assertEqual(state, before)
+        finally:
+            srv.shutdown()
 
     def test_static_asset_references_exist(self):
         web_dir = web_assets.ASSETS_DIR
@@ -426,7 +491,7 @@ class RegistryTests(unittest.TestCase):
                                "popcorn.js")).read()
         self.assertIn("pcLoadFail", js)
         self.assertIn("retrying", js)
-        self.assertIn("setTimeout(pcLoad,5000)", js)
+        self.assertIn("setTimeout(pcLoad, window.retryMs(PC))", js)
 
     def test_lodge_wiring_present(self):
         spec = GR.GAMES_BY_KEY["lodge"]

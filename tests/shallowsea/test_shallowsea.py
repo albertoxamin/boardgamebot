@@ -365,8 +365,8 @@ class MiniAppLoadTests(unittest.TestCase):
         self.assertIn("shLoadError", js)
         html = open(os.path.join(
             root, "assets", "shared", "flip7.html")).read()
-        self.assertIn("flip7.js?v=52", html)
-        self.assertIn("shallowsea.js?v=5", html)
+        self.assertIn("flip7.js?v=53", html)
+        self.assertIn("shallowsea.js?v=6", html)
         # FB-0353: a hung request (deploy/tunnel restart) must
         # abort so the loader retries instead of sitting on
         # 'caricamento…' forever.  Since 2026-12-23 that lives in

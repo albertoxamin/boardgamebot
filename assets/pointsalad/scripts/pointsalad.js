@@ -369,7 +369,7 @@ async function psRefresh() {
 }
 function psSchedule() {
   if (PS_.retry) clearTimeout(PS_.retry);
-  PS_.retry = setTimeout(psLoad, 5000);
+  PS_.retry = setTimeout(psLoad, window.retryMs(PS_));
 }
 // Never-blank loader (Solstis FB-0355 pattern): any load failure
 // shows a message and retries, instead of an empty Mini App.

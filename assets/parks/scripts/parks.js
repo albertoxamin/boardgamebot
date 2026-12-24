@@ -496,7 +496,7 @@ async function pkRefresh() {
 }
 function pkSchedule() {
   if (PK_.retry) clearTimeout(PK_.retry);
-  PK_.retry = setTimeout(pkLoad, 5000);
+  PK_.retry = setTimeout(pkLoad, window.retryMs(PK_));
 }
 // Never-blank loader (Solstis FB-0355 pattern): any load failure
 // shows a message and retries, instead of an empty Mini App.

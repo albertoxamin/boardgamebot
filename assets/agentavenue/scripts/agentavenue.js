@@ -340,7 +340,7 @@ async function aaRefresh() {
 }
 function aaSchedule() {
   if (AA_.retry) clearTimeout(AA_.retry);
-  AA_.retry = setTimeout(aaLoad, 5000);
+  AA_.retry = setTimeout(aaLoad, window.retryMs(AA_));
 }
 // Never-blank loader (caricamento hardening, Solstis FB-0355
 // pattern): any load failure shows a message and retries,

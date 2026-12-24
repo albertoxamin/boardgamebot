@@ -16,7 +16,7 @@ function yzChatId(raw){
 }
 function yzSchedule(){
  if(YZ.retry)clearTimeout(YZ.retry);
- YZ.retry=setTimeout(yzLoad,5000);
+ YZ.retry=setTimeout(yzLoad, window.retryMs(YZ));
 }
 // Never leave a blank panel (Solstis FB-0355 pattern): any load
 // failure shows a message and retries instead of an empty Mini App.

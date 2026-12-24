@@ -97,7 +97,7 @@ function ccChatId(raw){let s=String(raw||'');if(s.startsWith('castlecombo'))s=s.
  let n=parseInt(s,10);return isNaN(n)?0:n;}
 function ccSchedule(){
  if(CCAPP.retry)clearTimeout(CCAPP.retry);
- CCAPP.retry=setTimeout(ccLoad,5000);
+ CCAPP.retry=setTimeout(ccLoad, window.retryMs(CCAPP));
 }
 // Never leave a blank panel: any load failure shows a message
 // and retries (Solstis FB-0355 pattern).

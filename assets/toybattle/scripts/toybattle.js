@@ -63,7 +63,7 @@ function tbChatId(raw) {
 }
 function tbSchedule() {
   if (TBG.retry) clearTimeout(TBG.retry);
-  TBG.retry = setTimeout(tbLoad, 5000);
+  TBG.retry = setTimeout(tbLoad, window.retryMs(TBG));
 }
 // Never leave a blank panel (Solstis FB-0355 pattern): any load
 // failure shows a message and retries instead of an empty Mini App.

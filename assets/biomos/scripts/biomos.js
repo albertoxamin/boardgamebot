@@ -442,7 +442,7 @@ async function biRefresh() {
 }
 function biSchedule() {
   if (BI_.retry) clearTimeout(BI_.retry);
-  BI_.retry = setTimeout(biLoad, 5000);
+  BI_.retry = setTimeout(biLoad, window.retryMs(BI_));
 }
 // Never-blank loader (caricamento hardening, Solstis FB-0355
 // pattern): any load failure shows a message and retries,

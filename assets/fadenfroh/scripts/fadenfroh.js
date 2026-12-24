@@ -26,7 +26,7 @@ function ffChatId(raw) {
 }
 function ffSchedule() {
   if (FF.retry) clearTimeout(FF.retry);
-  FF.retry = setTimeout(ffLoad, 5000);
+  FF.retry = setTimeout(ffLoad, window.retryMs(FF));
 }
 // Never leave a blank panel: any load failure shows a message
 // and retries (Solstis FB-0355 pattern).

@@ -126,7 +126,7 @@ function ftrCharWithDesc(key, cls, click, goal) {
 }
 function ftrSchedule() {
   if (FTR.retry) clearTimeout(FTR.retry);
-  FTR.retry = setTimeout(ftrLoad, 5000);
+  FTR.retry = setTimeout(ftrLoad, window.retryMs(FTR));
 }
 // Never leave a blank panel: any load failure shows a message
 // and retries (Solstis FB-0355 pattern).

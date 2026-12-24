@@ -46,7 +46,7 @@ function pcLoadFail(what){
  if(!PC.board)document.getElementById('pcTurn').textContent='🍿 Popcorn — ⏳ caricamento… riprovo tra pochi secondi.';
  pcLog('⛔ load failed ('+what+'), retrying in 5s');
  if(PC.retry)clearTimeout(PC.retry);
- PC.retry=setTimeout(pcLoad,5000);
+ PC.retry=setTimeout(pcLoad, window.retryMs(PC));
 }
 async function pcSelect(chat_id){
  // FB-0166: without a chat id the refresh below used to ask the server

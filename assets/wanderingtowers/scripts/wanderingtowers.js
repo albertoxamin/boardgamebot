@@ -503,7 +503,7 @@ async function wtRefresh() {
 }
 function wtSchedule() {
   if (WT_.retry) clearTimeout(WT_.retry);
-  WT_.retry = setTimeout(wtLoad, 5000);
+  WT_.retry = setTimeout(wtLoad, window.retryMs(WT_));
 }
 // Never leave a blank panel (Solstis FB-0355 pattern): any load
 // failure shows a message and retries instead of an empty Mini App.

@@ -33,7 +33,7 @@ function rnChatId(raw) {
 }
 function rnSchedule() {
   if (RNG.retry) clearTimeout(RNG.retry);
-  RNG.retry = setTimeout(rnLoad, 5000);
+  RNG.retry = setTimeout(rnLoad, window.retryMs(RNG));
 }
 // Never-blank loader: any load failure shows a message and
 // retries, instead of an empty Mini App (FB-0355 pattern).

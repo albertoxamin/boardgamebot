@@ -20,7 +20,7 @@ function bfChatId(raw) {
 }
 function bfSchedule() {
   if (BFG.retry) clearTimeout(BFG.retry);
-  BFG.retry = setTimeout(bfLoad, 5000);
+  BFG.retry = setTimeout(bfLoad, window.retryMs(BFG));
 }
 // Never-blank loader (caricamento hardening, Solstis FB-0355
 // pattern): any load failure shows a message and retries,

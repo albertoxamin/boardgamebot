@@ -463,7 +463,7 @@ async function tcRefresh() {
 }
 function tcSchedule() {
   if (TC_.retry) clearTimeout(TC_.retry);
-  TC_.retry = setTimeout(tcLoad, 5000);
+  TC_.retry = setTimeout(tcLoad, window.retryMs(TC_));
 }
 // Never-blank loader: any load failure shows a message and
 // retries, instead of an empty Mini App (FB-0355 pattern).

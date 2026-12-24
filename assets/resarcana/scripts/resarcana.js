@@ -449,7 +449,7 @@ async function raRefresh() {
 }
 function raSchedule() {
   if (RA_.retry) clearTimeout(RA_.retry);
-  RA_.retry = setTimeout(raLoad, 5000);
+  RA_.retry = setTimeout(raLoad, window.retryMs(RA_));
 }
 // Never-blank loader (Solstis FB-0355 pattern): any load failure
 // shows a message and retries, instead of an empty Mini App.

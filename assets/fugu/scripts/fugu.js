@@ -82,7 +82,7 @@ function fgLoadFail(what) {
   }
   fgLog('⛔ load failed (' + what + '), retrying in 5s');
   if (FG_.retry) clearTimeout(FG_.retry);
-  FG_.retry = setTimeout(fgLoad, 5000);
+  FG_.retry = setTimeout(fgLoad, window.retryMs(FG_));
 }
 async function fgSelect(chat_id) {
   if (!chat_id) {

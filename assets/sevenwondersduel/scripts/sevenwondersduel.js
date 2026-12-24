@@ -537,7 +537,7 @@ async function swRefresh() {
 }
 function swSchedule() {
   if (SW_.retry) clearTimeout(SW_.retry);
-  SW_.retry = setTimeout(swLoad, 5000);
+  SW_.retry = setTimeout(swLoad, window.retryMs(SW_));
 }
 // Never-blank loader: any load failure shows a message and
 // retries, instead of an empty Mini App (FB-0355 pattern).

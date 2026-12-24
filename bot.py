@@ -70,7 +70,7 @@ STATE_FILE = os.environ.get("FLIP7_STATE") or os.path.join(
 #                     -> legacy Telegram HTML5 Game; currently unused (no
 #                     /play command sends a game message)
 WEB_URL = os.environ.get("FLIP7_WEB_URL", "")
-WEB_VER = 224
+WEB_VER = 225
 GAME_URL = os.environ.get("FLIP7_GAME_URL", "")
 GAME_SHORT_NAME = os.environ.get("FLIP7_GAME_SHORT_NAME", "")
 # Mini App assets: per-game scripts in assets/<game>/scripts/, per-game
@@ -7213,6 +7213,28 @@ def solstis_board_json(g, viewer_id=None):
         solstis_render(g, [])
     return _solstis_board_json(g, viewer_id)
 
+
+SOLSTIS_DEMO_USER_ID = -999001
+
+
+def solstis_demo_board():
+    """Seeded dummy Solstis board for load-time measurement in a plain
+    browser (2026-12-24, Albert: 'expose a game you can reach without
+    telegram signature and try live').  Built fresh from a fixed seed
+    on every call: no real state is read or written, no Telegram
+    messages are sent (_solstis_board_json is the pure snapshot), and
+    the demo chat_id 0 / user -999001 can never collide with a real
+    chat or player.  Real routes still require signed initData."""
+    import random as _random
+    rng = _random.Random(20261224)
+    g = SO.new_game(0, SOLSTIS_DEMO_USER_ID, "Demo")
+    g["players"].append({**SO.new_player(-1, "🤖 NPC"),
+                         **_npc_player(-1, "🤖 NPC")})
+    SO.start_game(g, rng=rng)
+    g["current"] = g["first_player"] = 0  # demo player to move
+    board = _solstis_board_json(g, SOLSTIS_DEMO_USER_ID)
+    board["demo"] = True
+    return board
 
 def _solstis_board_json(g, viewer_id=None):
     """Pure board snapshot, no NPC unstick (replay frames)."""
@@ -17827,6 +17849,11 @@ def start_web_server(state):
                     board = agentavenue_board_json(g, uid) if g else None
                 return self._send(200 if board else 404, {"ok": bool(board), "game": board})
 
+            if u.path == "/api/solstis/demo":
+                # No initData: seeded dummy board only (see
+                # solstis_demo_board) -- never real state.
+                return self._send(200, {"ok": True,
+                                        "game": solstis_demo_board()})
             if u.path == "/api/solstis/mygames":
                 q = urllib.parse.parse_qs(u.query)
                 uid = verify_init_data(q.get("init_data", [""])[0])

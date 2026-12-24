@@ -30,7 +30,7 @@ function azChatId(raw) {
 }
 function azSchedule() {
   if (AZ.retry) clearTimeout(AZ.retry);
-  AZ.retry = setTimeout(azLoad, 5000);
+  AZ.retry = setTimeout(azLoad, window.retryMs(AZ));
 }
 // Never-blank loader (caricamento hardening, Solstis FB-0355
 // pattern): any load failure shows a message and retries,

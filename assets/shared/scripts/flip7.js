@@ -220,7 +220,7 @@ function f7ChatId(raw){let s=String(raw||'');
  if(s.startsWith('flip7'))s=s.slice(5);
  let n=parseInt(s,10); return isNaN(n)?0:n;}
 function f7Schedule(){if(SYNC.retry)clearTimeout(SYNC.retry);
- SYNC.retry=setTimeout(loadGames,5000);}
+ SYNC.retry=setTimeout(loadGames, window.retryMs(SYNC));}
 // Never leave a blank panel (Solstis FB-0355 pattern): any Flip 7
 // load failure shows a message and retries instead of an empty
 // Mini App.  Only the synced (Flip 7) panel is touched -- the

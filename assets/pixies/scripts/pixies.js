@@ -386,7 +386,7 @@ async function pxRefresh() {
 }
 function pxSchedule() {
   if (PX_.retry) clearTimeout(PX_.retry);
-  PX_.retry = setTimeout(pxLoad, 5000);
+  PX_.retry = setTimeout(pxLoad, window.retryMs(PX_));
 }
 // Never-blank loader (Solstis FB-0355 pattern): any load failure
 // shows a message and retries, instead of an empty Mini App.

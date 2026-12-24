@@ -38,7 +38,7 @@ function tdChatId(raw) {
 }
 function tdSchedule() {
   if (TDG.retry) clearTimeout(TDG.retry);
-  TDG.retry = setTimeout(tdLoad, 5000);
+  TDG.retry = setTimeout(tdLoad, window.retryMs(TDG));
 }
 // Never-blank loader: any load failure shows a message and
 // retries, instead of an empty Mini App (FB-0355 pattern).

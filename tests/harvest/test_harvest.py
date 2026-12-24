@@ -443,7 +443,7 @@ class GairyTests(unittest.TestCase):
         html = open(os.path.join(
             root, "assets/shared/flip7.html")).read()
         self.assertIn(".hv-gairy{", html)
-        self.assertIn("harvest.js?v=26", html)
+        self.assertIn("harvest.js?v=27", html)
 
 class WiringTests(unittest.TestCase):
     def test_registry_and_bot_wiring(self):
@@ -823,7 +823,7 @@ class WiringTests(unittest.TestCase):
         self.assertIn(".hv-plot{position:absolute;width:10.9859%;"
                       "height:13.3333%", html)
         self.assertNotIn("padding:16% 10% 8% 12%", html)
-        self.assertIn("harvest.js?v=26", html)
+        self.assertIn("harvest.js?v=27", html)
         readme = open(os.path.join(root, "README.md")).read()
         self.assertIn("River Valley Glassworks (1-5 players)", readme)
         self.assertIn("boardgame/407297/river-valley-glassworks", readme)

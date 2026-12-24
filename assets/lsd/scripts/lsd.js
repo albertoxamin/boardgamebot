@@ -30,7 +30,7 @@ function sdNew(prev,keys){let pool=[...prev],out=new Set();keys.forEach((k,i)=>{
 function sdApi(path, opts) { return window.apiJson(path, opts); }
 function sdSchedule(){
  if(SD.retry)clearTimeout(SD.retry);
- SD.retry=setTimeout(sdLoad,5000);
+ SD.retry=setTimeout(sdLoad, window.retryMs(SD));
 }
 // Never leave a blank panel (Solstis FB-0355 pattern): any load
 // failure shows a message and retries.

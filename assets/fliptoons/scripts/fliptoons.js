@@ -14,7 +14,7 @@ function ftChatId(raw){let s=String(raw||'');if(s.startsWith('fliptoons'))s=s.sl
  let n=parseInt(s,10);return isNaN(n)?0:n;}
 function ftSchedule(){
  if(FLP.retry)clearTimeout(FLP.retry);
- FLP.retry=setTimeout(ftLoad,5000);
+ FLP.retry=setTimeout(ftLoad, window.retryMs(FLP));
 }
 // Never leave a blank panel: any load failure shows a message
 // and retries (Solstis FB-0355 pattern).

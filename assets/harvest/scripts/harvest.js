@@ -563,7 +563,7 @@ async function hvRefresh() {
 
 function hvSchedule() {
   if (HV_.retry) clearTimeout(HV_.retry);
-  HV_.retry = setTimeout(hvLoad, 5000);
+  HV_.retry = setTimeout(hvLoad, window.retryMs(HV_));
 }
 // Never leave a blank panel (Solstis FB-0355 pattern): any load
 // failure shows a message and retries.

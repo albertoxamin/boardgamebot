@@ -458,7 +458,7 @@ async function peRefresh() {
 }
 function peSchedule() {
   if (PE_.retry) clearTimeout(PE_.retry);
-  PE_.retry = setTimeout(peLoad, 5000);
+  PE_.retry = setTimeout(peLoad, window.retryMs(PE_));
 }
 // Never-blank loader (Solstis FB-0355 pattern): any load failure
 // shows a message and retries, instead of an empty Mini App.

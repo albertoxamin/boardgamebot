@@ -44,7 +44,7 @@ function atLog(s){
  let cards=atRevealCards(s);if(cards.length)atPopup(cards,s);}
 function atSchedule(){
  if(ATAPP.retry)clearTimeout(ATAPP.retry);
- ATAPP.retry=setTimeout(atLoad,5000);
+ ATAPP.retry=setTimeout(atLoad, window.retryMs(ATAPP));
 }
 // Never-blank loader (caricamento hardening, Solstis FB-0355
 // pattern): any load failure shows a message and retries by

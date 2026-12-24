@@ -403,7 +403,7 @@ async function crRefresh() {
 }
 function crSchedule() {
   if (CR_.retry) clearTimeout(CR_.retry);
-  CR_.retry = setTimeout(crLoad, 5000);
+  CR_.retry = setTimeout(crLoad, window.retryMs(CR_));
 }
 // Never leave a blank panel: any load failure shows a message
 // and retries (Solstis FB-0355 pattern).

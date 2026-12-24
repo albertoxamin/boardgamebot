@@ -396,7 +396,7 @@ async function rvgRefresh() {
 
 function rvgSchedule() {
   if (RVG_.retry) clearTimeout(RVG_.retry);
-  RVG_.retry = setTimeout(rvgLoad, 5000);
+  RVG_.retry = setTimeout(rvgLoad, window.retryMs(RVG_));
 }
 // Never-blank loader: any load failure shows a message and
 // retries, instead of an empty Mini App (FB-0355 pattern).

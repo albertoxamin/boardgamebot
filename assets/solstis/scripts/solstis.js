@@ -628,6 +628,7 @@ function soAnimatedMove(choice, clickedEl) {
 }
 
 async function soMove(action, extra) {
+  if (SO_.demo) return; // demo board is read-only
   if (SO_.pending || SO_.replaying) return; // locked while NPC ticks
   SO_.pending = true;
   const body = Object.assign({chat_id: SO_.chat_id, action: action,
@@ -676,7 +677,7 @@ async function soRefresh() {
 }
 function soSchedule() {
   if (SO_.retry) clearTimeout(SO_.retry);
-  SO_.retry = setTimeout(soLoad, 5000);
+  SO_.retry = setTimeout(soLoad, window.retryMs(SO_));
 }
 // FB-0355: never leave a blank panel (Annalisa's photo: title and an
 // empty bar, nothing else). Any load failure shows a message and
@@ -703,8 +704,9 @@ function soSelectBoard(board) {
   if (!board) { soLoadError(); return; }
   SO_.chat_id = board.chat_id;
   if (SO_.timer) clearInterval(SO_.timer);
-  SO_.timer = setInterval(soRefresh, 3000);
+  if (!SO_.demo) SO_.timer = setInterval(soRefresh, 3000);
   SO_.board = board;
+  window.__boardAt = performance.now();
   try { soRender(); } catch (e) { soLoadError(); }
 }
 async function soLoad() {
@@ -723,6 +725,20 @@ async function soLoad() {
   if (synced) synced.classList.add('hidden');
   document.body.classList.remove('f7-skeuo');
   try { guideKey = 'solstis'; } catch (e) {}
+  if (new URLSearchParams(location.search).get('demo') === '1') {
+    // Demo board (no Telegram signature): seeded dummy game from
+    // /api/solstis/demo, read-only, for load-time checks in a plain
+    // browser.  Real games still need signed initData below.
+    SO_.demo = true;
+    document.getElementById('soTurn').textContent =
+      '🏔️ Solstis demo — ⏳ caricamento…';
+    try {
+      const r = await soApi('/api/solstis/demo');
+      if (r.game) { soSelectBoard(r.game); return; }
+    } catch (e) { /* fall through to retry */ }
+    soLoadError();
+    return;
+  }
   if (!tg.id) {
     document.getElementById('soTurn').textContent =
       'Open as Telegram Mini App via the bot link.';

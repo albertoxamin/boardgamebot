@@ -50,7 +50,7 @@ function alChatId(raw) {
 }
 function alSchedule() {
   if (ATG.retry) clearTimeout(ATG.retry);
-  ATG.retry = setTimeout(alLoad, 5000);
+  ATG.retry = setTimeout(alLoad, window.retryMs(ATG));
 }
 // Never-blank loader (caricamento hardening, Solstis FB-0355
 // pattern): any load failure shows a message and retries,

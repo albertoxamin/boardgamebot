@@ -25,7 +25,7 @@ function ldApi(path, opts) { return window.apiJson(path, opts); }
 function ldChatId(raw){let s=String(raw||'');if(s.startsWith('lodge'))s=s.slice(5);const n=parseInt(s,10);return isNaN(n)?0:n;}
 function ldSchedule(){
  if(LDG.retry)clearTimeout(LDG.retry);
- LDG.retry=setTimeout(ldLoad,5000);
+ LDG.retry=setTimeout(ldLoad, window.retryMs(LDG));
 }
 // Never leave a blank panel (Solstis FB-0355 pattern): any load
 // failure shows a message and retries.

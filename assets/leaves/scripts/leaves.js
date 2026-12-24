@@ -43,7 +43,7 @@ function tgInit(){const tg=window.Telegram&&window.Telegram.WebApp; if(tg)tg.rea
 function escapeHtml(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
 function lvSchedule(){
   if(LV.retry)clearTimeout(LV.retry);
-  LV.retry=setTimeout(lvLoad,5000);
+  LV.retry=setTimeout(lvLoad, window.retryMs(LV));
 }
 // Never leave a blank panel (Solstis FB-0355 pattern): any load
 // failure shows a message and retries.

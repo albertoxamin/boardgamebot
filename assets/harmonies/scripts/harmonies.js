@@ -517,7 +517,7 @@ async function hmRefresh() {
 }
 function hmSchedule() {
   if (HM_.retry) clearTimeout(HM_.retry);
-  HM_.retry = setTimeout(hmLoad, 5000);
+  HM_.retry = setTimeout(hmLoad, window.retryMs(HM_));
 }
 // FB-0348: never leave a blank panel. Any load failure shows a
 // message and retries, instead of an empty Mini App.

@@ -86,7 +86,7 @@ function cbButton(label,fn,cls){
 }
 function cbSchedule(){
  if(CBG.retry)clearTimeout(CBG.retry);
- CBG.retry=setTimeout(cbLoad,5000);
+ CBG.retry=setTimeout(cbLoad, window.retryMs(CBG));
 }
 // Never-blank loader (caricamento hardening, Solstis FB-0355
 // pattern): any load failure shows a message and retries,

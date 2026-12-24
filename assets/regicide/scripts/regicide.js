@@ -63,7 +63,7 @@ async function rgLoad(){
 }
 function rgSchedule(){
  if(RG.retry)clearTimeout(RG.retry);
- RG.retry=setTimeout(rgLoad,5000);
+ RG.retry=setTimeout(rgLoad, window.retryMs(RG));
 }
 // Any load failure shows a message and retries, never a blank panel.
 function rgLoadError(){

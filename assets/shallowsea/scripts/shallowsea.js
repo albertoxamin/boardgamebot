@@ -556,7 +556,7 @@ async function shRefresh() {
 }
 function shSchedule() {
   if (SH_.retry) clearTimeout(SH_.retry);
-  SH_.retry = setTimeout(shLoad, 5000);
+  SH_.retry = setTimeout(shLoad, window.retryMs(SH_));
 }
 // FB-0352: never leave a blank panel. Any load failure shows a
 // message and retries, instead of an empty Mini App.

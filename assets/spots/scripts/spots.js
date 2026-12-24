@@ -55,7 +55,7 @@ function spApi(path, opts) { return window.apiJson(path, opts); }
 // Never-blank loader (FB-0355 Solstis pattern): any load
 // failure shows caricamento/riprovo and retries instead of
 // leaving a blank panel.
-function spSchedule(){if(SP.retry)clearTimeout(SP.retry);SP.retry=setTimeout(spLoad,5000);}
+function spSchedule(){if(SP.retry)clearTimeout(SP.retry);SP.retry=setTimeout(spLoad, window.retryMs(SP));}
 function spLoadError(){if(!SP.board)document.getElementById('spotsTurn').textContent='🐶 Spots — ⏳ caricamento… riprovo tra pochi secondi.';spSchedule();}
 async function spLoad(){
  let tg=tgInit();

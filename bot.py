@@ -6255,7 +6255,8 @@ def _popcorn_board_json(g, viewer_id=None):
     popcorn_board_json would re-enter autoplay."""
     board = PC.board_json(g, viewer_id)
     actor = board["actor"]
-    board["is_player"] = any(p["user_id"] == viewer_id for p in g["players"])
+    board["me"] = next((i for i, p in enumerate(g["players"])
+                        if p["user_id"] == viewer_id), None)
     board["can_act"] = actor is not None and (
         g["players"][actor]["user_id"] == viewer_id or _is_npc(g["players"][actor]))
     return board
@@ -8686,7 +8687,7 @@ def _fugu_board_json(g, viewer_id=None):
                    (me_idx == actor or _is_npc(g["players"][actor])))
     board.update({
         "chat_id": g["chat_id"], "actor": actor, "can_act": can_act,
-        "is_player": me_idx is not None,
+        "is_player": me_idx is not None, "me": me_idx,
         "log": (g.get("events") or [])[-12:],
         "legal": {},
         "can_anchor": False,

@@ -64,6 +64,8 @@ def test_mobile_turn(table, engine, prefix):
     g = engine.new_game(T.CHAT_ID, T.USER_ID, "Ada")
     page = table(engine, g, T.USER_ID)
     page.locator(f"#{prefix}Turn .seat-roster").wait_for()
+    assert "Ada · You" in page.locator(f"#{prefix}Turn .seat-roster").inner_text()
+    assert page.locator(f"#{prefix}Npc").is_visible()
     assert page.locator(f"#{prefix}HowTo").is_visible()
     start = page.locator(f"#{prefix}Start")
     assert start.is_enabled() == (engine is BOT.HV)

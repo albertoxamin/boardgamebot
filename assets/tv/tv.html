@@ -314,6 +314,84 @@ body.tv-screen .waitcard .fcard{--cw:clamp(76px,10vh,128px)}
   #side #code,#side #joinurl{display:none}
 }
 body.tv-lobby #roomchip{display:none}
+/* Phone reachability (Albert, 2026-12-24): "on the phone there
+   is a big part where it's written this screen is the tv, do not
+   show that, and keep in mind reachability on a phone".  The
+   side panel (QR + "This screen is the TV" toggle) used to sit
+   above the board.  Now the phone room is one 100dvh column:
+   compact header + waiting banner, board scrolls in the middle,
+   and the side panel is a bottom action sheet in thumb reach
+   (Hit/Stay, Start, Join, Next round...).  The view toggle is
+   gone on a phone (it stays on wide/TV screens, where switching
+   that screen to TV makes sense); the lobby QR shrinks to a
+   thumbnail in the sheet.  Generic games: the iframe fills the
+   board area and the shim in flip7.html sticks each game's
+   xxActions bar to the iframe bottom.  TV view untouched. */
+@media (max-width:760px){
+  body:not(.tv-screen):has(#layout:not(.hidden)){
+    height:100dvh;overflow:hidden;display:flex;
+    flex-direction:column}
+  body:not(.tv-screen) header{flex:0 0 auto;padding:8px 12px 0;
+    flex-wrap:nowrap;gap:8px}
+  body:not(.tv-screen) h1{font-size:20px;white-space:nowrap;
+    flex:0 0 auto}
+  body:not(.tv-screen) #turn{font-size:15px;white-space:nowrap;
+    flex:1 1 auto;min-width:0;overflow:hidden;
+    text-overflow:ellipsis}
+  body:not(.tv-screen) #roomchip{font-size:13px;padding:3px 10px;
+    letter-spacing:1px;white-space:nowrap}
+  body:not(.tv-screen) #waitbar{flex:0 0 auto;margin:6px 12px 0;
+    padding:8px 14px}
+  body:not(.tv-screen) .wait-who{font-size:23px}
+  body:not(.tv-screen) .wait-sub{font-size:14px}
+  body:not(.tv-screen) .waitcard .fcard{--cw:46px}
+  /* One events line (the latest), not a stack eating the top. */
+  body:not(.tv-screen) #events{flex:0 0 auto;
+    padding:2px 12px 0;font-size:13px;min-height:0}
+  body:not(.tv-screen) #events div{display:none}
+  body:not(.tv-screen) #events div:last-child{display:block}
+  body:not(.tv-screen) #layout{flex:1 1 auto;min-height:0;
+    flex-direction:column;gap:0;padding:0}
+  body:not(.tv-screen) #board{order:0;flex:1 1 auto;min-height:0;
+    width:100%;overflow-y:auto;padding:8px 12px;
+    -webkit-overflow-scrolling:touch}
+  body:not(.tv-screen) #gameframe{height:100%;min-height:0}
+  /* Bottom action sheet. */
+  body:not(.tv-screen) #side{order:1;flex:0 0 auto;width:100%;
+    margin:0;border-radius:18px 18px 0 0;border-bottom:0;
+    padding:8px 12px calc(10px + env(safe-area-inset-bottom));
+    max-height:48dvh;overflow-y:auto}
+  body:not(.tv-screen) #viewtoggle{display:none}
+  body:not(.tv-screen) #side h2{display:none}
+  body:not(.tv-screen) #side #qr{width:104px;max-width:104px;
+    margin:2px auto 4px}
+  body:not(.tv-screen) #side.small #qr{display:none}
+  body:not(.tv-screen) #joined{display:flex;gap:6px;flex-wrap:wrap;
+    justify-content:center;margin:4px 0}
+  body:not(.tv-screen) #joined li{margin:0;font-size:14px;
+    padding:2px 8px}
+  /* Controls last in the sheet (QR/joined above them), so the
+     buttons are the lowest, most reachable thing on screen. */
+  body:not(.tv-screen) #controls{order:0}
+  body:not(.tv-screen) #controls button{min-height:58px;
+    font-size:20px;margin:4px 0;padding:12px 16px}
+  body:not(.tv-screen) #controls .note{margin:6px 0;font-size:16px}
+  body:not(.tv-screen) #sideerr{margin:2px 0}
+  body:not(.tv-screen) #sideerr:empty{display:none}
+  /* Nothing to tap (waiting, generic game in play): no sheet at
+     all, the board gets the whole height. */
+  body:not(.tv-screen) #side.small:has(> #controls:empty){
+    display:none}
+  /* Landing on a phone: picker scrolls, code entry stays in
+     thumb reach at the bottom instead of after 49 games. */
+  body:has(#landing:not(.hidden)){height:100dvh;overflow:hidden}
+  #landing{display:flex;flex-direction:column;height:100dvh;
+    margin:0;padding:14px 16px calc(12px + env(safe-area-inset-bottom))}
+  #landing h1{font-size:40px}
+  #picker{flex:1 1 auto;min-height:0;overflow-y:auto;margin:12px 0}
+  #landing .joinrow{flex:0 0 auto;margin:8px 0 0}
+  #landing .note{flex:0 0 auto;margin:8px 0 0}
+}
 </style></head>
 <body>
 <header>

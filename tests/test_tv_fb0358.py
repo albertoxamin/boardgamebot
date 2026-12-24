@@ -590,6 +590,22 @@ class WaitingTests(TvTestCase):
                        "YOUR TURN", "Waiting on", "tv_waiting"):
             self.assertIn(needle, js)
 
+    def test_phone_reachability_wiring(self):
+        # Albert 2026-12-24: no "this screen is the TV" block on
+        # the phone; actions in a bottom sheet / fixed bar.
+        html = open(os.path.join(ROOT, "assets/tv/tv.html")).read()
+        for needle in ("body:not(.tv-screen) #viewtoggle"
+                       "{display:none}",
+                       "body:not(.tv-screen) #side{order:1",
+                       "#side.small:has(> #controls:empty)"):
+            self.assertIn(needle, html)
+        shim = open(os.path.join(
+            ROOT, "assets/shared/flip7.html")).read()
+        for needle in ('body.tv-phone [id$="Actions"]:has(button)'
+                       '{position:fixed;',
+                       'body.tv-phone [id$="Start"]'):
+            self.assertIn(needle, shim)
+
     def test_bust_effect_wiring(self):
         # Albert 2026-12-24: bust seat effect, held a few
         # seconds on TV when the bust ends the round.

@@ -78,7 +78,37 @@
    'body.tv-spectator #tdBoard{display:grid;'+
    'grid-template-columns:auto 1fr;gap:10px;align-items:start}'+
    'body.tv-spectator #tdBoard .tdboard{grid-row:1/4}'+
-   'body.tv-spectator #tdBoard .seats{display:grid;gap:8px}';
+   'body.tv-spectator #tdBoard .seats{display:grid;gap:8px}'+
+   // Phone reachability (Albert, 2026-12-24): a seated phone
+   // plays one-handed, so each game's action bar (xxActions:
+   // Done/Draw, confirm choices...) sticks to the bottom of the
+   // iframe in thumb reach instead of sitting under the whole
+   // board; lobby Start/Rematch stick too.  TV-phone only — the
+   // Telegram Mini App layout is untouched.  Capped height so a
+   // choice-heavy bar scrolls itself instead of covering play.
+   // Fixed, not sticky: sticky-bottom does not pull a bar down
+   // when the board is shorter than the iframe (measured on
+   // Rummikub: Done sat mid-screen).  Body padding keeps the
+   // board end scrollable clear of the bar.
+   // Only when it holds buttons: a text-only hint bar (lobby
+   // "join and start when ready") fixed at the bottom would
+   // cover the fixed Start button and eat its taps.
+   'body.tv-phone{padding-bottom:120px}'+
+   'body.tv-phone [id$="Actions"]:has(button){position:fixed;'+
+   'left:0;'+
+   'right:0;bottom:0;z-index:45;'+
+   'background:rgba(15,23,42,.97);'+
+   'padding:8px 10px calc(8px + env(safe-area-inset-bottom));'+
+   'box-shadow:0 -6px 18px rgba(0,0,0,.45);'+
+   'max-height:45dvh;overflow-y:auto}'+
+   'body.tv-phone [id$="Actions"]:empty{display:none}'+
+   'body.tv-phone [id$="Start"],body.tv-phone [id$="Rematch"]'+
+   '{position:fixed;left:10px;right:10px;'+
+   'bottom:calc(8px + env(safe-area-inset-bottom));z-index:44;'+
+   'width:auto}'+
+   // Floating rulebook button would sit on the action bar's
+   // right end (covering Sort): lift it clear.
+   'body.tv-phone .rulebook-btn{bottom:132px}';
  document.head.appendChild(st);
  document.addEventListener('DOMContentLoaded',function(){
    document.body.classList.add(spec?'tv-spectator':'tv-phone');

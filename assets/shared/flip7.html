@@ -9,16 +9,18 @@
 // action bars under the browser chrome.  --vvgap is the covered
 // strip height; fixed bars lift by it.  --vvh caps bar height.
 // In Telegram/iframe both are inert (gap 0).
-(function(){function up(){var vv=window.visualViewport;
+(function(){var last='';function up(){var vv=window.visualViewport;
  var h=vv?vv.height:window.innerHeight;
  var gap=vv?Math.max(0,window.innerHeight-(vv.offsetTop+vv.height)):0;
+ var key=h+'/'+gap;if(key===last)return;last=key;
  var st=document.documentElement.style;
  st.setProperty('--vvh',h+'px');
  st.setProperty('--vvgap',gap+'px');}
  if(window.visualViewport){visualViewport.addEventListener('resize',up);
   visualViewport.addEventListener('scroll',up);}
  window.addEventListener('resize',up);
- window.addEventListener('orientationchange',up);up();})();
+ window.addEventListener('orientationchange',up);up();
+ (function loop(){up();requestAnimationFrame(loop);})();})();
 </script>
 <script data-cfasync="false">
 // TV mode shim (FB-0358 generalised): /tv embeds this page in an

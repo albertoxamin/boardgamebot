@@ -583,7 +583,7 @@ class WaitingTests(TvTestCase):
         html = open(os.path.join(ROOT, "assets/tv/tv.html")).read()
         self.assertIn('id="waitbar"', html)
         self.assertIn("body.my-turn #waitbar", html)
-        self.assertIn("tv.js?v=13", html)
+        self.assertIn("tv.js?v=14", html)
         js = open(os.path.join(
             ROOT, "assets/tv/scripts/tv.js")).read()
         for needle in ("tvRenderWaiting", "navigator.vibrate",
@@ -645,7 +645,7 @@ class WaitingTests(TvTestCase):
         # silent.
         html = open(os.path.join(ROOT, "assets/tv/tv.html")).read()
         self.assertIn('id="soundbtn"', html)
-        self.assertIn("tv.js?v=13", html)
+        self.assertIn("tv.js?v=14", html)
         js = open(os.path.join(
             ROOT, "assets/tv/scripts/tv.js")).read()
         for needle in ("TV_SOUND_FILES", "tvSoundDiff",
@@ -750,10 +750,16 @@ class WaitingTests(TvTestCase):
         tv = open(os.path.join(ROOT, "assets/tv/tv.html")).read()
         self.assertIn("viewport-fit=cover", tv)
         self.assertIn("height:var(--vvh,100dvh)", tv)
+        # body{min-height:100vh} (large viewport) must not
+        # override --vvh: that left buttons half covered.
+        self.assertIn("min-height:0;position:fixed", tv)
+        self.assertIn("top:var(--vvtop,0px)", tv)
         js = open(os.path.join(
             ROOT, "assets/tv/scripts/tv.js")).read()
         self.assertIn("visualViewport", js)
         self.assertIn("'--vvh'", js)
+        self.assertIn("'--vvtop'", js)
+        self.assertIn("requestAnimationFrame(tvViewportLoop)", js)
         app = open(os.path.join(
             ROOT, "assets/shared/flip7.html")).read()
         self.assertIn("viewport-fit=cover", app)

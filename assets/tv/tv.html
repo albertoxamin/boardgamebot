@@ -341,6 +341,12 @@ body.tv-lobby #roomchip{display:none}
 @media (max-width:760px){
   body:not(.tv-screen):has(#layout:not(.hidden)){
     height:100svh;height:var(--vvh,100dvh);
+    /* min-height:100vh on body (large viewport, URL bar hidden)
+       would override --vvh and push the sheet under Chrome's
+       toolbar — the first fix's hole.  Pin the column to the
+       visual viewport box exactly, offset included. */
+    min-height:0;position:fixed;left:0;right:0;
+    top:var(--vvtop,0px);
     overflow:hidden;display:flex;
     flex-direction:column}
   body:not(.tv-screen) header{flex:0 0 auto;padding:8px 12px 0;
@@ -400,7 +406,8 @@ body.tv-lobby #roomchip{display:none}
   /* Landing on a phone: picker scrolls, code entry stays in
      thumb reach at the bottom instead of after 49 games. */
   body:has(#landing:not(.hidden)){height:100svh;
-    height:var(--vvh,100dvh);overflow:hidden}
+    height:var(--vvh,100dvh);min-height:0;position:fixed;
+    left:0;right:0;top:var(--vvtop,0px);overflow:hidden}
   #landing{display:flex;flex-direction:column;height:100svh;
     height:var(--vvh,100dvh);
     margin:0;padding:14px 16px calc(12px + env(safe-area-inset-bottom))}
@@ -631,5 +638,5 @@ body.tv-generic{background:
   <main id="board"><div class="banner">⏳ caricamento…</div></main>
   <aside id="side"></aside>
 </div>
-<script data-cfasync="false" src="/assets/tv/scripts/tv.js?v=13"></script>
+<script data-cfasync="false" src="/assets/tv/scripts/tv.js?v=14"></script>
 </body></html>

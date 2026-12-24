@@ -27,10 +27,17 @@ const TV = {room: null, token: null, tvMode: false, board: null,
    and untappable (root overflow:hidden means no scroll ever
    collapses the bar).  Track the visual viewport height in
    --vvh; the phone column/landing size to it instead. */
+let tvVvLast = '';
 function tvViewport() {
   const vv = window.visualViewport;
   const h = vv ? vv.height : window.innerHeight;
-  document.documentElement.style.setProperty('--vvh', h + 'px');
+  const top = vv ? vv.offsetTop : 0;
+  const key = h + '/' + top;
+  if (key === tvVvLast) return;
+  tvVvLast = key;
+  const st = document.documentElement.style;
+  st.setProperty('--vvh', h + 'px');
+  st.setProperty('--vvtop', top + 'px');
 }
 if (window.visualViewport) {
   window.visualViewport.addEventListener('resize', tvViewport);
@@ -39,6 +46,14 @@ if (window.visualViewport) {
 window.addEventListener('resize', tvViewport);
 window.addEventListener('orientationchange', tvViewport);
 tvViewport();
+/* Chrome does not reliably fire visualViewport events for its
+   own toolbar show/hide (and none at all on some loads with the
+   bar already up), so also sync continuously; the key check
+   makes this a no-op unless the box actually changed. */
+(function tvViewportLoop() {
+  tvViewport();
+  requestAnimationFrame(tvViewportLoop);
+})();
 
 const TV_BUST_HOLD_MS = 2800;
 const TV_BUST_FX_MS = 2600;

@@ -103,23 +103,37 @@ def board_cells(side):
 
 
 def migrate_side_c(g):
-    """Keep pieces from saves where the top hex was below the centre column."""
-    if g.get("side") != "C":
+    """Move the misplaced hex in active saves, never rescore a finished game."""
+    if g.get("side") != "C" or g.get("phase") == "game_end":
         return
     for p in g.get("players") or []:
-        if not isinstance(p, dict):
-            continue
-        for field in ("board", "cubes", "whisper_cubes"):
-            pieces = p.get(field, {})
-            if "3,3" in pieces:
-                pieces["3,-2"] = pieces.pop("3,3")
-        for entry in p.get("sanctuaries", []):
-            if entry.get("cell") == "3,3":
-                entry["cell"] = "3,-2"
+        if isinstance(p, dict):
+            _move_side_c_hex(p)
+
+
+def _move_side_c_hex(p):
+    for field in ("board", "cubes", "whisper_cubes"):
+        pieces = p.get(field, {})
+        if "3,3" in pieces:
+            pieces["3,-2"] = pieces.pop("3,3")
+    for entry in p.get("sanctuaries", []):
+        if entry.get("cell") == "3,3":
+            entry["cell"] = "3,-2"
+
+
+def _scoring_cells(g, p):
+    cells = set(BOARDS[g["side"]])
+    if g["side"] == "C" and g["phase"] == "game_end" and "3,3" in p["board"]:
+        cells.remove((3, -2))
+        cells.add((3, 3))
+    return cells
 
 
 def neighbours(cell, side):
-    cells = set(BOARDS[side])
+    return _adjacent(cell, BOARDS[side])
+
+
+def _adjacent(cell, cells):
     return [(cell[0] + dq, cell[1] + dr) for dq, dr in DIRS
             if (cell[0] + dq, cell[1] + dr) in cells]
 
@@ -556,7 +570,7 @@ def _ordinary(g, p, cell):
                for nb in neighbours(cell, "D"))
 
 
-def _groups(cells, side):
+def _groups(cells, board):
     cells = set(cells)
     groups = []
     while cells:
@@ -564,7 +578,7 @@ def _groups(cells, side):
         group, stack = [seed], [seed]
         while stack:
             cell = stack.pop()
-            for nb in neighbours(cell, side):
+            for nb in _adjacent(cell, board):
                 if nb in cells:
                     cells.remove(nb)
                     group.append(nb)
@@ -582,11 +596,12 @@ def _river_points(length):
 
 def score_breakdown(g, p):
     side = g["side"]
+    board = _scoring_cells(g, p)
     sanc = _sanc_cells(p)
     trees = mountains = fields = buildings = water = 0
     yellow_cells, blue_cells = [], []
     mountain_cells = set()
-    for cell in BOARDS[side]:
+    for cell in board:
         key = _key(cell)
         stack = _stack(p, cell)
         if not stack or key in sanc:
@@ -604,7 +619,7 @@ def score_breakdown(g, p):
             yellow_cells.append(cell)
         elif top == "red" and len(stack) == 2:
             colours = {_stack(p, nb)[-1]
-                       for nb in neighbours(cell, side)
+                       for nb in _adjacent(cell, board)
                        if _stack(p, nb)}
             if side == "C":
                 buildings += 8 if len(colours) >= 4 else 0
@@ -614,9 +629,9 @@ def score_breakdown(g, p):
             blue_cells.append(cell)
     for cell in mountain_cells:
         if any(nb in mountain_cells
-               for nb in neighbours(cell, side)):
+               for nb in _adjacent(cell, board)):
             mountains += (0, 1, 3, 7)[len(_stack(p, cell))]
-    for group in _groups(yellow_cells, side):
+    for group in _groups(yellow_cells, board):
         if len(group) < 2:
             continue
         if side == "D":
@@ -628,7 +643,7 @@ def score_breakdown(g, p):
         land = [cell for cell in BOARDS[side]
                 if not _is_water(_stack(p, cell))
                 or _key(cell) in sanc]
-        water = 5 * max(1, len(_groups(land, side)))
+        water = 5 * max(1, len(_groups(land, board)))
     else:
         best = 0
         blue = set(blue_cells)
@@ -637,7 +652,7 @@ def score_breakdown(g, p):
             queue = deque([start])
             while queue:
                 cell = queue.popleft()
-                for nb in neighbours(cell, side):
+                for nb in _adjacent(cell, board):
                     if nb in blue and nb not in dist:
                         dist[nb] = dist[cell] + 1
                         queue.append(nb)
@@ -660,7 +675,7 @@ def score_breakdown(g, p):
         colours = SANCTUARIES[entry["id"]][1]
         cell = _parse(entry["cell"])
         sanctuaries += 3 * sum(
-            1 for nb in neighbours(cell, side)
+            1 for nb in _adjacent(cell, board)
             if _stack(p, nb) and _stack(p, nb)[-1] in colours)
     parts = {"trees": trees, "mountains": mountains,
              "fields": fields, "buildings": buildings,
@@ -691,7 +706,7 @@ def _active_count(p):
 
 
 def _empty_spaces(g, p):
-    return sum(1 for cell in BOARDS[g["side"]]
+    return sum(1 for cell in _scoring_cells(g, p)
                if not _stack(p, cell))
 
 
@@ -1095,6 +1110,9 @@ def state_for_player(g, viewer_index):
             "score": score(g, i),
             "breakdown": score_breakdown(g, p),
         })
+        if side == "C" and g["phase"] == "game_end":
+            # Only project the legacy hex onto the artwork in the view copy.
+            _move_side_c_hex(players[-1])
     visible = set(g["display"])
     for p in g["players"]:
         visible.update(e["id"] for e in p["cards"] + p["done_cards"])

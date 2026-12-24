@@ -76,6 +76,20 @@ class LobbyTests(unittest.TestCase):
         self.assertEqual(p["whisper_cubes"], {"3,-2": 2})
         self.assertEqual(g["players"][1]["sanctuaries"][0]["cell"], "3,-2")
 
+    def test_completed_side_c_preserves_winning_field(self):
+        g = make_game(side="C")
+        g.update(phase="game_end", step="game_end", winner=0, winners=["Ada"])
+        g["players"][0]["board"] = {"3,2": ["yellow"], "3,3": ["yellow"]}
+        g["players"][1]["board"] = {"1,0": ["green"]}
+        H.migrate_side_c(g)
+        view = H.state_for_player(g, 0)
+        self.assertEqual([p["score"] for p in view["players"]], [5, 1])
+        self.assertEqual(view["winners"], ["Ada"])
+        self.assertEqual(view["players"][0]["empty"], 24)
+        self.assertIn("3,-2", view["players"][0]["board"])
+        self.assertIn("3,3", g["players"][0]["board"])
+        self.assertEqual(H.scores(g), [5, 1])
+
 
 class SetupTests(unittest.TestCase):
     def test_base_setup(self):

@@ -55,6 +55,17 @@ def table(browser, monkeypatch):
         assert not errors
 
 
+def test_agent_avenue_npc_lobby(table):
+    g = BOT.AA.new_game(T.CHAT_ID, T.USER_ID, "Ada")
+    page = table(BOT.AA, g, T.USER_ID)
+    page.locator("#aaNpc").tap()
+    roster = page.locator("#aaTurn .seat-roster span")
+    roster.nth(1).wait_for()
+    assert roster.nth(1).inner_text().count("NPC") == 1
+    assert page.locator("#aaStart").is_enabled()
+    assert page.locator("#aaNpc").is_hidden()
+
+
 @pytest.mark.parametrize("engine,prefix", [
     (BOT.PC, "pc"), (BOT.FG, "fg"), (BOT.HV, "hv"),
     (BOT.RV, "rv"), (BOT.KN, "kn"), (BOT.AA, "aa"),

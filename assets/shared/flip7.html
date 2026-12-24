@@ -2954,8 +2954,7 @@ function renderSeatLobby(prefix, board, replaying, min = 2, max = board.max_play
     : 'Table full · Ready to start';
   turn.innerHTML = '<div class="seat-summary"><strong>Players · ' + count + '/' + max +
     '</strong><div class="seat-roster">' + board.players.map((p, i) =>
-      '<span>' + escapeHtml(p.name) + (p.npc ? ' · NPC' :
-        seated && i === board.me ? ' · You' : '') + '</span>').join('') +
+      '<span>' + escapeHtml(p.name) + (seated && i === board.me ? ' · You' : '') + '</span>').join('') +
     '</div><div role="status">' + status + '</div></div>';
   return true;
 }

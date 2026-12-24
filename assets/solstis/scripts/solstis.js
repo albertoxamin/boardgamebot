@@ -378,7 +378,7 @@ function soHint(b) {
   let t = '';
   if (b.step === 'play') {
     if (SO_.selHand !== null && soOption(b, `play${SO_.selHand}`)) {
-      t = 'This tile captures nothing — nothing matches the display. Tap the dashed slot for a second chance.';
+      t = 'No match for this tile. Tap the dashed slot for a second chance.';
     } else if (SO_.selHand === null) {
       const noMatch = !(b.pending_options || []).some(o =>
         o.id.startsWith('capture'));

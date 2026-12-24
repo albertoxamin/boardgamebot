@@ -212,7 +212,7 @@ function peHint(b) {
       return 'Little Help (-2 VP): tap one marble to take it ' +
         '(no explosion), then you still pick as normal.';
     case 'allocate':
-      return 'Tap a highlighted potion or choose a colour and destination below.';
+      return 'Tap a highlighted potion or choose a colour and destination.';
     case 'power': {
       const tile = b.power
         ? (b.potions || {})[String(b.power.uid)] : null;
@@ -367,7 +367,9 @@ function peRender() {
           `<div class="pe-end-line">${escapeHtml(pl.name)}: ` +
           `⭐ ${pl.score}</div>`).join('') + '</div>'
       : '';
-  document.getElementById('peMain').innerHTML = peBoard(b);
+  const main = document.getElementById('peMain');
+  main.classList.toggle('pe-allocating', b.step === 'allocate' && peCanAct(b));
+  main.innerHTML = peBoard(b);
   renderTableSeats('pe', b, pePlayer);
   let html = '';
   if (b.phase === 'lobby') {

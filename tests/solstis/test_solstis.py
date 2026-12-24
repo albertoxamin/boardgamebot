@@ -318,7 +318,7 @@ def test_no_match_ghost_slot_and_animations():
     assert 'data-so-act="play${SO_.selHand}"' in js
     # No button for the no-match play any more.
     assert "so-actbtn\" data-so-act=\"play" not in js
-    assert "nothing matches the display" in js
+    assert "Tap the dashed slot for a second chance" in js
     # Fly-to-panorama + entrance animations, diffed per render.
     assert "soAnimatedMove" in js and "soFly" in js
     assert "soSnapshot" in js and "so-anim-in" in js

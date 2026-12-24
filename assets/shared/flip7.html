@@ -1591,13 +1591,18 @@ h1.azmyturn{color:#4ade80}
 #potionexplosion .pe-pool{flex:1;min-width:56px;box-sizing:border-box}
 #solstis button[aria-pressed="true"]{color:#99f6e4;background:#134e4a;border-color:#5eead4}
 #solstis .so-hand{margin:8px 0}
+#solstis .so-display{margin-bottom:12px}
+#coffeerush:has([data-cr-act="pourdone"],[data-cr-act="processdone"]) #crPlayers{order:-1}
 #coffeerush .cr-gained{width:100%}
+#coffeerush .cr-gained:empty{display:none}
 #coffeerush .cr-emptybtn{min-height:36px;font-size:13px}
+#pointsalad #psPlayers:has([data-flip-to]){order:-1}
 #pointsalad .ps-points:has([data-flip-to]){gap:12px 8px;padding-top:6px}
 #pointsalad [data-flip-to]{width:72px;margin-bottom:24px}
 #pointsalad [data-flip-to]::after{content:attr(data-flip-to);position:absolute;
  inset:calc(100% + 4px) 0 auto;background:#23400a;color:white;text-align:center;
  border-radius:5px;font-size:12px;font-weight:700;padding:3px 0}
+#forestshuffle .fo-clearing .fo-none{opacity:1;border-radius:6px;padding:4px 6px;background:#102c1ddb;color:white}
 #forestshuffle .fo-zone{margin:0;padding:0;background:transparent;border-radius:5px;
  border:2px solid #ffd166;box-shadow:inset 0 0 0 1px #0008;touch-action:manipulation}
 #forestshuffle .fo-zone:active{background:#ffd16666}
@@ -1611,6 +1616,10 @@ h1.azmyturn{color:#4ade80}
  gap:6px;padding:8px;background:#261c42;border-radius:12px;text-align:center;
  color:#e9d5ff;font-size:13px;line-height:1.35}
 #potionexplosion .pe-choice b{color:white}
+#potionexplosion .pe-allocating{display:contents}
+#potionexplosion .pe-allocating :is(.pe-dispenser,.pe-tank){order:1}
+#potionexplosion #peLog{order:2}
+#thecrew #tcPlayers:has(.seat-list),#thecrew #tcNpc{order:-1}
 #thecrew .tc-missions{margin:6px 0 12px}
 #thecrew .tc-missions button{padding:6px 8px;margin:0;min-height:44px;font-size:14px}
 #thecrew .tc-chip{width:44px;border-radius:12px}

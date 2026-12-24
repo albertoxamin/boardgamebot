@@ -39,6 +39,7 @@ def table(browser, monkeypatch, tmp_path):
     server = BOT.start_web_server(state)
     page = browser.new_page(viewport={"width": 320, "height": 568},
                             is_mobile=True, has_touch=True)
+    page.set_default_timeout(5000)
     errors = []
     wire(page, errors, errors)
 
@@ -107,7 +108,9 @@ def test_coffee_pour(table):
     milk.tap()
     expect(milk).to_have_attribute("aria-pressed", "true")
     expect(page.locator("#crPlayers > div").first).to_have_attribute("data-cr-player", "1")
-    page.locator('[data-cr-pourcup="0"]').tap()
+    cup = page.locator('[data-cr-pourcup="0"]')
+    expect(cup).to_be_in_viewport(ratio=1)
+    cup.tap()
     expect(page.locator('[data-cr-act="unpour_0_milk"]')).to_be_visible()
 
 
@@ -118,7 +121,7 @@ def test_point_salad_draft_and_flip(table):
     expect(page.locator(".ps-selected")).to_contain_text("1/2")
     veggie.tap()
     page.locator('[data-ps-act="point0"]').tap()
-    expect(page.locator("[data-flip-to]")).to_be_visible()
+    expect(page.locator("[data-flip-to]")).to_be_in_viewport(ratio=1)
     expect(page.locator('[data-ps-act="endturn"]')).to_be_in_viewport(ratio=1)
 
 
@@ -131,7 +134,16 @@ def test_forest_shuffle_split_hand_cards(table):
     expect(page.locator(".fo-zone")).to_have_count(4)
     expect(page.locator("#foPlayers")).not_to_contain_text("[object Object]")
     page.locator(".fo-zone-h0").tap()
-    expect(page.locator(".fo-hint")).not_to_contain_text("Draw 2")
+    expect(page.locator(".fo-ghost").first).to_be_visible()
+
+
+def test_potion_draft_explains_choices(table):
+    game = started(potionexplosion)
+    page = table(potionexplosion, game)
+    tile = potionexplosion.tile_of(game["draft_row"][0])
+    choice = page.locator(".pe-choice").first
+    expect(choice).to_contain_text(f"{tile['name']} · {tile['vp']} VP")
+    expect(choice).to_contain_text(tile["power"])
 
 
 def test_potion_allocation_offers_both_colours(table):
@@ -142,6 +154,7 @@ def test_potion_allocation_offers_both_colours(table):
     expect(page.locator('[data-pe-act="alloc_red_0"]')).to_have_text("red → Pot 1")
     page.locator('[data-pe-act="alloc_blue_0"]').tap()
     expect(page.locator('[data-pe-act="alloc_red_0"] .pe-badge')).to_have_text("Add red")
+    expect(page.locator('[data-pe-act="alloc_red_0"]')).to_be_in_viewport(ratio=1)
 
 
 def test_crew_communication_cannot_play_cards(table):

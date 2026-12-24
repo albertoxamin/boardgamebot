@@ -199,12 +199,12 @@ window.GAME_SCRIPTS={
    resarcana:['/assets/resarcana/scripts/resarcana.js?v=6'],
    seasaltpaper:['/assets/seasaltpaper/scripts/seasaltpaper.js?v=6'],
    reforest:['/assets/reforest/scripts/reforest.js?v=6'],
-   harmonies:['/assets/harmonies/scripts/harmonies.js?v=6'],
-   parks:['/assets/parks/scripts/parks.js?v=6'],
-   citadelsduel:['/assets/citadelsduel/scripts/citadelsduel.js?v=5'],
-   finca:['/assets/finca/scripts/finca.js?v=7'],
-   loveletter:['/assets/loveletter/scripts/loveletter.js?v=6'],
-   sevenwondersduel:['/assets/sevenwondersduel/scripts/sevenwondersduel.js?v=6'],
+   harmonies:['/assets/harmonies/scripts/harmonies.js?v=7'],
+   parks:['/assets/parks/scripts/parks.js?v=7'],
+   citadelsduel:['/assets/citadelsduel/scripts/citadelsduel.js?v=6'],
+   finca:['/assets/finca/scripts/finca.js?v=8'],
+   loveletter:['/assets/loveletter/scripts/loveletter.js?v=7'],
+   sevenwondersduel:['/assets/sevenwondersduel/scripts/sevenwondersduel.js?v=7'],
    pixies:['/assets/pixies/scripts/pixies.js?v=7'],
    shallowsea:['/assets/shallowsea/scripts/shallowsea.js?v=7'],
    everbloom:['/assets/everbloom/scripts/everbloom.js?v=2'],
@@ -2291,6 +2291,21 @@ h1.azmyturn{color:#4ade80}
 .rf-actbtn{background:#2e5d33;color:#fff;border:1px solid #7fb069;border-radius:9px;padding:7px 10px;margin:3px 4px 3px 0;font-size:13.5px;cursor:pointer}
 .rf-actbtn:disabled{opacity:.45;cursor:default}
 #rfLog{font-size:12px;opacity:.85;white-space:pre-wrap;margin-top:4px}
+/* Guided tables: prompts precede the board, button trays stay pinned. */
+.guided-board{overflow-wrap:anywhere}
+.guided-board :is(button,[data-cd-act],[data-sw-act]){scroll-margin-block:112px}
+.guided-board .table-lobby{padding:8px 6px}
+.guided-board .table-status,.guided-board .table-seats{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.guided-board .table-status{justify-content:space-between;font-size:15px}
+.guided-board .table-status span{font-size:13px}
+.guided-board .table-seats{margin-top:8px}
+.guided-board .table-seats span{padding:5px 10px;border-radius:9px;background:#ffffff1a;font-size:14px;font-weight:600}
+.hmboard .table-seats span{background:#fff9}
+.guided-board [id$="Actions"]>p{font:600 14px/1.4 system-ui,sans-serif;margin:0 0 6px;padding:8px 10px;border-radius:8px;background:#0003}
+.guided-board [id$="Actions"]:has(button){color:#f8fafc;background:#0f172a;border-radius:10px;padding:6px}
+.guided-board [id$="Actions"] button,.guided-board :is(.pk-toggle,.pk-hikerbtn,.pk-endbtn,.sw-chip,.hm-actbtn){min-height:44px;max-width:100%;font-size:14px;touch-action:manipulation}
+.guided-board button.primary:disabled{opacity:1;color:#cbd5e1;background:#334155;border-color:#475569;box-shadow:none;font-size:15px}
+.guided-board [id$="Npc"],.guided-board [id$="Join"]{width:calc(100% - 8px)}
 /* Parks 2nd edition (FB-0331).
    Root div parks.pkboard with pkTurn/pkMain/pkPlayers/pkActions/
    pkLog containers and pkJoin/pkNpc/pkStart/pkRematch/pkHowTo/
@@ -2300,15 +2315,19 @@ h1.azmyturn{color:#4ade80}
 .pk-end-line{font-size:14px}
 .pk-season{font-size:13px;font-weight:700;margin:2px 2px 6px}
 .pk-hikersel{display:flex;gap:6px;margin-bottom:6px}
-.pk-hikerbtn{background:#2e5d33;color:#fff;border:1px solid #a3c585;border-radius:999px;padding:6px 12px;font-size:13px;cursor:pointer}
+.pk-hikerbtn small{display:block;margin-top:2px}
+.pk-hikers b{display:inline-block;padding:1px 5px;border-radius:10px;color:#231a05;background:#ffd166;margin:1px;font-size:12px}
+.pk-hikerbtn{flex:1;min-width:0;background:#2e5d33;color:#fff;border:1px solid #a3c585;border-radius:999px;padding:6px 12px;font-size:13px;cursor:pointer}
 .pk-hikerbtn.pk-on{background:#d9a441;color:#231a05;border-color:#ffe1a8;font-weight:700}
 .pk-hikerbtn:disabled{opacity:.45;cursor:default}
-.pk-trail{display:flex;flex-wrap:wrap;gap:4px;background:url(/assets/parks/images/parks-board.webp) center/cover;border-radius:10px;padding:6px}
-.pk-site,.pk-trailhead,.pk-trailend{background:rgba(12,26,14,.78);border-radius:8px;padding:4px 3px;width:64px;min-height:86px;text-align:center;box-sizing:border-box}
-.pk-trailend{width:104px}
+.pk-trail{display:grid;grid-template-columns:repeat(auto-fit,minmax(60px,1fr));gap:6px;background:url(/assets/parks/images/parks-board.webp) center/cover;border-radius:10px;padding:6px}
+.pk-site,.pk-trailhead,.pk-trailend{background:rgba(12,26,14,.78);border-radius:8px;padding:4px 3px;min-height:86px;text-align:center;box-sizing:border-box}
+.pk-trailend{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+.pk-trailend :is(.pk-sitelabel,.pk-hikers){grid-column:1/-1}
+.pk-trailend .pk-sitelabel{font-size:13px;font-weight:700}
 .pk-siteart{width:54px;height:37px;margin:0 auto;background-image:url(/assets/parks/images/parks-sites.webp);background-size:300% 300%;background-repeat:no-repeat;border-radius:5px}
 .pk-siteicon{font-size:26px;line-height:37px}
-.pk-sitelabel{font-size:10.5px;line-height:1.15;margin-top:2px}
+.pk-sitelabel{font-size:12px;line-height:1.15;margin-top:2px}
 .pk-sitemarks{font-size:13px;min-height:16px}
 .pk-hikers{font-size:14px;line-height:1.1}
 .pk-target{outline:2px solid #ffd166;outline-offset:1px}
@@ -2348,7 +2367,7 @@ h1.azmyturn{color:#4ade80}
 .pk-actbtn:disabled{opacity:.45;cursor:default}
 #pkLog{font-size:12px;opacity:.85;white-space:pre-wrap;margin-top:4px}
 @media (prefers-reduced-motion:reduce){.pk-clickable{transition:none!important}}
-@media (max-width:600px){.pk-park{width:70px}.pk-gear,.pk-passion{width:64px}.pk-card-sm{width:40px}.pk-site,.pk-trailhead{width:58px}}
+@media (max-width:600px){.pk-park{width:70px}.pk-gear,.pk-passion{width:64px}.pk-card-sm{width:40px}}
 /* Citadels Duel (FB-0333) - paste into flip7.html <style>.
    Root div citadelsduel.cdboard with cdTurn, cdMain,
    cdActions, cdLog and cdJoin/cdNpc/cdStart/cdRematch/
@@ -2362,6 +2381,8 @@ h1.azmyturn{color:#4ade80}
 .cd-cell{position:relative;aspect-ratio:1}
 .cd-tile{position:relative;background-repeat:no-repeat;border-radius:6px;box-shadow:0 1px 4px rgba(0,0,0,.55);width:100%;height:100%}
 .cd-sz-row{width:62px;height:62px;flex:none}
+.cd-tile[data-cd-act^="uniqsel:"]{width:min(108px,calc((100% - 16px)/3));height:auto;aspect-ratio:1}
+.cd-row:has([data-cd-act^="uniqsel:"]){gap:8px;margin:9px 2px}
 .cd-emptytile{background:rgba(255,255,255,.10);box-shadow:none}
 .cd-empty{background:rgba(255,255,255,.04);border-radius:6px}
 .cd-ghost{display:flex;align-items:center;justify-content:center;border:2px dashed #ffd166;border-radius:6px;color:#ffd166;font-size:20px;background:rgba(255,209,102,.10)}
@@ -2378,6 +2399,8 @@ h1.azmyturn{color:#4ade80}
 .cd-dim{filter:grayscale(70%);opacity:.55}
 .cd-hint{font-size:13.5px;margin:6px 2px 4px}
 .cd-actbtn{background:#4a3566;color:#fff;border:1px solid #b79ced;border-radius:9px;padding:7px 10px;margin:3px 4px 3px 0;font-size:13.5px;cursor:pointer}
+.cd-actbtn[data-cd-act^="keep"]{width:100%;margin:0;font-weight:700}
+.cd-selected::after{content:"✓";position:absolute;top:0;right:0;padding:1px 4px;border-radius:0 6px;background:#2e5d33;color:white;font-weight:bold}
 .cd-actbtn:disabled{opacity:.45;cursor:default}
 #cdLog{font-size:12px;opacity:.85;white-space:pre-wrap;margin-top:4px}
 @media (prefers-reduced-motion:reduce){.cd-tile,.cd-char{transition:none!important}}
@@ -2394,7 +2417,10 @@ h1.azmyturn{color:#4ade80}
 .fi-end-line{font-size:14px}
 .fi-status{background:rgba(255,209,102,.18);border:1px solid #ffd166;border-radius:10px;padding:6px;text-align:center;margin-bottom:6px;font-size:13.5px}
 .fi-spr{display:inline-block;vertical-align:middle}
-.fi-mill{position:relative;width:min(340px,94vw);margin:4px auto}
+.fi-mill{position:relative;width:min(340px,96%);margin:4px auto}
+.fi-moves summary{cursor:pointer;font-size:14px;font-weight:600;padding:14px 8px}
+.fi-moves button.fi-actbtn{width:100%;text-align:left;min-height:44px}
+.fi-actiontile.fi-target{min-height:38px}
 .fi-blade{position:absolute;left:50%;top:50%;width:30%;transform-origin:50% 0;clip-path:polygon(42% 0,58% 0,100% 100%,0 100%);filter:drop-shadow(0 1px 2px rgba(0,0,0,.45))}
 .fi-blade.fi-target{filter:drop-shadow(0 0 5px #ffd166) brightness(1.12)}
 .fi-blade.fi-ghost{filter:drop-shadow(0 0 6px #7fb069) brightness(1.18)}
@@ -2403,15 +2429,23 @@ h1.azmyturn{color:#4ade80}
 .fi-hub{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(255,248,225,.88);color:#333;border-radius:12px;padding:2px 7px;font-size:14px;display:flex;align-items:center;gap:2px;z-index:5}
 .fi-hub-donkey{width:20px}
 .fi-map{position:relative;width:100%;aspect-ratio:1300/641;background-image:url(/assets/finca/images/board.webp);background-size:cover;border-radius:10px;margin-top:6px;box-shadow:0 2px 6px rgba(0,0,0,.45)}
-.fi-region{position:absolute;width:9.5%;transform:translate(-50%,-50%);text-align:center;z-index:2}
+.fi-region{position:absolute;left:var(--region-x);top:var(--region-y);width:9.5%;transform:translate(-50%,-50%);text-align:center;z-index:2}
 .fi-region .fi-req{display:block;width:100%;aspect-ratio:1;border-radius:18%;box-shadow:0 1px 4px rgba(0,0,0,.65)}
 .fi-region .fi-finca-spr{position:absolute;right:-38%;bottom:8%;width:52%;aspect-ratio:1;filter:drop-shadow(0 1px 2px rgba(0,0,0,.65))}
 .fi-region .fi-wooden{display:block;width:72%;margin:0 auto;aspect-ratio:1;filter:drop-shadow(0 1px 2px rgba(0,0,0,.65))}
-.fi-region-name{display:block;font-size:9.5px;font-weight:700;color:#fff;text-shadow:0 1px 3px #000,0 0 4px #000;line-height:1.15}
+.fi-region-name{display:block;overflow-wrap:normal;font-size:9.5px;font-weight:700;color:#fff;text-shadow:0 1px 3px #000,0 0 4px #000;line-height:1.15}
 .fi-stack{position:absolute;left:-14%;top:-12%;background:rgba(255,248,225,.92);color:#333;border-radius:8px;padding:0 4px;font-size:10.5px;font-weight:700}
 .fi-closed{opacity:.85}
 .fi-clickable{cursor:pointer}
 .fi-region.fi-target .fi-req{box-shadow:0 0 0 2px #ffd166,0 0 9px #ffd166}
+@media (max-width:600px){
+  .fi-map{display:grid;grid-template-columns:repeat(auto-fit,minmax(62px,1fr));gap:6px;aspect-ratio:auto;padding:8px;box-sizing:border-box}
+  .fi-map .fi-region{position:relative;left:auto;top:auto;transform:none;width:auto;padding:6px 0 4px;background:#102d35d9;border-radius:6px}
+  .fi-region .fi-req,.fi-region .fi-wooden{width:42px;margin:auto}
+  .fi-region .fi-finca-spr{width:23px;right:1px;bottom:16px}
+  .fi-stack{left:0;top:0}
+  .fi-region-name{margin-top:4px;font-size:10px}
+}
 .fi-region.fi-selected .fi-req{box-shadow:0 0 0 3px #7fb069,0 0 9px #7fb069}
 .fi-player{background:rgba(255,255,255,.06);border-radius:10px;padding:5px 6px;margin-top:6px}
 .fi-current{outline:2px solid #ffd166}
@@ -2446,9 +2480,9 @@ h1.azmyturn{color:#4ade80}
 .ll-centre-note{font-size:13px;background:rgba(0,0,0,.45);border-radius:8px;padding:4px 8px}
 .ll-reveal,.ll-peek{font-size:13px;background:rgba(0,0,0,.45);border-radius:8px;padding:4px 8px;margin-bottom:4px;display:flex;gap:4px;align-items:center;flex-wrap:wrap}
 .ll-ref{display:flex;gap:3px;flex-wrap:wrap;background:rgba(0,0,0,.35);border-radius:8px;padding:4px}
-.ll-refcell{position:relative;display:inline-block}
+.ll-refcell{position:relative;display:flex}
 .ll-refcount{position:absolute;right:1px;bottom:1px;background:rgba(0,0,0,.72);color:#fff;border-radius:7px;padding:0 4px;font-size:10.5px;line-height:15px;pointer-events:none}
-.ll-card{position:relative;background-repeat:no-repeat;border-radius:6px;box-shadow:0 1px 4px rgba(0,0,0,.55);flex:none;overflow:hidden}
+.ll-card{display:inline-block;position:relative;background-repeat:no-repeat;border-radius:6px;box-shadow:0 1px 4px rgba(0,0,0,.55);flex:none;overflow:hidden}
 .ll-sz-deck{width:44px;height:60px}
 .ll-sz-ref{width:34px;height:46px}
 .ll-sz-hand{width:82px;height:112px}
@@ -2468,6 +2502,13 @@ h1.azmyturn{color:#4ade80}
 .ll-pill{background:rgba(0,0,0,.35);border-radius:9px;padding:1px 7px;font-size:12px}
 .ll-discards{display:flex;gap:3px;flex-wrap:wrap;margin-top:4px}
 .ll-hand{display:flex;gap:6px;margin-top:6px}
+.ll-ref-label{font-size:12px;font-weight:600;color:white;background:#351622da;padding:3px 6px;border-radius:6px}
+.ll-ref.ll-guesses{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+.ll-guesses button{margin:0;min-height:44px;padding:4px;font-size:13px;color:#fff4dc;background:#6d2438;border:1px solid #ffd166}
+.ll-hand.ll-own{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:10px;margin:10px 2px 5px}
+.ll-choice{display:flex;align-items:center;gap:10px;padding:6px;border-radius:8px;margin:0;text-align:left;font:13px/1.35 system-ui,sans-serif;background:#32111e;color:inherit}
+.ll-choice b{display:block;color:#ffd98c;font-size:15px;margin-bottom:3px}
+.ll-choice .ll-sz-hand{width:60px;height:82px}
 .ll-hint{font-size:13.5px;margin:6px 2px 4px}
 #llLog{font-size:12px;opacity:.85;white-space:pre-wrap;margin-top:4px}
 @media (max-width:600px){.ll-sz-hand{width:72px;height:98px}.ll-sz-ref{width:30px;height:41px}}
@@ -2477,7 +2518,7 @@ h1.azmyturn{color:#4ade80}
 /* 7 Wonders Duel (FB-0336) - paste into flip7.html <style>.
    Root div sevenwondersduel.swboard with swTurn, swMain,
    swPlayers, swActions, swLog and swJoin/swNpc/swStart/
-   swRematch/swHowTo*/swRulebook* buttons.  All classes sw* only.
+   swRematch/swHowTo and swRulebook buttons.  All classes sw* only.
    Card faces are the real printed cards (FB-0341), sprite
    sheets in assets/sevenwondersduel/images/. */
 .swboard{background:linear-gradient(180deg,#3a2f22,#241c13);border-radius:12px;padding:6px;color:#f3ead8}
@@ -2507,7 +2548,13 @@ h1.azmyturn{color:#4ade80}
 .sw-selected{outline:3px solid #d9b45b;outline-offset:1px;transform:translateY(-4px)}
 .sw-badge{position:absolute;right:2px;top:2px;background:rgba(0,0,0,.65);color:#fff;border-radius:8px;padding:0 5px;font-size:11px}
 .sw-mini{width:44px;height:68px;font-size:8.5px}
-.sw-draft{display:flex;flex-wrap:wrap;gap:5px;margin:4px 0}
+.sw-draft{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(46%,160px),1fr));gap:9px;margin:10px 3px;max-width:800px}
+.sw-draft .sw-wart{width:100%;height:auto;aspect-ratio:168/109}
+.sw-draft .sw-wonder{padding:5px}
+.sw-draft .sw-wname{margin:5px 0 2px}
+.sw-pantheon .sw-div{min-width:0}
+.sw-pantheon .sw-divart{width:min(100%,54px);height:auto;aspect-ratio:54/100}
+.sw-senate .sw-decreeart{max-width:48%;height:auto;aspect-ratio:46/62}
 .sw-wonder{background:rgba(255,255,255,.08);border:1px solid #d9b45b;border-radius:9px;padding:6px 8px;font-size:12.5px}
 .sw-wname{font-weight:700}
 .sw-senate{display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;margin:5px 0}
@@ -2544,7 +2591,11 @@ h1.azmyturn{color:#4ade80}
 .sw-decrees{display:flex;gap:3px;justify-content:center;margin:2px 0}
 .sw-decreeart{display:inline-block;width:46px;height:62px;background-repeat:no-repeat}
 #swLog{font-size:12px;opacity:.85;white-space:pre-wrap;margin-top:4px}
-@media (max-width:600px){.sw-card{width:46px;height:72px}.sw-cell{width:14px}}
+@media (max-width:600px){
+.sw-card{width:46px;height:72px}.sw-cell{width:14px}
+.sw-row .sw-card{width:min(46px,calc((100% - 15px)/6));height:auto;aspect-ratio:52/81}
+.sw-pantheon{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+}
 @media (prefers-reduced-motion:reduce){.sw-card{transition:none!important}}
 :is(#pixies,#shallowsea,#everbloom,#rummikub,#lodge,#cafebaras){overflow-wrap:anywhere}
 .seat-lobby{padding:12px;border-radius:10px;background:#02061766;font-size:14px;line-height:1.45;font-weight:500}
@@ -3295,13 +3346,43 @@ function tableLobby(prefix,state,min,max,move){
   <button class="primary hidden" id="rfRulebook">📖 Rulebook</button>
   <div class="log" id="rfLog"></div>
 </div>
-<div id="harmonies" class="hidden hmboard">
+<script data-cfasync="false">
+// These panels share Join / NPC / Start controls. Keep game-specific
+// options in Main, not in the fixed in-game action tray.
+function tableLobby(prefix, board, minimum = 2) {
+  const lobby = board.phase === 'lobby';
+  const count = board.players.length;
+  const full = count >= board.max_players;
+  const seated = board.is_player;
+  const control = suffix => document.getElementById(prefix + suffix);
+  control('Join').classList.toggle('hidden', !lobby || seated || full);
+  control('Npc').classList.toggle('hidden', !lobby || !seated || full);
+  const start = control('Start');
+  start.classList.toggle('hidden', !lobby || !seated);
+  if (!lobby) return '';
+
+  start.disabled = count < minimum;
+  start.textContent = start.disabled ? 'Waiting for another player'
+    : count === 1 ? 'Start solo game' : 'Start game';
+  const status = !seated ? (full ? 'Table full' : 'Join to play')
+    : start.disabled ? 'Invite a friend or add an NPC'
+    : count === 1 ? 'Play solo or add players' : 'Ready to start';
+  return '<div class="table-lobby">' +
+    '<div class="table-status" role="status">' +
+    `<b>${status}</b><span>${count}/${board.max_players} players</span></div>` +
+    '<div class="table-seats">' + board.players.map((p, i) =>
+      '<span>' + escapeHtml(p.name) +
+      (p.npc ? ' · NPC' : seated && i === board.me ? ' (you)' : '') +
+      '</span>').join('') + '</div></div>';
+}
+</script>
+<div id="harmonies" class="hidden hmboard guided-board">
   <div id="hmTurn" class="hmturn"></div>
-  <div id="hmMain" class="hmmain"></div>
-  <div id="hmPlayers" class="hmplayers"></div>
-  <div id="hmActions" class="hmactions"></div>
   <button class="primary hidden" id="hmJoin">🙋 Join Harmonies</button>
   <button class="primary hidden" id="hmNpc">🤖 Add NPC</button>
+  <div id="hmActions" aria-live="polite" class="hmactions"></div>
+  <div id="hmMain" class="hmmain"></div>
+  <div id="hmPlayers" class="hmplayers"></div>
   <button class="primary hidden" id="hmStart">🎮 Start game</button>
   <button class="primary hidden" id="hmRematch">🔄 Rematch!</button>
   <button class="primary hidden" id="hmHowTo">🎥 How to play - Base Game</button>
@@ -3309,38 +3390,38 @@ function tableLobby(prefix,state,min,max,move){
   <button class="primary hidden" id="hmRulebook">📖 Rulebook</button>
   <div class="log" id="hmLog"></div>
 </div>
-<div id="parks" class="hidden pkboard">
+<div id="parks" class="hidden pkboard guided-board">
   <div id="pkTurn" class="pkturn"></div>
-  <div id="pkMain" class="pkmain"></div>
-  <div id="pkPlayers" class="pkplayers"></div>
-  <div id="pkActions" class="pkactions"></div>
   <button class="primary hidden" id="pkJoin">🙋 Join Parks</button>
   <button class="primary hidden" id="pkNpc">🤖 Add NPC</button>
+  <div id="pkActions" aria-live="polite" class="pkactions"></div>
+  <div id="pkMain" class="pkmain"></div>
+  <div id="pkPlayers" class="pkplayers"></div>
   <button class="primary hidden" id="pkStart">🎮 Start game</button>
   <button class="primary hidden" id="pkRematch">🔄 Rematch!</button>
   <button class="primary hidden" id="pkHowTo">🎥 How to play</button>
   <button class="primary hidden" id="pkRulebook">📖 Rulebook</button>
   <div class="log" id="pkLog"></div>
 </div>
-<div id="citadelsduel" class="hidden cdboard">
+<div id="citadelsduel" class="hidden cdboard guided-board">
   <div id="cdTurn" class="cdturn"></div>
-  <div id="cdMain" class="cdmain"></div>
-  <div id="cdActions" class="cdactions"></div>
   <button class="primary hidden" id="cdJoin">🙋 Join Citadels Duel</button>
   <button class="primary hidden" id="cdNpc">🤖 Add NPC</button>
+  <div id="cdActions" aria-live="polite" class="cdactions"></div>
+  <div id="cdMain" class="cdmain"></div>
   <button class="primary hidden" id="cdStart">🎮 Start game</button>
   <button class="primary hidden" id="cdRematch">🔄 Rematch!</button>
   <button class="primary hidden" id="cdHowTo">🎥 How to play</button>
   <button class="primary hidden" id="cdRulebook">📖 Rulebook</button>
   <div class="log" id="cdLog"></div>
 </div>
-<div id="finca" class="hidden fiboard">
+<div id="finca" class="hidden fiboard guided-board">
   <div id="fiTurn" class="fiturn"></div>
-  <div id="fiMain" class="fimain"></div>
-  <div id="fiPlayers" class="fiplayers"></div>
-  <div id="fiActions" class="fiactions"></div>
   <button class="primary hidden" id="fiJoin">🙋 Join Finca</button>
   <button class="primary hidden" id="fiNpc">🤖 Add NPC</button>
+  <div id="fiActions" aria-live="polite" class="fiactions"></div>
+  <div id="fiMain" class="fimain"></div>
+  <div id="fiPlayers" class="fiplayers"></div>
   <button class="primary hidden" id="fiOptAction">🎴 Action tiles mini-expansion: ⬜ off</button>
   <button class="primary hidden" id="fiOptBonus">🎁 Bonus tiles mini-expansion: ⬜ off</button>
   <button class="primary hidden" id="fiStart">🎮 Start game</button>
@@ -3349,26 +3430,26 @@ function tableLobby(prefix,state,min,max,move){
   <button class="primary hidden" id="fiRulebook">📖 Rulebook</button>
   <div class="log" id="fiLog"></div>
 </div>
-<div id="loveletter" class="hidden llboard">
+<div id="loveletter" class="hidden llboard guided-board">
   <div id="llTurn" class="llturn"></div>
-  <div id="llMain" class="llmain"></div>
-  <div id="llPlayers" class="llplayers"></div>
-  <div id="llActions" class="llactions"></div>
   <button class="primary hidden" id="llJoin">🙋 Join Love Letter</button>
   <button class="primary hidden" id="llNpc">🤖 Add NPC</button>
+  <div id="llActions" aria-live="polite" class="llactions"></div>
+  <div id="llMain" class="llmain"></div>
+  <div id="llPlayers" class="llplayers"></div>
   <button class="primary hidden" id="llStart">🎮 Start game</button>
   <button class="primary hidden" id="llRematch">🔄 Rematch!</button>
   <button class="primary hidden" id="llHowTo">🎥 How to play</button>
   <button class="primary hidden" id="llRulebook">📖 Rulebook</button>
   <div class="log" id="llLog"></div>
 </div>
-<div id="sevenwondersduel" class="hidden swboard">
+<div id="sevenwondersduel" class="hidden swboard guided-board">
   <div id="swTurn" class="swturn"></div>
-  <div id="swMain" class="swmain"></div>
-  <div id="swPlayers" class="swplayers"></div>
-  <div id="swActions" class="swactions"></div>
   <button class="primary hidden" id="swJoin">🙋 Join 7 Wonders Duel</button>
   <button class="primary hidden" id="swNpc">🤖 Add NPC</button>
+  <div id="swActions" aria-live="polite" class="swactions"></div>
+  <div id="swMain" class="swmain"></div>
+  <div id="swPlayers" class="swplayers"></div>
   <button class="primary hidden" id="swStart">🎮 Start game</button>
   <button class="primary hidden" id="swRematch">🔄 Rematch!</button>
   <button class="primary hidden" id="swHowTo">🎥 How to play</button>

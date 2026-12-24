@@ -12822,6 +12822,7 @@ def _sevenwondersduel_board_json(g, viewer_id=None):
                and (me == actor or npc_turn))
     board.update({"chat_id": g.get("chat_id"), "actor": actor,
                   "can_act": can_act, "is_player": me is not None,
+                  "can_toggle": me is not None and viewer_id == g["created_by"],
                   "me": me if me is not None else 0,
                   "max_players": SW.MAX_PLAYERS, "rules": SW.RULES,
                   "log": board.get("events", [])})

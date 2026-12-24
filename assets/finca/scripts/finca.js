@@ -150,7 +150,7 @@ function fiWindmill(b) {
 // Mallorca board (board.webp) with each community's real
 // request tile and finca tile on its banner; tap to deliver.
 function fiRegions(b) {
-  if (b.phase === 'lobby') return '<div class="fi-map"></div>';
+  if (b.phase === 'lobby') return '';
   let html = '<div class="fi-map">';
   (b.regions || []).forEach((r, i) => {
     const opts = (b.pending_options || [])
@@ -163,7 +163,7 @@ function fiRegions(b) {
       `${act || sel ? ' fi-clickable fi-target' : ''}` +
       `${FI_.regionSel === i ? ' fi-selected' : ''}" ` +
       (act || sel ? `data-fi-act="${act || sel}" ` : '') +
-      `style="left:${x}%;top:${y}%" ` +
+      `style="--region-x:${x}%;--region-y:${y}%" ` +
       `title="${escapeHtml(r.name)}` +
       (r.closed ? ' — closed'
         : ': ' + escapeHtml(top.label || '') +
@@ -234,8 +234,22 @@ function fiPlayer(b, p, i) {
   return html + '</div>';
 }
 
+// A text alternative to the overlapping map and wheel targets on phones.
+function fiMoves(b) {
+  if (!fiCanAct(b)) return '';
+  const moves = (b.pending_options || []).filter(o => o.enabled !== false &&
+    /^(move|place|gust|deliver):/.test(o.id));
+  if (!moves.length) return '';
+  return '<details class="fi-moves">' +
+    `<summary>Show available moves (${moves.length})</summary>` +
+    moves.map(o => `<button class="fi-actbtn" data-fi-act="${escapeHtml(o.id)}">` +
+      escapeHtml(o.label) + '</button>').join('') + '</details>';
+}
+
 function fiHint(b) {
   if (!fiCanAct(b)) return '';
+  if (FI_.regionSel !== null)
+    return 'Choose how to pay for ' + b.regions[FI_.regionSel].name + '.';
   if (b.step === 'place')
     return '🌾 First Harvest — tap a blade to place a farmer ' +
       'and take 1 food.';
@@ -345,6 +359,8 @@ function fiRender() {
       : b.phase === 'play' && cur
       ? (fiCanAct(b) ? ' — ▶️ your move' : ` — ⏳ ${cur} to move`)
       : '');
+  const lobby = b.phase === 'lobby';
+  const seats = tableLobby('fi', b);
   document.getElementById('fiTurn').innerHTML =
     b.phase === 'game_end'
       ? '<div class="fi-end"><b>🏆 ' +
@@ -361,19 +377,15 @@ function fiRender() {
            (b.bonus_tiles
              ? ' · 🎁 bonus ' + (b.bonus_stack || []).join('/')
              : '') + '</div>'
-         : '');
+         : seats);
   document.getElementById('fiMain').innerHTML =
-    fiWindmill(b) + fiRegions(b);
+    fiMoves(b) + fiWindmill(b) + fiRegions(b);
   const order = (b.players || []).map((p, i) => i)
     .sort((x, y) => (x === b.me ? -1 : y === b.me ? 1 : x - y));
-  document.getElementById('fiPlayers').innerHTML =
+  document.getElementById('fiPlayers').innerHTML = lobby ? '' :
     order.map(i => fiPlayer(b, b.players[i], i)).join('');
   let html = '';
-  if (b.phase === 'lobby') {
-    html = '<p>Join, toggle the mini-expansions, and start ' +
-      'when ready (' + (b.players || []).length + '/' +
-      (b.max_players || 5) + ' players, 2-5).</p>';
-  } else if (b.phase === 'game_end') {
+  if (lobby || b.phase === 'game_end') {
     html = '';
   } else if (FI_.replaying) {
     html = '<p>🤖 ' + escapeHtml(npcName) +
@@ -405,18 +417,15 @@ function fiRender() {
     .map(x => escapeHtml(x)).join('<br>');
   const show = id => { const e = document.getElementById(id); if (e) e.classList.remove('hidden'); };
   const hide = id => { const e = document.getElementById(id); if (e) e.classList.add('hidden'); };
-  const lobby = b.phase === 'lobby';
-  if (lobby && !b.is_player) show('fiJoin'); else hide('fiJoin');
-  if (lobby && b.is_player) show('fiNpc'); else hide('fiNpc');
   if (lobby && b.is_player) {
-    show('fiStart'); show('fiOptAction'); show('fiOptBonus');
+    show('fiOptAction'); show('fiOptBonus');
     const oa = document.getElementById('fiOptAction');
     if (oa) oa.textContent = '🎴 Action tiles mini-expansion: ' +
       (b.action_tiles ? '✅ on' : '⬜ off');
     const ob = document.getElementById('fiOptBonus');
     if (ob) ob.textContent = '🎁 Bonus tiles mini-expansion: ' +
       (b.bonus_tiles ? '✅ on' : '⬜ off');
-  } else { hide('fiStart'); hide('fiOptAction'); hide('fiOptBonus'); }
+  } else { hide('fiOptAction'); hide('fiOptBonus'); }
   if (b.phase === 'game_end' && !FI_.replaying) show('fiRematch');
   else hide('fiRematch');
   show('fiHowTo');

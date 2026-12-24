@@ -146,8 +146,7 @@ function cdCity(b) {
 }
 function cdRow(b) {
   if (b.phase === 'lobby') return '';
-  let html = '<div class="cd-rowlab">District row · tap, ' +
-    'then tap a ghost cell</div><div class="cd-row">';
+  let html = '<div class="cd-rowlab">District row</div><div class="cd-row">';
   (b.row || []).forEach((stack, i) => {
     if (!stack.top) {
       html += '<div class="cd-tile cd-sz-row cd-emptytile">' +
@@ -243,10 +242,15 @@ function cdPlayers(b) {
 }
 function cdHint(b) {
   if (!cdCanAct(b)) return '';
-  if (b.phase === 'setup_unique')
-    return 'Tap 2 Unique districts to keep, then confirm.';
-  if (b.phase === 'draft_keep')
-    return 'Tap 2 characters to keep (pass the other 2).';
+  if (b.phase === 'setup_unique' || b.phase === 'draft_keep') {
+    const unique = b.phase === 'setup_unique';
+    const choices = unique ? b.districts : b.characters;
+    const names = CD_.charSel.map(id => choices[id].name);
+    if (names.length === 2) return 'Tap a selection to change it.';
+    const what = unique ? 'Unique districts' : 'characters';
+    return `Keep 2 ${what} · ${names.length}/2` +
+      (names.length ? ' selected: ' + names[0] : ' selected');
+  }
   if (b.phase === 'draft_discard')
     return 'Tap a character to discard it face down.';
   const kind = b.pending_kind;
@@ -359,6 +363,8 @@ function cdRender() {
       ? (cdCanAct(b) ? ' — ▶️ your move'
                      : ` — ⏳ ${cur} to move`)
       : '');
+  const lobby = b.phase === 'lobby';
+  const seats = tableLobby('cd', b);
   document.getElementById('cdTurn').innerHTML =
     b.phase === 'game_end'
       ? '<div class="cd-end"><b>🏆 ' +
@@ -367,15 +373,12 @@ function cdRender() {
           `<div>${escapeHtml(pl.name)}: ⭐ ${pl.score} · ` +
           `🪙 ${pl.gold} · 🪑 ${pl.seats}</div>`).join('') +
         '</div>'
-      : '';
-  document.getElementById('cdMain').innerHTML =
+      : seats;
+  document.getElementById('cdMain').innerHTML = lobby ? '' :
     cdPlayers(b) + cdCity(b) + cdRow(b) + cdHand(b) +
     cdCallStrip(b);
   let html = '';
-  if (b.phase === 'lobby') {
-    html = '<p>Join and start when ready (' +
-      (b.players || []).length + '/2 players).</p>';
-  } else if (b.phase === 'game_end') {
+  if (lobby || b.phase === 'game_end') {
     html = '';
   } else if (CD_.replaying) {
     html = '<p>🤖 NPC is playing… tap to skip</p>';
@@ -387,21 +390,14 @@ function cdRender() {
   } else {
     html = '<p class="cd-hint">' + escapeHtml(cdHint(b)) +
       '</p>';
-    // Confirm chips for the two tap-2 selections.
-    if (b.phase === 'draft_keep' && CD_.charSel.length === 2) {
-      const id = 'keep:' + [...CD_.charSel]
-        .sort((x, y) => x - y).join(',');
-      if (cdOption(b, id))
-        html += `<button class="cd-actbtn" data-cd-act="${id}">` +
-          '✅ Keep these 2</button>';
-    }
-    if (b.phase === 'setup_unique' &&
+    if (['draft_keep', 'setup_unique'].includes(b.phase) &&
         CD_.charSel.length === 2) {
-      const id = 'keepuniq:' + [...CD_.charSel]
-        .sort((x, y) => x - y).join(',');
-      if (cdOption(b, id))
+      const prefix = b.phase === 'setup_unique' ? 'keepuniq:' : 'keep:';
+      const id = prefix + [...CD_.charSel].sort((x, y) => x - y).join(',');
+      const choice = cdOption(b, id);
+      if (choice)
         html += `<button class="cd-actbtn" data-cd-act="${id}">` +
-          '✅ Keep these 2</button>';
+          escapeHtml(choice.label) + '</button>';
     }
     // Architect discount toggle, only when it can apply.
     if ((b.pending_options || [])
@@ -430,12 +426,6 @@ function cdRender() {
     const e = document.getElementById(id);
     if (e) e.classList.add('hidden');
   };
-  const lobby = b.phase === 'lobby';
-  if (lobby && !b.is_player) show('cdJoin'); else hide('cdJoin');
-  if (lobby && b.is_player &&
-      (b.players || []).length < 2) show('cdNpc');
-  else hide('cdNpc');
-  if (lobby && b.is_player) show('cdStart'); else hide('cdStart');
   if (b.phase === 'game_end' && !CD_.replaying)
     show('cdRematch');
   else hide('cdRematch');

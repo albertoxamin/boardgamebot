@@ -205,7 +205,7 @@ let saved=localStorage.getItem('flip7_save');
 if(saved){try{G=JSON.parse(saved);document.getElementById('setup').classList.add('hidden');document.getElementById('game').classList.remove('hidden');log('↩️ Restored saved game');render();}catch(e){}}
 
 // ---------- Synced mode: live Telegram games via /api (Mini App auto-login) ----------
-const SYNC={user_id:0,chat_id:null,board:null,timer:null,retry:null,name:'',init:'',prevPiles:{},prevDeck:-1,prevAll:null,replaying:false};
+const SYNC={user_id:0,chat_id:null,board:null,timer:null,retry:null,name:'',init:'',prevPiles:{},prevStatus:{},prevDeck:-1,prevAll:null,replaying:false};
 // NPC replay ticks: several NPCs hitting in a row can run long; cap
 // the whole replay here (shared stepper shrinks the tick, floor
 // 300ms). Tune here.
@@ -333,7 +333,11 @@ function seatHtml(p,i,b){
  let pa=b.pending_action, iAmChooser=!SYNC.replaying&&pa&&(pa.chooser_id===SYNC.user_id||((b.players.find(q=>q.user_id===pa.chooser_id)||{}).npc));
  let options=(pa&&pa.step==='card'&&iAmChooser)?(pa.options||[]):[];
  let targetable=!!(pa&&pa.step!=='card'&&iAmChooser&&(pa.targets||[]).includes(i));
+ let justStayed=p.status==='stayed'&&SYNC.prevStatus[p.name]&&SYNC.prevStatus[p.name]!=='stayed';
+ SYNC.prevStatus[p.name]=p.status;
  let pile=cards.map((c,ci)=>{let cls=[]; if(newCards.has(ci))cls.push('card-in');
+   // Stayed: last card turned 90deg, the classic table signal.
+   if(p.status==='stayed'&&ci===cards.length-1){cls.push('stayed-card'); if(justStayed)cls.push('stay-turn');}
    let j=f3pool.indexOf(c.token); if(j<0)j=f3pool.indexOf(String(c.v));
    if(j>=0){cls.push('f3card'); f3pool.splice(j,1);}
    let choice=i+':'+c.token, clickable=options.some(o=>o[0]===i&&o[1]===c.token);

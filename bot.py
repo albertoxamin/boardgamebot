@@ -17321,6 +17321,10 @@ def _board_json(g, viewer_id=None):
     return {
         "chat_id": g["chat_id"], "phase": g["phase"], "round": g["round"],
         "mode": g.get("mode", "classic"),
+        # TV bust hold: final piles of the round just scored
+        # (face-up public cards only).
+        "bust_seq": g.get("bust_seq", 0),
+        "round_end_snapshot": g.get("round_end_snapshot"),
         "created_by": g["created_by"],
         "is_player": viewer_id is not None and any(p["user_id"] == viewer_id for p in g["players"]),
         "dealer": g["players"][g["dealer_index"]]["name"],

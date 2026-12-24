@@ -583,12 +583,45 @@ class WaitingTests(TvTestCase):
         html = open(os.path.join(ROOT, "assets/tv/tv.html")).read()
         self.assertIn('id="waitbar"', html)
         self.assertIn("body.my-turn #waitbar", html)
-        self.assertIn("tv.js?v=6", html)
+        self.assertIn("tv.js?v=8", html)
         js = open(os.path.join(
             ROOT, "assets/tv/scripts/tv.js")).read()
         for needle in ("tvRenderWaiting", "navigator.vibrate",
                        "YOUR TURN", "Waiting on", "tv_waiting"):
             self.assertIn(needle, js)
+
+    def test_bust_effect_wiring(self):
+        # Albert 2026-12-24: bust seat effect, held a few
+        # seconds on TV when the bust ends the round.
+        html = open(os.path.join(ROOT, "assets/tv/tv.html")).read()
+        for needle in (".seat.bust-fx", ".bust-stamp",
+                       ".fcard.dup-fx", "bust-banner"):
+            self.assertIn(needle, html)
+        js = open(os.path.join(
+            ROOT, "assets/tv/scripts/tv.js")).read()
+        for needle in ("TV_BUST_HOLD_MS", "bust_hold", "bust_all",
+                       "prevStatus", "EVERYONE BUSTED"):
+            self.assertIn(needle, js)
+
+    def test_stayed_card_rotated_wiring(self):
+        # Albert 2026-12-24: when someone stays, their last card
+        # is flipped 90deg (TV, phone and Mini App alike).
+        tv_html = open(os.path.join(ROOT, "assets/tv/tv.html")).read()
+        self.assertIn(".fcard.stayed-card{transform:rotate(90deg)",
+                      tv_html)
+        self.assertIn(".fcard.stay-turn", tv_html)
+        tv_js = open(os.path.join(
+            ROOT, "assets/tv/scripts/tv.js")).read()
+        self.assertIn("stayed-card", tv_js)
+        self.assertIn("justStayed", tv_js)
+        app_html = open(os.path.join(
+            ROOT, "assets/shared/flip7.html")).read()
+        self.assertIn(".fcard.stayed-card{transform:rotate(90deg)",
+                      app_html)
+        app_js = open(os.path.join(
+            ROOT, "assets/shared/scripts/flip7.js")).read()
+        self.assertIn("stayed-card", app_js)
+        self.assertIn("justStayed", app_js)
 
 
 if __name__ == "__main__":

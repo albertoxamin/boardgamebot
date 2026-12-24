@@ -143,6 +143,7 @@ def reset_round_player(p):
     p["specials"] = []
     p["status"] = "active"
     p["flip3_cards"] = []
+    p["bust_seq"] = 0
     # last_round kept from the round just scored (shown during next round)
 
 
@@ -160,6 +161,11 @@ def new_game(chat_id, creator_id, creator_name, deck=None, mode="classic"):
         "action_queue": [],  # deferred actions waiting for a chooser
         "flip3": None,  # {target_index, remaining, deferred:[...]}
         "board_message_id": None, "winner_id": None, "log": [],
+        # TV bust moment (Albert, 2026-12-24): end_round auto-deals
+        # the next round, so the bust that ended a round is gone
+        # from the board before any screen sees it.  bust_seq counts
+        # busts; round_end_snapshot keeps the final piles.
+        "bust_seq": 0, "round_end_snapshot": None,
     }
 
 
@@ -268,9 +274,15 @@ def _discard_token(g, idx, token):
     return card
 
 
+def _mark_bust(g, p):
+    p["status"] = "busted"
+    g["bust_seq"] = g.get("bust_seq", 0) + 1
+    p["bust_seq"] = g["bust_seq"]
+
+
 def _bust(g, idx, value, events, why=""):
     p = g["players"][idx]
-    p["status"] = "busted"
+    _mark_bust(g, p)
     events.append(f"💥 {p['name']} BUSTED{why} on a second {value}! "
                   f"Scores 0 this round.")
     return "bust"
@@ -360,7 +372,7 @@ def apply_card(g, idx, card, events, in_flip3=False):
                 g["aside"].append(card)  # dup discarded
                 events.append(f"💛 {p['name']}'s Second Chance saved them from a duplicate {v}!")
                 return "saved"
-            p["status"] = "busted"
+            _mark_bust(g, p)
             p["numbers"].append(v)  # keep both copies visible in the pile
             if in_flip3:
                 p.setdefault("flip3_cards", []).append(str(v))
@@ -700,6 +712,24 @@ def end_round(g, events):
     """Score everyone. No winner -> auto-start next round (phase 'dealing';
     caller/bot then deals via advance()). Winner -> phase 'game_end'.
     Score breakdown is in `events` so auto-advance loses no information."""
+    # Final piles before scoring/reset, for the TV bust hold.
+    g["round_end_snapshot"] = {
+        "seq": g.get("bust_seq", 0), "round": g["round"],
+        "dealer": g["players"][g["dealer_index"]]["name"],
+        "dealer_index": g["dealer_index"],
+        "deck_count": len(g["deck"]),
+        "all_busted": bool(g["players"]) and all(
+            p["status"] == "busted" for p in g["players"]),
+        "players": [{
+            "name": p["name"], "status": p["status"],
+            "numbers": list(p["numbers"]),
+            "modifiers": list(p["modifiers"]),
+            "specials": list(p.get("specials", [])),
+            "second_chance": p["second_chance"],
+            "total_before": p["total"],
+            "bust_seq": p.get("bust_seq", 0),
+        } for p in g["players"]],
+    }
     for p in g["players"]:
         s = score_player(p)
         p["last_round"] = s

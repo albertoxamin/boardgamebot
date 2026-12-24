@@ -73,6 +73,29 @@ button.ghost{background:rgba(255,255,255,.14);color:var(--ink);
   box-shadow:0 0 0 3px rgba(255,217,77,.35)}
 .seat.me{border-color:#7ee08a}
 .seat.busted,.seat.frozen{filter:grayscale(85%);opacity:.75}
+/* Bust moment (Albert, 2026-12-24): seat shakes under a BUST
+   stamp, duplicate cards outlined, held a few seconds on TV
+   before round-end scores replace it. */
+.seat{position:relative}
+.seat.bust-fx{filter:none;opacity:1;border-color:#ef4444;
+  box-shadow:0 0 0 4px rgba(239,68,68,.55),0 0 34px rgba(239,68,68,.65);
+  animation:bustshake .5s ease-in-out 3}
+.bust-stamp{position:absolute;inset:0;display:flex;align-items:center;
+  justify-content:center;z-index:5;pointer-events:none;
+  font-size:clamp(34px,4.5vw,64px);font-weight:1000;letter-spacing:.02em;
+  color:#fff;text-shadow:0 3px 0 #991b1b,0 6px 22px rgba(0,0,0,.75);
+  transform:rotate(-7deg);animation:buststamp .38s cubic-bezier(.2,1.6,.4,1)}
+.fcard.dup-fx{outline:4px solid #ef4444;outline-offset:2px;
+  animation:duppulse .55s ease-in-out infinite alternate}
+.banner.bust-banner{background:#7f1d1d;border-color:#ef4444;color:#fff}
+@keyframes bustshake{0%,100%{transform:none}
+  20%{transform:translateX(-7px) rotate(-.7deg)}
+  40%{transform:translateX(6px) rotate(.6deg)}
+  60%{transform:translateX(-4px)}80%{transform:translateX(3px)}}
+@keyframes buststamp{from{transform:rotate(-7deg) scale(2.6);opacity:0}
+  to{transform:rotate(-7deg) scale(1);opacity:1}}
+@keyframes duppulse{from{box-shadow:0 0 0 0 rgba(239,68,68,.0)}
+  to{box-shadow:0 0 22px 4px rgba(239,68,68,.85)}}
 .seat.targetable{cursor:pointer;border-color:#7ee08a;
   box-shadow:0 0 0 3px rgba(126,224,138,.45)}
 .seat-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;
@@ -93,6 +116,17 @@ button.ghost{background:rgba(255,255,255,.14);color:var(--ink);
 .fcard.revenge{background-image:url(/assets/flip7/images/flip7-revenge-cards.webp)}
 .fcard.clickable{cursor:pointer;outline:3px solid #7ee08a;outline-offset:1px}
 .fcard.selected{outline:4px solid var(--accent);outline-offset:1px}
+/* Stayed (Albert, 2026-12-24): last card turned 90deg like at a
+   real table. Side margins reserve the rotated width
+   (h-w)/2 = cw*(204/130-1)/2 so neighbours don't overlap and
+   seat height/fit are unchanged; .stay-turn animates only on
+   the stay transition (JS diff), polls keep it still. */
+.fcard.stayed-card{transform:rotate(90deg);
+  margin:0 calc(var(--cw)*.285);align-self:center}
+@keyframes stayturn{from{transform:rotate(0)}
+  55%{transform:rotate(90deg) translateY(-8px) scale(1.1)}
+  to{transform:rotate(90deg)}}
+.fcard.stay-turn{animation:stayturn .5s ease-out}
 .handline{color:var(--muted);font-size:clamp(14px,1.6vw,21px)}
 .handline b{color:var(--ink)}
 @keyframes cardin{from{transform:translateY(-26px) scale(.6) rotate(-6deg);
@@ -101,7 +135,8 @@ button.ghost{background:rgba(255,255,255,.14);color:var(--ink);
 .fxflight{position:fixed;z-index:50;pointer-events:none;margin:0;
   transition:transform .55s cubic-bezier(.2,.8,.3,1),opacity .55s}
 @media (prefers-reduced-motion:reduce){
-  .card-in{animation:none}.fxflight{transition:none}}
+  .card-in{animation:none}.fxflight{transition:none}
+  .seat.bust-fx,.bust-stamp,.fcard.dup-fx,.fcard.stay-turn{animation:none}}
 /* Generic game board: the existing Mini App page in an iframe
    (shim in flip7.html).  TV spectator is view-only.  Seamless
    (Albert, 2026-12-24): no radius/frame, and the page background
@@ -306,5 +341,5 @@ body.tv-lobby #roomchip{display:none}
   <main id="board"><div class="banner">⏳ caricamento…</div></main>
   <aside id="side"></aside>
 </div>
-<script data-cfasync="false" src="/assets/tv/scripts/tv.js?v=6"></script>
+<script data-cfasync="false" src="/assets/tv/scripts/tv.js?v=8"></script>
 </body></html>

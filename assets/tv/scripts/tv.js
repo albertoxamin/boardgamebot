@@ -8,7 +8,20 @@ const TV = {room: null, token: null, tvMode: false, board: null,
             prevPiles: null, lastJson: '', sideSig: '', busy: false,
             connErr: false, timer: null, frameSrc: '',
             fitTimer: null, fitInfo: null, frameObserver: null,
-            waitKey: '', turnExtra: ''};
+            waitKey: '', turnExtra: '',
+            prevStatus: null, prevNames: null, prevBustSeq: null,
+            bustFx: {},
+            bustNames: [], bustHoldUntil: 0, heldBoard: null,
+            justStayed: [],
+            bustTimer: null};
+/* Bust moment (Albert, 2026-12-24): when a player busts on TV
+   the seat shakes under a big BUST stamp with the duplicate
+   cards outlined; if that bust ends the round (all bust / last
+   active player), the bust frame is held this long before the
+   round-end scores (or a next round someone already tapped)
+   replace it.  Client-only: game logic is never delayed. */
+const TV_BUST_HOLD_MS = 2800;
+const TV_BUST_FX_MS = 2600;
 
 function tvEsc(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, c =>
@@ -246,9 +259,32 @@ function tvSeatHtml(p, i, b) {
   const keys = cards.map(c => c.token);
   const fresh = TV.prevPiles
     ? tvNewIdx(TV.prevPiles[i] || [], keys) : new Set();
+  const bustFx = p.status === 'busted' &&
+                 (TV.bustFx[i] || 0) > Date.now();
+  // Both copies of the duplicated number stay in the pile
+  // (game.py) — outline them while the bust effect runs.
+  const dupFaces = new Set();
+  if (bustFx) {
+    const counts = {};
+    (p.numbers || []).forEach(v => { counts[v] = (counts[v] || 0) + 1; });
+    Object.keys(counts).forEach(v => {
+      if (counts[v] > 1) {
+        dupFaces.add(String(v));
+        const sp = ({'0': 'zero', '7': 'unlucky7',
+                     '13': 'lucky13'})[v];
+        if (sp) dupFaces.add(sp);
+      }
+    });
+  }
   const pile = cards.map((c, ci) => {
     const cls = [];
     if (fresh.has(ci)) cls.push('card-in');
+    // Stayed: last card turned 90deg, the classic table signal.
+    if (p.status === 'stayed' && ci === cards.length - 1) {
+      cls.push('stayed-card');
+      if ((TV.justStayed || []).includes(i)) cls.push('stay-turn');
+    }
+    if (dupFaces.has(String(c.v))) cls.push('dup-fx');
     const choice = i + ':' + c.token;
     const clickable = options.some(o => o[0] === i && o[1] === c.token);
     if (clickable) cls.push('clickable');
@@ -276,7 +312,9 @@ function tvSeatHtml(p, i, b) {
       ? ' · last round +' + p.last_round : '') + '</div>';
   return '<section class="seat ' + tvEsc(p.status) +
     (isTurn ? ' current' : '') + (isMe ? ' me' : '') +
+    (bustFx ? ' bust-fx' : '') +
     (targetable ? ' targetable' : '') + '" data-seat="' + i + '">' +
+    (bustFx ? '<div class="bust-stamp">💥 BUST</div>' : '') +
     '<div class="seat-head"><span class="avatar">' +
     tvEsc((p.name || '?').slice(0, 1).toUpperCase()) + '</span>' +
     tvEsc(p.name) + badges +
@@ -328,7 +366,12 @@ function tvRenderBoard(b) {
   const deckRect = deckEl ? deckEl.getBoundingClientRect() : null;
   TV.lastJson = json;
   let html = '';
-  if (b.phase === 'game_end') {
+  if (b.phase === 'bust_hold') {
+    html += '<div class="banner bust-banner">💥 ' +
+      (b.bust_all ? 'EVERYONE BUSTED!'
+                  : tvEsc(TV.bustNames.join(' & ')) + ' BUSTED!') +
+      '</div>';
+  } else if (b.phase === 'game_end') {
     const w = b.players.find(p => p.user_id === b.winner_id);
     html += '<div class="banner">🏆 ' + tvEsc(w ? w.name : '?') +
             ' wins!</div>';
@@ -389,6 +432,9 @@ function tvRenderHeader(b) {
   } else if (b.phase === 'lobby') {
     t.textContent = b.players.length < 2
       ? '🪑 Waiting for players…' : '🪑 Ready — anyone can start';
+  } else if (b.phase === 'bust_hold') {
+    t.textContent = '💥 ' + TV.bustNames.join(' & ') +
+      ' busted — 0 this round';
   } else if (b.phase === 'round_end') {
     t.textContent = '✅ Round scored';
   } else if (b.phase === 'game_end') {
@@ -728,7 +774,7 @@ function tvRenderWaiting(b) {
                         headline: headline};  // proof hook
 }
 
-function tvRender(b) {
+function tvRenderNow(b) {
   TV.board = b;
   TV.turnExtra = '';
   tvApplyScreenClass(b);
@@ -741,6 +787,141 @@ function tvRender(b) {
   }
   tvRenderWaiting(b);
   tvScheduleFit();
+}
+
+/* Strip an expired bust effect from the live DOM (an unchanged
+   poll never re-renders, so the class would otherwise stick). */
+function tvClearBustFx() {
+  const live = Object.values(TV.bustFx)
+    .some(t => t > Date.now());
+  if (live) {  // a later bust restarted the effect
+    setTimeout(tvClearBustFx, 400);
+    return;
+  }
+  document.querySelectorAll('#board .seat.bust-fx').forEach(el => {
+    el.classList.remove('bust-fx');
+    const stamp = el.querySelector('.bust-stamp');
+    if (stamp) stamp.remove();
+  });
+  document.querySelectorAll('#board .fcard.dup-fx')
+    .forEach(el => el.classList.remove('dup-fx'));
+  window.__tvBust = null;  // proof hook
+}
+
+function tvRender(b) {
+  const flip7 = !b.game_key || b.game_key === 'games';
+  if (!flip7) {
+    TV.prevStatus = null;
+    TV.prevNames = null;
+    TV.justStayed = [];
+    tvRenderNow(b);
+    return;
+  }
+  // Inside a bust hold: queue the newest board (poll, or a next
+  // round tapped on a phone) and keep showing the bust frame.
+  if (TV.bustHoldUntil > Date.now()) {
+    TV.board = b;
+    TV.heldBoard = b;
+    return;
+  }
+  const names = (b.players || []).map(p => p.name);
+  const sameSeats = TV.prevStatus &&
+    TV.prevStatus.length === names.length &&
+    TV.prevNames.every((n, i) => n === names[i]);
+  const seq = b.bust_seq || 0;
+  const seqJumped = TV.prevBustSeq !== null && seq > TV.prevBustSeq;
+  const snap = b.round_end_snapshot;
+  // Round-ending bust: the engine already dealt the next round
+  // (or ended the game), so the bust is only in the snapshot.
+  const roundBust = seqJumped && snap && snap.seq === seq &&
+    (b.round > snap.round || b.phase === 'game_end') &&
+    snap.players.length === names.length;
+  TV.prevBustSeq = seq;
+  if (roundBust) {
+    const seats = snap.players.map((p, i) => i).filter(i =>
+      snap.players[i].status === 'busted' &&
+      snap.players[i].bust_seq === seq);
+    const stamp = seats.length ? seats
+      : snap.players.map((p, i) => i).filter(i =>
+          snap.players[i].status === 'busted');
+    TV.prevStatus = snap.players.map(p => p.status);
+    TV.prevNames = names;
+    TV.bustNames = stamp.map(i => names[i]);
+    window.__tvBust = {seats: stamp, names: TV.bustNames,
+                       held: false, all: !!snap.all_busted};
+    if (!TV.tvMode) {  // phone: no hold, controls stay live
+      if (b.me !== null && stamp.includes(b.me) &&
+          navigator.vibrate) {
+        try { navigator.vibrate([160, 60, 160]); }
+        catch (e) { /* no-op */ }
+      }
+      tvRenderNow(b);
+      return;
+    }
+    const expiry = Date.now() + TV_BUST_FX_MS;
+    stamp.forEach(i => { TV.bustFx[i] = expiry; });
+    setTimeout(tvClearBustFx, TV_BUST_FX_MS + 60);
+    const hold = JSON.parse(JSON.stringify(b));
+    hold.phase = 'bust_hold';
+    hold.round = snap.round;
+    hold.dealer = snap.dealer || hold.dealer;
+    if (snap.dealer_index !== undefined)
+      hold.dealer_index = snap.dealer_index;
+    hold.deck_count = snap.deck_count;
+    hold.events = [];
+    hold.bust_all = !!snap.all_busted;
+    hold.pending_action = null;
+    hold.flip3 = null;
+    delete hold.tv_waiting;
+    hold.players = b.players.map((p, i) => Object.assign({}, p, {
+      status: snap.players[i].status,
+      numbers: snap.players[i].numbers,
+      modifiers: snap.players[i].modifiers,
+      specials: snap.players[i].specials,
+      second_chance: snap.players[i].second_chance,
+      total: snap.players[i].total_before,
+      last_round: null, flip3_cards: [],
+    }));
+    TV.heldBoard = b;
+    TV.bustHoldUntil = Date.now() + TV_BUST_HOLD_MS;
+    window.__tvBust.held = true;
+    clearTimeout(TV.bustTimer);
+    TV.bustTimer = setTimeout(() => {
+      TV.bustHoldUntil = 0;
+      const next = TV.heldBoard;
+      TV.heldBoard = null;
+      if (next) tvRender(next);
+    }, TV_BUST_HOLD_MS);
+    TV.lastJson = '';  // held frame must render even if queued
+    tvRenderNow(hold);
+    TV.board = b;  // polls/moves queue against the real board
+    return;
+  }
+  const newly = sameSeats
+    ? b.players.map((p, i) => i).filter(i =>
+        b.players[i].status === 'busted' &&
+        TV.prevStatus[i] !== 'busted')
+    : [];
+  TV.justStayed = sameSeats
+    ? b.players.map((p, i) => i).filter(i =>
+        b.players[i].status === 'stayed' &&
+        TV.prevStatus[i] !== 'stayed')
+    : [];
+  TV.prevStatus = (b.players || []).map(p => p.status);
+  TV.prevNames = names;
+  if (newly.length) {
+    const expiry = Date.now() + TV_BUST_FX_MS;
+    newly.forEach(i => { TV.bustFx[i] = expiry; });
+    TV.bustNames = newly.map(i => b.players[i].name);
+    window.__tvBust = {seats: newly, names: TV.bustNames,
+                       held: false};  // proof hook
+    if (!TV.tvMode && b.me !== null && newly.includes(b.me) &&
+        navigator.vibrate) {
+      try { navigator.vibrate([160, 60, 160]); } catch (e) { /* no-op */ }
+    }
+    setTimeout(tvClearBustFx, TV_BUST_FX_MS + 60);
+  }
+  tvRenderNow(b);
 }
 
 function tvSideError(msg) {

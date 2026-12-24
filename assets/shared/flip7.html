@@ -167,7 +167,7 @@ window.GAME_SCRIPTS={
  function preload(src){var l=document.createElement('link');
    l.rel='preload';l.as='script';l.href=src;
    document.head.appendChild(l);}
- preload('/assets/shared/scripts/flip7.js?v=56');
+ preload('/assets/shared/scripts/flip7.js?v=57');
  preload('/assets/shared/scripts/npc-replay.js?v=2');
  var start='';
  try{start=new URLSearchParams(location.search).get('app')||'';}catch(e){}
@@ -261,12 +261,22 @@ h1{font-size:22px;margin:6px 0} .card{background:#1e293b;border-radius:12px;padd
 @keyframes cardIn{from{opacity:0;transform:translateY(-14px) scale(.7) rotateY(70deg)}to{opacity:1;transform:none}}
 @keyframes hitShake{0%,100%{transform:translateX(0)}20%{transform:translateX(-5px)}40%{transform:translateX(5px)}60%{transform:translateX(-3px)}80%{transform:translateX(3px)}}
 @keyframes selPop{0%{transform:translateY(-4px) scale(1)}40%{transform:translateY(-10px) scale(1.08)}100%{transform:translateY(-4px) scale(1)}}
+/* Stayed (Albert, 2026-12-24): last card turned 90deg like at a
+   real table. Side margins reserve the rotated width (69 vs 44)
+   so neighbours don't overlap; .stay-turn animates only on the
+   stay transition (JS diff), polls keep it still. */
+.fcard.stayed-card{transform:rotate(90deg);margin:0 13px;align-self:center}
+.fcard.stayed-card:hover{transform:rotate(90deg) scale(1.7)}
+@keyframes stayTurn{from{transform:rotate(0)}55%{transform:rotate(90deg) translateY(-8px) scale(1.1)}to{transform:rotate(90deg)}}
+.fcard.stay-turn{animation:stayTurn .5s ease-out}
+body.f7-skeuo .pile .fcard.stayed-card{transform:rotate(90deg)}
+body.f7-skeuo .pile .fcard.stayed-card:hover{transform:rotate(90deg) scale(1.7)}
 .card-in{animation:cardIn .35s ease-out}
 .hit-shake{animation:hitShake .4s ease}
 #rgHand .rcimg{transition:transform .15s ease}
 #rgHand .rcimg:active{transform:scale(.92)}
 .rcimg.sel{animation:selPop .3s ease}
-@media (prefers-reduced-motion:reduce){.card-in,.hit-shake,.rcimg.sel{animation:none}#rgHand .rcimg{transition:none}}
+@media (prefers-reduced-motion:reduce){.card-in,.hit-shake,.rcimg.sel,.fcard.stay-turn{animation:none}#rgHand .rcimg{transition:none}}
 .deckpile{display:flex;align-items:center;gap:10px;justify-content:center;margin:8px 0}
 .lobby-note{text-align:center;padding:10px}
 button{font-size:17px;padding:12px 18px;border:0;border-radius:10px;margin:4px;cursor:pointer}
@@ -3280,7 +3290,7 @@ window.retryMs = function(state) {
  };
 })();
   </script>
-  <script data-cfasync="false" src="/assets/shared/scripts/flip7.js?v=56"></script>
+  <script data-cfasync="false" src="/assets/shared/scripts/flip7.js?v=57"></script>
   <script data-cfasync="false" src="/assets/shared/scripts/npc-replay.js?v=2"></script>
   <script data-cfasync="false">
 // Lazy game scripts (2026-12-24): the shared page used to eager-load

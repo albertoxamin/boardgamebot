@@ -56,6 +56,26 @@ def test_bust_and_second_chance_save():
     assert g["players"][0]["second_chance"] is False
 
 
+def test_bust_seq_and_round_end_snapshot():
+    # TV bust hold: next round auto-deals, snapshot keeps piles.
+    g = mk()
+    for i, v in enumerate((5, 6, 7)):
+        g["players"][i]["numbers"] = [v]
+        g["players"][i]["total"] = 10 * i
+        assert G.apply_card(
+            g, i, {"kind": "number", "value": v}, []) == "bust"
+    assert g["bust_seq"] == 3
+    G.end_round(g, [])
+    snap = g["round_end_snapshot"]
+    assert snap["seq"] == 3 and snap["round"] == 1
+    assert snap["all_busted"] is True
+    assert [p["numbers"] for p in snap["players"]] == [
+        [5, 5], [6, 6], [7, 7]]
+    assert [p["total_before"] for p in snap["players"]] == [0, 10, 20]
+    assert snap["players"][2]["bust_seq"] == 3
+    assert g["round"] == 2  # auto-advanced past the bust
+
+
 def test_flip7_ends_round_and_scores():
     g = mk()
     g["players"][0]["numbers"] = [1, 2, 3, 4, 5, 6]
@@ -178,7 +198,7 @@ def test_skeuo_theme_scoped_to_flip7():
     assert "guideKey==='games'" in js
     html = open(os.path.join(ROOT, "assets", "shared",
                              "flip7.html")).read()
-    assert "flip7.js?v=56" in html
+    assert "flip7.js?v=57" in html
     theme = html.split("Flip 7 modern-skeuomorphism theme")[1]
     theme = theme.split(".ftmarket")[0]
     for line in theme.splitlines():

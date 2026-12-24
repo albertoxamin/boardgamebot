@@ -103,10 +103,21 @@ button.ghost{background:rgba(255,255,255,.14);color:var(--ink);
 @media (prefers-reduced-motion:reduce){
   .card-in{animation:none}.fxflight{transition:none}}
 /* Generic game board: the existing Mini App page in an iframe
-   (shim in flip7.html).  TV spectator is view-only. */
+   (shim in flip7.html).  TV spectator is view-only.  Seamless
+   (Albert, 2026-12-24): no radius/frame, and the page background
+   matches the Mini App slate (#0f172a) under body.tv-generic, so
+   the board reads as the page itself, not a window in a window.
+   The inner h1 hides in the shim — the header above is the one
+   title. */
 #gameframe{width:100%;height:calc(100vh - 170px);min-height:480px;
-  border:0;border-radius:18px;background:#0f172a;display:block}
+  border:0;border-radius:0;background:#0f172a;display:block}
 #gameframe.spectator{pointer-events:none}
+body.tv-generic{background:radial-gradient(120% 90% at 50% 0%,
+  #1e293b 0%,#0f172a 60%)}
+body.tv-generic #layout{padding-left:0;padding-right:0}
+body.tv-generic #side{margin-right:14px}
+body.tv-started.tv-generic #layout{padding:0}
+body.tv-started.tv-generic #side{margin-right:0}
 #joined{list-style:none;margin:8px 0;padding:0;text-align:left;
   font-size:clamp(16px,1.8vw,24px);font-weight:700}
 #joined li{padding:4px 8px;background:rgba(255,255,255,.08);
@@ -145,6 +156,7 @@ button.ghost{background:rgba(255,255,255,.14);color:var(--ink);
   #gameframe{height:calc(100vh - 240px);min-height:420px}
   /* Generic games on a phone: the game (own hand) first, room
      panel compact underneath — Flip 7 keeps controls first. */
+  body.tv-generic #side{margin-right:0}
   #layout:has(#gameframe) #board{order:-1;width:100%}
   #layout:has(#gameframe) #side.small #joined{display:flex;gap:6px;
     flex-wrap:wrap;margin:4px 0}
@@ -244,5 +256,5 @@ body.tv-lobby #side .toggle{margin-top:auto}
   <main id="board"><div class="banner">⏳ caricamento…</div></main>
   <aside id="side"></aside>
 </div>
-<script data-cfasync="false" src="/assets/tv/scripts/tv.js?v=3"></script>
+<script data-cfasync="false" src="/assets/tv/scripts/tv.js?v=4"></script>
 </body></html>

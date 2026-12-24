@@ -71,7 +71,7 @@ STATE_FILE = os.environ.get("FLIP7_STATE") or os.path.join(
 #                     -> legacy Telegram HTML5 Game; currently unused (no
 #                     /play command sends a game message)
 WEB_URL = os.environ.get("FLIP7_WEB_URL", "")
-WEB_VER = 230
+WEB_VER = 231
 GAME_URL = os.environ.get("FLIP7_GAME_URL", "")
 GAME_SHORT_NAME = os.environ.get("FLIP7_GAME_SHORT_NAME", "")
 # Mini App assets: per-game scripts in assets/<game>/scripts/, per-game
@@ -17086,6 +17086,10 @@ def tv_board(state, code, token=None):
     _actor = next((board.get(k) for k in ("actor", "current",
                                           "current_index")
                    if isinstance(board.get(k), int)), None)
+    # Normalised actor for the TV header turn line (some boards
+    # only carry current/current_index — Yahtzee's turn lived in
+    # the inner h1, hidden in TV views for one-title-only).
+    board["tv_actor"] = _actor
     if board.get("phase") != "lobby" and (me is None or me != _actor):
         for _k in ("pending_options", "options"):
             if isinstance(board.get(_k), list):

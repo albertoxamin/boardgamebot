@@ -378,7 +378,7 @@ class FrontendWiringTests(unittest.TestCase):
         # maximise; a TV does not scroll, whole board on screen.
         html = open(os.path.join(ROOT, "assets/tv/tv.html")).read()
         js = open(os.path.join(ROOT, "assets/tv/scripts/tv.js")).read()
-        self.assertIn("tv.js?v=3", html)
+        self.assertIn("tv.js?v=4", html)
         # Fixed one-screen TV layout, side panel gone once started
         # (returns in lobby: class is phase-driven in tv.js).
         self.assertIn("body.tv-screen{height:100dvh;overflow:hidden",
@@ -404,6 +404,43 @@ class FrontendWiringTests(unittest.TestCase):
                        "body.tv-spectator .ftplayers{display:grid",
                        "body.tv-spectator #tdBoard{display:grid"):
             self.assertIn(needle, shared)
+
+    def test_tv_single_title_seamless_frame(self):
+        # Albert 2026-12-24: title appeared twice (TV header + the
+        # Mini App h1 inside the iframe) and the framed board read
+        # as a window inside a window.  One title only: the shim
+        # hides the inner h1 in both TV views (scoped to the TV
+        # body classes, so the Telegram Mini App is unchanged),
+        # Harvest/RVG turn-line name <b> too; the frame loses its
+        # radius and the page background matches the Mini App
+        # slate under body.tv-generic.  Unique h1 suffixes (Knarr
+        # final round, Pixies round x/y, Coffee Rush closed) move
+        # to the TV header turn line.
+        shared = open(os.path.join(
+            ROOT, "assets/shared/flip7.html")).read()
+        for needle in (
+                "'body.tv-spectator>h1,body.tv-phone>h1"
+                "{display:none!important}'",
+                "body.tv-spectator #hvTurn>b",
+                "body.tv-phone #rvTurn>b"):
+            self.assertIn(needle, shared)
+        # Hiding is TV-scoped only: no bare h1 display rule added.
+        self.assertNotIn("\nh1{display:none", shared)
+        html = open(os.path.join(ROOT, "assets/tv/tv.html")).read()
+        self.assertIn("#gameframe{width:100%", html)
+        self.assertIn("border:0;border-radius:0;background:#0f172a",
+                      html)
+        self.assertIn("body.tv-generic{background:", html)
+        self.assertIn("#0f172a 60%)}", html)
+        self.assertIn("body.tv-started.tv-generic #layout{padding:0}",
+                      html)
+        js = open(os.path.join(ROOT, "assets/tv/scripts/tv.js")).read()
+        self.assertIn("classList.toggle('tv-generic'", js)
+        for needle in ("b.final_round", "b.rounds && b.round",
+                       "b.closed", "b.tv_actor"):
+            self.assertIn(needle, js)
+        bot = open(os.path.join(ROOT, "bot.py")).read()
+        self.assertIn('board["tv_actor"] = _actor', bot)
 
     def test_shim_in_shared_page(self):
         html = open(os.path.join(ROOT, "assets/shared/flip7.html")).read()

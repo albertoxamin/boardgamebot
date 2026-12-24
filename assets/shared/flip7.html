@@ -35,6 +35,19 @@
    openLink:function(u){window.open(u,'_blank');}}};
  var st=document.createElement('style');
  st.textContent=
+   // One title only (Albert, 2026-12-24): the /tv header already
+   // shows game name + turn, so the Mini App's own h1 (which 25
+   // games suffix with the same turn indicator) hides in both TV
+   // views — otherwise the title shows twice and the iframe reads
+   // as a window inside a window.  Unique h1 suffixes (Knarr
+   // final round, Pixies round x/y, Coffee Rush closed) are
+   // carried by the /tv header instead (tv.js).  Harvest/RVG also
+   // repeat the name at the head of their turn line: hide that
+   // <b>, keep the round/phase/actor info after it.
+   'body.tv-spectator>h1,body.tv-phone>h1{display:none!important}'+
+   'body.tv-spectator #hvTurn>b,body.tv-phone #hvTurn>b,'+
+   'body.tv-spectator #rvTurn>b,body.tv-phone #rvTurn>b'+
+   '{display:none!important}'+
    // Phone is already seated via QR join: no Join button.
    'body.tv-phone [id$="Join"]{display:none!important}'+
    // TV is view-only: no lobby/game controls at all.
@@ -77,7 +90,16 @@
        if(n.nodeValue.indexOf('(join in Telegram to play)')>=0)
          n.nodeValue=n.nodeValue.replace(
            '(join in Telegram to play)','(join with the QR code)');
-     }};
+     }
+     // Harvest/RVG turn line: name <b> hidden above, drop the
+     // orphaned leading dash before "round …".
+     ['hvTurn','rvTurn'].forEach(function(id){
+       var el=document.getElementById(id);
+       if(el&&el.childNodes.length>1){
+         var t=el.childNodes[1];
+         if(t.nodeType===3&&/^\s*—\s*/.test(t.nodeValue))
+           t.nodeValue=t.nodeValue.replace(/^\s*—\s*/,'');
+       }});};
    fix();
    new MutationObserver(function(){fix();})
      .observe(document.body,{childList:true,subtree:true});

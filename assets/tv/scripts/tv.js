@@ -144,6 +144,13 @@ function tvApplyScreenClass(b) {
   document.body.classList.toggle('tv-screen', TV.tvMode);
   document.body.classList.toggle('tv-started', !!started);
   document.body.classList.toggle('tv-lobby', TV.tvMode && !started);
+  // Generic games embed the Mini App board (slate #0f172a): the
+  // page background matches it and the frame loses its radius/
+  // padding, so the board reads as the page itself, not a window
+  // inside a window (Albert, 2026-12-24).  Flip 7's custom board
+  // keeps the green felt.  Applies to phone view too.
+  document.body.classList.toggle('tv-generic',
+    !!(b && b.game_key && b.game_key !== 'games'));
 }
 
 function tvScheduleFit() {
@@ -498,14 +505,16 @@ function tvRenderGeneric(b) {
   chip.textContent = 'Room ' + TV.room;
   chip.classList.remove('hidden');
   const t = document.getElementById('turn');
-  const actor = (b.actor !== null && b.actor !== undefined)
-    ? b.players[b.actor] : null;
+  const actorIdx = (b.actor !== null && b.actor !== undefined)
+    ? b.actor : b.tv_actor;
+  const actor = (actorIdx !== null && actorIdx !== undefined)
+    ? b.players[actorIdx] : null;
   if (b.phase === 'lobby') {
     t.textContent = b.players.length < b.min_players
       ? '🪑 Waiting for players (' + b.players.length + '/' +
         b.min_players + ' minimum)…'
       : '🪑 Ready — start from a phone';
-  } else if (!TV.tvMode && b.me !== null && b.actor === b.me) {
+  } else if (!TV.tvMode && b.me !== null && actorIdx === b.me) {
     t.textContent = '👉 Your turn';
   } else if (actor) {
     t.textContent = '👉 ' + actor.name + "'s turn";
@@ -514,6 +523,16 @@ function tvRenderGeneric(b) {
     t.textContent = '🏆 Game over';
   } else {
     t.textContent = '';
+  }
+  // The inner Mini App h1 is hidden in TV views (one title only);
+  // carry the few non-turn suffixes it used to show here instead.
+  if (b.phase !== 'lobby' && t.textContent) {
+    const extra = [];
+    if (b.final_round) extra.push('final round!');
+    if (b.rounds && b.round)
+      extra.push('round ' + b.round + '/' + b.rounds);
+    if (b.closed) extra.push('closed — finish the round');
+    if (extra.length) t.textContent += ' · ' + extra.join(' · ');
   }
   const ev = (b.events || []).slice(TV.tvMode ? -1 : -3);
   document.getElementById('events').innerHTML =

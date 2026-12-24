@@ -132,12 +132,14 @@ function rkMoveSelected(dest) {
     rkLog('⛔ Table tiles must stay on the table.');
     return;
   }
-  st.sets = st.sets.map(s => s.filter(id => !RK_.selected.has(id)))
-    .filter(s => s.length);
+  // Keep destination indices stable until the drop, even when moving
+  // the last tile out of an earlier set.
+  st.sets = st.sets.map(s => s.filter(id => !RK_.selected.has(id)));
   st.rack = st.rack.filter(id => !RK_.selected.has(id));
   if (dest === 'rack') st.rack.push(...sel);
   else if (dest === 'new') st.sets.push(sel);
   else st.sets[dest].push(...sel);
+  st.sets = st.sets.filter(s => s.length);
   RK_.selected.clear();
   rkStageChanged();
 }
@@ -162,13 +164,15 @@ function rkStageStatus(b) {
 }
 
 // --- rendering ------------------------------------------------
-function rkTile(t, cls, tag) {
+function rkTile(t, cls, editable) {
   const sel = RK_.selected.has(t.id) ? ' rk-sel' : '';
   const face = t.c === 'joker' ? '🃏' : t.n;
-  return `<div class="rk-tile rk-${t.c}${sel} ${cls || ''}" ` +
-    `data-rk-tid="${t.id}" ${tag || ''} ` +
-    `title="${t.c === 'joker' ? 'Joker' : t.c + ' ' + t.n}">` +
-    `<span>${face}</span></div>`;
+  const tag = editable ? 'button' : 'div';
+  const label = t.c === 'joker' ? 'Joker' : t.c + ' ' + t.n;
+  return `<${tag} class="rk-tile rk-${t.c}${sel} ${cls || ''}" ` +
+    `data-rk-tid="${t.id}" title="${label}" ` +
+    (editable ? `aria-label="${label}" aria-pressed="${!!sel}"` : '') +
+    `><span>${face}</span></${tag}>`;
 }
 function rkBacks(count) {
   // Opponents' racks as a fan of tile backs (artichokes pattern).
@@ -197,14 +201,18 @@ function rkTable(b) {
   sets.forEach((s, si) => {
     const ts = rkSortSet(s.map(id => tiles[id]).filter(Boolean));
     const valid = rkSetValue(ts) !== null && s.length >= 3;
+    const editable = staging && (b.players[b.me].melded || !RK_.stage.tableIds.has(s[0]));
     html += `<div class="rk-set${staging && !valid ? ' rk-bad' : ''}"` +
-      (staging ? ` data-rk-set="${si}"` : '') + '>' +
-      ts.map(t => rkTile(t)).join('') + '</div>';
+      (editable ? ` data-rk-set="${si}"` : '') + '>' +
+      ts.map(t => rkTile(t, '', editable)).join('') +
+      (editable && RK_.selected.size
+        ? '<button class="rk-drop" aria-label="Add selected tiles to set">+</button>' : '') +
+      '</div>';
   });
   if (staging)
-    html += '<div class="rk-set rk-ghost" data-rk-set="new">' +
-      (RK_.selected.size ? '＋ new set' : 'tap tiles, then here') +
-      '</div>';
+    html += '<button class="rk-set rk-ghost" data-rk-set="new"' +
+      (RK_.selected.size ? '>+ New set' : ' disabled>Select tiles first') +
+      '</button>';
   return html + '</div>';
 }
 function rkPlayer(b, p, i) {
@@ -227,8 +235,11 @@ function rkPlayer(b, p, i) {
     let rack = RK_.stage.rack.map(id => tiles[id]).filter(Boolean);
     rack = rkSortRack(rack);
     html += '<div class="rk-rack" data-rk-rack="1">' +
-      (rack.length ? rack.map(t => rkTile(t, 'rk-racktile')).join('')
-        : '<span class="rk-empty">rack empty!</span>') + '</div>';
+      (rack.length ? rack.map(t => rkTile(t, 'rk-racktile', true)).join('')
+        : '<span class="rk-empty">rack empty!</span>') +
+      (RK_.selected.size && [...RK_.selected].every(id => RK_.stage.rackIds.has(id))
+        && [...RK_.selected].some(id => !RK_.stage.rack.includes(id))
+        ? '<button class="rk-drop">Return to rack</button>' : '') + '</div>';
   } else if (me && (p.rack || []).length) {
     html += '<div class="rk-rack">' +
       rkSortRack(p.rack).map(t => rkTile(t, 'rk-racktile')).join('') +
@@ -248,6 +259,8 @@ function rkSortRack(rack) {
 }
 function rkHint(b) {
   if (!RK_.stage) return '';
+  if (RK_.selected.size)
+    return RK_.selected.size + ' selected · tap + to add to a set or start a new one.';
   const st = rkStageStatus(b);
   if (st.invalid)
     return `⚠️ ${st.invalid} invalid set(s) — every set must be ` +
@@ -259,10 +272,8 @@ function rkHint(b) {
       (!st.melded ? `, meld ${st.meldValue}` : '') +
       ' — tap Done, or keep arranging.';
   return st.melded
-    ? '🧱 Tap tiles to select, tap a set or the ghost to place ' +
-      'them — rearrange freely, then Done. Or Draw.'
-    : '🧱 Meld 30+ from your rack: tap tiles, tap the ghost to ' +
-      'form sets, then Done. Or Draw.';
+    ? 'Select tiles from your rack or the table, or draw to pass.'
+    : 'First meld: form sets worth 30+ from your rack only.';
 }
 function rkFlights(b, snaps, seats) {
   const prev = RK_.prevBoard;
@@ -313,17 +324,17 @@ function rkRender() {
         (b.players || []).map(pl =>
           `<div class="rk-end-line">${escapeHtml(pl.name)}: ` +
           `${pl.score} pts</div>`).join('') + '</div>'
-      : '';
+      : b.phase === 'play' ? `Round ${b.round}/${b.rounds_total} · ${b.pool_count} tiles left` : '';
   document.getElementById('rkMain').innerHTML = rkTable(b);
   const order = (b.players || []).map((p, i) => i)
     .sort((x, y) => (x === b.me ? -1 : y === b.me ? 1 : x - y));
   document.getElementById('rkPlayers').innerHTML =
-    order.map(i => rkPlayer(b, b.players[i], i)).join('');
+    b.phase === 'lobby' ? '' : order.map(i => rkPlayer(b, b.players[i], i)).join('');
   let html = '';
   if (b.phase === 'lobby') {
-    html = '<p>Join and start when ready (' +
-      (b.players || []).length + '/' + (b.max_players || 4) +
-      ' players, 2-4 · ' + (b.rounds_total || 3) + ' rounds).</p>';
+    document.getElementById('rkTurn').innerHTML = seatLobby('rk', b, 2);
+    document.getElementById('rkRounds').textContent =
+      '🔁 Rounds: ' + b.rounds_total;
   } else if (b.phase === 'game_end') {
     html = '';
   } else if (RK_.replaying) {
@@ -333,17 +344,15 @@ function rkRender() {
     html = '<p class="lobby-note">👁 Spectating — view only ' +
       '(join in Telegram to play)</p>';
   } else if (!rkCanAct(b)) {
-    html = '<p>Round ' + b.round + '/' + b.rounds_total +
-      ' · pool ' + b.pool_count + ' — waiting for ' +
-      escapeHtml(cur) + '.</p>';
+    html = '<p>Waiting for ' + escapeHtml(cur) + '.</p>';
   } else {
     const st = rkStageStatus(b);
     html = '<p class="rk-hint">' + rkHint(b) + '</p>' +
       '<div class="rk-controls">' +
       `<button id="rkDone" ${st.ok ? '' : 'disabled'}>✅ Done</button>` +
-      '<button id="rkDraw">🎴 Draw</button>' +
-      '<button id="rkReset">↩️ Reset</button>' +
-      '<button id="rkSort">⇅ Sort</button></div>';
+      `<button id="rkDraw">${b.pool_count ? 'Draw' : 'Pass'}</button>` +
+      '<button id="rkReset">Reset</button>' +
+      `<button id="rkSort">Sort by ${RK_.sortMode === 'colour' ? 'number' : 'colour'}</button></div>`;
   }
   document.getElementById('rkActions').innerHTML = html;
   const log = document.getElementById('rkLog');
@@ -518,13 +527,11 @@ function rkWire() {
     if (!el) return;
     el.addEventListener('click', ev => {
       if (!RK_.stage || RK_.pending || RK_.replaying) return;
-      const tile = ev.target.closest('[data-rk-tid]');
+      const tile = ev.target.closest('button[data-rk-tid]');
       const setEl = ev.target.closest('[data-rk-set]');
       const rackEl = ev.target.closest('[data-rk-rack]');
       if (tile && ev.target.closest('.rk-table, .rk-rack')) {
         const tid = parseInt(tile.dataset.rkTid, 10);
-        // Tapping a set's tile selects it; tapping the set
-        // padding drops the selection there.
         if (RK_.selected.has(tid)) RK_.selected.delete(tid);
         else RK_.selected.add(tid);
         rkStageChanged();

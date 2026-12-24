@@ -181,8 +181,8 @@ window.GAME_SCRIPTS={
    fadenfroh:['/assets/fadenfroh/scripts/fadenfroh.js?v=13'],
    popcorn:['/assets/popcorn/scripts/popcorn.js?v=10'],
    fugu:['/assets/fugu/scripts/fugu.js?v=11'],
-   lodge:['/assets/lodge/scripts/lodge.js?v=16'],
-   cafebaras:['/assets/cafebaras/scripts/cafebaras.js?v=7'],
+   lodge:['/assets/lodge/scripts/lodge.js?v=17'],
+   cafebaras:['/assets/cafebaras/scripts/cafebaras.js?v=8'],
    harvest:['/assets/harvest/scripts/harvest.js?v=27'],
    rivervalleyglassworks:['/assets/rivervalleyglassworks/scripts/rivervalleyglassworks.js?v=14'],
    knarr:['/assets/knarr/scripts/knarr.js?v=9'],
@@ -205,10 +205,10 @@ window.GAME_SCRIPTS={
    finca:['/assets/finca/scripts/finca.js?v=7'],
    loveletter:['/assets/loveletter/scripts/loveletter.js?v=6'],
    sevenwondersduel:['/assets/sevenwondersduel/scripts/sevenwondersduel.js?v=6'],
-   pixies:['/assets/pixies/scripts/pixies.js?v=6'],
-   shallowsea:['/assets/shallowsea/scripts/shallowsea.js?v=6'],
-   everbloom:['/assets/everbloom/scripts/everbloom.js?v=1'],
-   rummikub:['/assets/rummikub/scripts/rummikub.js?v=1']};
+   pixies:['/assets/pixies/scripts/pixies.js?v=7'],
+   shallowsea:['/assets/shallowsea/scripts/shallowsea.js?v=7'],
+   everbloom:['/assets/everbloom/scripts/everbloom.js?v=2'],
+   rummikub:['/assets/rummikub/scripts/rummikub.js?v=2']};
 (function(){
  function preload(src){var l=document.createElement('link');
    l.rel='preload';l.as='script';l.href=src;
@@ -1415,7 +1415,19 @@ h1.azmyturn{color:#4ade80}
 .ldempty{width:64px;height:64px;flex:none;display:inline-block;border:1px dashed #475569;border-radius:4px;background:#0f172a66}
 .ldcell{display:inline-flex;align-items:center;gap:2px}.ldgsprite{width:45px;height:33px;flex:none;display:inline-block;background-image:url(/assets/lodge/images/lodge-guests.webp);background-size:225px 330px;border-radius:4px}.ldguest{font-size:12px;line-height:1.1;background:#1e293b;border:1px solid #475569;border-radius:999px;padding:1px 5px;white-space:nowrap}
 .ldplayer{flex:1 1 280px;background:#0f172acc;border:1px solid #475569;border-radius:9px;padding:6px;min-width:260px;font-size:12px}
-.ldactions button{max-width:100%}
+#lodge .ldroomgrid{width:100%}
+#lodge .ldplayer{min-width:0}
+#lodge .ldactions button{max-width:100%;margin:0;flex:1 1 120px;padding:8px;font-size:14px}
+#lodge .ldrefresh{display:flex;align-items:center;gap:4px;width:100%;font-size:13px}
+#lodge .ldrefresh button{flex:1 0 44px;padding:4px}
+#lodge .ldguest.ldtap{display:inline-flex;align-items:center;min-height:44px}
+#lodge .ldturn{font-size:15px;line-height:1.45}
+@media (max-width:389px){
+ #ldDisplay .ldroomgrid .ldrow{display:grid;grid-template-columns:22px repeat(4,minmax(0,1fr))}
+ #ldDisplay .ldroomgrid :is(.ldtilewrap,.ldtile,.ldempty){width:100%;box-sizing:border-box}
+ #ldDisplay .ldroomgrid :is(.ldtile,.ldempty){height:auto;aspect-ratio:1;background-size:500% 600%}
+ #ldDisplay .ldroomgrid .ldtiledesc{font-size:11px}
+}
 .cbboard{background:linear-gradient(#0f172ae6,#0f172ae6),url(/assets/cafebaras/images/cafebaras-bg.webp) center/cover;border:1px solid #475569;border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px}
 .cbturn{font-size:17px;font-weight:800}
 .cbrow{display:flex;flex-wrap:wrap;gap:6px;align-items:flex-start}
@@ -1440,6 +1452,21 @@ h1.azmyturn{color:#4ade80}
 .cbactions button{font-size:11px;padding:4px 6px;max-width:100%}
 .cbhand{width:112px}
 .cbscore{font-size:13px;line-height:1.45}
+#cbTurn{order:-2}
+#cbPlayers:has(.cbhand){order:-1}
+#cbPlayers .turn{order:-1}
+#cafebaras .cbplayer{min-width:0}
+#cafebaras .cbrow{width:100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr))}
+#cafebaras .cbguest{width:auto}
+#cafebaras .cbrow :is(.cbcard,.cbhand){width:100%;box-sizing:border-box}
+#cafebaras .cbhand{display:flex;flex-direction:column;gap:6px}
+#cafebaras .cbhand .cbactions{margin-top:auto}
+#cafebaras .cbactions button{font-size:14px;margin:0;flex:1 1 115px}
+#cafebaras :is([data-serve],#cbActions button:first-child){background:#65e5c3;color:#072b2b}
+#cafebaras .cbpick{margin:0;padding:0;color:inherit;background:none;text-align:left;align-self:start}
+#cafebaras .cbcard.pick::after{content:"✓";position:absolute;top:4px;right:4px;background:#0284c7;color:white;font-weight:800;padding:2px 6px;border-radius:50%}
+#cafebaras .cbrow .cbname,#cafebaras .cbplayer>.cbname{font-size:14px}
+#cafebaras .cbrow :is(.cbtxt,.cbbadge){font-size:12px}
 .cbdisplay,.cbguests,.cbplayers{display:flex;flex-wrap:wrap;gap:6px;align-items:flex-start}.hvboard{background:linear-gradient(rgba(15,23,42,.82),rgba(15,23,42,.82)),url(/assets/harvest/images/harvest-board-center.jpg) center/cover;border:1px solid #475569;border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px}
 .hvboard.hidden,.cbboard.hidden,.knboard.hidden,.aaboard.hidden{display:none}
 .hvturn{font-size:17px;font-weight:800}
@@ -2519,6 +2546,22 @@ h1.azmyturn{color:#4ade80}
 #swLog{font-size:12px;opacity:.85;white-space:pre-wrap;margin-top:4px}
 @media (max-width:600px){.sw-card{width:46px;height:72px}.sw-cell{width:14px}}
 @media (prefers-reduced-motion:reduce){.sw-card{transition:none!important}}
+:is(#pixies,#shallowsea,#everbloom,#rummikub,#lodge,#cafebaras){overflow-wrap:anywhere}
+.seat-lobby{padding:12px;border-radius:10px;background:#02061766;font-size:14px;line-height:1.45;font-weight:500}
+.seat-lobby strong{display:flex;justify-content:space-between;gap:6px;font-size:16px}
+.seat-lobby small{display:block;font-size:14px;color:#a7f3d0;margin:4px 0}
+.seat-lobby small.waiting{color:#fde68a}
+.seat-lobby .seat-names{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.seat-lobby .seat-names span{padding:4px 10px;border-radius:14px;background:#ffffff1a;max-width:100%}
+:is(#pixies,#shallowsea,#everbloom,#rummikub,#lodge,#cafebaras):has(.seat-lobby)>button:not([id$="Start"]){width:calc(100% - 8px)}
+:is(#pixies,#shallowsea,#everbloom,#rummikub):has(.seat-lobby)>button:is([id$="HowTo"],[id$="Rulebook"]){width:calc(50% - 12px);padding:6px 2px;font-size:14px}
+:is(#pxStart,#shStart,#rkStart,#evbStart,#ldStart,#cbStart):disabled{opacity:1;background:#335c5a;color:#dfedea;border-color:#4b766f;box-shadow:none}
+#pixies button[aria-pressed="true"]{border-color:#65e5c3;background:#14483e}
+:is(#pxActions,#shActions,#evbActions,#rkActions) p{font-size:14px;line-height:1.4;margin:6px 2px}
+:is(#pxActions,#shActions,#evbActions):not(:has(button)) p{padding:8px 10px;background:#02061766;border-radius:8px}
+:is(#shActions,#evbActions) button{min-height:44px;font-size:14px;max-width:100%}
+#pixies button.px-card,#pixies button.px-slot{margin:0;border:0;padding:0;background-color:transparent;color:inherit}
+#pixies .px-keep span{text-align:center;display:grid;gap:3px}
 /* Pixies (FB-0338) - paste into flip7.html <style>.
    Root div pixies.pxboard with pxTurn, pxMain, pxPlayers,
    pxActions, pxLog and pxJoin/pxNpc/pxFlower/pxGiants/pxStart/
@@ -2572,7 +2615,9 @@ h1.azmyturn{color:#4ade80}
 .sh-empty{opacity:.25}
 .sh-poolfish{display:flex;justify-content:center;min-height:26px}
 .sh-fish{width:40px;height:25px;background-repeat:no-repeat;filter:drop-shadow(1px 1px 2px rgba(0,0,0,.6))}
-.sh-eco{display:flex;gap:6px;align-items:center;background:rgba(0,0,0,.28);border-radius:10px;padding:6px;margin-top:6px;flex-wrap:wrap}
+.sh-rules summary{padding:12px 6px;font-size:14px;cursor:pointer}
+.sh-eco{display:grid;grid-template-columns:auto 1fr;gap:6px;align-items:center;background:rgba(0,0,0,.28);border-radius:10px;padding:6px}
+#shallowsea .sh-refresh{margin:0;min-height:44px}
 .sh-ecocard{width:52px;height:73px;border-radius:5px;background-repeat:no-repeat;flex:none;box-shadow:0 1px 4px rgba(0,0,0,.55)}
 .sh-ecotext{flex:1 1 120px;font-size:12px}
 .sh-player{background:rgba(255,255,255,.06);border-radius:10px;padding:5px 6px;margin-top:6px}
@@ -2624,7 +2669,11 @@ h1.azmyturn{color:#4ade80}
 .rk-end{background:#7c2d12;border:1px solid #fdba74;border-radius:10px;padding:8px;text-align:center;margin-bottom:6px}
 .rk-end-line{font-size:14px}
 .rk-table{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start;background:rgba(0,0,0,.18);border-radius:10px;padding:8px;min-height:64px}
-.rk-set{display:flex;gap:2px;padding:3px;border-radius:8px;background:rgba(255,255,255,.06)}
+.rk-set{display:flex;flex-wrap:wrap;gap:4px;padding:5px;border-radius:8px;background:rgba(255,255,255,.06)}
+#rkTurn:not(:empty){font-size:14px;margin:4px 0 8px}
+#rummikub .rk-tile{margin:0;padding:0;cursor:default}
+#rummikub button.rk-tile{cursor:pointer;min-height:44px}
+#rummikub .rk-drop{margin:0;padding:0 10px;min-height:44px;min-width:44px;background:#fde68a;color:#422006;font-weight:700;font-size:14px}
 .rk-set.rk-bad{outline:2px solid #ef4444;outline-offset:0}
 .rk-ghost{align-items:center;justify-content:center;min-width:74px;min-height:52px;border:2px dashed #fbbf24;color:#fde68a;font-size:12px;cursor:pointer;background:transparent}
 .rk-empty{opacity:.75;font-size:13px;padding:6px}
@@ -2644,7 +2693,9 @@ h1.azmyturn{color:#4ade80}
 .rk-fan .rk-tile{width:24px;height:34px}
 .rk-fancount{margin-left:8px;font-size:13px;opacity:.9}
 .rk-hint{font-size:14px;margin:6px 2px}
-.rk-controls{display:flex;gap:6px;flex-wrap:wrap}
+.rk-controls{display:grid;gap:6px;grid-template-columns:repeat(2,1fr)}
+.rk-controls button:is(#rkReset,#rkSort){color:white;background:#334155}
+#rummikub .rk-controls button{margin:0;padding:6px}
 .rk-controls button{flex:1;min-height:44px;font-size:15px;border-radius:10px;border:0;background:#f59e0b;color:#1c1005;font-weight:700;cursor:pointer}
 .rk-controls button:disabled{opacity:.4}
 @keyframes rkPop{0%{transform:scale(.6)}60%{transform:scale(1.12)}100%{transform:scale(1)}}
@@ -3328,11 +3379,33 @@ function tableLobby(prefix,state,min,max,move){
   <button class="primary hidden" id="swRulebookAgora">📖 Agora rulebook</button>
   <div class="log" id="swLog"></div>
 </div>
+<script data-cfasync="false">
+function seatLobby(prefix, board, minimum) {
+  const count = board.players.length, max = board.max_players || 4;
+  const full = count >= max, ready = count >= minimum;
+  document.getElementById(prefix + 'Start').disabled = !ready;
+  document.getElementById(prefix + 'Npc').disabled = full;
+  document.getElementById(prefix + 'Join').disabled = full;
+  const status = full ? 'Table full' : !board.is_player ? 'Join to play'
+    : !ready ? 'Invite a friend or add an NPC.'
+    : count === 1 ? 'Start solo or add players.' : 'Ready to start';
+  const viewer = board.viewer ?? window.Telegram?.WebApp?.initDataUnsafe?.user?.id;
+  const seats = board.players.map((p, i) => {
+    const mine = board.is_player && (board.me === i ||
+      (viewer != null && viewer === p.user_id));
+    return '<span>' + escapeHtml(p.name) + (p.npc && !p.name.includes('🤖') ? ' 🤖' : '') +
+      (mine ? ' (you)' : '') + '</span>';
+  });
+  return '<div class="seat-lobby"><strong>Lobby <span>' + count + '/' + max +
+    ' seats</span></strong><small' + (ready ? '' : ' class="waiting"') + '>' +
+    status + '</small><div class="seat-names">' + seats.join('') + '</div></div>';
+}
+</script>
 <div id="pixies" class="hidden pxboard">
   <div id="pxTurn" class="pxturn"></div>
+  <div id="pxActions" class="pxactions" aria-live="polite"></div>
   <div id="pxMain" class="pxmain"></div>
   <div id="pxPlayers" class="pxplayers"></div>
-  <div id="pxActions" class="pxactions"></div>
   <button class="primary hidden" id="pxJoin">🙋 Join Pixies</button>
   <button class="primary hidden" id="pxNpc">🤖 Add NPC</button>
   <button class="primary hidden" id="pxFlower">⬜ 🌸 Flower Power expansion</button>
@@ -3345,16 +3418,14 @@ function tableLobby(prefix,state,min,max,move){
 </div>
 <div id="shallowsea" class="hidden shboard">
   <div id="shTurn" class="shturn"></div>
+  <div id="shActions" class="shactions" aria-live="polite"></div>
   <div id="shMain" class="shmain"></div>
   <div id="shPlayers" class="shplayers"></div>
-  <div id="shActions" class="shactions"></div>
   <button class="primary hidden" id="shJoin">🙋 Join Shallow Sea</button>
   <button class="primary hidden" id="shNpc">🤖 Add NPC</button>
   <button class="primary hidden" id="shMode">🎮 Game mode: Normal (full game + Ecosystem Cards)</button>
   <button class="primary hidden" id="shSetup">🗺️ Setup: Random (10 random Sealife + Ecosystem)</button>
   <button class="primary hidden" id="shStart">🎮 Start game</button>
-  <button class="primary hidden" id="shRotate">🔄 Rotate Tile</button>
-  <button class="primary hidden" id="shEnd">⏭ End turn</button>
   <button class="primary hidden" id="shRematch">🔄 Rematch!</button>
   <button class="primary hidden" id="shHowTo">🎥 How to play</button>
   <button class="primary hidden" id="shRulebook">📖 Rulebook</button>
@@ -3362,9 +3433,9 @@ function tableLobby(prefix,state,min,max,move){
 </div>
 <div id="everbloom" class="hidden evbboard">
   <div id="evbTurn" class="evbturn"></div>
+  <div id="evbActions" class="evbactions" aria-live="polite"></div>
   <div id="evbMain" class="evbmain"></div>
   <div id="evbPlayers" class="evbplayers"></div>
-  <div id="evbActions" class="evbactions"></div>
   <button class="primary hidden" id="evbJoin">🙋 Join Everbloom</button>
   <button class="primary hidden" id="evbNpc">🤖 Add NPC</button>
   <button class="primary hidden" id="evbRival">👹 Rival: off</button>

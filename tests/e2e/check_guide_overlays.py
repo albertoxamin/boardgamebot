@@ -12,13 +12,13 @@ a seeded lobby game per key, in Chromium at 390x844.
 Per game it asserts/reports (collecting failures, never aborting early):
   - #guideBtn visible and clickable; body.f7-skeuo only on Flip 7
   - #rulebookBtn visible, hit-testable (elementFromPoint at its centre),
-    href ends with assets/<dir>/rulebook.pdf for that game
+    clear of the Start button, href ends with assets/<dir>/rulebook.pdf
   - clicking ? opens #guideOverlay: computed position fixed, rect is the
     full viewport [0,0,390,844]
   - guide title is that game's own guide ("How to play — <spec name>"
     from game_registry, the same name /api/guide serves), not a Flip 7
     fallback and not stuck on Loading/unavailable
-  - #guideClose dismisses the overlay
+  - #guideClose remains reachable after scrolling and returns focus
   - no page errors (pageerror / console error / failed request / local
     HTTP >= 400) while loading and using the guide
 
@@ -149,6 +149,13 @@ def check_game(browser, base, panel):
                 f"assets/{rulebook_dir}/rulebook.pdf"):
             fails.append(f"rulebookBtn href {rb['href']!r} does not end "
                          f"with assets/{rulebook_dir}/rulebook.pdf")
+        start = page.locator('button[id$="Start"]:visible')
+        if start.count():
+            rect = start.first.bounding_box()
+            x, y, w, h = rb["rect"]
+            if (rect and x < rect["x"] + rect["width"] and x + w > rect["x"]
+                    and y < rect["y"] + rect["height"] and y + h > rect["y"]):
+                fails.append("rulebook overlaps Start")
 
         try:
             page.locator("#guideBtn").click(timeout=5000)
@@ -192,10 +199,18 @@ def check_game(browser, base, panel):
                          f"viewport [0, 0, {VIEWPORT['width']}, "
                          f"{VIEWPORT['height']}]")
         try:
+            page.locator("#guideBody").evaluate("el => el.scrollTop = el.scrollHeight")
+            if not page.locator("#guideClose").evaluate("""el => {
+                const r = el.getBoundingClientRect();
+                return document.elementFromPoint(r.x+r.width/2, r.y+r.height/2) === el;
+            }"""):
+                fails.append("close button scrolled out of reach")
             page.locator("#guideClose").click(timeout=5000)
             page.wait_for_function(
                 "() => document.getElementById('guideOverlay')"
                 ".classList.contains('hidden')", timeout=5000)
+            if not page.locator("#guideBtn").evaluate("el => document.activeElement === el"):
+                fails.append("guide did not restore focus")
         except Exception as e:
             fails.append(f"#guideClose did not dismiss overlay: "
                          f"{str(e).splitlines()[0]}")

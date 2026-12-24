@@ -419,7 +419,7 @@ class FrontendWiringTests(unittest.TestCase):
         shared = open(os.path.join(
             ROOT, "assets/shared/flip7.html")).read()
         for needle in (
-                "'body.tv-spectator>h1,body.tv-phone>h1"
+                "'body.tv-spectator .app-header,body.tv-phone .app-header h1"
                 "{display:none!important}'",
                 "body.tv-spectator #hvTurn>b",
                 "body.tv-phone #rvTurn>b"):

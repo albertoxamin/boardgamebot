@@ -63,7 +63,7 @@
    // carried by the /tv header instead (tv.js).  Harvest/RVG also
    // repeat the name at the head of their turn line: hide that
    // <b>, keep the round/phase/actor info after it.
-   'body.tv-spectator>h1,body.tv-phone>h1{display:none!important}'+
+   'body.tv-spectator .app-header,body.tv-phone .app-header h1{display:none!important}'+
    'body.tv-spectator #hvTurn>b,body.tv-phone #hvTurn>b,'+
    'body.tv-spectator #rvTurn>b,body.tv-phone #rvTurn>b'+
    '{display:none!important}'+
@@ -124,10 +124,7 @@
    'body.tv-phone [id$="Start"],body.tv-phone [id$="Rematch"]'+
    '{position:fixed;left:10px;right:10px;'+
    'bottom:calc(8px + var(--vvgap,0px) + env(safe-area-inset-bottom));z-index:44;'+
-   'width:auto}'+
-   // Floating rulebook button would sit on the action bar's
-   // right end (covering Sort): lift it clear.
-   'body.tv-phone .rulebook-btn{bottom:calc(132px + var(--vvgap,0px))}';
+   'width:auto}';
  document.head.appendChild(st);
  document.addEventListener('DOMContentLoaded',function(){
    document.body.classList.add(spec?'tv-spectator':'tv-phone');
@@ -216,7 +213,7 @@ window.GAME_SCRIPTS={
  function preload(src){var l=document.createElement('link');
    l.rel='preload';l.as='script';l.href=src;
    document.head.appendChild(l);}
- preload('/assets/shared/scripts/flip7.js?v=57');
+ preload('/assets/shared/scripts/flip7.js?v=58');
  preload('/assets/shared/scripts/npc-replay.js?v=2');
  var start='';
  try{start=new URLSearchParams(location.search).get('app')||'';}catch(e){}
@@ -330,6 +327,14 @@ body.f7-skeuo .pile .fcard.stayed-card:hover{transform:rotate(90deg) scale(1.7)}
 .lobby-note{text-align:center;padding:10px}
 button{font-size:17px;padding:12px 18px;border:0;border-radius:10px;margin:4px;cursor:pointer}
 button:disabled{opacity:.45;cursor:not-allowed}
+button.primary{min-height:46px;max-width:calc(100% - 8px);padding:10px 14px;
+ font:600 15px/1.35 system-ui,sans-serif;background:#223149;color:#eef4ff;
+ border:1px solid #40526b;border-radius:12px;touch-action:manipulation}
+button.primary:is([id$="Start"],[id$="Join"],[id$="Rematch"]){
+ color:#072b2b;background:#65e5c3;border-color:#96f6d8;font-size:17px;font-weight:800;
+ box-shadow:0 3px 0 #228975,0 6px 16px #02061766}
+button.primary:active:not(:disabled){filter:brightness(.9)}
+:where(button,a,[role="button"]):focus-visible{outline:3px solid #38bdf8;outline-offset:2px}
 .hit{background:#f59e0b;color:#111;font-weight:800}.stay{background:#334155;color:#fff}
 .log{white-space:pre-wrap;font-size:14px;max-height:220px;overflow:auto}
 .small{font-size:13px;color:#94a3b8} .hidden{display:none}
@@ -353,7 +358,7 @@ body:not(.tv-spectator):has([id$="Actions"] button),
 body:not(.tv-spectator):has([id$="Start"]:not(.hidden)),
 body:not(.tv-spectator):has([id$="Rematch"]:not(.hidden)),
 body:not(.tv-spectator):has(#syncHit:not(.hidden))
-{padding-bottom:calc(120px + var(--vvgap,0px))}
+{padding-bottom:calc(100px + var(--action-height,20px) + var(--vvgap,0px) + env(safe-area-inset-bottom))}
 body:not(.tv-spectator) [id$="Actions"]:has(button){position:fixed;
 left:0;right:0;bottom:var(--vvgap,0px);z-index:45;
 background:rgba(15,23,42,.97);
@@ -372,7 +377,7 @@ body:not(.tv-spectator):has([id$="Actions"] button)
 [id$="Start"]:not(.hidden),
 body:not(.tv-spectator):has([id$="Actions"] button)
 [id$="Rematch"]:not(.hidden)
-{bottom:calc(84px + var(--vvgap,0px) + env(safe-area-inset-bottom))}
+{bottom:calc(8px + var(--action-height,76px) + var(--vvgap,0px) + env(safe-area-inset-bottom))}
 body:not(.tv-spectator) #syncHit:not(.hidden),
 body:not(.tv-spectator) #syncStay:not(.hidden)
 {position:fixed;bottom:calc(8px + var(--vvgap,0px) + env(safe-area-inset-bottom));
@@ -387,35 +392,35 @@ body:not(.tv-spectator) button.hit:not(#syncHit):not(.hidden),
 body:not(.tv-spectator) button.stay:not(#syncStay):not(.hidden)
 {position:sticky;bottom:calc(8px + var(--vvgap,0px) + env(safe-area-inset-bottom));
 z-index:44;box-shadow:0 6px 18px rgba(0,0,0,.45)}
-/* Floating rulebook button would sit on the action bar's
-   right end: lift it clear only while a bar is showing. */
-body:not(.tv-spectator):has([id$="Actions"] button) .rulebook-btn,
-body:not(.tv-spectator):has(#syncHit:not(.hidden)) .rulebook-btn
-{bottom:calc(132px + var(--vvgap,0px))}
 }
-/* Turn banner (shared shell JS below fills it from board
-   payloads): sticky under the title, so it stays visible
-   while the board scrolls.  YOUR TURN pulses yellow with a
-   screen-edge glow; waiting-on is one calm line.  This is
-   the one turn display that sticks — h1 suffix and xxTurn
-   hint stay as the in-flow copies (less-redundancy rule:
-   no extra game-name/room blocks are added). */
-#turnBanner{position:sticky;top:6px;z-index:46;display:none;
-border-radius:12px;padding:8px 12px;margin:6px 0;
-font-weight:800;font-size:17px;text-align:center}
+/* Keep both help targets out of the play area, including on long boards. */
+.app-header{position:sticky;top:0;z-index:46;background:#0f172a;
+ display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;
+ gap:6px;margin:-12px -12px 8px;padding:calc(6px + env(safe-area-inset-top)) 12px 8px;
+ border-bottom:1px solid #ffffff1a}
+.app-header h1{margin:0;line-height:1.2;letter-spacing:-.5px;overflow-wrap:anywhere}
+body.tv-phone .app-header{display:flex;justify-content:flex-end}
+body.yz-skeuo .app-header{background:#123d24}
+body.yz-skeuo .app-header h1{padding:8px}
+@media(max-height:480px){.app-header{position:static}}
+@media(min-height:481px){
+ html{scroll-padding-top:var(--header-height,0px)}
+ body :is(.yzbar,.spots-actions,.tsbar){top:var(--header-height,0px)}
+}
+#turnBanner{grid-column:1/-1;display:none;overflow-wrap:anywhere;
+ border-radius:10px;padding:7px 10px;
+ font-weight:800;font-size:15px;text-align:center}
 #turnBanner.show{display:block}
 #turnBanner.mine{background:#facc15;color:#1c1005;
-box-shadow:0 6px 18px rgba(0,0,0,.45);
-animation:turnPulse 1.2s ease-in-out infinite}
+ letter-spacing:.6px;animation:turnPulse .6s ease-out 2}
 #turnBanner.waiting{background:rgba(30,41,59,.95);color:#cbd5e1;
 font-weight:600;font-size:15px;border:1px solid #334155}
 #turnBanner .turn-sub{display:block;font-size:13px;
 font-weight:600;opacity:.85}
-@keyframes turnPulse{0%,100%{scale:1}50%{scale:1.02}}
+@keyframes turnPulse{50%{box-shadow:0 0 12px #facc1599}}
 body.my-turn::after{content:"";position:fixed;inset:0;
 pointer-events:none;z-index:43;
-box-shadow:inset 0 0 0 4px #facc15,
-inset 0 0 34px rgba(250,204,21,.55)}
+box-shadow:inset 0 0 0 2px #facc15,inset 0 0 16px #facc1533}
 @media (prefers-reduced-motion:reduce){
 #turnBanner.mine{animation:none}}
 /* Odin cards: BGA sprite sheet 10 cols x 6 rows (cell = display size) */
@@ -569,131 +574,103 @@ body.yz-skeuo .yz-end-line{color:#274b8f;font-family:'Segoe Print','Bradley Hand
 body.yz-skeuo #yzLog{background:rgba(6,30,18,.55);color:#cfe6d2;border-radius:10px;padding:8px 10px;margin-top:10px;
  box-shadow:inset 0 3px 10px rgba(0,0,0,.55);font-size:13px}
 body.yz-skeuo #yzLog:empty{display:none}
-/* Flip 7 modern-skeuomorphism theme, Gen Z / Spotify-Wrapped redo.
-   Everything is
-   scoped under body.f7-skeuo, a class flip7.js adds only when
-   Flip 7 is the selected game (guideKey 'games'), so other games
-   render exactly as before. No felt/leather/wood/brass: physicality
-   comes from a saturated gradient poster backdrop with grain and
-   glossy floating blobs, cards as glossy stickers (thick white
-   borders, hard offset shadows, shine sweep, slight rotations),
-   chunky gloss pill buttons with press-down shadows, big heavy
-   rounded type. Pure CSS — no assets, no webfonts. Card faces stay
-   the real sprites at full size so numbers stay readable. */
-body.f7-skeuo{background:
- radial-gradient(circle at 85% 8%,rgba(163,230,53,.55) 0 90px,transparent 150px),
- radial-gradient(circle at 6% 88%,rgba(34,211,238,.5) 0 80px,transparent 140px),
- radial-gradient(circle at 92% 78%,rgba(250,204,21,.45) 0 55px,transparent 110px),
+/* Flip 7 modern-skeuomorphism theme: a violet tabletop, paper seats
+   and full-size card faces. The other games share only the app shell. */
+body.f7-skeuo{box-sizing:border-box;min-height:100vh;min-height:100dvh;color:#fff;
+ background:radial-gradient(circle,#ffffff0b 1px,transparent 1.5px) 0 0/14px 14px,
+ linear-gradient(155deg,#19163390,#191633eb 60%,#191633c9),
  linear-gradient(160deg,#4c1d95 0%,#7c3aed 30%,#db2777 68%,#f97316 100%);
- background-attachment:fixed;color:#fff;min-height:100vh;padding:8px 10px;
- font-family:ui-rounded,'SF Pro Rounded',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
-body.f7-skeuo:before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.5;z-index:0;
- background-image:repeating-linear-gradient(0deg,rgba(255,255,255,.045) 0 1px,transparent 1px 3px),
- repeating-linear-gradient(90deg,rgba(0,0,0,.05) 0 1px,transparent 1px 3px)}
-body.f7-skeuo>*{position:relative;z-index:1}
-body.f7-skeuo h1{font-size:24px;font-weight:900;letter-spacing:-.5px;text-align:center;color:#fff;
- margin:0;padding:2px 44px 0;transform:rotate(-1.2deg);
- text-shadow:3px 3px 0 #1e1b4b,-1px -1px 0 rgba(30,27,75,.35)}
-body.f7-skeuo{position:relative}
-/* Help pinned absolute in the header corner (Albert): body.f7-skeuo>*
-   above would otherwise outrank the base position:fixed and drop both
-   buttons into flow at top-left, pushing the title off-centre. */
-body.f7-skeuo .guide-btn{position:absolute;top:8px;right:10px;z-index:5}
-body.f7-skeuo .rulebook-btn{position:fixed;bottom:12px;right:12px;z-index:900}
-body.f7-skeuo .guide-btn,body.f7-skeuo .rulebook-btn{background:linear-gradient(180deg,#fff,#e0e7ff);
- color:#1e1b4b;border:3px solid #1e1b4b;box-shadow:3px 3px 0 #1e1b4b;font-weight:900}
-/* Same specificity trap: body.f7-skeuo>* above outranks the base
-   .guide-overlay/.fxpopup position:fixed, so the ? guide opened
-   in-flow at the bottom of the page instead of as an overlay.
-   Restore fixed positioning (display stays governed by .hidden). */
-body.f7-skeuo .guide-overlay{position:fixed;inset:0;z-index:1100}
-body.f7-skeuo .fxpopup{position:fixed;z-index:1003}
-body.f7-skeuo .guide-card{background:#fff;color:#1e1b4b;border:3px solid #1e1b4b;
- border-radius:22px;box-shadow:8px 8px 0 rgba(30,27,75,.85)}
-body.f7-skeuo .guide-content b{color:#db2777}
-body.f7-skeuo .guide-content a{color:#6d28d9}
-body.f7-skeuo .guide-close{background:linear-gradient(180deg,#fb7185,#e11d48);color:#fff;
- border:3px solid #1e1b4b;box-shadow:2px 2px 0 #1e1b4b;font-weight:900}
-body.f7-skeuo #synced{font-family:ui-rounded,'SF Pro Rounded',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
-/* Glass poster panel the game floats on */
-body.f7-skeuo #syncBoard .table{padding:8px;margin:4px 0;background:rgba(255,255,255,.14);border:3px solid rgba(255,255,255,.55);
- border-radius:26px;box-shadow:8px 8px 0 rgba(30,27,75,.55),inset 0 2px 0 rgba(255,255,255,.5);
- backdrop-filter:blur(2px)}
-body.f7-skeuo #syncBoard .lobby-note{background:#fff;color:#1e1b4b;border:3px solid #1e1b4b;border-radius:18px;
- box-shadow:6px 6px 0 #1e1b4b;transform:rotate(-.8deg);margin-bottom:8px;padding:7px 10px;font-weight:700}
-body.f7-skeuo #syncBoard .lobby-note .small{color:#6d28d9}
-/* Deck: a sticker stack with hard offset layers */
-body.f7-skeuo .deckpile{color:#fff;font-weight:900;text-shadow:2px 2px 0 #1e1b4b;margin:1px 0 5px;gap:8px}
-body.f7-skeuo .deckpile .fcard{width:34px;height:53px;background-size:238px 212px;background-position:-34px -106px!important;
- transform:rotate(-4deg);border-radius:8px;border:3px solid #fff;
- box-shadow:3px 3px 0 #facc15,6px 6px 0 #22d3ee,10px 12px 0 rgba(30,27,75,.85)}
-body.f7-skeuo .deckpile .fcard.revenge{background-position:-68px -106px!important}
-body.f7-skeuo .deckpile .small{color:#fff}
-/* Seats: glossy white sticker cards, current one popped */
-body.f7-skeuo #syncBoard .seats{gap:6px}
-body.f7-skeuo #syncBoard .seat{position:relative;border:3px solid #1e1b4b;border-radius:18px;padding:7px 9px;min-height:0;
- background:linear-gradient(180deg,#fff,#eef2ff);color:#1e1b4b;
- box-shadow:6px 6px 0 rgba(30,27,75,.85);transition:transform .18s ease}
-body.f7-skeuo #syncBoard .seat.current{transform:scale(1.025) rotate(-.6deg);
- box-shadow:0 0 0 4px #a3e635,8px 10px 0 rgba(30,27,75,.9)}
-body.f7-skeuo #syncBoard .seat.flip3{box-shadow:0 0 0 4px #c084fc,8px 10px 0 rgba(30,27,75,.9)}
-body.f7-skeuo #syncBoard .seat.busted{opacity:.55;filter:grayscale(.85);transform:rotate(.8deg)}
-body.f7-skeuo #syncBoard .seat.stayed,body.f7-skeuo #syncBoard .seat.frozen{opacity:.88}
-body.f7-skeuo .seat-head{color:#1e1b4b;font-weight:900;letter-spacing:-.3px}
-body.f7-skeuo .avatar{background:linear-gradient(145deg,#facc15,#f97316);color:#1e1b4b;
- border:2.5px solid #1e1b4b;box-shadow:2px 2px 0 #1e1b4b,inset 0 2px 2px rgba(255,255,255,.7)}
-body.f7-skeuo .score{background:linear-gradient(100deg,#22d3ee,#818cf8 45%,#e879f9);color:#fff;
- border:2.5px solid #1e1b4b;border-radius:999px;box-shadow:3px 3px 0 #1e1b4b;
- font-weight:900;padding:2px 12px;text-shadow:1px 1px 0 rgba(30,27,75,.6)}
-body.f7-skeuo .badge{background:#1e1b4b;color:#fff;border:2px solid #1e1b4b;font-weight:800;
- box-shadow:2px 2px 0 rgba(30,27,75,.45)}
-body.f7-skeuo .badge.dealer{background:#facc15;color:#1e1b4b}
-body.f7-skeuo .badge.turn{background:#a3e635;color:#1e1b4b}
-body.f7-skeuo .badge.flip3{background:#c084fc;color:#1e1b4b}
-body.f7-skeuo #syncBoard .seat .small{color:#4c1d95;font-weight:700}
-body.f7-skeuo #syncBoard .seat .small b{color:#db2777;font-weight:900}
-/* Cards as glossy stickers: white border, hard shadow, shine sweep */
-body.f7-skeuo .pile{gap:6px;padding:3px 2px 1px;margin-top:4px;min-height:0}
-body.f7-skeuo .pile .fcard{position:relative;border-radius:9px;border:3px solid #fff;overflow:hidden;
- box-shadow:4px 4px 0 rgba(30,27,75,.9)}
-body.f7-skeuo .pile .fcard:after{content:"";position:absolute;inset:0;pointer-events:none;
- background:linear-gradient(115deg,transparent 32%,rgba(255,255,255,.38) 46%,transparent 62%)}
-body.f7-skeuo .pile .fcard:nth-child(odd){transform:rotate(-2.4deg)}
-body.f7-skeuo .pile .fcard:nth-child(even){transform:rotate(1.8deg) translateY(1px)}
-body.f7-skeuo .pile .fcard:hover{transform:scale(2.2) rotate(0deg);z-index:20;
- box-shadow:8px 10px 0 rgba(30,27,75,.9)}
-body.f7-skeuo .pile .fcard.clickable{outline:4px solid #facc15;outline-offset:1px;cursor:pointer}
-body.f7-skeuo #syncBoard .seat.targetable{cursor:pointer;outline:4px solid #facc15;outline-offset:2px;animation:f7targetpulse 1s ease-in-out infinite}
-@keyframes f7targetpulse{50%{outline-color:#fb923c}}
-body.f7-skeuo .pile .fcard.selected{outline:4px solid #a3e635;outline-offset:1px;transform:translateY(-7px) rotate(0deg) scale(1.06)}
-body.f7-skeuo .pile .fcard.f3card{outline:4px dashed #c084fc;outline-offset:1px}
-/* Turn line + chunky gloss pill Hit/Stay */
-body.f7-skeuo #syncTurn{text-align:center;color:#fff;font-weight:900;font-size:16px;letter-spacing:-.3px;
- margin:7px 0 1px;text-shadow:2px 2px 0 #1e1b4b}
-body.f7-skeuo #syncHit:not(.hidden),body.f7-skeuo #syncStay:not(.hidden){display:inline-block;width:calc(50% - 14px);
- margin:8px 3px 2px;padding:13px 0;font-family:inherit;font-size:20px;font-weight:900;letter-spacing:.5px;
- color:#fff;border:3px solid #1e1b4b;border-radius:999px;text-shadow:2px 2px 0 rgba(30,27,75,.55)}
-body.f7-skeuo #syncHit{background:linear-gradient(180deg,#fb7185,#e11d48 55%,#be123c);
- box-shadow:0 7px 0 #1e1b4b,inset 0 3px 3px rgba(255,255,255,.65)}
-body.f7-skeuo #syncStay{background:linear-gradient(180deg,#bef264,#65a30d 55%,#4d7c0f);
- box-shadow:0 7px 0 #1e1b4b,inset 0 3px 3px rgba(255,255,255,.65)}
-body.f7-skeuo #syncHit:active:not(:disabled),body.f7-skeuo #syncStay:active:not(:disabled){
- transform:translateY(5px);box-shadow:0 2px 0 #1e1b4b,inset 0 3px 3px rgba(255,255,255,.65)}
-body.f7-skeuo #syncHit:disabled,body.f7-skeuo #syncStay:disabled{opacity:.5;filter:grayscale(.5)}
-body.f7-skeuo #synced button.primary:not(.hidden){display:block;width:min(320px,100%);margin:7px auto;
- padding:12px 0;font-family:inherit;font-size:18px;font-weight:900;letter-spacing:.3px;color:#1e1b4b;
- background:linear-gradient(180deg,#bef264,#84cc16 60%,#65a30d);border:3px solid #1e1b4b;border-radius:999px;
- box-shadow:0 6px 0 #1e1b4b,inset 0 3px 3px rgba(255,255,255,.7)}
-body.f7-skeuo #synced button#syncRevenge:not(.hidden){color:#fff;
- background:linear-gradient(180deg,#3b0764,#1e1b4b 60%,#0f0a2e);text-shadow:2px 2px 0 #db2777}
-body.f7-skeuo #synced button.primary:active:not(:disabled){transform:translateY(4px);box-shadow:0 2px 0 #1e1b4b}
-body.f7-skeuo #synced button.primary:disabled{opacity:.5;filter:grayscale(.5)}
-body.f7-skeuo .targetbtn{background:#fff;color:#1e1b4b;border:3px solid #1e1b4b;border-radius:999px;
- font-family:inherit;font-weight:900;box-shadow:4px 4px 0 #1e1b4b}
-body.f7-skeuo .targetbtn:active{transform:translate(2px,2px);box-shadow:2px 2px 0 #1e1b4b}
-body.f7-skeuo #syncLog{background:rgba(30,27,75,.78);color:#e0e7ff;border:3px solid rgba(255,255,255,.4);
- border-radius:16px;padding:6px 9px;margin-top:8px;font-size:13px;font-weight:600}
+ background-attachment:fixed;font-family:ui-rounded,'SF Pro Rounded',system-ui,sans-serif}
+body.f7-skeuo .app-header{background:#211b42}
+body.f7-skeuo h1{display:flex;align-items:center;gap:12px;font-size:23px;font-weight:900;letter-spacing:-.8px}
+body.f7-skeuo h1:before{content:'7';display:grid;place-items:center;flex:none;
+ width:22px;height:30px;margin-left:6px;border-radius:5px;background:#ffda62;color:#231747;
+ transform:rotate(9deg);box-shadow:-5px 3px 0 #a58aff;font-size:20px;font-style:italic}
+body.f7-skeuo #synced{max-width:680px;margin:auto;font-variant-numeric:tabular-nums}
+body.f7-skeuo #syncBoard .lobby-note{padding:14px 8px;color:#ded7ff;font-size:15px;overflow-wrap:anywhere}
+body.f7-skeuo .lobby-note b{display:block;font-size:24px;font-weight:900;letter-spacing:-.6px;color:white;margin:5px}
+body.f7-skeuo .fan{display:flex;justify-content:center;margin:5px auto 18px;pointer-events:none}
+body.f7-skeuo .fan .fcard{border:2px solid #fff;box-shadow:0 4px 8px #11073080}
+body.f7-skeuo .fan .fcard:first-child{transform:translate(12px,8px) rotate(-19deg)}
+body.f7-skeuo .fan .fcard:nth-child(2){position:relative;z-index:1}
+body.f7-skeuo .fan .fcard:last-child{transform:translate(-12px,8px) rotate(19deg)}
+body.f7-skeuo .roster-title{font-size:13px;font-weight:750;text-transform:uppercase;
+ color:#e4dcff;letter-spacing:1px;margin:12px 0}
+body.f7-skeuo .roster-title b{background:#ffffff20;padding:2px 7px;border-radius:8px}
+body.f7-skeuo .deckpile{display:grid;grid-template-columns:1fr auto 1fr;
+ color:#e1daff;font-size:14px;font-weight:650;margin:12px 4px 14px}
+body.f7-skeuo .deckpile b{font-size:18px;letter-spacing:-.4px;color:#fff}
+body.f7-skeuo .deckpile>span:first-child{display:flex;gap:4px;align-items:center}
+body.f7-skeuo .deckpile>span:last-child{text-align:right}
+body.f7-skeuo .deckpile .fcard{width:22px;height:34.5px;margin-right:3px;
+ background-size:154px 138px;background-position:-22px -69px!important;pointer-events:none;
+ transform:rotate(-6deg);border-radius:4px;box-shadow:2px 2px 0 #ad92ff,4px 4px 0 #7153b6}
+body.f7-skeuo .deckpile .fcard.revenge{background-position:-44px -69px!important}
+body.f7-skeuo #syncBoard .seats{gap:12px}
+body.f7-skeuo #syncBoard .seat{border:2px solid #fff;border-radius:18px;padding:10px;
+ min-height:0;background:linear-gradient(#fff,#f1effc);color:#241c43;
+ box-shadow:0 3px 0 #b3abda,0 7px 14px #0e0b2740}
+body.f7-skeuo #syncBoard .seat.current{background:#fffcf1;border-color:#ffda62;box-shadow:0 3px 0 #e3a637}
+body.f7-skeuo #syncBoard .seat.flip3{border-color:#c084fc}
+body.f7-skeuo #syncBoard .seat.busted{opacity:.72}
+body.f7-skeuo #syncBoard .seat.stayed,body.f7-skeuo #syncBoard .seat.frozen{opacity:.9}
+body.f7-skeuo .seat-head{justify-content:flex-start;gap:6px;flex-wrap:wrap}
+body.f7-skeuo .player-name{overflow-wrap:anywhere;letter-spacing:-.3px}
+body.f7-skeuo .avatar{background:#fccc66;color:#281c46;flex:none;width:30px;height:30px;margin:0 2px 0 0}
+body.f7-skeuo .seat:nth-child(3n+2) .avatar{background:#bca9ff}
+body.f7-skeuo .seat:nth-child(3n+3) .avatar{background:#7de2d5}
+body.f7-skeuo .score{margin-left:auto;background:#302555;color:#fff;font-size:14px;padding:5px 10px}
+body.f7-skeuo .badge{background:#e5dff7;color:#4e4368;font-size:12px;margin:0;text-transform:capitalize}
+body.f7-skeuo .badge.you{color:#5734b6;background:#ece6ff}
+body.f7-skeuo .badge.turn{background:#ffda62;color:#37250b}
+body.f7-skeuo .badge.flip3{background:#7732b5;color:#fff}
+body.f7-skeuo #syncBoard .small{color:#584f72;font-weight:550}
+body.f7-skeuo .breakdown{display:flex;justify-content:space-between;gap:4px;flex-wrap:wrap}
+body.f7-skeuo .breakdown b{color:#352757;font-size:14px;font-weight:850}
+body.f7-skeuo .pile{gap:8px;min-height:0;margin:10px 0}
+body.f7-skeuo .pile .fcard{position:relative;border-radius:6px;
+ box-shadow:0 2px 3px #1e1b4b4d,0 0 0 1px #1e1b4b26}
+body.f7-skeuo .pile .fcard.clickable,body.f7-skeuo #syncBoard .seat.targetable{
+ outline:3px solid #0eac80;outline-offset:2px;cursor:pointer}
+body.f7-skeuo .pile .fcard.selected{outline:3px solid #7941ee;outline-offset:2px;transform:translateY(-6px)}
+body.f7-skeuo .pile .fcard.f3card{outline:3px dashed #9556d4;outline-offset:1px}
+body.f7-skeuo #syncBoard [role="button"]:focus-visible{outline:4px solid #2563eb;outline-offset:3px}
+body.f7-skeuo #syncTurn:not(:empty){text-align:center;font-weight:700;margin:14px 0 4px;overflow-wrap:anywhere}
+body.f7-skeuo #synced button{font-family:inherit;touch-action:manipulation}
+body.f7-skeuo #syncHit:not(.hidden),body.f7-skeuo #syncStay:not(.hidden){
+ width:calc(50% - 12px);margin:12px 4px 0;font-weight:850;font-size:19px;color:#191633;
+ border-radius:16px;box-shadow:0 3px 0 var(--edge),0 5px 16px #130d36aa}
+body.f7-skeuo #syncHit{background:#ffda62;--edge:#cb9426}
+body.f7-skeuo #syncStay{background:#6de6cb;--edge:#27a38c}
+body.f7-skeuo #synced button.primary:not(.hidden){display:block;margin:12px auto;width:100%;
+ max-width:100%;border-radius:16px;padding:12px 16px}
+body.f7-skeuo #synced button:active:not(:disabled){transform:translateY(2px)}
+body.f7-skeuo #synced button.primary:disabled{background:#363052;border-color:#706993;color:#eeeaff;box-shadow:none;opacity:1}
+body.f7-skeuo #synced #syncRevenge:not(.hidden){display:flex;align-items:center;justify-content:space-between;
+ gap:10px;text-align:left;margin-top:20px;background:#ffffff0d;border-color:#ffffff30;font-size:16px}
+body.f7-skeuo #syncRevenge small{display:block;font-weight:450;color:#d2ccec;margin-top:3px}
+body.f7-skeuo #syncRevenge:after{content:'';flex:none;width:48px;height:28px;border-radius:20px;
+ background:radial-gradient(circle at 14px 50%,white 10px,transparent 11px) #726996}
+body.f7-skeuo #syncRevenge[aria-checked=true]:after{
+ background:radial-gradient(circle at 34px 50%,#102f31 10px,transparent 11px) #6de6cb}
+body.f7-skeuo #synced #syncHowTo{background:transparent;border:0;color:#e1daff}
+body.f7-skeuo #syncHowTo small{margin-left:6px;background:#ffffff18;border-radius:6px;padding:3px 6px}
+body.f7-skeuo #synced[aria-busy=true] button{filter:saturate(.4);cursor:progress}
+body.f7-skeuo #syncLog{background:#110e27a6;color:#ded7ff;overflow-wrap:anywhere;
+ border-radius:14px;padding:10px 12px;margin-top:16px;font-size:13px;line-height:1.55}
 body.f7-skeuo #syncLog:empty{display:none}
+@media(max-width:760px){
+body.f7-skeuo #synced:has(:is(#syncHit,#syncStart,#syncRematch,#syncJoin):not(.hidden))::before{
+ content:'';position:fixed;bottom:var(--vvgap,0px);left:0;right:0;height:calc(90px + env(safe-area-inset-bottom));
+ background:linear-gradient(transparent,#191633 26%);pointer-events:none;z-index:42}
+body.f7-skeuo #synced #syncHit,body.f7-skeuo #synced #syncStay{
+ margin:0 0 4px;width:calc(50% - 16px);padding-inline:6px;font-size:clamp(17px,5vw,19px)}
+body.f7-skeuo #synced:has(#syncStay.hidden) #syncHit{width:calc(100% - 20px)}
+body.f7-skeuo #synced button:is(#syncStart,#syncJoin,#syncRematch):not(.hidden){
+ position:fixed;left:12px;right:12px;bottom:calc(12px + var(--vvgap,0px) + env(safe-area-inset-bottom));
+ width:auto;min-height:54px;margin:0;z-index:44}
+body.f7-skeuo:has(#syncJoin:not(.hidden)){padding-bottom:calc(100px + var(--vvgap,0px) + env(safe-area-inset-bottom))}
+}
 .ftmarket{display:flex;gap:4px;flex-wrap:nowrap;justify-content:center;margin:6px 0}
 .ftmcard{background:rgba(15,23,42,.85);border:2px solid #334155;border-radius:10px;padding:4px;flex:1;min-width:0;max-width:96px;text-align:center}
 .ftmcard .price{color:#f59e0b;font-weight:900}
@@ -913,20 +890,25 @@ body.f7-skeuo #syncLog:empty{display:none}
 .lvrow{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start}
 .lvrow-item{text-align:center;cursor:pointer}
 .lvstack{position:relative;flex:none}
-.guide-btn{position:fixed;top:8px;right:8px;z-index:900;width:34px;height:34px;border-radius:50%;padding:0;font-size:18px;background:#1e293b;color:#e2e8f0;border:2px solid #475569;box-shadow:0 2px 8px #0008}
-/* FB-0154: rulebook button, fixed bottom-right and always visible during
-   the game (lobby, play, game end — it lives in the shared shell, not in
-   a per-game panel). Links to the game's rulebook PDF in the repo; the
-   href is set per game by the router in flip7.js. */
-.rulebook-btn{position:fixed;bottom:12px;right:12px;z-index:900;width:44px;height:44px;border-radius:50%;padding:0;font-size:20px;background:#1e293b;color:#e2e8f0;border:2px solid #475569;box-shadow:0 2px 8px #0008;display:flex;align-items:center;justify-content:center;text-decoration:none}
-.rulebook-btn.hidden{display:none}
-.guide-overlay{position:fixed;inset:0;z-index:1100;background:#000c;display:flex;align-items:center;justify-content:center;padding:12px}
-.guide-overlay.hidden{display:none}
-.guide-card{position:relative;width:min(100%,520px);max-height:82vh;overflow:auto;background:#1e293b;border:1px solid #475569;border-radius:14px;padding:20px 14px 14px;box-shadow:0 12px 32px #000a}
-.guide-title{font-size:18px;font-weight:800;margin-bottom:8px;padding-right:36px}
-.guide-content{font-size:14px;line-height:1.5;white-space:pre-wrap}
+.guide-btn,.rulebook-btn,.guide-close{box-sizing:border-box;width:44px;height:44px;
+ display:grid;place-items:center;flex:none;margin:0;padding:0;background:#ffffff0e;color:inherit;
+ border:1px solid #ffffff30;border-radius:14px;font:700 21px/1 system-ui;text-decoration:none}
+.guide-btn.hidden,.rulebook-btn.hidden,.guide-overlay.hidden{display:none}
+.guide-overlay{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;
+ box-sizing:border-box;border:0;margin:0;background:transparent;color:#f1f5f9;
+ display:flex;align-items:center;justify-content:center;
+ padding:calc(12px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom))}
+.guide-overlay::backdrop{background:#020617cc}
+html:has(.guide-overlay[open]){overflow:hidden}
+.guide-card{display:flex;flex-direction:column;width:min(100%,520px);max-height:92%;
+ background:#172339;border:1px solid #ffffff30;border-radius:20px;box-shadow:0 12px 32px #0006}
+.guide-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;
+ padding:10px 12px 10px 18px;border-bottom:1px solid #ffffff24}
+.guide-title{font-size:18px;font-weight:800;overflow-wrap:anywhere}
+.guide-close{font-size:26px;font-weight:400}
+.guide-content{overflow:auto;overscroll-behavior:contain;padding:16px 18px;
+ font-size:15px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
 .guide-content b{color:#fcd34d}.guide-content a{color:#93c5fd}
-.guide-close{position:absolute;top:8px;right:8px;width:32px;height:32px;padding:0;border-radius:50%;background:#334155;color:#e2e8f0;border:1px solid #64748b;font-size:16px}
 .aztile{width:22px;height:22px;border-radius:3px;display:inline-block;object-fit:cover;vertical-align:middle;box-shadow:inset 0 0 0 1px #0007,1px 2px 3px #0009;flex:none}
 .aztable{background:linear-gradient(#0f172add,#0f172add),url(/assets/azul/images/azul_assets/img/background.webp) center/cover;border-color:#38bdf8;box-sizing:border-box}
 .azlobby{min-height:120px;background:linear-gradient(#0f172ae6,#0f172ae6),url(/assets/azul/images/azul_assets/gamemedia/display/0.jpg) center/cover}
@@ -2617,10 +2599,16 @@ h1.azmyturn{color:#4ade80}
 @media (max-width:600px){.evb-faction{width:64px}.evb-lm-chip{width:21px;height:21px}.evb-bloomcard{width:44px}.evb-hab-card{width:38px}}
 @media (prefers-reduced-motion:reduce){.evb-clickable{transition:none!important}.evb-pop,.evb-target{animation:none!important}}
 </style></head><body>
-<h1>🎴 Flip 7</h1>
+<header class="app-header">
+<h1>Flip 7</h1>
+<button id="guideBtn" class="guide-btn hidden" type="button" aria-label="How to play" title="How to play" aria-haspopup="dialog" aria-controls="guideOverlay">?</button>
+<a id="rulebookBtn" class="rulebook-btn hidden" href="#" target="_blank" rel="noopener" aria-label="Rulebook" title="Open rulebook (PDF)">
+ <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
+  <path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/>
+ </svg>
+</a>
 <div id="turnBanner" aria-live="polite"></div>
-<button id="guideBtn" class="guide-btn hidden" type="button" aria-label="How to play">?</button>
-<a id="rulebookBtn" class="rulebook-btn hidden" href="#" target="_blank" rel="noopener" aria-label="Rulebook">📖</a>
+</header>
 <div id="regicide" class="hidden">
 <div id="rgBoard"></div>
 <div id="rgTurn" style="font-size:18px;font-weight:700"></div>
@@ -3262,25 +3250,29 @@ h1.azmyturn{color:#4ade80}
 </div><div id="synced">
 
 <div id="syncBoard"></div>
-<div id="syncTurn" style="font-size:18px;font-weight:700"></div>
+<div id="syncTurn" role="status"></div>
 <div id="syncActions"></div>
-<button class="hit hidden" id="syncHit">🎴 Hit</button>
-<button class="stay hidden" id="syncStay">✅ Stay</button>
-<button class="primary hidden" id="syncJoin">🙋 Join game</button>
-<button class="primary hidden" id="syncStart">🎮 Start game</button>
-<button class="primary hidden" id="syncRevenge">😈 Revenge: off</button>
-<button class="primary hidden" id="syncHowTo">🎥 How to play</button>
-<button class="primary hidden" id="syncRematch">🔄 Rematch!</button>
+<button class="hit hidden" id="syncHit">Hit</button>
+<button class="stay hidden" id="syncStay">Stay</button>
+<button class="primary hidden" id="syncRevenge" role="switch" aria-checked="false">
+ <span>Revenge mode<small>You can be targeted after staying.</small></span>
+</button>
+<button class="primary hidden" id="syncHowTo">▶ &nbsp; How to play <small>Video</small></button>
+<button class="primary hidden" id="syncJoin">Join game</button>
+<button class="primary hidden" id="syncStart">Start game</button>
+<button class="primary hidden" id="syncRematch">Rematch</button>
   <div class="log" id="syncLog"></div>
  </div>
   <div id="fxPopup" class="fxpopup hidden"></div>
-  <div id="guideOverlay" class="guide-overlay hidden" role="dialog" aria-modal="true" aria-label="How to play">
+  <dialog id="guideOverlay" class="guide-overlay hidden" aria-labelledby="guideTitle">
    <div class="guide-card">
-    <button id="guideClose" class="guide-close" type="button" aria-label="Close guide">✕</button>
-    <div id="guideTitle" class="guide-title">How to play</div>
-    <div id="guideBody" class="guide-content"></div>
+    <div class="guide-heading">
+     <div id="guideTitle" class="guide-title">How to play</div>
+     <button id="guideClose" class="guide-close" type="button" aria-label="Close guide" autofocus>×</button>
+    </div>
+    <div id="guideBody" class="guide-content" tabindex="0"></div>
    </div>
-  </div>
+  </dialog>
   <script data-cfasync="false">
 
 const FX={capture(sel,attr){let m={};document.querySelectorAll(sel).forEach(el=>{let k=el.getAttribute(attr);if(k!==null)m[k]=el.getBoundingClientRect();});return m;},
@@ -3501,7 +3493,7 @@ window.retryMs = function(state) {
        :'🎲 '+who.name+' is flipping…';
      sub=card;
    }else if(mine){
-     headline='👉 YOUR TURN';
+     headline='YOUR TURN';
      sub=kind==='choice'
        ?(card?card+' — ':'')+(label||(step==='card'
            ?'tap a card':'tap a player'))
@@ -3512,7 +3504,7 @@ window.retryMs = function(state) {
        catch(e){try{navigator.vibrate([90,50,90]);}catch(_){}}
      }
    }else{
-     headline='⏳ Waiting on '+who.name;
+     headline='Waiting on '+who.name;
      sub=kind==='choice'
        ?(card?card+' — choosing '+(step==='card'
            ?'a card':'who gets it'):(label||'choosing…'))
@@ -3538,16 +3530,19 @@ window.retryMs = function(state) {
    window.__turnBanner={actor:actor,kind:kind,mine:mine,
      headline:headline};  // proof hook
  }
+ // Flip 7 updates from its rendered board, after any NPC replay.
+ window.showFlip7Turn=function(board){if(board)show(board);else hide();};
  var orig=window.apiJson;
  window.apiJson=function(path,opts,ms){
    return orig(path,opts,ms).then(function(r){
+     if(document.body.classList.contains('f7-skeuo'))return r;
      try{var b=boardOf(r);if(b)show(b);}catch(e){}
      return r;
    });
  };
 })();
 </script>
-  <script data-cfasync="false" src="/assets/shared/scripts/flip7.js?v=57"></script>
+  <script data-cfasync="false" src="/assets/shared/scripts/flip7.js?v=58"></script>
   <script data-cfasync="false" src="/assets/shared/scripts/npc-replay.js?v=2"></script>
   <script data-cfasync="false">
 // Lazy game scripts (2026-12-24): the shared page used to eager-load

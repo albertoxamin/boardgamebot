@@ -426,9 +426,11 @@ function shRender() {
         }).join('') + '</div>'
       : '';
   const main = document.getElementById('shMain');
-  const rulesOpen = main.querySelector('details[open]');
+  const rulesOpen = document.body.classList.contains('tv-spectator') ||
+    main.querySelector('.sh-rules[open]');
   main.innerHTML = shPools(b);
-  if (rulesOpen && main.querySelector('details')) main.querySelector('details').open = true;
+  const rules = main.querySelector('.sh-rules');
+  if (rulesOpen && rules) rules.open = true;
   const order = (b.players || []).map((p, i) => i)
     .sort((x, y) => (x === b.me ? -1 : y === b.me ? 1 : x - y));
   document.getElementById('shPlayers').innerHTML =

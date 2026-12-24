@@ -94,6 +94,14 @@ def test_pixies_take_card(open_game):
     expect(page.locator("#pxActions")).to_contain_text("Waiting for Bea")
 
 
+def test_shallowsea_tv_shows_scoring_without_input(open_game):
+    page = open_game("shallowsea")
+    expect(page.locator("#shStart")).to_be_enabled()
+    page.evaluate("document.body.classList.add('tv-spectator')")
+    page.locator("#shStart").evaluate("button => button.click()")
+    expect(page.locator(".sh-ecotext").first).to_be_visible()
+
+
 def test_shallowsea_rotate_draft(open_game):
     page = open_game("shallowsea")
     page.locator("#shStart").tap()

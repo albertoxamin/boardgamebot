@@ -3237,12 +3237,10 @@ function renderTableLobby(g, viewer, {turn, join, start, npc, title, art, intro,
   const full = count >= max;
   const needed = Math.max(0, min - count);
   const solo = min === 1 && count === 1;
-  const npcMatch = !needed && g.players.every(p => p.npc);
-  const showStart = g.is_player || npcMatch;
   const panel = turn.parentElement.id;
   const invite = npc ? 'Invite a friend or add an NPC.' :
     'Invite a friend or send /' + panel + '_join_npc in Telegram.';
-  const hint = npcMatch ? (full ? 'Start the NPC game to watch.' : 'Join to play or start the NPC game to watch.') :
+  const hint = full && g.players.every(p => p.npc) ? 'NPC table full. Waiting for the game to start in Telegram.' :
     !g.is_player ? (full ? 'Table full. You can watch when play starts.' : 'Join to take a seat.') :
     needed ? 'Need ' + needed + ' more. ' + invite :
     solo ? 'Start solo or add more players.' : 'Ready to play. Any seated player can start.';
@@ -3253,14 +3251,13 @@ function renderTableLobby(g, viewer, {turn, join, start, npc, title, art, intro,
       const me = p.user_id === viewer;
       return '<li' + (me ? ' class="me"' : '') + '><span>' + (i + 1) + '</span><span>' +
         escapeHtml(p.name) + (me ? ' · You' : p.npc ? ' · NPC' : '') + '</span></li>';
-    }).join('') + '</ol><div class="table-status' + (!needed && showStart ? ' ready' : '') +
+    }).join('') + '</ol><div class="table-status' + (!needed && g.is_player ? ' ready' : '') +
     '">' + escapeHtml(hint) + '</div></div>';
   join.classList.toggle('hidden', g.is_player || full);
   if (npc) npc.classList.toggle('hidden', !g.is_player || full);
-  start.classList.toggle('hidden', !showStart);
-  start.disabled = needed > 0;
-  start.textContent = needed ? 'Waiting for ' + needed + ' more' :
-    npcMatch ? 'Start NPC game' : solo ? 'Start solo game' : 'Start game';
+  start.classList.toggle('hidden', !g.is_player);
+  start.disabled = !g.is_player || needed > 0;
+  start.textContent = needed ? 'Waiting for ' + needed + ' more' : solo ? 'Start solo game' : 'Start game';
 }
 </script>
 <div id="toybattle" class="table-panel hidden">

@@ -73,13 +73,12 @@ def test_table_controls(browser, tmp_path, monkeypatch, key, prefix, minimum, ma
         expect(start).to_be_enabled()
         assert page.evaluate("document.body.scrollWidth <= innerWidth")
 
-        # A ready NPC-only table has no seated human to press Start.
+        # Spectators cannot close a ready NPC-only lobby to new players.
         seats = game["players"]
         game["players"] = [dict(p, user_id=-i, npc=True) for i, p in enumerate(seats, 1)]
         page.evaluate(refresh)
-        expect(start).to_be_visible()
-        expect(start).to_be_enabled()
-        expect(start).to_have_text("Start NPC game")
+        expect(start).to_be_hidden()
+        expect(start).to_be_disabled()
         game["players"] = seats
 
         # Start in the engine so we can always exercise the viewer's own turn.

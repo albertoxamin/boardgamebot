@@ -13602,6 +13602,159 @@ def rematch_game(state, key, chat_id, uid):
     return ev, None
 
 
+# ---------- /turn reminder ----------
+# Pure board snapshots (no NPC unstick, no sends) whose "actor" field
+# is the index of the player who must act now.  The older games below
+# predate the actor field; turn_actor_idx derives theirs from state.
+TURN_BOARD_FNS = {
+    "fliptoons": _fliptoons_board_json,
+    "castlecombo": _castlecombo_board_json,
+    "artichokes": _artichokes_board_json,
+    "azul": _azul_board_json,
+    "toybattle": _toybattle_board_json,
+    "tokaidoduo": _tokaidoduo_board_json,
+    "altay": _altay_board_json,
+    "blackflag": _blackflag_board_json,
+    "rumblenation": _rumblenation_board_json,
+    "fadenfroh": _fadenfroh_board_json,
+    "popcorn": _popcorn_board_json,
+    "fugu": _fugu_board_json,
+    "lodge": _lodge_board_json,
+    "cafebaras": _cafebaras_board_json,
+    "harvest": _harvest_board_json,
+    "knarr": _knarr_board_json,
+    "agentavenue": _agentavenue_board_json,
+    "solstis": _solstis_board_json,
+    "coffeerush": _coffeerush_board_json,
+    "pointsalad": _pointsalad_board_json,
+    "forestshuffle": _forestshuffle_board_json,
+    "thecrew": _thecrew_board_json,
+    "potionexplosion": _potionexplosion_board_json,
+    "biomos": _biomos_board_json,
+    "carnuta": _carnuta_board_json,
+    "wanderingtowers": _wanderingtowers_board_json,
+    "resarcana": _resarcana_board_json,
+    "seasaltpaper": _seasaltpaper_board_json,
+    "reforest": _reforest_board_json,
+    "harmonies": _harmonies_board_json,
+    "parks": _parks_board_json,
+    "citadelsduel": _citadelsduel_board_json,
+    "finca": _finca_board_json,
+    "loveletter": _loveletter_board_json,
+    "sevenwondersduel": _sevenwondersduel_board_json,
+    "pixies": _pixies_board_json,
+    "shallowsea": _shallowsea_board_json,
+}
+
+
+def turn_actor_idx(key, g):
+    """Index of the player who must act now in an in-progress game,
+    or None (lobby, finished, or an auto-resolving phase).  Every
+    registry key must be covered here or in TURN_BOARD_FNS - the
+    wiring test enforces it so a new game can't silently lack /turn.
+    """
+    if not g or not g.get("players"):
+        return None
+    phase = g.get("phase")
+    if phase == "lobby" or phase in REMATCH_END_PHASES.get(key, ()):
+        return None
+    idx = None
+    if key == "games":  # Flip 7: action chooser, else current player
+        if g.get("pending_action"):
+            uid = g["pending_action"].get("chooser_id")
+            idx = next((i for i, p in enumerate(g["players"])
+                        if p["user_id"] == uid), None)
+        elif phase == "playing":
+            idx = g.get("current_index")
+    elif key == "regicide":
+        idx = (g.get("jester_player") if phase == "jester_next"
+               else g.get("current_index"))
+    elif key == "odin":
+        idx = (g.get("pickup_player") if phase == "pickup"
+               else g.get("current_index"))
+    elif key in ("leaves", "yahtzee"):
+        idx = g.get("current_index")
+    elif key == "lsd":
+        idx = D.actor_index(g)
+    elif key == "spots":
+        pend = g.get("pending") or {}
+        idx = pend.get("player", g.get("current_index"))
+    elif key == "tornado":
+        if phase == "picking" and g.get("picking_order"):
+            idx = g["picking_order"][g["picking_index"]]
+        elif g.get("turn_order"):
+            idx = g["turn_order"][g["current_index"]]
+    elif key == "fellowship":
+        cur = FTR.current_player(g)
+        idx = cur if isinstance(cur, int) else None
+    elif key == "rivervalleyglassworks":
+        cur = RV.current_player(g)
+        idx = g["players"].index(cur) if cur is not None else None
+    elif key in TURN_BOARD_FNS:
+        idx = TURN_BOARD_FNS[key](g).get("actor")
+    if isinstance(idx, int) and 0 <= idx < len(g["players"]):
+        return idx
+    return None
+
+
+def turn_waiting(state, chat_id):
+    """(waiting, lobbies) for one chat: waiting is [(spec, game,
+    player)] for in-progress games whose actor is human (NPC turns
+    are skipped - they play by themselves); lobbies is the
+    open_lobbies rows for games still waiting to start."""
+    waiting = []
+    for spec in GR.GAME_SPECS:
+        g = state.get(spec.key, {}).get(str(chat_id))
+        if not g or g.get("phase") == "lobby":
+            continue
+        idx = turn_actor_idx(spec.key, g)
+        if idx is None:
+            continue
+        player = g["players"][idx]
+        if not _is_npc(player):
+            waiting.append((spec, g, player))
+    return waiting, open_lobbies(state, chat_id)
+
+
+def turn_message(state, chat_id):
+    """Group /turn: ping whoever must play in each in-progress game
+    here; open lobbies are listed (not pinged) with their join and
+    start commands."""
+    waiting, lobbies = turn_waiting(state, chat_id)
+    lines = []
+    if waiting:
+        lines.append("👉 <b>Waiting on:</b>")
+        for spec, g, player in waiting:
+            lines.append(f"• {spec.name} — "
+                         f"{player_mention(g, player['user_id'])}, your turn!")
+    else:
+        lines.append("✅ Nobody is waiting on a turn here.")
+    if lobbies:
+        lines.append("🟢 <b>Open lobbies:</b>")
+        for lobby in lobbies:
+            spec = GR.GAMES_BY_KEY[lobby["key"]]
+            lines.append(f"• {lobby['name']} — {lobby['players']} in · "
+                         f"{lobby['join']} · anyone: {spec.command}_start")
+    return "\n".join(lines)
+
+
+def turn_private_message(state, uid):
+    """Private /turn: the sender's pending turns across every chat
+    the bot knows (chat titles aren't stored, so games only)."""
+    lines = []
+    for spec in GR.GAME_SPECS:
+        for g in state.get(spec.key, {}).values():
+            if not g or g.get("phase") == "lobby":
+                continue
+            idx = turn_actor_idx(spec.key, g)
+            if idx is not None and g["players"][idx]["user_id"] == uid:
+                lines.append(f"• {spec.name} — your turn!")
+    if not lines:
+        return ("✅ No games are waiting on you. "
+                "In a group, /turn pings whoever has to play.")
+    return "👉 <b>Games waiting on you:</b>\n" + "\n".join(lines)
+
+
 # ---------- Handlers ----------
 def get_game(state, chat_id):
     return state["games"].get(str(chat_id))
@@ -13640,6 +13793,15 @@ def handle_command(state, msg):
         rich = send_rich(chat_id, games_rich_message(state, chat_id), kb)
         if not rich.get("ok"):
             send(chat_id, games_text_message(state, chat_id), kb)
+        return
+    if cmd == "/turn":
+        # Reminder ping: whoever must act in each in-progress game in
+        # this chat (open lobbies listed, not pinged).  In private,
+        # list the sender's own pending turns across chats instead.
+        if msg.get("chat", {}).get("type", "private") == "private":
+            send(chat_id, turn_private_message(state, uid))
+        else:
+            send(chat_id, turn_message(state, chat_id))
         return
     if cmd == "/cancel" and msg.get("reply_to_message"):
         # Reply-targeted cancel: cancels the one game whose board message

@@ -708,7 +708,8 @@ WEB_JS_ROUTES["/flip7.js"] = "flip7.js"
 
 
 def help_text(tail=()):
-    lines = ["🎴 <b>Boardgame bot</b>", "/games - list the games you can start (and what's running here)"]
+    lines = ["🎴 <b>Boardgame bot</b>", "/games - list the games you can start (and what's running here)",
+             "/turn - ping whoever has to play in this chat (in private: your pending turns)"]
     lines.extend(HELP_LINES)
     lines.extend(tail)
     return "\n".join(lines)

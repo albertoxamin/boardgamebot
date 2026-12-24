@@ -165,7 +165,7 @@ window.GAME_SCRIPTS={
    odin:['/assets/odin/scripts/odin.js?v=16'],
    leaves:['/assets/leaves/scripts/leaves.js?v=13'],
    lsd:['/assets/lsd/scripts/lsd.js?v=11'],
-   spots:['/assets/spots/scripts/spots.js?v=23'],
+   spots:['/assets/spots/scripts/spots.js?v=24'],
    yahtzee:['/assets/yahtzee/scripts/yahtzee.js?v=13'],
    fliptoons:['/assets/fliptoons/scripts/fliptoons.js?v=20'],
    castlecombo:['/assets/castlecombo/scripts/castlecombo-faces.js?v=2','/assets/castlecombo/scripts/castlecombo.js?v=13'],
@@ -304,11 +304,6 @@ h1{font-size:22px;margin:6px 0} .card{background:#1e293b;border-radius:12px;padd
 :is(#regicide,#odin,#leaves,#lsd,#spots,#yahtzee){overflow-wrap:anywhere}
 :is(#rgTurn,#odTurn,#lvTurn,#lsdTurn,#spotsTurn):not(:empty){
  background:#1e293b;border-radius:12px;padding:10px 12px;font-size:16px;font-weight:700}
-:is(#regicide,#odin,#leaves,#lsd,#spots,#yahtzee) .table-lobby{
- display:grid;gap:8px;color:#f8fafc;font:600 16px/1.4 system-ui}
-:is(#regicide,#odin,#leaves,#lsd,#spots,#yahtzee) .lobby-player{
- display:flex;align-items:center;gap:8px;border-radius:10px;background:#0f172acc;padding:10px}
-:is(#regicide,#odin,#leaves,#lsd,#spots,#yahtzee) .lobby-player small{margin-left:auto;color:#65e5c3}
 :is(#regicide,#odin,#leaves,#lsd,#spots) .seat-head{gap:6px}
 :is(#regicide,#odin,#leaves,#lsd,#spots) .score{flex:none;font-size:14px}
 :is(#regicide,#odin,#leaves) .reg-row{margin-top:10px;gap:6px}
@@ -550,6 +545,145 @@ box-shadow:inset 0 0 0 2px #facc15,inset 0 0 16px #facc1533}
 .yzbar{position:sticky;top:0;z-index:30;background:rgba(15,23,42,.97);border:1px solid #334155;border-radius:12px;padding:8px;margin-bottom:8px;box-shadow:0 4px 14px #000a}
 #yzRoll:not(.hidden){display:block;width:100%;margin:8px 0 0}
 #yzRoll:disabled{opacity:.5}
+/* Illustrated tables. The visible panel sets the palette for its header too. */
+body:has(> #regicide:not(.hidden)){
+ --cloth:#1c0e1a;--board:#391827;--inlay:#511f2d;--trim:#a75f49;
+ --ink:#fff3db;--quiet:#efc7b1;--accent:#ffd080;--on-accent:#37131e;--edge:6px;
+ --pattern:repeating-linear-gradient(45deg,#d9995c09 0 1px,transparent 1px 16px),
+  repeating-linear-gradient(-45deg,#d9995c09 0 1px,transparent 1px 16px)}
+body:has(> #odin:not(.hidden)){
+ --cloth:#0c1830;--board:#112b45;--inlay:#1b3b55;--trim:#467c91;
+ --ink:#eefaff;--quiet:#bfdae8;--accent:#87f2d5;--on-accent:#0c2633;--edge:10px;
+ --pattern:linear-gradient(125deg,transparent 15%,#32d3bf17 32%,transparent 48%,#55b1fb11 74%,transparent)}
+body:has(> #leaves:not(.hidden)){
+ --cloth:#f7efd7;--board:#fffcf0;--inlay:#eeeacc;--trim:#b9b78b;
+ --ink:#203e32;--quiet:#515e3f;--accent:#20543c;--on-accent:#fffbe6;--edge:20px 5px;
+ --pattern:radial-gradient(ellipse at top right,#e8ad4a44,transparent 55%),
+  repeating-linear-gradient(-32deg,#7b522513 0 1px,transparent 1px 8px)}
+body:has(> #lsd:not(.hidden)){
+ --cloth:#1b0e29;--board:#30163f;--inlay:#472051;--trim:#955887;
+ --ink:#ffeff0;--quiet:#ebbfde;--accent:#ffa6a0;--on-accent:#360e2b;--edge:18px;
+ --pattern:radial-gradient(circle at 50% 10%,#b0316d44,transparent 60%),
+  radial-gradient(#ff879726 1px,transparent 1px) 0 0/10px 10px}
+body:has(> #spots:not(.hidden)){
+ --cloth:#ffeab1;--board:#fffbee;--inlay:#cdf1e9;--trim:#423041;
+ --ink:#32233a;--quiet:#584354;--accent:#106069;--on-accent:#fffbee;--edge:20px;
+ --pattern:radial-gradient(circle,#d6893933 2px,transparent 2.5px) 0 0/22px 22px}
+body:has(> #yahtzee:not(.hidden)){
+ --cloth:#123d24;--board:#103321;--inlay:#245337;--trim:#ae8845;
+ --ink:#fff4d4;--quiet:#e7ddbb;--accent:#f8d580;--on-accent:#322308;--edge:12px}
+body:has(> .illustrated-table:not(.hidden)){
+ min-height:100dvh;box-sizing:border-box;color:var(--ink)}
+body:has(> .illustrated-table:not(.hidden):not(#yahtzee)){
+ background:var(--pattern),var(--cloth)}
+body:has(> .illustrated-table:not(.hidden)) .app-header{
+ background:var(--board);border-color:var(--trim);box-shadow:0 2px 10px #16071824}
+body:has(> .illustrated-table:not(.hidden)) .app-header h1{
+ color:var(--accent);font:bold 22px/1.15 Georgia,serif;letter-spacing:.3px}
+body:has(> #odin:not(.hidden)) .app-header h1{
+ text-transform:uppercase;font:900 22px/1.2 system-ui;letter-spacing:4px}
+body:has(> #spots:not(.hidden)) .app-header h1{
+ font:900 26px/1.2 system-ui;letter-spacing:-1px}
+body:has(> #lsd:not(.hidden)) .app-header h1{font-style:italic;font-size:20px}
+body:has(> .illustrated-table:not(.hidden)) :is(.rulebook-btn,.guide-btn,.guide-close,#turnBanner.waiting){
+ background:var(--inlay);color:var(--ink);border:1px solid var(--trim);border-radius:var(--edge)}
+body:has(> .illustrated-table:not(.hidden)) .guide-card{
+ background:var(--board);color:var(--ink);border-color:var(--trim)}
+body:has(> .illustrated-table:not(.hidden)) .guide-heading{border-color:var(--trim)}
+body:has(> .illustrated-table:not(.hidden)) .guide-content :is(b,a){color:var(--accent)}
+body:has(> .illustrated-table:not(.hidden)) #turnBanner.mine{
+ background:var(--accent);color:var(--on-accent)}
+body.my-turn:has(> .illustrated-table:not(.hidden))::after{box-shadow:inset 0 0 0 2px var(--accent)}
+.illustrated-table .table-scene{display:none}
+.illustrated-table:has(.table-lobby) .table-scene{
+ display:block;width:min(100%,480px);height:auto;margin:12px auto;
+ border-radius:var(--edge);box-shadow:0 0 0 1px var(--trim),0 4px 10px #15061626}
+@media(max-height:480px){
+ .illustrated-table:has(.table-lobby) .table-scene{display:none}}
+.illustrated-table:not(#yahtzee) :is(.table,.card,.seat,.lsdseat,[id$="Turn"]:not(:empty)),
+.illustrated-table .table.table-lobby{
+ background:var(--board);color:var(--ink);border:1px solid var(--trim);border-radius:var(--edge);
+ box-shadow:0 3px 0 #170f1621,0 8px 16px #170f1612}
+.illustrated-table:not(#yahtzee) [id$="Turn"]:not(:empty){
+ background:var(--inlay);text-align:center;line-height:1.35}
+.illustrated-table .table-lobby{
+ display:grid;gap:8px;counter-reset:seat;font:600 16px/1.4 system-ui}
+.illustrated-table .table-lobby .lobby-player{
+ display:flex;align-items:center;gap:10px;
+ background:var(--inlay);color:var(--ink);border-radius:var(--edge);padding:9px 12px}
+.illustrated-table .lobby-player::before{
+ counter-increment:seat;content:counter(seat);flex:none;display:grid;place-items:center;
+ width:28px;height:28px;background:var(--accent);color:var(--on-accent);
+ font:800 14px/1 system-ui;border-radius:50%}
+.illustrated-table .lobby-player small{margin-left:auto;color:var(--accent);font-weight:800}
+.illustrated-table:not(#yahtzee) :is(button.primary,button.hit,button.lsdchoice,button.stay,button.targetbtn){
+ background:var(--inlay);color:var(--ink);border:1px solid var(--trim);border-radius:var(--edge);
+ font:700 16px/1.35 system-ui;box-shadow:0 3px 0 #190e1929}
+.illustrated-table:not(#yahtzee) :is(button.hit,button.primary:not([id$="HowTo"])):enabled{
+ background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.illustrated-table:not(#yahtzee) button.primary:not(.hidden){
+ display:block;width:min(100%,380px);max-width:calc(100% - 20px);margin:10px auto}
+.illustrated-table:not(#yahtzee) button:disabled{
+ background:var(--board);border-color:var(--trim);color:var(--quiet);opacity:1;
+ border-style:dashed;box-shadow:none}
+.illustrated-table button:active:not(:disabled){transform:translateY(2px)}
+.illustrated-table button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.illustrated-table:not(#yahtzee) :is(.log,.small){color:var(--quiet)}
+.illustrated-table:not(#yahtzee) .log:not(:empty){
+ margin-block:12px;padding-block:10px;border-top:1px solid var(--trim);line-height:1.5}
+.illustrated-table:not(#yahtzee) :is(.seat,.lsdseat).current{
+ border-color:var(--accent);background:var(--inlay);box-shadow:inset 0 0 0 1px var(--accent)}
+.illustrated-table:not(#yahtzee) :is(.seat,.lsdseat).current .small b,
+.illustrated-table:not(#yahtzee) :is(.table,.card,[id$="Hand"],#lsdActions)>b{color:var(--accent)}
+.illustrated-table :is(.avatar,.score,.odvalue){
+ background:var(--accent);color:var(--on-accent)}
+.illustrated-table .sel{outline-color:var(--accent);outline-offset:1px}
+.illustrated-table :is(.rcimg,.ocard,.lvcard,.lsdcard){box-shadow:0 2px 3px #100c1840,0 4px 9px #100c1833}
+.illustrated-table :is(#rgHand,#odHand,#lvHand,#lsdActions):not(:empty){
+ margin:12px 0;padding:12px 4px;border-block:1px solid var(--trim)}
+.illustrated-table:not(#yahtzee) .move-row:has(button:not(.hidden)){
+ gap:8px;background:var(--cloth);border-top:1px solid var(--trim)}
+#regicide .table{border:3px double var(--trim)}
+#regicide .rg-battle{border-bottom:1px solid var(--trim);padding-bottom:12px}
+#regicide .rg-battle b,#regicide .deckpile .vstack{color:var(--accent);font-family:Georgia,serif}
+#regicide .avatar,#regicide .lobby-player::before{
+ border-radius:3px;clip-path:polygon(0 0,100% 0,100% 75%,50% 100%,0 75%)}
+#regicide .seat.current{background:linear-gradient(110deg,#7b2d35,var(--inlay))}
+#odin .table{background:linear-gradient(145deg,#174556,var(--board) 65%);border-block-width:3px}
+#odin .odvalue{border-radius:4px;font-size:21px;letter-spacing:1px}
+#odin :is(.avatar,.lobby-player::before){
+ clip-path:polygon(50% 0,98% 25%,98% 75%,50% 100%,2% 75%,2% 25%)}
+#odin .seat.current{border-inline-width:4px}
+#leaves .lvrow{gap:12px;padding:10px 0 4px}
+#leaves .lvrow-item.sel{outline-color:#993819;outline-offset:3px;background:#fbe5b5}
+#leaves .lvrow-item .small{font-weight:700;margin-top:5px}
+#leaves .lobby-player::before,#leaves .score{border-radius:var(--edge);background:#923c1c}
+#leaves :is(.table,#lvHand)>b{font:700 18px/1.25 Georgia,serif}
+#lsd .table{background:radial-gradient(ellipse at top,#59214a,var(--board) 300px)}
+#lsd :is(.lsd-option,.small){line-height:1.4}
+#lsd .lsdcard{box-shadow:0 0 0 2px var(--trim),0 3px 6px #11051188}
+#lsd .lsdcard.sel{outline-offset:2px;box-shadow:0 0 14px #ff916f99}
+#lsd .lsd-option:has(.sel){color:var(--accent);font-weight:700}
+#lsd .lsdseat.current{border:2px dashed var(--accent);box-shadow:none}
+#lsd .move-row:has(#lsdConfirm:not(.hidden)) #lsdSummon{
+ background:var(--board);color:var(--ink);border-color:var(--trim)}
+#spots .table,#spots .table-scene{box-shadow:0 3px 0 var(--trim)}
+#spots .tiledesc,#spots .spots-actions .small{color:var(--quiet);font-weight:600}
+#spots .lsdseat.current{box-shadow:inset 0 0 0 2px var(--accent)}
+#spots .spots-actions{background:var(--inlay);box-shadow:0 3px 8px #35253a40}
+#spots .spots-actions .card{border:0;box-shadow:none}
+#spots .spots-actions .sp-warning{color:#99243b;font-weight:800}
+#spots .spotbox:not(.filled){background:#eee3cd;color:var(--ink);opacity:1}
+#spots .spotbox.match{background:var(--accent);color:var(--on-accent);outline:2px dashed var(--accent)}
+#spots .avatar,#spots .lobby-player::before{background:#ff8967;color:var(--ink);border:1px solid var(--trim)}
+body.yz-skeuo #yahtzee .table-lobby .lobby-player{
+ border:1px solid var(--trim);box-shadow:inset 0 0 8px #0a291d80}
+body.yz-skeuo #yahtzee .lobby-player::before{border-radius:6px;box-shadow:0 2px 0 #956d3d}
+body.yz-skeuo #yahtzee .ysgrid{row-gap:6px}
+body.yz-skeuo #yahtzee button.yscore.free{
+ box-shadow:0 2px 0 #c8a972;background:linear-gradient(#fffef7,#fff3ce);font-weight:bold}
+body.yz-skeuo #yahtzee button.yscore.free:active{background:#ffda78}
+body.yz-skeuo #yahtzee button.yscore:focus-visible{outline-color:#274b8f}
 /* Yahtzee modern-skeuomorphism theme (prototype). Everything is scoped
    under body.yz-skeuo, a class only yahtzee.js adds (in yzLoad) when
    Yahtzee is the selected game, so other games render exactly as
@@ -3107,7 +3241,27 @@ function tableLobby(prefix,state,min,max,move){
  return true;
 }
 </script>
-<div id="regicide" class="hidden">
+<div id="regicide" class="hidden illustrated-table">
+<svg class="table-scene" viewBox="0 0 360 112" aria-hidden="true">
+ <defs>
+  <linearGradient id="rgDusk" x2="0" y2="1"><stop stop-color="#42152d"/><stop offset="1" stop-color="#fb7252"/></linearGradient>
+  <g id="rgTower">
+   <path d="M-10 60V18l-3-5L0-16l13 29-3 5v42" fill="#27132b"/>
+   <path d="M0-16v-12l13 4-13 3M-13 13H13" fill="#fddd8d" stroke="#fddd8d"/>
+   <path d="M-2 33v-9q2-6 4 0v9" fill="#ffcb79"/>
+  </g>
+ </defs>
+ <path fill="url(#rgDusk)" d="M0 0h360v112H0z"/>
+ <circle cx="180" cy="69" r="57" fill="#ffcf83"/>
+ <path fill="#8a3141" d="M0 34l39 23 28-14 69 45 111-17 43-32 29 22 41-18v69H0"/>
+ <path fill="#521e37" d="M0 51l82 30 41-16 73 32 59-28 21 6 84-27v64H0"/>
+ <use href="#rgTower" x="138" y="54"/><use href="#rgTower" x="222" y="54"/>
+ <use href="#rgTower" transform="translate(180 37) scale(1.24)"/>
+ <path fill="#27132b" d="M0 71l70 23 54-6 9-19h22v-9h7v9h8v-9h20v9h8v-9h7v9h21l12 16 55 9 67-24v42H0"/>
+ <path d="M170 112V91q0-8 10-14 10 6 10 14v21" fill="#e47b52"/>
+ <path d="M10 9h55L10 49zM350 9h-55l55 40z" stroke="#e8b67b" fill="none"/>
+ <path d="M86 32l8 2 6-6-5 10zM257 20l8 3 7-6-6 10zM269 33l6 2 5-4-4 8z" fill="#27132b"/>
+</svg>
 <div id="rgTurn" role="status"></div>
 <div id="rgBoard"></div>
 <div id="rgActions"></div>
@@ -3123,7 +3277,26 @@ function tableLobby(prefix,state,min,max,move){
 <button class="primary hidden" id="rgRematch">🔄 Rematch!</button>
 <div class="log" id="rgLog"></div>
 </div>
-<div id="odin" class="hidden">
+<div id="odin" class="hidden illustrated-table">
+<svg class="table-scene" viewBox="0 0 360 112" aria-hidden="true">
+ <defs>
+  <linearGradient id="odSky" x2=".3" y2="1"><stop stop-color="#113358"/><stop offset=".6" stop-color="#327e91"/><stop offset="1" stop-color="#9ce8cf"/></linearGradient>
+  <linearGradient id="odLight" x2="0" y2="1"><stop stop-color="#86ffe5" stop-opacity="0"/><stop offset="1" stop-color="#86ffe5"/></linearGradient>
+ </defs>
+ <path d="M0 0h360v112H0z" fill="url(#odSky)"/>
+ <path fill="url(#odLight)" d="M0 0H330L288 22Q222 53 156 31T0 47"/>
+ <path fill="url(#odLight)" d="M100 0H360V23Q304 19 240 43T100 0"/>
+ <path d="M24 21h8m-4-4v8m82-11h6m-3-3v6m137 1h6m-3-3v6m72 4h8m-4-4v8" stroke="#edffff"/>
+ <path fill="#254765" d="M0 65l59-45 85 62 69-9 73-43 37 25 37-22v79H0"/>
+ <path fill="#d5faff" d="M28 44l31-24 46 34-34-15 6 10-20-18-5 10-2-5zm227 4 31-18 27 18-25-10 4 9-10-9z"/>
+ <path fill="#112745" d="M0 43l80 29 24-8 46 15 127-6 83-19v58H0"/>
+ <path fill="#4592a6" d="M0 81h360v31H0z"/>
+ <path d="M180 14v69M125 64q55-12 109 0" stroke="#381e31" stroke-width="3"/>
+ <path fill="#fce4ac" d="M156 20h51q23 25 3 52h-51q18-27-3-52"/>
+ <path fill="#c14d44" d="M166 20h10q20 25 3 52h-10q17-27-3-52M188 20h10q20 25 3 52h-10q17-27-3-52"/>
+ <path fill="#231e31" stroke="#ffcf78" stroke-width="2" d="M114 68q6 34 43 31h46q37 0 43-31-7-16-14-3l9 2q-13 27-116 10l-1-11z"/>
+ <path stroke="#9ce8cf" stroke-linecap="round" stroke-width="2" d="M21 91h63m-42 9h60m-19-13h26m22 18h66m9-1h26m17-12h60m9 6h25m-66-12h49"/>
+</svg>
 <div id="odTurn" role="status"></div>
 <div id="odBoard"></div>
 <div id="odActions"></div>
@@ -3139,7 +3312,42 @@ function tableLobby(prefix,state,min,max,move){
 <button class="primary hidden" id="odRematch">🔄 Rematch!</button>
 <div class="log" id="odLog"></div>
 </div>
-<div id="leaves" class="hidden">
+<div id="leaves" class="hidden illustrated-table">
+<svg class="table-scene" viewBox="0 0 360 112" aria-hidden="true">
+ <defs>
+  <linearGradient id="lvSun" x2="0" y2="1"><stop stop-color="#f5bb77"/><stop offset="1" stop-color="#fff4be"/></linearGradient>
+  <g id="lvSprig">
+   <path fill="currentColor" d="M0 0q-23-12 2-36Q23-7 0 0"/>
+   <path stroke="#593927" stroke-width="1.3" fill="none" d="M0 4V-27m0 19-6-7m6 1 6-7"/>
+  </g>
+ </defs>
+ <path fill="url(#lvSun)" d="M0 0h360v112H0z"/>
+ <circle cx="180" cy="60" r="41" fill="#fffae0"/>
+ <path d="M0 65q89-54 181 4t179-14v57H0" fill="#c2804b"/>
+ <path d="M0 98Q108 86 209 57T360 67v45H0" fill="#859354"/>
+ <path d="M0 49Q70 50 179 88t181-6v30H0" fill="#497349"/>
+ <path d="M0 86q51-17 147 10t213-41v57H0" fill="#1b493a"/>
+ <path d="M-5 3q94-4 133 43M366 17Q265 1 244 54" fill="none" stroke="#553523" stroke-width="4"/>
+ <g color="#b44928">
+  <use href="#lvSprig" transform="translate(23 3) rotate(163) scale(1.4)"/>
+  <use href="#lvSprig" transform="translate(93 20) rotate(-145)"/>
+  <use href="#lvSprig" transform="translate(290 18) rotate(134)"/>
+  <use href="#lvSprig" transform="translate(168 54) rotate(45) scale(.8)"/>
+ </g>
+ <g color="#e5812d">
+  <use href="#lvSprig" transform="translate(62 9) rotate(-152) scale(1.5)"/>
+  <use href="#lvSprig" transform="translate(111 31) rotate(103) scale(.7)"/>
+  <use href="#lvSprig" transform="translate(311 14) rotate(-131)"/>
+  <use href="#lvSprig" transform="translate(258 38) rotate(165) scale(.8)"/>
+ </g>
+ <g color="#5e6328">
+  <use href="#lvSprig" transform="translate(332 14) rotate(167) scale(1.6)"/>
+  <use href="#lvSprig" transform="translate(6 4) rotate(125)"/>
+  <use href="#lvSprig" transform="translate(80 16) rotate(69)"/>
+  <use href="#lvSprig" transform="translate(278 24) rotate(-90)"/>
+  <use href="#lvSprig" transform="translate(204 64) rotate(123) scale(.6)"/>
+ </g>
+</svg>
 <div id="lvTurn" role="status"></div>
 <div id="lvBoard"></div>
 <div id="lvHand"></div>
@@ -3152,7 +3360,30 @@ function tableLobby(prefix,state,min,max,move){
 <button class="primary hidden" id="lvRematch">🔄 Rematch!</button>
 <div class="log" id="lvLog"></div>
 </div>
-<div id="lsd" class="hidden">
+<div id="lsd" class="hidden illustrated-table">
+<svg class="table-scene" viewBox="0 0 360 112" aria-hidden="true">
+ <defs>
+  <radialGradient id="sdGlow"><stop stop-color="#c85b95"/><stop offset="1" stop-color="#291338"/></radialGradient>
+  <g id="sdFlame">
+   <path fill="#fe93a2" d="M-10 0h20v49h-20z"/>
+   <path fill="#ae416f" d="M0 6q3 17 6 3v40H0z"/>
+   <path fill="#ffc574" d="M0 0q-14-8 2-28Q0-18 6-12T0 0"/>
+   <path fill="#fff4ad" d="M0 0q-7-4 1-15Q10-3 0 0"/>
+  </g>
+ </defs>
+ <path fill="url(#sdGlow)" d="M0 0h360v112H0z"/>
+ <g stroke="#f89591" fill="none">
+  <circle cx="180" cy="59" r="53"/><circle cx="180" cy="59" r="49"/>
+  <path d="M180 10l29 89-76-55h94l-76 55zM0 58h112l-5-5m253 5H248l5 5"/>
+ </g>
+ <path fill="#291338" d="M0 90l71-12 54 9 55-6 65 6 44-9 71 12v22H0z"/>
+ <use href="#sdFlame" x="51" y="51"/><use href="#sdFlame" x="309" y="51"/>
+ <use href="#sdFlame" transform="translate(82 71) scale(.7)"/><use href="#sdFlame" transform="translate(278 71) scale(.7)"/>
+ <path fill="#61163c" stroke="#ffb598" stroke-width="2" d="M154 54q-20-8-13-34 11 18 26 15h26q15 3 26-15 7 26-13 34"/>
+ <path fill="#fa5c62" stroke="#34172e" stroke-width="3" d="M152 53q28-32 56 0l14-3-12 18q-8 28-30 28t-30-28l-12-18z"/>
+ <path fill="#35182f" d="M155 55l19 7q-19 11-19-7m50 0-19 7q19 11 19-7M163 73q17 6 34 0-17 23-34 0"/>
+ <path fill="#ffe9ab" d="M166 74l8 2-4 6zm28 0-8 2 4 6zM104 15l3 9 7 3-7 3-3 9-3-9-7-3 7-3zm152 0 3 9 7 3-7 3-3 9-3-9-7-3 7-3z"/>
+</svg>
 <div id="lsdTurn" role="status"></div>
 <div id="lsdChoice"></div>
 <div id="lsdBoard"></div>
@@ -3168,7 +3399,31 @@ function tableLobby(prefix,state,min,max,move){
 <button class="primary hidden" id="lsdRematch">🔄 Rematch!</button>
 <div class="log" id="lsdLog"></div>
 </div>
-<div id="spots" class="hidden">
+<div id="spots" class="hidden illustrated-table">
+<svg class="table-scene" viewBox="0 0 360 112" aria-hidden="true">
+ <defs>
+  <g id="spPaw" fill="#106872">
+   <path d="M-13 5q13-21 26 0 7 13-13 8-20 5-13-8"/>
+   <ellipse rx="5" ry="7" cx="-16" cy="-6"/><ellipse rx="5" ry="7" cx="16" cy="-6"/>
+   <ellipse rx="5" ry="7" cx="-6" cy="-15"/><ellipse rx="5" ry="7" cx="6" cy="-15"/>
+  </g>
+ </defs>
+ <path d="M0 0h360v112H0z" fill="#7cd9d2"/>
+ <circle cx="180" cy="78" r="72" fill="#ffe096"/>
+ <use href="#spPaw" transform="translate(33 71) rotate(-22)"/><use href="#spPaw" transform="translate(84 29) rotate(22) scale(.7)"/>
+ <use href="#spPaw" transform="translate(327 32) rotate(25)"/><use href="#spPaw" transform="translate(272 79) rotate(-23) scale(.7)"/>
+ <g stroke="#34263a" stroke-width="4" stroke-linejoin="round">
+  <path fill="#34263a" d="M148 32q-18-27-47 9-13 19 26 26l22-23m63-12q18-27 47 9 13 19-26 26l-22-23"/>
+  <path fill="#fffbee" d="M119 117q4-30 22-35-26-73 39-68t39 68q18 5 22 35"/>
+  <path fill="#fd735d" d="M137 80q43 22 86 0l2 16q-45 22-90 0z"/>
+  <path fill="#fd735d" d="M168 70v12q12 24 24 0V70"/>
+  <path d="M180 64q-2 18-21 9m21-9q2 18 21 9" fill="none" stroke-linecap="round"/>
+ </g>
+ <ellipse fill="#34263a" cx="201" cy="42" rx="17" ry="19"/>
+ <circle cx="160" cy="44" r="5" fill="#34263a"/><circle cx="200" cy="44" r="5" fill="#fffbee"/>
+ <path fill="#34263a" d="M169 58q-2-7 11-7t11 7q-11 17-22 0"/>
+ <circle cx="180" cy="108" r="9" fill="#ffbf35" stroke="#34263a" stroke-width="3"/>
+</svg>
 <div id="spotsTurn" role="status"></div>
 <div id="spotsBoard"></div>
 <div id="spotsChoice"></div>
@@ -3179,7 +3434,34 @@ function tableLobby(prefix,state,min,max,move){
 <button class="primary hidden" id="spotsRematch">🔄 Rematch!</button>
 <div class="log" id="spotsLog"></div>
 </div>
-<div id="yahtzee" class="hidden">
+<div id="yahtzee" class="hidden illustrated-table">
+<svg class="table-scene" viewBox="0 0 360 112" aria-hidden="true">
+ <defs>
+  <linearGradient id="yzIvory" x2=".6" y2="1"><stop stop-color="#fffef3"/><stop offset="1" stop-color="#ead196"/></linearGradient>
+  <g id="yzDie">
+   <rect x="-29" y="-22" width="58" height="58" rx="10" fill="#102b25"/>
+   <rect x="-29" y="-25" width="58" height="58" rx="10" fill="#b2854d"/>
+   <rect x="-29" y="-29" width="58" height="58" rx="10" fill="url(#yzIvory)" stroke="#fffae8" stroke-width="2"/>
+  </g>
+  <g id="yzPair"><circle cx="-16" cy="-16" r="5"/><circle cx="16" cy="16" r="5"/></g>
+ </defs>
+ <path fill="#114430" d="M0 0h360v112H0z"/>
+ <path fill="none" stroke="#dcb572" d="M9 9h342v94H9zM13 13h334v86H13z"/>
+ <g fill="#e5bd70">
+  <path d="M45 34l10 22-10 22-10-22zm270 0 10 22-10 22-10-22z"/>
+  <circle cx="27" cy="56" r="2"/><circle cx="333" cy="56" r="2"/>
+ </g>
+ <g transform="translate(105 55) rotate(-13)" fill="#2b2021">
+  <use href="#yzDie"/><use href="#yzPair"/><use href="#yzPair" transform="rotate(90)"/>
+ </g>
+ <g transform="translate(255 55) rotate(13)" fill="#2b2021">
+  <use href="#yzDie"/><use href="#yzPair"/><use href="#yzPair" transform="rotate(90)"/>
+  <circle cx="-16" r="5"/><circle cx="16" r="5"/>
+ </g>
+ <g transform="translate(180 54) scale(1.16)" fill="#a52e26">
+  <use href="#yzDie"/><use href="#yzPair"/><use href="#yzPair" transform="rotate(90)"/><circle r="5"/>
+ </g>
+</svg>
 <div class="yzbar">
 <div id="yzTurn" style="font-size:18px;font-weight:700"></div>
 <div id="yzDice"></div>

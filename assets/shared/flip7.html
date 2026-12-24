@@ -687,6 +687,10 @@ body.f7-skeuo:has(#syncJoin:not(.hidden)){padding-bottom:calc(100px + var(--vvga
  background:#103437;border-color:#65e5c3;color:#b1ffec}
 :is(#fliptoons,#castlecombo,#tornado,#artichokes,#fellowship,#azul) .small{color:#cbd5e1}
 :is(#fliptoons,#castlecombo,#tornado,#artichokes,#fellowship,#azul) button{touch-action:manipulation}
+/* Keep a whole row of choices together instead of sticking each button over its siblings. */
+:is(#tornado,#fellowship) .turn-options{display:flex;flex-wrap:wrap;gap:6px;position:sticky;
+ bottom:calc(8px + var(--vvgap,0px) + env(safe-area-inset-bottom));z-index:44;background:#0f172a}
+:is(#tornado,#fellowship) .turn-options button{position:static!important;margin:0;flex:1 1 42%;min-height:46px;padding:8px 4px;font-size:15px}
 :is(#fliptoons,#castlecombo) .table{padding:8px}
 :is(#fliptoons,#castlecombo) .ftpc.current{order:-1}
 #fliptoons .ftmcard{padding:2px}
@@ -2775,10 +2779,12 @@ h1.azmyturn{color:#4ade80}
 <button class="primary hidden" id="tsHowTo">🎥 How to play</button>
 <button class="primary hidden" id="tsGp">🏆 Grand Prix (3 races)</button>
 <button class="primary hidden" id="tsAuto">🎲 Auto-assign & start</button>
+<div class="turn-options">
 <button class="hit hidden" id="tsPlay">🛥️ Play selected</button>
 <button class="stay hidden" id="tsBoost">⚡ Boost</button>
 <button class="stay hidden" id="tsWait">⏳ Wait</button>
 <button class="stay hidden" id="tsDiscard">🗑 Discard & wait</button>
+</div>
 <button class="primary hidden" id="tsNext">▶️ Next race</button>
 <button class="primary hidden" id="tsRematch">🔄 Rematch!</button>
 <div class="log" id="tsLog"></div>
@@ -2799,8 +2805,10 @@ h1.azmyturn{color:#4ade80}
 <button class="primary hidden" id="ftrJoin">🙋 Join</button>
 <button class="primary hidden" id="ftrStart">🎮 Start</button>
 <button class="primary hidden" id="ftrHowTo">🎥 How to play</button>
+<div class="turn-options">
 <button class="hit hidden" id="ftrRingYes">💍 Claim with R1</button>
 <button class="stay hidden" id="ftrRingNo">⏭ Let it lose</button>
+</div>
 <div id="ftrHand"></div>
 <button class="primary hidden" id="ftrRetry">🔁 Retry round</button>
 <button class="primary hidden" id="ftrRestart">↺ Restart chapter</button>
@@ -3532,6 +3540,8 @@ window.retryMs = function(state) {
    }else if(b.flip3&&b.flip3.target_index!=null){
      actor=b.flip3.target_index;kind='flip';
      card=b.mode==='revenge'?'Flip Four!':'Flip Three';
+   }else if(b.pending&&b.pending.kind==='ring_choice'){
+     actor=b.pending.actor;
    }else{
      var cand=[b.actor,b.current,b.current_index];
      for(i=0;i<cand.length;i++)

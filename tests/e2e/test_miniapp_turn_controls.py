@@ -136,6 +136,8 @@ def test_picker_and_checkpoint(phone):
     page.locator('[data-i="0"]').tap()
     expect(page.locator("#tsPlay")).to_be_disabled()
     expect(page.locator("#tsHand")).to_contain_text("Include a curve")
+    page.locator("#tsWait").tap(trial=True, timeout=2000)
+    page.locator("#tsDiscard").tap(trial=True, timeout=2000)
     page.locator('[data-i="1"]').tap()
     expect(page.locator("#tsPlay")).to_be_enabled()
 
@@ -164,8 +166,10 @@ def test_ring_holder_decides_after_another_player_finishes_trick(phone):
                     {"player": 0, "card": "R1"}, {"player": 1, "card": "R2"}]})
     page = phone(fellowship, game)
     expect(page.locator("#ftrTurn")).to_contain_text("Claim this trick")
+    expect(page.locator("#turnBanner")).to_contain_text("YOUR TURN")
     expect(page.locator("#ftrActions button")).to_have_count(0)
-    expect(page.locator("#ftrRingYes")).to_be_visible()
+    page.locator("#ftrRingYes").tap(trial=True, timeout=2000)
+    page.locator("#ftrRingNo").tap(trial=True, timeout=2000)
     expect(page.locator(".ftr-seats .current")).to_have_attribute("data-ftr-seat", "0")
 
 

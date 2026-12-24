@@ -472,7 +472,10 @@ function shRender() {
         `🦁 Lionfish payment: ${SH_.lion} Fish</button>`;
     }
   }
+  const rotateFocused = document.activeElement?.id === 'shRotate';
   document.getElementById('shActions').innerHTML = html;
+  if (rotateFocused)
+    document.getElementById('shRotate')?.focus({preventScroll: true});
   const log = document.getElementById('shLog');
   if (log) log.innerHTML = (b.log || b.events || [])
     .map(x => escapeHtml(x)).join('<br>');

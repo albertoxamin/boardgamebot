@@ -3501,7 +3501,10 @@ window.retryMs = function(state) {
      if(lastKey!==key){
        try{Telegram.WebApp.HapticFeedback
          .notificationOccurred('success');}
-       catch(e){try{navigator.vibrate([90,50,90]);}catch(_){}}
+       catch(e){
+         if(navigator.vibrate&&navigator.userActivation?.hasBeenActive)
+           navigator.vibrate([90,50,90]);
+       }
      }
    }else{
      headline='Waiting on '+who.name;

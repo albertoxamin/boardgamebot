@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>TV mode — board games on the big screen</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📺</text></svg>">
 <style>
@@ -335,7 +335,8 @@ body.tv-lobby #roomchip{display:none}
    xxActions bar to the iframe bottom.  TV view untouched. */
 @media (max-width:760px){
   body:not(.tv-screen):has(#layout:not(.hidden)){
-    height:100dvh;overflow:hidden;display:flex;
+    height:100svh;height:var(--vvh,100dvh);
+    overflow:hidden;display:flex;
     flex-direction:column}
   body:not(.tv-screen) header{flex:0 0 auto;padding:8px 12px 0;
     flex-wrap:nowrap;gap:8px}
@@ -366,7 +367,8 @@ body.tv-lobby #roomchip{display:none}
   body:not(.tv-screen) #side{order:1;flex:0 0 auto;width:100%;
     margin:0;border-radius:18px 18px 0 0;border-bottom:0;
     padding:8px 12px calc(10px + env(safe-area-inset-bottom));
-    max-height:48dvh;overflow-y:auto}
+    max-height:min(48dvh,calc(var(--vvh,100dvh)*.48));
+    overflow-y:auto;display:flex;flex-direction:column}
   body:not(.tv-screen) #viewtoggle{display:none}
   body:not(.tv-screen) #side h2{display:none}
   body:not(.tv-screen) #side #qr{width:104px;max-width:104px;
@@ -378,7 +380,9 @@ body.tv-lobby #roomchip{display:none}
     padding:2px 8px}
   /* Controls last in the sheet (QR/joined above them), so the
      buttons are the lowest, most reachable thing on screen. */
-  body:not(.tv-screen) #controls{order:0}
+  body:not(.tv-screen) #controls{order:0;position:sticky;
+    bottom:0;background:rgba(30,27,75,.94);
+    border-radius:14px;padding:2px 4px}
   body:not(.tv-screen) #controls button{min-height:58px;
     font-size:20px;margin:4px 0;padding:12px 16px}
   body:not(.tv-screen) #controls .note{margin:6px 0;font-size:16px}
@@ -390,8 +394,10 @@ body.tv-lobby #roomchip{display:none}
     display:none}
   /* Landing on a phone: picker scrolls, code entry stays in
      thumb reach at the bottom instead of after 49 games. */
-  body:has(#landing:not(.hidden)){height:100dvh;overflow:hidden}
-  #landing{display:flex;flex-direction:column;height:100dvh;
+  body:has(#landing:not(.hidden)){height:100svh;
+    height:var(--vvh,100dvh);overflow:hidden}
+  #landing{display:flex;flex-direction:column;height:100svh;
+    height:var(--vvh,100dvh);
     margin:0;padding:14px 16px calc(12px + env(safe-area-inset-bottom))}
   #landing h1{font-size:40px}
   #picker{flex:1 1 auto;min-height:0;overflow-y:auto;margin:12px 0}
@@ -620,5 +626,5 @@ body.tv-generic{background:
   <main id="board"><div class="banner">⏳ caricamento…</div></main>
   <aside id="side"></aside>
 </div>
-<script data-cfasync="false" src="/assets/tv/scripts/tv.js?v=11"></script>
+<script data-cfasync="false" src="/assets/tv/scripts/tv.js?v=12"></script>
 </body></html>

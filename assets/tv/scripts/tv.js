@@ -20,6 +20,26 @@ const TV = {room: null, token: null, tvMode: false, board: null,
    active player), the bust frame is held this long before the
    round-end scores (or a next round someone already tapped)
    replace it.  Client-only: game logic is never delayed. */
+/* Mobile Chrome toolbar (Albert, 2026-12-24): the layout
+   viewport can be taller than the visual viewport while the
+   dynamic URL/bottom bar is showing, so a 100dvh column puts
+   the bottom action sheet under the browser chrome, covered
+   and untappable (root overflow:hidden means no scroll ever
+   collapses the bar).  Track the visual viewport height in
+   --vvh; the phone column/landing size to it instead. */
+function tvViewport() {
+  const vv = window.visualViewport;
+  const h = vv ? vv.height : window.innerHeight;
+  document.documentElement.style.setProperty('--vvh', h + 'px');
+}
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', tvViewport);
+  window.visualViewport.addEventListener('scroll', tvViewport);
+}
+window.addEventListener('resize', tvViewport);
+window.addEventListener('orientationchange', tvViewport);
+tvViewport();
+
 const TV_BUST_HOLD_MS = 2800;
 const TV_BUST_FX_MS = 2600;
 

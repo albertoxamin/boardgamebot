@@ -583,7 +583,7 @@ class WaitingTests(TvTestCase):
         html = open(os.path.join(ROOT, "assets/tv/tv.html")).read()
         self.assertIn('id="waitbar"', html)
         self.assertIn("body.my-turn #waitbar", html)
-        self.assertIn("tv.js?v=11", html)
+        self.assertIn("tv.js?v=12", html)
         js = open(os.path.join(
             ROOT, "assets/tv/scripts/tv.js")).read()
         for needle in ("tvRenderWaiting", "navigator.vibrate",
@@ -645,7 +645,7 @@ class WaitingTests(TvTestCase):
         # silent.
         html = open(os.path.join(ROOT, "assets/tv/tv.html")).read()
         self.assertIn('id="soundbtn"', html)
-        self.assertIn("tv.js?v=11", html)
+        self.assertIn("tv.js?v=12", html)
         js = open(os.path.join(
             ROOT, "assets/tv/scripts/tv.js")).read()
         for needle in ("TV_SOUND_FILES", "tvSoundDiff",
@@ -723,6 +723,24 @@ class WaitingTests(TvTestCase):
             ROOT, "assets/yahtzee/scripts/yahtzee.js")).read()
         self.assertIn("classList.add('yz-skeuo')", yz)
         self.assertIn("body.yz-skeuo", app)
+
+
+    def test_mobile_chrome_visual_viewport_wiring(self):
+        # Albert 2026-12-24: mobile Chrome bottom actions
+        # covered by the dynamic toolbar — phone column and
+        # fixed bars must size/lift by the visual viewport.
+        tv = open(os.path.join(ROOT, "assets/tv/tv.html")).read()
+        self.assertIn("viewport-fit=cover", tv)
+        self.assertIn("height:var(--vvh,100dvh)", tv)
+        js = open(os.path.join(
+            ROOT, "assets/tv/scripts/tv.js")).read()
+        self.assertIn("visualViewport", js)
+        self.assertIn("'--vvh'", js)
+        app = open(os.path.join(
+            ROOT, "assets/shared/flip7.html")).read()
+        self.assertIn("viewport-fit=cover", app)
+        self.assertIn("bottom:var(--vvgap,0px)", app)
+        self.assertIn("'--vvgap'", app)
 
 
 class LobbyExpiryTests(unittest.TestCase):

@@ -1,8 +1,25 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Flip 7</title>
 <script data-cfasync="false" src="https://telegram.org/js/telegram-web-app.js"></script>
+<script data-cfasync="false">
+// Mobile Chrome toolbar: layout viewport can exceed the visual
+// viewport while the dynamic bar shows, anchoring fixed bottom
+// action bars under the browser chrome.  --vvgap is the covered
+// strip height; fixed bars lift by it.  --vvh caps bar height.
+// In Telegram/iframe both are inert (gap 0).
+(function(){function up(){var vv=window.visualViewport;
+ var h=vv?vv.height:window.innerHeight;
+ var gap=vv?Math.max(0,window.innerHeight-(vv.offsetTop+vv.height)):0;
+ var st=document.documentElement.style;
+ st.setProperty('--vvh',h+'px');
+ st.setProperty('--vvgap',gap+'px');}
+ if(window.visualViewport){visualViewport.addEventListener('resize',up);
+  visualViewport.addEventListener('scroll',up);}
+ window.addEventListener('resize',up);
+ window.addEventListener('orientationchange',up);up();})();
+</script>
 <script data-cfasync="false">
 // TV mode shim (FB-0358 generalised): /tv embeds this page in an
 // iframe with ?app=<game><chat_id>&tvroom=CODE&tvtoken=TOKEN&
@@ -93,22 +110,22 @@
    // Only when it holds buttons: a text-only hint bar (lobby
    // "join and start when ready") fixed at the bottom would
    // cover the fixed Start button and eat its taps.
-   'body.tv-phone{padding-bottom:120px}'+
+   'body.tv-phone{padding-bottom:calc(120px + var(--vvgap,0px))}'+
    'body.tv-phone [id$="Actions"]:has(button){position:fixed;'+
    'left:0;'+
-   'right:0;bottom:0;z-index:45;'+
+   'right:0;bottom:var(--vvgap,0px);z-index:45;'+
    'background:rgba(15,23,42,.97);'+
    'padding:8px 10px calc(8px + env(safe-area-inset-bottom));'+
    'box-shadow:0 -6px 18px rgba(0,0,0,.45);'+
-   'max-height:45dvh;overflow-y:auto}'+
+   'max-height:min(45dvh,calc(var(--vvh,100dvh)*.45));overflow-y:auto}'+
    'body.tv-phone [id$="Actions"]:empty{display:none}'+
    'body.tv-phone [id$="Start"],body.tv-phone [id$="Rematch"]'+
    '{position:fixed;left:10px;right:10px;'+
-   'bottom:calc(8px + env(safe-area-inset-bottom));z-index:44;'+
+   'bottom:calc(8px + var(--vvgap,0px) + env(safe-area-inset-bottom));z-index:44;'+
    'width:auto}'+
    // Floating rulebook button would sit on the action bar's
    // right end (covering Sort): lift it clear.
-   'body.tv-phone .rulebook-btn{bottom:132px}';
+   'body.tv-phone .rulebook-btn{bottom:calc(132px + var(--vvgap,0px))}';
  document.head.appendChild(st);
  document.addEventListener('DOMContentLoaded',function(){
    document.body.classList.add(spec?'tv-spectator':'tv-phone');
@@ -334,18 +351,18 @@ body:not(.tv-spectator):has([id$="Actions"] button),
 body:not(.tv-spectator):has([id$="Start"]:not(.hidden)),
 body:not(.tv-spectator):has([id$="Rematch"]:not(.hidden)),
 body:not(.tv-spectator):has(#syncHit:not(.hidden))
-{padding-bottom:120px}
+{padding-bottom:calc(120px + var(--vvgap,0px))}
 body:not(.tv-spectator) [id$="Actions"]:has(button){position:fixed;
-left:0;right:0;bottom:0;z-index:45;
+left:0;right:0;bottom:var(--vvgap,0px);z-index:45;
 background:rgba(15,23,42,.97);
 padding:8px 10px calc(8px + env(safe-area-inset-bottom));
 box-shadow:0 -6px 18px rgba(0,0,0,.45);
-max-height:45dvh;overflow-y:auto}
+max-height:min(45dvh,calc(var(--vvh,100dvh)*.45));overflow-y:auto}
 body:not(.tv-spectator) [id$="Actions"]:empty{display:none}
 body:not(.tv-spectator) [id$="Start"]:not(.hidden),
 body:not(.tv-spectator) [id$="Rematch"]:not(.hidden)
 {position:fixed;left:10px;right:10px;
-bottom:calc(8px + env(safe-area-inset-bottom));z-index:44;
+bottom:calc(8px + var(--vvgap,0px) + env(safe-area-inset-bottom));z-index:44;
 width:auto;min-height:54px}
 /* Start/Rematch + a button action bar together (game end):
    stack Start/Rematch above the bar instead of under it. */
@@ -353,10 +370,10 @@ body:not(.tv-spectator):has([id$="Actions"] button)
 [id$="Start"]:not(.hidden),
 body:not(.tv-spectator):has([id$="Actions"] button)
 [id$="Rematch"]:not(.hidden)
-{bottom:calc(84px + env(safe-area-inset-bottom))}
+{bottom:calc(84px + var(--vvgap,0px) + env(safe-area-inset-bottom))}
 body:not(.tv-spectator) #syncHit:not(.hidden),
 body:not(.tv-spectator) #syncStay:not(.hidden)
-{position:fixed;bottom:calc(8px + env(safe-area-inset-bottom));
+{position:fixed;bottom:calc(8px + var(--vvgap,0px) + env(safe-area-inset-bottom));
 z-index:45;width:calc(50% - 14px);min-height:58px;margin:0;
 box-shadow:0 6px 18px rgba(0,0,0,.45)}
 body:not(.tv-spectator) #syncHit:not(.hidden){left:10px}
@@ -366,13 +383,13 @@ body:not(.tv-spectator):has(#syncStay.hidden)
 #syncHit:not(.hidden){width:calc(100% - 20px)}
 body:not(.tv-spectator) button.hit:not(#syncHit):not(.hidden),
 body:not(.tv-spectator) button.stay:not(#syncStay):not(.hidden)
-{position:sticky;bottom:calc(8px + env(safe-area-inset-bottom));
+{position:sticky;bottom:calc(8px + var(--vvgap,0px) + env(safe-area-inset-bottom));
 z-index:44;box-shadow:0 6px 18px rgba(0,0,0,.45)}
 /* Floating rulebook button would sit on the action bar's
    right end: lift it clear only while a bar is showing. */
 body:not(.tv-spectator):has([id$="Actions"] button) .rulebook-btn,
 body:not(.tv-spectator):has(#syncHit:not(.hidden)) .rulebook-btn
-{bottom:132px}
+{bottom:calc(132px + var(--vvgap,0px))}
 }
 /* Turn banner (shared shell JS below fills it from board
    payloads): sticky under the title, so it stays visible

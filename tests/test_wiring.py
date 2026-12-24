@@ -661,14 +661,18 @@ class RegistryTests(unittest.TestCase):
                     "from": {"id": uid, "first_name": "A"}, "text": text}
 
         state = {key: {} for key in GR.GAME_KEYS}
-        state["games"]["7"] = {"phase": "playing", "players": [],
+        state["games"]["7"] = {"phase": "playing",
+                               "players": [{"user_id": 42, "name": "Creator"}],
                                "created_by": 42, "chat_id": 7}
-        # Non-creator cannot cancel.
+        # Non-creator cannot cancel, and is told who the creator is
+        # (FB-0357: named and pinged, not just refused).
         with patch.object(bot, "send") as send, \
                 patch.object(bot, "save_state") as save:
             bot.handle_command(state, _msg("/flip7_cancel", uid=99))
         self.assertIn("7", state["games"])
         self.assertIn("Only the creator can cancel", send.call_args.args[1])
+        self.assertIn('The creator is <a href="tg://user?id=42">Creator</a>.',
+                      send.call_args.args[1])
         save.assert_not_called()
         # Creator cancels: game removed, state saved.
         with patch.object(bot, "send") as send, \
@@ -681,6 +685,27 @@ class RegistryTests(unittest.TestCase):
         with patch.object(bot, "send") as send:
             bot.handle_command(state, _msg("/flip7_cancel"))
         self.assertIn("No Flip 7 game here yet", send.call_args.args[1])
+
+    def test_every_cancel_refusal_names_the_creator(self):
+        # FB-0357: every /<game>_cancel refusal goes through
+        # creator_cancel_message, which names the creator — no game
+        # may send the bare refusal again.
+        with open(os.path.join(ROOT, "bot.py"), encoding="utf-8") as handle:
+            src = handle.read()
+        self.assertNotIn('send(chat_id, "⛔ Only the creator can cancel.")',
+                         src)
+        self.assertGreaterEqual(src.count("creator_cancel_message(g)"),
+                                len(GR.GAME_KEYS))
+        # Creator no longer among the players: still identified by id.
+        msg = bot.creator_cancel_message(
+            {"created_by": 42, "players": [{"user_id": 7, "name": "B"}]})
+        self.assertIn("The creator is user 42.", msg)
+        # No created_by (Altay): the creator is players[0].
+        msg = bot.creator_cancel_message(
+            {"players": [{"user_id": 42, "name": "Creator"},
+                         {"user_id": 7, "name": "B"}]})
+        self.assertIn('The creator is <a href="tg://user?id=42">Creator</a>.',
+                      msg)
 
     def test_state_json_accept_sets(self):
         state = {"leaves": {"-1": {"passed": {1, 2}, "nested": {"x": {3}}}}}

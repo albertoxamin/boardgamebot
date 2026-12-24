@@ -1066,6 +1066,22 @@ def player_mention(g, user_id):
     return f'<a href="tg://user?id={user_id}">{html.escape(name)}</a>'
 
 
+def creator_cancel_message(g):
+    """FB-0357: a refused /<game>_cancel names (and pings) the creator,
+    so whoever tried knows who to ask instead of guessing."""
+    creator_id = g.get("created_by")
+    if creator_id is None and g.get("players"):
+        # Altay has no created_by: its creator is players[0] (the same
+        # check its /altay_cancel handler makes).
+        creator_id = g["players"][0].get("user_id")
+    creator = next((p for p in g.get("players", [])
+                    if p.get("user_id") == creator_id), None)
+    if creator is None:
+        return f"⛔ Only the creator can cancel. The creator is user {creator_id}."
+    return ("⛔ Only the creator can cancel. "
+            f"The creator is {player_mention(g, creator_id)}.")
+
+
 def turn_ping(g):
     """Who must act now (action chooser, else current player), or None."""
     if g["pending_action"]:
@@ -1404,7 +1420,7 @@ def handle_regicide(state, msg, cmd, text, uid, name):
         return True
     if cmd == "/regicide_cancel":
         if uid != g["created_by"]:
-            send(chat_id, "⛔ Only the creator can cancel.")
+            send(chat_id, creator_cancel_message(g))
         else:
             del state["regicide"][str(chat_id)]
             send(chat_id, "🗑 Regicide game cancelled.")
@@ -1640,7 +1656,7 @@ def handle_odin(state, msg, cmd, text, uid, name):
         return True
     if cmd == "/odin_cancel":
         if uid != g["created_by"]:
-            send(chat_id, "⛔ Only the creator can cancel.")
+            send(chat_id, creator_cancel_message(g))
         else:
             del state["odin"][str(chat_id)]
             send(chat_id, "🗑 Odin game cancelled.")
@@ -1834,7 +1850,7 @@ def handle_leaves(state, msg, cmd, text, uid, name):
         return True
     if cmd == "/leaves_cancel":
         if uid != g["created_by"]:
-            send(chat_id, "⛔ Only the creator can cancel.")
+            send(chat_id, creator_cancel_message(g))
         else:
             del state["leaves"][str(chat_id)]
             send(chat_id, "🗑 13 Leaves cancelled.")
@@ -2308,7 +2324,7 @@ def handle_fellowship(state, msg, cmd, text, uid, name):
         return True
     if cmd in ("/fotr_cancel", "/fellowship_cancel"):
         if uid != g["created_by"]:
-            send(chat_id, "⛔ Only the creator can cancel.")
+            send(chat_id, creator_cancel_message(g))
         else:
             del state["fellowship"][str(chat_id)]
             send(chat_id, "🗑 Fellowship cancelled.")
@@ -2579,7 +2595,7 @@ def handle_lsd(state, msg, cmd, text, uid, name):
         return True
     if cmd == "/lsd_cancel":
         if uid != g["created_by"]:
-            send(chat_id, "⛔ Only the creator can cancel.")
+            send(chat_id, creator_cancel_message(g))
         else:
             del state["lsd"][str(chat_id)]
             send(chat_id, "🗑 Summon Demons game cancelled.")
@@ -2860,7 +2876,7 @@ def handle_spots(state, msg, cmd, text, uid, name):
         return True
     if cmd == "/spots_cancel":
         if uid != g["created_by"]:
-            send(chat_id, "⛔ Only the creator can cancel.")
+            send(chat_id, creator_cancel_message(g))
         else:
             del state["spots"][str(chat_id)]
             send(chat_id, "🗑 Spots game cancelled.")
@@ -3119,7 +3135,7 @@ def handle_yahtzee(state, msg, cmd, text, uid, name):
         return True
     if cmd == "/yahtzee_cancel":
         if uid != g["created_by"]:
-            send(chat_id, "⛔ Only the creator can cancel.")
+            send(chat_id, creator_cancel_message(g))
         else:
             del state["yahtzee"][str(chat_id)]
             send(chat_id, "🗑 Yahtzee game cancelled.")
@@ -3383,7 +3399,7 @@ def handle_tornado(state, msg, cmd, text, uid, name):
         return True
     if cmd == "/tornado_cancel":
         if uid != g["created_by"]:
-            send(chat_id, "⛔ Only the creator can cancel.")
+            send(chat_id, creator_cancel_message(g))
         else:
             del state["tornado"][str(chat_id)]
             send(chat_id, "🗑 Tornado Splash game cancelled.")
@@ -3688,7 +3704,7 @@ def handle_fliptoons(state, msg, cmd, text, uid, name):
         return True
     if cmd == "/fliptoons_cancel":
         if uid != g["created_by"]:
-            send(chat_id, "⛔ Only the creator can cancel.")
+            send(chat_id, creator_cancel_message(g))
         else:
             del state["fliptoons"][str(chat_id)]
             send(chat_id, "🗑 Fliptoons game cancelled.")
@@ -4180,7 +4196,7 @@ def handle_castlecombo(state, msg, cmd, text, uid, name):
         return True
     if cmd == "/castlecombo_cancel":
         if uid != g["created_by"]:
-            send(chat_id, "⛔ Only the creator can cancel.")
+            send(chat_id, creator_cancel_message(g))
         else:
             del state["castlecombo"][str(chat_id)]
             send(chat_id, "🗑 Castle Combo game cancelled.")
@@ -4609,7 +4625,7 @@ def handle_artichokes(state, msg, cmd, text, uid, name):
         return True
     if cmd == "/artichokes_cancel":
         if uid != g["created_by"]:
-            send(chat_id, "⛔ Only the creator can cancel.")
+            send(chat_id, creator_cancel_message(g))
         else:
             del state["artichokes"][str(chat_id)]
             send(chat_id, "🗑 Abandon All Artichokes game cancelled.")
@@ -4955,7 +4971,7 @@ def handle_azul(state, msg, cmd, text, uid, name):
         return True
     if cmd == "/azul_cancel":
         if uid != g["created_by"]:
-            send(chat_id, "⛔ Only the creator can cancel.")
+            send(chat_id, creator_cancel_message(g))
         else:
             del state["azul"][str(chat_id)]
             send(chat_id, "🗑 Azul game cancelled.")
@@ -5296,7 +5312,7 @@ def handle_toybattle(state, msg, cmd, text, uid, name):
         return True
     if cmd == "/toybattle_cancel":
         if uid != g["created_by"]:
-            send(chat_id, "⛔ Only the creator can cancel.")
+            send(chat_id, creator_cancel_message(g))
         else:
             del state["toybattle"][str(chat_id)]
             send(chat_id, "🗑 Toy Battle game cancelled.")
@@ -5603,7 +5619,7 @@ def handle_rumblenation(state, msg, cmd, text, uid, name):
         return True
     if cmd == "/rumblenation_cancel":
         if uid != g["created_by"]:
-            send(chat_id, "⛔ Only the creator can cancel.")
+            send(chat_id, creator_cancel_message(g))
         else:
             del state["rumblenation"][str(chat_id)]
             send(chat_id, "🗑 Rumble Nation game cancelled.")
@@ -5873,7 +5889,7 @@ def handle_fadenfroh(state, msg, cmd, text, uid, name):
         return True
     if cmd == "/fadenfroh_cancel":
         if uid != g["created_by"]:
-            send(chat_id, "⛔ Only the creator can cancel.")
+            send(chat_id, creator_cancel_message(g))
         else:
             del state["fadenfroh"][str(chat_id)]
             send(chat_id, "🗑 Fadenfroh game cancelled.")
@@ -6155,7 +6171,7 @@ def handle_popcorn(state, msg, cmd, text, uid, name):
         return True
     if cmd == "/popcorn_cancel":
         if uid != g["created_by"]:
-            send(chat_id, "⛔ Only the creator can cancel.")
+            send(chat_id, creator_cancel_message(g))
         else:
             del state["popcorn"][str(chat_id)]
             send(chat_id, "🗑 Popcorn game cancelled.")
@@ -6445,7 +6461,7 @@ def handle_harvest(state, msg, cmd, text, uid, name):
         send(chat_id, f"⛔ {err}" if err else "🔄 Rematch!"); return True
     if cmd == "/harvest_cancel":
         if uid != g.get("created_by"):
-            send(chat_id, "⛔ Only the creator can cancel.")
+            send(chat_id, creator_cancel_message(g))
         else:
             games.pop(str(chat_id), None)
             send(chat_id, "🗑 Harvest game cancelled.")
@@ -6678,7 +6694,7 @@ def handle_rvg(state, msg, cmd, text, uid, name):
         return True
     if cmd == "/rvg_cancel":
         if uid != g.get("created_by"):
-            send(chat_id, "⛔ Only the creator can cancel.")
+            send(chat_id, creator_cancel_message(g))
         else:
             games.pop(str(chat_id), None)
             send(chat_id, "🗑 River Valley Glassworks game cancelled.")
@@ -6874,7 +6890,7 @@ def handle_knarr(state, msg, cmd, text, uid, name):
         return True
     if cmd == "/knarr_cancel":
         if uid != g.get("created_by"):
-            send(chat_id, "⛔ Only the creator can cancel.")
+            send(chat_id, creator_cancel_message(g))
         else:
             games.pop(str(chat_id), None)
             send(chat_id, "🗑 Knarr game cancelled.")
@@ -7072,7 +7088,7 @@ def handle_agentavenue(state, msg, cmd, text, uid, name):
         return True
     if cmd == "/agentavenue_cancel":
         if uid != g.get("created_by"):
-            send(chat_id, "⛔ Only the creator can cancel.")
+            send(chat_id, creator_cancel_message(g))
         else:
             games.pop(str(chat_id), None)
             send(chat_id, "🗑 Agent Avenue game cancelled.")
@@ -7331,7 +7347,7 @@ def handle_solstis(state, msg, cmd, text, uid, name):
         return True
     if cmd == "/solstis_cancel":
         if uid != g.get("created_by"):
-            send(chat_id, "⛔ Only the creator can cancel.")
+            send(chat_id, creator_cancel_message(g))
         else:
             games.pop(str(chat_id), None)
             send(chat_id, "🗑 Solstis game cancelled.")
@@ -7547,7 +7563,7 @@ def handle_coffeerush(state, msg, cmd, text, uid, name):
         return True
     if cmd == "/coffeerush_cancel":
         if uid != g.get("created_by"):
-            send(chat_id, "⛔ Only the creator can cancel.")
+            send(chat_id, creator_cancel_message(g))
         else:
             games.pop(str(chat_id), None)
             send(chat_id, "🗑 Coffee Rush game cancelled.")
@@ -7752,7 +7768,7 @@ def handle_pointsalad(state, msg, cmd, text, uid, name):
         return True
     if cmd == "/pointsalad_cancel":
         if uid != g.get("created_by"):
-            send(chat_id, "⛔ Only the creator can cancel.")
+            send(chat_id, creator_cancel_message(g))
         else:
             games.pop(str(chat_id), None)
             send(chat_id, "🗑 Point Salad game cancelled.")
@@ -7957,7 +7973,7 @@ def handle_forestshuffle(state, msg, cmd, text, uid, name):
         return True
     if cmd == "/forestshuffle_cancel":
         if uid != g.get("created_by"):
-            send(chat_id, "⛔ Only the creator can cancel.")
+            send(chat_id, creator_cancel_message(g))
         else:
             games.pop(str(chat_id), None)
             send(chat_id, "🗑 Forest Shuffle game cancelled.")
@@ -8180,7 +8196,7 @@ def handle_thecrew(state, msg, cmd, text, uid, name):
         return True
     if cmd == "/thecrew_cancel":
         if uid != g.get("created_by"):
-            send(chat_id, "⛔ Only the creator can cancel.")
+            send(chat_id, creator_cancel_message(g))
         else:
             games.pop(str(chat_id), None)
             send(chat_id, "🗑 The Crew game cancelled.")
@@ -8385,7 +8401,7 @@ def handle_potionexplosion(state, msg, cmd, text, uid, name):
         return True
     if cmd == "/potionexplosion_cancel":
         if uid != g.get("created_by"):
-            send(chat_id, "⛔ Only the creator can cancel.")
+            send(chat_id, creator_cancel_message(g))
         else:
             games.pop(str(chat_id), None)
             send(chat_id, "🗑 Potion Explosion game cancelled.")
@@ -8577,7 +8593,7 @@ def handle_fugu(state, msg, cmd, text, uid, name):
         return True
     if cmd == "/fugu_cancel":
         if uid != g["created_by"]:
-            send(chat_id, "⛔ Only the creator can cancel.")
+            send(chat_id, creator_cancel_message(g))
         else:
             del state["fugu"][str(chat_id)]
             send(chat_id, "🗑 Fugu game cancelled.")
@@ -8841,7 +8857,7 @@ def handle_lodge(state, msg, cmd, text, uid, name):
         return True
     if cmd == "/lodge_cancel":
         if uid != g["created_by"]:
-            send(chat_id, "⛔ Only the creator can cancel.")
+            send(chat_id, creator_cancel_message(g))
         else:
             del state["lodge"][str(chat_id)]
             send(chat_id, "🗑 Lodge game cancelled.")
@@ -9108,7 +9124,7 @@ def handle_cafebaras(state, msg, cmd, text, uid, name):
         return True
     if cmd == "/cafebaras_cancel":
         if uid != g["created_by"]:
-            send(chat_id, "⛔ Only the creator can cancel.")
+            send(chat_id, creator_cancel_message(g))
         else:
             del state["cafebaras"][str(chat_id)]
             send(chat_id, "🗑 Café Baras game cancelled.")
@@ -9386,7 +9402,7 @@ def handle_tokaidoduo(state, msg, cmd, text, uid, name):
         return True
     if cmd == "/tokaidoduo_cancel":
         if uid != g["created_by"]:
-            send(chat_id, "⛔ Only the creator can cancel.")
+            send(chat_id, creator_cancel_message(g))
         else:
             del state["tokaidoduo"][str(chat_id)]
             send(chat_id, "🗑 Tokaido Duo game cancelled.")
@@ -9778,7 +9794,7 @@ def handle_altay(state, msg, cmd, text, uid, name):
         return True
     if cmd == "/altay_cancel":
         if uid != g["players"][0]["user_id"]:
-            send(chat_id, "⛔ Only the creator can cancel.")
+            send(chat_id, creator_cancel_message(g))
         else:
             del state["altay"][str(chat_id)]
             send(chat_id, "🗑 Altay game cancelled.")
@@ -10106,7 +10122,7 @@ def handle_blackflag(state, msg, cmd, text, uid, name):
         return True
     if cmd == "/blackflag_cancel":
         if uid != g["created_by"]:
-            send(chat_id, "⛔ Only the creator can cancel.")
+            send(chat_id, creator_cancel_message(g))
         else:
             del state["blackflag"][str(chat_id)]
             send(chat_id, "🗑 Black Flag game cancelled.")
@@ -10375,7 +10391,7 @@ def handle_biomos(state, msg, cmd, text, uid, name):
         return True
     if cmd == "/biomos_cancel":
         if uid != g.get("created_by"):
-            send(chat_id, "⛔ Only the creator can cancel.")
+            send(chat_id, creator_cancel_message(g))
         else:
             games.pop(str(chat_id), None)
             send(chat_id, "🗑 Biomos game cancelled.")
@@ -10581,7 +10597,7 @@ def handle_carnuta(state, msg, cmd, text, uid, name):
         return True
     if cmd == "/carnuta_cancel":
         if uid != g.get("created_by"):
-            send(chat_id, "⛔ Only the creator can cancel.")
+            send(chat_id, creator_cancel_message(g))
         else:
             games.pop(str(chat_id), None)
             send(chat_id, "🗑 Carnuta game cancelled.")
@@ -10786,7 +10802,7 @@ def handle_wanderingtowers(state, msg, cmd, text, uid, name):
         return True
     if cmd == "/wanderingtowers_cancel":
         if uid != g.get("created_by"):
-            send(chat_id, "⛔ Only the creator can cancel.")
+            send(chat_id, creator_cancel_message(g))
         else:
             games.pop(str(chat_id), None)
             send(chat_id, "🗑 Wandering Towers game cancelled.")
@@ -11022,7 +11038,7 @@ def handle_resarcana(state, msg, cmd, text, uid, name):
         return True
     if cmd == "/resarcana_cancel":
         if uid != g.get("created_by"):
-            send(chat_id, "⛔ Only the creator can cancel.")
+            send(chat_id, creator_cancel_message(g))
         else:
             games.pop(str(chat_id), None)
             send(chat_id, "🗑 Res Arcana game cancelled.")
@@ -11264,7 +11280,7 @@ def handle_seasaltpaper(state, msg, cmd, text, uid, name):
         return True
     if cmd == "/seasaltpaper_cancel":
         if uid != g.get("created_by"):
-            send(chat_id, "⛔ Only the creator can cancel.")
+            send(chat_id, creator_cancel_message(g))
         else:
             games.pop(str(chat_id), None)
             send(chat_id, "🗑 Sea Salt and Paper game cancelled.")
@@ -11480,7 +11496,7 @@ def handle_reforest(state, msg, cmd, text, uid, name):
         return True
     if cmd == "/reforest_cancel":
         if uid != g.get("created_by"):
-            send(chat_id, "⛔ Only the creator can cancel.")
+            send(chat_id, creator_cancel_message(g))
         else:
             games.pop(str(chat_id), None)
             send(chat_id, "🗑 Reforest game cancelled.")
@@ -11719,7 +11735,7 @@ def handle_harmonies(state, msg, cmd, text, uid, name):
         return True
     if cmd == "/harmonies_cancel":
         if uid != g.get("created_by"):
-            send(chat_id, "⛔ Only the creator can cancel.")
+            send(chat_id, creator_cancel_message(g))
         else:
             games.pop(str(chat_id), None)
             send(chat_id, "🗑 Harmonies game cancelled.")
@@ -11959,7 +11975,7 @@ def handle_parks(state, msg, cmd, text, uid, name):
         return True
     if cmd == "/parks_cancel":
         if uid != g.get("created_by"):
-            send(chat_id, "⛔ Only the creator can cancel.")
+            send(chat_id, creator_cancel_message(g))
         else:
             games.pop(str(chat_id), None)
             send(chat_id, "🗑 Parks game cancelled.")
@@ -12178,7 +12194,7 @@ def handle_citadelsduel(state, msg, cmd, text, uid, name):
         return True
     if cmd == "/citadelsduel_cancel":
         if uid != g.get("created_by"):
-            send(chat_id, "⛔ Only the creator can cancel.")
+            send(chat_id, creator_cancel_message(g))
         else:
             games.pop(str(chat_id), None)
             send(chat_id, "🗑 Citadels Duel game cancelled.")
@@ -12388,7 +12404,7 @@ def handle_finca(state, msg, cmd, text, uid, name):
         return True
     if cmd == "/finca_cancel":
         if uid != g.get("created_by"):
-            send(chat_id, "⛔ Only the creator can cancel.")
+            send(chat_id, creator_cancel_message(g))
         else:
             games.pop(str(chat_id), None)
             send(chat_id, "🗑 Finca game cancelled.")
@@ -12598,7 +12614,7 @@ def handle_loveletter(state, msg, cmd, text, uid, name):
         return True
     if cmd == "/loveletter_cancel":
         if uid != g.get("created_by"):
-            send(chat_id, "⛔ Only the creator can cancel.")
+            send(chat_id, creator_cancel_message(g))
         else:
             games.pop(str(chat_id), None)
             send(chat_id, "🗑 Love Letter game cancelled.")
@@ -12833,7 +12849,7 @@ def handle_sevenwondersduel(state, msg, cmd, text, uid, name):
         return True
     if cmd == "/sevenwondersduel_cancel":
         if uid != g.get("created_by"):
-            send(chat_id, "⛔ Only the creator can cancel.")
+            send(chat_id, creator_cancel_message(g))
         else:
             games.pop(str(chat_id), None)
             send(chat_id, "🗑 7 Wonders Duel game cancelled.")
@@ -13059,7 +13075,7 @@ def handle_pixies(state, msg, cmd, text, uid, name):
         return True
     if cmd == "/pixies_cancel":
         if uid != g.get("created_by"):
-            send(chat_id, "⛔ Only the creator can cancel.")
+            send(chat_id, creator_cancel_message(g))
         else:
             games.pop(str(chat_id), None)
             send(chat_id, "🗑 Pixies game cancelled.")
@@ -13309,7 +13325,7 @@ def handle_shallowsea(state, msg, cmd, text, uid, name):
         return True
     if cmd == "/shallowsea_cancel":
         if uid != g.get("created_by"):
-            send(chat_id, "⛔ Only the creator can cancel.")
+            send(chat_id, creator_cancel_message(g))
         else:
             games.pop(str(chat_id), None)
             send(chat_id, "🗑 Shallow Sea game cancelled.")
@@ -14088,7 +14104,7 @@ def handle_command(state, msg):
         # FB-0178: Flip 7 had no dedicated cancel command (only the generic
         # reply-to-a-board /cancel); every other game has /<game>_cancel.
         if uid != g["created_by"]:
-            send(chat_id, "⛔ Only the creator can cancel.")
+            send(chat_id, creator_cancel_message(g))
         else:
             del state["games"][str(chat_id)]
             save_state(state)

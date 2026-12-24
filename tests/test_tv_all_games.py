@@ -431,7 +431,9 @@ class FrontendWiringTests(unittest.TestCase):
         self.assertIn("border:0;border-radius:0;background:#0f172a",
                       html)
         self.assertIn("body.tv-generic{background:", html)
-        self.assertIn("#0f172a 60%)}", html)
+        # Deep poster variant (modern skeuomorphism shell,
+        # Albert 2026-12-24) still lands on the Mini App slate.
+        self.assertIn("#312e81 42%,#0f172a 100%)", html)
         self.assertIn("body.tv-started.tv-generic #layout{padding:0}",
                       html)
         js = open(os.path.join(ROOT, "assets/tv/scripts/tv.js")).read()

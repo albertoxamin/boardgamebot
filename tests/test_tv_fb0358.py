@@ -666,6 +666,37 @@ class WaitingTests(TvTestCase):
         self.assertTrue(os.path.isfile(
             os.path.join(sounds, "CREDITS.md")))
 
+    def test_tv_modern_skeuomorphism_wiring(self):
+        # Albert 2026-12-24: TV app carries the same modern
+        # skeuomorphism as the Mini App — Flip 7 gradient
+        # poster/sticker/gloss-pill language on the shell and
+        # Flip 7 board, per-game themes (Yahtzee felt/paper)
+        # untouched inside the generic iframe.
+        html = open(os.path.join(ROOT, "assets/tv/tv.html")).read()
+        for needle in (
+                "linear-gradient(160deg,#4c1d95 0%,#7c3aed 30%,"
+                "#db2777 68%,#f97316 100%)",
+                "--deep:#1e1b4b",
+                ".seat{background:linear-gradient(180deg,#fff,#eef2ff)",
+                "box-shadow:0 0 0 4px #a3e635",
+                ".pile .fcard.stayed-card{transform:rotate(90deg)}",
+                "#hitbtn{color:#fff",
+                "body.tv-generic{background:",
+                "#312e81 42%,#0f172a 100%)"):
+            self.assertIn(needle, html)
+        # Same palette as the Mini App theme it mirrors.
+        app = open(os.path.join(
+            ROOT, "assets/shared/flip7.html")).read()
+        self.assertIn("body.f7-skeuo", app)
+        self.assertIn("#4c1d95 0%,#7c3aed 30%,#db2777 68%,"
+                      "#f97316 100%", app)
+        # Yahtzee keeps its own theme in the TV iframe: the
+        # loader adds the scope class regardless of Telegram.
+        yz = open(os.path.join(
+            ROOT, "assets/yahtzee/scripts/yahtzee.js")).read()
+        self.assertIn("classList.add('yz-skeuo')", yz)
+        self.assertIn("body.yz-skeuo", app)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

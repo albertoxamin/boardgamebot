@@ -398,6 +398,199 @@ body.tv-lobby #roomchip{display:none}
   #landing .joinrow{flex:0 0 auto;margin:8px 0 0}
   #landing .note{flex:0 0 auto;margin:8px 0 0}
 }
+/* Modern skeuomorphism (Albert, 2026-12-24): the TV shell wears
+   the same visual language as the Flip 7 Mini App theme
+   (8a71606, body.f7-skeuo in flip7.html) — saturated gradient
+   poster with glossy blobs + grain, white sticker cards with
+   thick ink borders and hard offset shadows, gloss pill
+   buttons, big heavy rounded type.  Same palette: ink
+   #1e1b4b, violet->pink->orange gradient, lime/yellow/cyan
+   accents.  Pure CSS override layer: layout rules above are
+   untouched (fit-to-screen, QR hide, phone thumb sheet).
+   Generic games keep their own board theme inside the iframe
+   (taste is per game; Yahtzee keeps felt/paper via body.yz-skeuo
+   in the frame) — only the shell chrome matches, over a deep
+   variant of the poster so the slate board stays seamless. */
+:root{--ink:#fff;--muted:#eef2ff;--accent:#facc15;--deep:#1e1b4b;
+  --panel:rgba(255,255,255,.14);--line:rgba(255,255,255,.55)}
+body{background:
+  radial-gradient(circle at 85% 8%,rgba(163,230,53,.55) 0 90px,transparent 150px),
+  radial-gradient(circle at 6% 88%,rgba(34,211,238,.5) 0 80px,transparent 140px),
+  radial-gradient(circle at 92% 78%,rgba(250,204,21,.45) 0 55px,transparent 110px),
+  linear-gradient(160deg,#4c1d95 0%,#7c3aed 30%,#db2777 68%,#f97316 100%);
+  background-attachment:fixed;
+  font-family:ui-rounded,'SF Pro Rounded',system-ui,-apple-system,
+    'Segoe UI',Roboto,sans-serif}
+body:before{content:"";position:fixed;inset:0;pointer-events:none;
+  opacity:.5;z-index:0;
+  background-image:repeating-linear-gradient(0deg,rgba(255,255,255,.045) 0 1px,transparent 1px 3px),
+  repeating-linear-gradient(90deg,rgba(0,0,0,.05) 0 1px,transparent 1px 3px)}
+header,#waitbar,#events,#layout,#landing{position:relative;z-index:1}
+h1{font-weight:900;letter-spacing:-.5px;transform:rotate(-1.2deg);
+  text-shadow:3px 3px 0 var(--deep),-1px -1px 0 rgba(30,27,75,.35)}
+#turn{color:#fff;font-weight:900;text-shadow:2px 2px 0 var(--deep)}
+#events{color:#eef2ff;font-weight:700;
+  text-shadow:1px 1px 0 rgba(30,27,75,.8)}
+#roomchip,#soundbtn{background:linear-gradient(180deg,#fff,#e0e7ff);
+  color:var(--deep);border:3px solid var(--deep);
+  box-shadow:3px 3px 0 var(--deep);font-weight:900}
+#side{background:var(--panel);border:3px solid var(--line);
+  border-radius:26px;
+  box-shadow:8px 8px 0 rgba(30,27,75,.55),
+    inset 0 2px 0 rgba(255,255,255,.5);
+  backdrop-filter:blur(2px)}
+#side h2{color:#fff;font-weight:900;
+  text-shadow:2px 2px 0 var(--deep)}
+#qr{background:#fff;border:3px solid var(--deep);border-radius:18px;
+  padding:8px;box-shadow:6px 6px 0 var(--deep)}
+#code{color:#fff;font-weight:900;
+  text-shadow:3px 3px 0 var(--deep)}
+#joinurl,.note{color:#eef2ff;font-weight:700;
+  text-shadow:1px 1px 0 rgba(30,27,75,.8)}
+.seat .note{color:#6d28d9;text-shadow:none}
+input[type=text]{font:inherit;font-weight:800;color:var(--deep);
+  background:#fff;border:3px solid var(--deep);border-radius:999px;
+  box-shadow:4px 4px 0 var(--deep)}
+input[type=text]:focus{outline:4px solid #a3e635;outline-offset:2px}
+button{font-family:inherit;font-weight:900;letter-spacing:.3px;
+  color:var(--deep);border:3px solid var(--deep);border-radius:999px;
+  background:linear-gradient(180deg,#bef264,#84cc16 60%,#65a30d);
+  box-shadow:0 6px 0 var(--deep),
+    inset 0 3px 3px rgba(255,255,255,.7)}
+button:active:not(:disabled){transform:translateY(4px);
+  box-shadow:0 2px 0 var(--deep),
+    inset 0 3px 3px rgba(255,255,255,.7)}
+button:disabled{opacity:.5;filter:grayscale(.5)}
+button:focus-visible{outline:4px solid #a3e635;outline-offset:2px}
+button.ghost{background:linear-gradient(180deg,#fff,#eef2ff);
+  color:var(--deep);border:3px solid var(--deep);
+  box-shadow:4px 4px 0 var(--deep)}
+button.ghost:active:not(:disabled){transform:translate(2px,2px);
+  box-shadow:2px 2px 0 var(--deep)}
+#revengebtn{color:#fff;
+  background:linear-gradient(180deg,#3b0764,#1e1b4b 60%,#0f0a2e);
+  text-shadow:2px 2px 0 #db2777}
+#hitbtn{color:#fff;
+  background:linear-gradient(180deg,#fb7185,#e11d48 55%,#be123c);
+  text-shadow:2px 2px 0 rgba(30,27,75,.55)}
+#staybtn{background:linear-gradient(180deg,#bef264,#65a30d 55%,#4d7c0f)}
+.toggle{color:#fff;font-weight:800;
+  text-shadow:1px 1px 0 rgba(30,27,75,.8)}
+#err:not(:empty),#sideerr:not(:empty){background:#fff;color:#be123c;
+  border:3px solid var(--deep);border-radius:14px;
+  box-shadow:4px 4px 0 var(--deep);padding:6px 10px}
+/* Board: glass poster panel, sticker seats/cards (Flip 7) */
+.banner{background:#fff;color:var(--deep);
+  border:3px solid var(--deep);border-radius:18px;
+  box-shadow:6px 6px 0 var(--deep);transform:rotate(-.8deg)}
+.banner.bust-banner{color:#fff;border-color:var(--deep);
+  background:linear-gradient(180deg,#fb7185,#e11d48 55%,#9f1239);
+  text-shadow:2px 2px 0 rgba(30,27,75,.55)}
+.deckpile{color:#fff;font-weight:900;
+  text-shadow:2px 2px 0 var(--deep)}
+.deckpile .note{color:#fff}
+.deckpile .fcard{transform:rotate(-4deg);
+  box-shadow:3px 3px 0 #facc15,6px 6px 0 #22d3ee,
+    10px 12px 0 rgba(30,27,75,.85)}
+.seat{background:linear-gradient(180deg,#fff,#eef2ff);
+  color:var(--deep);border:3px solid var(--deep);border-radius:20px;
+  box-shadow:7px 7px 0 rgba(30,27,75,.85);
+  transition:transform .18s ease}
+.seat.current{border-color:var(--deep);
+  transform:scale(1.02) rotate(-.6deg);
+  box-shadow:0 0 0 4px #a3e635,9px 11px 0 rgba(30,27,75,.9)}
+.seat.me{border-color:#db2777}
+.seat.busted,.seat.frozen{opacity:.55;filter:grayscale(.85);
+  transform:rotate(.8deg)}
+.seat.bust-fx{filter:none;opacity:1;border-color:#ef4444;
+  box-shadow:0 0 0 4px rgba(239,68,68,.55),
+    0 0 34px rgba(239,68,68,.65),7px 7px 0 rgba(30,27,75,.85)}
+.seat.targetable{cursor:pointer;outline:4px solid #facc15;
+  outline-offset:2px;animation:f7targetpulse 1s ease-in-out infinite}
+@keyframes f7targetpulse{50%{outline-color:#fb923c}}
+.seat-head{color:var(--deep);font-weight:900;letter-spacing:-.3px}
+.avatar{background:linear-gradient(145deg,#facc15,#f97316);
+  color:var(--deep);border:2.5px solid var(--deep);
+  box-shadow:2px 2px 0 var(--deep),
+    inset 0 2px 2px rgba(255,255,255,.7)}
+.badge{background:var(--deep);color:#fff;
+  border:2px solid var(--deep);font-weight:800;
+  box-shadow:2px 2px 0 rgba(30,27,75,.45)}
+.badge.turn{background:#a3e635;color:var(--deep)}
+.score{background:linear-gradient(100deg,#22d3ee,#818cf8 45%,#e879f9);
+  color:#fff;border:2.5px solid var(--deep);border-radius:999px;
+  box-shadow:3px 3px 0 var(--deep);padding:0 14px;
+  min-width:1.7em;text-align:center;
+  text-shadow:1px 1px 0 rgba(30,27,75,.6)}
+.pile{gap:7px;padding:3px 2px 1px}
+.fcard{position:relative;overflow:hidden;
+  border:3px solid #fff;border-radius:calc(var(--cw)*.14);
+  box-shadow:4px 4px 0 rgba(30,27,75,.9)}
+.fcard:after{content:"";position:absolute;inset:0;
+  pointer-events:none;
+  background:linear-gradient(115deg,transparent 32%,
+    rgba(255,255,255,.38) 46%,transparent 62%)}
+.pile .fcard:nth-child(odd){transform:rotate(-2.4deg)}
+.pile .fcard:nth-child(even){transform:rotate(1.8deg) translateY(1px)}
+/* Stayed card stays landscape over the sticker tilt (same
+   guard as body.f7-skeuo in the Mini App). */
+.pile .fcard.stayed-card{transform:rotate(90deg)}
+.fcard.clickable{outline:4px solid #facc15;outline-offset:1px}
+.pile .fcard.selected{outline:4px solid #a3e635;outline-offset:1px;
+  transform:translateY(-7px) rotate(0deg) scale(1.06)}
+.fcard.dup-fx{outline:4px solid #ef4444;outline-offset:2px}
+.handline{color:#4c1d95;font-weight:700}
+.handline b{color:#db2777;font-weight:900}
+#joined li{background:#fff;color:var(--deep);
+  border:2.5px solid var(--deep);border-radius:12px;
+  box-shadow:3px 3px 0 var(--deep)}
+/* Waiting-on: white sticker card; YOUR TURN yellow gloss */
+#waitbar{background:#fff;color:var(--deep);
+  border:3px solid var(--deep);border-radius:22px;
+  box-shadow:7px 7px 0 rgba(30,27,75,.85)}
+.wait-who{font-weight:900;letter-spacing:-.3px}
+.wait-sub{color:#6d28d9;font-weight:800}
+.waitcard .fcard{transform:rotate(-3deg);
+  box-shadow:3px 3px 0 #facc15,6px 6px 0 #22d3ee,
+    9px 10px 0 rgba(30,27,75,.85)}
+body.my-turn #waitbar{color:var(--deep);border-color:var(--deep);
+  background:linear-gradient(180deg,#fde047,#facc15 60%,#eab308);
+  box-shadow:7px 7px 0 rgba(30,27,75,.9),
+    0 0 34px rgba(250,204,21,.55)}
+body.my-turn .wait-sub{color:#6b5200}
+/* Landing picker: sticker game cards on the poster */
+#landing p{color:#fff;font-weight:700;
+  text-shadow:1px 1px 0 rgba(30,27,75,.8)}
+#picker button{background:linear-gradient(180deg,#fff,#eef2ff);
+  color:var(--deep);border:3px solid var(--deep);border-radius:18px;
+  box-shadow:5px 5px 0 rgba(30,27,75,.85);
+  transition:transform .15s ease}
+#picker button:nth-child(odd){transform:rotate(-.6deg)}
+#picker button:nth-child(even){transform:rotate(.5deg)}
+#picker button:focus-visible,#picker button:hover{
+  background:linear-gradient(180deg,#fde047,#facc15);
+  color:var(--deep);outline:4px solid #a3e635;outline-offset:2px;
+  transform:scale(1.03) rotate(0deg)}
+#picker .meta{color:#6d28d9;opacity:1}
+/* Generic games: deep poster variant around the iframe so the
+   board's own theme (slate, Yahtzee felt, ...) stays seamless;
+   shell chrome above still matches. */
+body.tv-generic{background:
+  radial-gradient(circle at 85% 8%,rgba(163,230,53,.28) 0 90px,transparent 150px),
+  radial-gradient(circle at 6% 88%,rgba(34,211,238,.25) 0 80px,transparent 140px),
+  linear-gradient(160deg,#2e1065 0%,#312e81 42%,#0f172a 100%);
+  background-attachment:fixed}
+@media (max-width:760px){
+  /* Bottom sheet: hard shadow up, not offset off-screen. */
+  body:not(.tv-screen) #side{
+    box-shadow:0 -6px 0 rgba(30,27,75,.35),
+      inset 0 2px 0 rgba(255,255,255,.5)}
+  #waitbar{box-shadow:5px 5px 0 rgba(30,27,75,.85)}
+  .seat{box-shadow:5px 5px 0 rgba(30,27,75,.85)}
+}
+@media (prefers-reduced-motion:reduce){
+  .seat.targetable{animation:none}
+  .seat,#picker button{transition:none}}
 </style></head>
 <body>
 <header>

@@ -3,8 +3,7 @@
 // Board is the UI: tap a card in your hand to play it, tap a
 // player's seat to target them, tap a card face in the
 // reference strip to make a Guard guess, tap hand cards to
-// keep / bottom them for the Chancellor.  No action buttons
-// at all; only lobby/guide controls.
+// keep / bottom them for the Chancellor.
 const LL_ = {chat_id: null, init: '', board: null, timer: null,
   pending: false, retry: null, sig: '', replaying: false,
   prevBoard: null, snapMem: {}};
@@ -49,12 +48,11 @@ function llSprite(cell) {
     'background-size:500% 300%;' +
     `background-position:${cell[0] / 4 * 100}% ${cell[1] / 2 * 100}%;`;
 }
-function llCard(b, value, act, cls, tag) {
+function llCard(b, value, cls, tag) {
   const m = (b.cards || {})[String(value)] || {};
-  return `<div class="ll-card ${cls || ''}` +
-    (act ? ' ll-clickable" data-ll-act="' + escapeHtml(act) : '') +
-    `" ${tag || ''} style="${llSprite(LL_CELL[value] || LL_CELL.back)}" ` +
-    `title="${escapeHtml((value + ' ' + (m.name || '')))}"></div>`;
+  return `<span class="ll-card ${cls}" ${tag || ''} ` +
+    `style="${llSprite(LL_CELL[value] || LL_CELL.back)}" ` +
+    `title="${escapeHtml(value + ' ' + m.name)}"></span>`;
 }
 function llBack(count, cls, tag) {
   return `<div class="ll-card ${cls || ''}" ${tag || ''} ` +
@@ -65,7 +63,7 @@ function llBack(count, cls, tag) {
 
 // Centre: deck, face-up burn (2p), and the reference strip of
 // every card face with copies still unseen -- during a Guard
-// guess the faces themselves are the tap targets.
+// guess, show named choices instead of miniature faces.
 function llMain(b) {
   if (b.phase === 'lobby') return '';
   let html = '<div class="ll-centre"><div class="ll-row">' +
@@ -73,7 +71,7 @@ function llMain(b) {
     '<div class="ll-centre-note">Round ' + b.round +
     '<br>first to ' + b.tokens_to_win + ' ❤️</div>';
   (b.faceup_burn || []).forEach(v => {
-    html += llCard(b, v, '', 'll-sz-deck ll-dim');
+    html += llCard(b, v, 'll-sz-deck ll-dim');
   });
   html += '</div>';
   if ((b.last_reveal || []).length && b.round_winners) {
@@ -88,7 +86,7 @@ function llMain(b) {
   (b.peeks || []).forEach(pk => {
     html += '<div class="ll-peek">👁 You saw ' +
       escapeHtml(pk.target_name) + ' holds ' +
-      llCard(b, pk.card, '', 'll-sz-peek') + ' ' + pk.card + ' ' +
+      llCard(b, pk.card, 'll-sz-peek') + ' ' + pk.card + ' ' +
       escapeHtml(((b.cards || {})[String(pk.card)] || {}).name || '') +
       '</div>';
   });
@@ -99,15 +97,21 @@ function llMain(b) {
   (b.faceup_burn || []).forEach(v => { seen[v] = (seen[v] || 0) + 1; });
   const me = (b.players || [])[b.me];
   if (me) (me.hand || []).forEach(v => { seen[v] = (seen[v] || 0) + 1; });
-  html += '<div class="ll-ref">';
+  const guessing = llCanAct(b) && b.step === 'guard';
+  html += '<div class="ll-ref-label">Copies not yet accounted for</div>' +
+    `<div class="ll-ref${guessing ? ' ll-guesses' : ''}">`;
   for (let v = 0; v <= 9; v++) {
     const m = (b.cards || {})[String(v)] || {};
     const left = Math.max(0, (m.copies || 0) - (seen[v] || 0));
     const act = llCan(b, 'guess_' + v) ? 'guess_' + v : '';
-    html += `<span class="ll-refcell${act ? ' ll-target' : ''}` +
-      `${left ? '' : ' ll-dim'}">` +
-      llCard(b, v, act, 'll-sz-ref') +
-      `<span class="ll-refcount">×${left}</span></span>`;
+    if (guessing) {
+      if (act) html += `<button data-ll-act="${act}">` +
+        `<b>${v} · ${escapeHtml(m.name)}</b> ×${left}</button>`;
+    } else {
+      html += `<span class="ll-refcell${left ? '' : ' ll-dim'}">` +
+        llCard(b, v, 'll-sz-ref') +
+        `<span class="ll-refcount">×${left}</span></span>`;
+    }
   }
   return html + '</div></div>';
 }
@@ -131,14 +135,15 @@ function llPlayer(b, p, i) {
   // Public discard pile, in order.
   if ((p.discard || []).length) {
     html += '<div class="ll-discards">' +
-      p.discard.map((v, k) => llCard(b, v, '', 'll-sz-discard',
+      p.discard.map((v, k) => llCard(b, v, 'll-sz-discard',
         'data-ll-discard="' + i + ':' + k + '"')).join('') +
       '</div>';
   }
   // Own hand face up (tap to play/keep/bottom); others' backs.
   if (me && (p.hand || []).length) {
-    html += '<div class="ll-hand">' + p.hand.map((v, k) => {
-      let act = '', cls = 'll-sz-hand';
+    html += '<div class="ll-hand ll-own">' + p.hand.map((v, k) => {
+      const m = b.cards[v];
+      let act = '', cls = '';
       if (b.step === 'play') act = llCan(b, 'play_' + k) ? 'play_' + k : '';
       else if (b.step === 'chancellor_keep')
         act = llCan(b, 'keep_' + k) ? 'keep_' + k : '';
@@ -148,8 +153,13 @@ function llPlayer(b, p, i) {
       }
       if (act) cls += ' ll-target';
       else if (llCanAct(b) && b.step === 'play') cls += ' ll-dim';
-      return llCard(b, v, act, cls,
-        'data-ll-cid="hand:' + v + '" data-ll-hand="' + v + ':' + k + '"');
+      const tag = act ? 'button' : 'div';
+      return `<${tag} class="ll-choice ${cls}"` +
+        (act ? ` data-ll-act="${act}"` : '') + '>' +
+        llCard(b, v, 'll-sz-hand',
+          'data-ll-cid="hand:' + v + '" data-ll-hand="' + v + ':' + k + '"') +
+        `<span><b>${v} · ${escapeHtml(m.name)}</b>` +
+        `${escapeHtml(m.text)}</span></${tag}>`;
     }).join('') + '</div>';
   } else if (p.hand_count) {
     html += '<div class="ll-hand">' +
@@ -162,14 +172,17 @@ function llPlayer(b, p, i) {
 function llHint(b) {
   if (!llCanAct(b)) return '';
   const card = b.pending_card;
-  if (b.step === 'play')
-    return '💌 Tap a card in your hand to play it.';
+  if (b.step === 'play') {
+    if (b.pending_options.length === 1)
+      return 'You must play the Countess with a King or Prince.';
+    return 'Tap a card in your hand to play it.';
+  }
   if (b.step === 'target')
     return LL_EMOJI[card] + ' Tap the player to target with ' +
       ((b.cards || {})[String(card)] || {}).name + '.';
   if (b.step === 'guard') {
     const t = (b.players || [])[b.pending_target] || {};
-    return '🛡️ Tap the card face you guess ' +
+    return '🛡️ Guess the card ' +
       escapeHtml(t.name || '') + ' holds (not Guard).';
   }
   if (b.step === 'chancellor_keep')
@@ -255,6 +268,8 @@ function llRender() {
       : b.phase === 'play' && cur
       ? (llCanAct(b) ? ' — ▶️ your move' : ` — ⏳ ${cur} to move`)
       : '');
+  const lobby = b.phase === 'lobby';
+  const seats = renderTableControls('ll', b, LL_.replaying);
   document.getElementById('llTurn').innerHTML =
     b.phase === 'game_end'
       ? '<div class="ll-end"><b>🏆 ' +
@@ -263,18 +278,14 @@ function llRender() {
         (b.players || []).map(pl =>
           `<div class="ll-end-line">${escapeHtml(pl.name)}: ` +
           `❤️ ${pl.tokens}</div>`).join('') + '</div>'
-      : '';
+      : seats;
   document.getElementById('llMain').innerHTML = llMain(b);
   const order = (b.players || []).map((p, i) => i)
     .sort((x, y) => (x === b.me ? -1 : y === b.me ? 1 : x - y));
-  document.getElementById('llPlayers').innerHTML =
+  document.getElementById('llPlayers').innerHTML = lobby ? '' :
     order.map(i => llPlayer(b, b.players[i], i)).join('');
   let html = '';
-  if (b.phase === 'lobby') {
-    html = '<p>Join and start when ready (' +
-      (b.players || []).length + '/' + (b.max_players || 6) +
-      ' players, 2-6).</p>';
-  } else if (b.phase === 'game_end') {
+  if (lobby || b.phase === 'game_end') {
     html = '';
   } else if (LL_.replaying) {
     html = '<p>🤖 ' + escapeHtml(npcName) +
@@ -296,10 +307,6 @@ function llRender() {
     .map(x => escapeHtml(x)).join('<br>');
   const show = id => { const e = document.getElementById(id); if (e) e.classList.remove('hidden'); };
   const hide = id => { const e = document.getElementById(id); if (e) e.classList.add('hidden'); };
-  const lobby = b.phase === 'lobby';
-  if (lobby && !b.is_player) show('llJoin'); else hide('llJoin');
-  if (lobby && b.is_player) show('llNpc'); else hide('llNpc');
-  if (lobby && b.is_player) show('llStart'); else hide('llStart');
   if (b.phase === 'game_end' && !LL_.replaying) show('llRematch');
   else hide('llRematch');
   show('llHowTo');

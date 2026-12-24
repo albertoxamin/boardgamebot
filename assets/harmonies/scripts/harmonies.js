@@ -38,12 +38,17 @@ function hmStyles() {
 .hm-end{background:#fff8dc;border:2px solid #d9a441;border-radius:10px;padding:8px;text-align:center}
 .hm-row{display:flex;gap:6px;flex-wrap:wrap;align-items:flex-start}
 .hm-label{font-size:12px;font-weight:700;opacity:.75;width:100%}
-.hm-central{display:flex;gap:6px;flex-wrap:wrap}
+.hm-central{display:flex;gap:8px;flex-wrap:wrap}
+.hmmain .hm-row+.hm-row{margin-top:12px;gap:9px}
+.hmmain .hm-card{width:min(74px,calc((100% - 36px)/5))}
 .hm-space{background:rgba(255,255,255,.65);border:2px solid #b7c99a;border-radius:12px;padding:5px;display:flex;gap:2px;min-width:64px;justify-content:center}
 .hm-space.hm-target{border-color:#3f7d2c;box-shadow:0 0 0 2px #9ed07e;cursor:pointer}
 .hm-space.hm-taken{opacity:.35}
 .hm-token{width:34px;height:34px;border-radius:50%;background-image:url(/assets/harmonies/images/harmonies-tokens.webp);background-size:100% 600%;background-repeat:no-repeat;flex:none}
-.hm-hand .hm-token{width:46px;height:46px;cursor:pointer}
+.hmplayers{scroll-margin-top:110px}
+.hm-hand{gap:10px;margin:8px 0}
+.hm-hand .hm-token{width:46px;height:46px;cursor:pointer;padding:0;margin:0;background-color:transparent}
+.hm-hand .hm-label{font-size:14px;opacity:1}
 .hm-hand .hm-token.hm-sel{outline:3px solid #3f7d2c;outline-offset:1px}
 .hm-card{width:74px;aspect-ratio:300/516;border-radius:8px;background-image:url(/assets/harmonies/images/harmonies-cards.webp);background-size:1000% 700%;background-repeat:no-repeat;position:relative;flex:none;box-shadow:0 1px 4px rgba(0,0,0,.35)}
 .hm-card.hm-sm{width:52px}
@@ -68,10 +73,10 @@ function hmStyles() {
 .hm-hex .hm-token{position:absolute;left:16%;width:68%;height:68%}
 .hm-hex .hm-cube{position:absolute;right:6%;top:2%;font-size:15px;filter:drop-shadow(0 1px 1px rgba(0,0,0,.5))}
 .hm-hexwrap.hm-mini .hm-cube{font-size:10px}
-.hm-others{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.hm-others{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:8px}
 .hm-actbtn{display:block;width:100%;margin:4px 0;padding:10px;border-radius:10px;border:1px solid #3f7d2c;background:#dff0c8;font-size:15px;cursor:pointer}
 .hm-hint{margin:2px 0}
-.hm-lobby-img{width:100%;max-width:430px;border-radius:10px;display:block;margin:auto}`;
+.hm-lobby-img{width:65%;max-width:260px;border-radius:10px;display:block;margin:auto}`;
   document.head.appendChild(st);
 }
 
@@ -93,11 +98,12 @@ function hmOption(b, id) {
 function hmCanAct(b) { return !!(b.can_act && !HM_.replaying); }
 function hmCan(b, id) { return !!(hmCanAct(b) && hmOption(b, id)); }
 function hmToken(colour, cls, act) {
+  const tag = act ? 'button' : 'span';
   const row = HM_TOKEN_ROW[colour] || 0;
-  return `<span class="hm-token ${cls || ''}" title="${colour}" ` +
+  return `<${tag} class="hm-token ${cls || ''}" title="${colour}" ` +
     `data-hm-token="${colour}" ` +
-    (act ? `data-hm-colour="${colour}" ` : '') +
-    `style="background-position:0 ${(row / 5 * 100).toFixed(1)}%"></span>`;
+    (act ? `data-hm-colour="${colour}" aria-label="${colour}" aria-pressed="${HM_.selColour === colour}" ` : '') +
+    `style="background-position:0 ${(row / 5 * 100).toFixed(1)}%"></${tag}>`;
 }
 // BGA card sheet: 10 per row, index = id - 1 (animalCards.jpg).
 function hmCard(b, cid, cls, act, badge, extra) {
@@ -205,14 +211,12 @@ function hmPlayerCards(b, p, mine) {
 
 function hmMain(b) {
   if (b.phase === 'lobby') {
-    return `<img class="hm-lobby-img" alt="Harmonies board side ` +
-      `${escapeHtml(b.side || 'A')}" ` +
-      `src="${HM_BOARD_IMG[b.side] || HM_BOARD_IMG.A}">` +
-      `<p class="hm-hint">Board side <b>${escapeHtml(b.side || 'A')}` +
-      `</b>${b.pulse ? ' · 💗 Pulse' : ''}` +
-      `${b.crescendo ? ' · 🎼 Crescendo' : ''} — ` +
-      `${(b.players || []).length}/${b.max_players || 4} players ` +
-      `(1-4; solo works too).</p>`;
+    return (b.pending_options || []).map(o =>
+      `<button class="hm-actbtn" data-hm-act="${escapeHtml(o.id)}"` +
+      (b.is_player ? '' : ' disabled') + '>' +
+      escapeHtml(o.label) + '</button>').join('') +
+      `<img class="hm-lobby-img" alt="Board side ${escapeHtml(b.side || 'A')}" ` +
+      `src="${HM_BOARD_IMG[b.side] || HM_BOARD_IMG.A}">`;
   }
   if (b.phase === 'game_end') return '';
   let html = '<div class="hm-row"><span class="hm-label">' +
@@ -227,13 +231,6 @@ function hmMain(b) {
         (space.length ? space.map(c => hmToken(c)).join('')
                       : '<span>—</span>') + '</div>';
     }).join('') + '</div></div>';
-  const hand = (b.turn || {}).hand || [];
-  if (hand.length && hmCanAct(b)) {
-    html += '<div class="hm-row hm-hand"><span class="hm-label">' +
-      'Your tokens — tap one, then a highlighted hex</span>' +
-      hand.map(c => hmToken(c,
-        HM_.selColour === c ? 'hm-sel' : '', true)).join('') + '</div>';
-  }
   if ((b.display || []).length) {
     html += '<div class="hm-row"><span class="hm-label">' +
       `Animals${b.crescendo ? ' & Whispers' : ''} · deck ` +
@@ -292,8 +289,14 @@ function hmPlayers(b) {
       (b.starter === i ? '<span class="hm-pill">🏁</span>' : '') +
       `</div><div class="hm-break">${hmBreakdown(p)} · ` +
       `${p.empty} empty</div>`;
-    if (b.phase !== 'lobby')
-      html += hmHexBoard(b, p, {mini: mini, player: i,
+    const hand = (b.turn || {}).hand || [];
+    if (mine && hand.length && hmCanAct(b)) {
+      html += '<div class="hm-row hm-hand"><span class="hm-label">' +
+        `Selected: ${escapeHtml(HM_.selColour)} · ${hand.length} left</span>` +
+        hand.map(c => hmToken(c,
+          HM_.selColour === c ? 'hm-sel' : '', true)).join('') + '</div>';
+    }
+    html += hmHexBoard(b, p, {mini: mini, player: i,
         legal: actor && i === meIdx ? legal : {},
         cubeTargets: actor && i === meIdx ? cubeT : {}});
     html += hmPlayerCards(b, p, actor && i === meIdx && hmCanAct(b));
@@ -311,14 +314,7 @@ function hmPlayers(b) {
 }
 
 function hmActions(b) {
-  if (b.phase === 'lobby') {
-    if (!b.is_player)
-      return '<p class="lobby-note">👁 Spectating — join to play</p>';
-    return (b.pending_options || []).map(o =>
-      `<button class="hm-actbtn" data-hm-act="${escapeHtml(o.id)}">` +
-      `${escapeHtml(o.label)}</button>`).join('');
-  }
-  if (b.phase === 'game_end' || HM_.replaying) return '';
+  if (b.phase === 'lobby' || b.phase === 'game_end' || HM_.replaying) return '';
   if (!b.is_player)
     return '<p class="lobby-note">👁 Spectating — view only ' +
       '(join in Telegram to play)</p>';
@@ -326,14 +322,15 @@ function hmActions(b) {
   const turn = b.turn || {};
   let hint;
   if (turn.taken_space === null || turn.taken_space === undefined)
-    hint = 'Tap a Central space to take its 3 tokens' +
+    hint = 'Tap a group of 3 tokens to take them' +
       (hmOption(b, 'card' + (b.display || [])[0])
         ? ' — or take a card first.' : '.');
   else if ((turn.hand || []).length)
-    hint = 'Place your tokens on the highlighted hexes' +
-      ' (cards and cubes can go in between).';
+    hint = 'Choose a token by your board, then tap a green hex.';
   else
     hint = 'Take a card / settle cubes if you like, then end turn.';
+  if (turn.hand && turn.hand.length)
+    hint += ' <a href="#hmPlayers" style="color:inherit">Go to tokens ↓</a>';
   let html = `<p class="hm-hint">${hint}</p>`;
   for (const o of b.pending_options || []) {
     if (o.id === 'endturn' || o.id.startsWith('discard_') ||
@@ -440,6 +437,8 @@ function hmRender() {
       : b.phase === 'play' && cur
       ? (hmCanAct(b) ? ' — ▶️ your move' : ` — ⏳ ${cur} to move`)
       : '');
+  const lobby = b.phase === 'lobby';
+  const seats = renderTableControls('hm', b, HM_.replaying, 1);
   document.getElementById('hmTurn').innerHTML =
     b.phase === 'game_end'
       ? '<div class="hm-end"><b>🏆 ' +
@@ -450,9 +449,9 @@ function hmRender() {
           `<div>${escapeHtml(pl.name)}: ⭐ ${pl.score} ` +
           `<span class="hm-break">(${hmBreakdown(pl)})</span></div>`
         ).join('') + '</div>'
-      : '';
+      : seats;
   document.getElementById('hmMain').innerHTML = hmMain(b);
-  document.getElementById('hmPlayers').innerHTML = hmPlayers(b);
+  document.getElementById('hmPlayers').innerHTML = lobby ? '' : hmPlayers(b);
   document.getElementById('hmActions').innerHTML = hmActions(b);
   const log = document.getElementById('hmLog');
   if (log) log.innerHTML = (b.log || []).map(
@@ -461,12 +460,6 @@ function hmRender() {
     if (e) e.classList.remove('hidden'); };
   const hide = id => { const e = document.getElementById(id);
     if (e) e.classList.add('hidden'); };
-  const lobby = b.phase === 'lobby';
-  if (lobby && !b.is_player) show('hmJoin'); else hide('hmJoin');
-  if (lobby && b.is_player &&
-      (b.players || []).length < (b.max_players || 4))
-    show('hmNpc'); else hide('hmNpc');
-  if (lobby && b.is_player) show('hmStart'); else hide('hmStart');
   if (b.phase === 'game_end' && !HM_.replaying && b.is_player)
     show('hmRematch'); else hide('hmRematch');
   show('hmHowTo'); show('hmHowToCrescendo'); show('hmRulebook');

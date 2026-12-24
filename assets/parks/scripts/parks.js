@@ -19,7 +19,7 @@ const PK_SITE = {
   forest: ['🌲', 'Forest'], mountain: ['⛰️', 'Mountain'],
   sun: ['☀️☀️', '2 Sun'], water: ['💧💧', '2 Water'],
   die: ['🎲', 'Trail Die'], gear: ['🥾', 'Buy Gear'],
-  photocanteen: ['📷🍶', 'Photo/Canteen'],
+  photocanteen: ['📷🍶', 'Photo / Canteen'],
   trade: ['🔁🦬', 'Trade for Wildlife'],
   parks: ['🏞️', 'Parks']};
 // sites.png 3x3 order.
@@ -109,9 +109,11 @@ function pkTrail(b) {
     html += '<div class="pk-hikersel">' + [0, 1].map(h => {
       const pos = (me.hikers || [])[h];
       const dis = pos >= 9 ? ' disabled' : '';
-      return `<button class="pk-hikerbtn${PK_.hiker === h
+      const where = pos >= 9 ? 'Trail’s End' : pos < 0 ? 'Trailhead'
+        : PK_SITE[b.trail[pos]][1];
+      return `<button aria-pressed="${PK_.hiker === h}" class="pk-hikerbtn${PK_.hiker === h
         ? ' pk-on' : ''}" data-pk-hiker="${h}"${dis}>` +
-        `🥾 Hiker ${h + 1}${pos >= 9 ? ' 🏁' : ''}</button>`;
+        `Hiker ${h + 1}<small>${where}</small></button>`;
     }).join('') + '</div>';
   }
   html += '<div class="pk-trail">';
@@ -166,7 +168,8 @@ function pkHikersAt(b, pos) {
       if (h === pos) {
         marks += `<span class="pk-hiker pk-hiker-${i % 5}" ` +
           `data-pk-hmark="${i}:${hi}" ` +
-          `title="${escapeHtml(p.name)}">🥾</span>`;
+          `title="${escapeHtml(p.name)}">` +
+          (b.is_player && i === b.me ? `<b>${hi + 1}</b>` : '🥾') + '</span>';
       }
     });
   });
@@ -281,13 +284,14 @@ function pkLobby(b) {
   const opts = b.options || {};
   const toggle = (key, label) =>
     `<button class="pk-toggle${opts[key] ? ' pk-on' : ''}" ` +
-    `data-pk-toggle="${key}">${label}: ${opts[key] ? 'on' : 'off'}` +
+    `data-pk-toggle="${key}" aria-pressed="${!!opts[key]}"` +
+    (b.is_player ? '' : ' disabled') +
+    `>${label}: ${opts[key] ? 'on' : 'off'}` +
     '</button>';
-  return '<div class="pk-lobby"><p>Parks options (tap to toggle):</p>' +
+  return '<div class="pk-lobby"><p>Game options · 3 seasons</p>' +
     toggle('passion_choice', '💛 Choose Passion card (deal 2, keep 1)') +
     toggle('camping', '⛺ Campfire / camping mode') +
-    toggle('teddy', '🧸 Teddy Ranger') +
-    '<p>2-5 players, 3 seasons. Join, toggle, then start.</p></div>';
+    toggle('teddy', '🧸 Teddy Ranger') + '</div>';
 }
 
 // Trail/market flights: hikers fly site->site, Park/Gear cards
@@ -385,6 +389,8 @@ function pkRender() {
       : b.phase === 'play' && cur
       ? (pkCanAct(b) ? ' — ▶️ your move' : ` — ⏳ ${cur} to move`)
       : '');
+  const lobby = b.phase === 'lobby';
+  const seats = renderTableControls('pk', b, PK_.replaying);
   document.getElementById('pkTurn').innerHTML =
     b.phase === 'game_end'
       ? '<div class="pk-end"><b>🏆 ' +
@@ -392,19 +398,18 @@ function pkRender() {
         (b.players || []).map(pl =>
           `<div class="pk-end-line">${escapeHtml(pl.name)}: ` +
           `⭐ ${pl.score}</div>`).join('') + '</div>'
-      : '';
+      : seats;
   document.getElementById('pkMain').innerHTML =
-    (b.phase === 'lobby' ? pkLobby(b) : pkTrail(b) + pkMarket(b));
-  document.getElementById('pkPlayers').innerHTML =
-    (b.players || []).map((p, i) => pkPlayer(b, p, i)).join('') +
+    lobby ? pkLobby(b) : pkTrail(b) + pkMarket(b);
+  document.getElementById('pkPlayers').innerHTML = lobby ? '' :
+    b.players.map((p, i) => i)
+      .sort((a, c) => (a === b.me ? -1 : c === b.me ? 1 : a - c))
+      .map(i => pkPlayer(b, b.players[i], i)).join('') +
     (b.teddy ? '<div class="pk-player">🧸 <b>Ranger Teddy</b>' +
       (b.shutterbug_holder === 'teddy' ? ' 🐞' : '') +
       (b.first_hiker === 'teddy' ? ' 🥾 First' : '') + '</div>' : '');
   let html = '';
-  if (b.phase === 'lobby') {
-    html = '<p>Join and start when ready (' + (b.players || []).length +
-      '/' + (b.max_players || 5) + ' players, 2-5).</p>';
-  } else if (b.phase === 'game_end') {
+  if (lobby || b.phase === 'game_end') {
     html = '';
   } else if (PK_.replaying) {
     html = '<p>🤖 ' + escapeHtml(npcName) +
@@ -416,10 +421,9 @@ function pkRender() {
     html = '<p>Waiting for the active player.</p>';
   } else {
     const hints = {
-      passions: 'Tap the Passion card you want to keep.',
+      passions: 'Choose a Passion to keep.',
       passion_reward: 'Passion complete! Choose your reward.',
-      move: 'Tap a trail site (or Trail\'s End) for the ' +
-        'selected hiker.',
+      move: `Choose a destination for Hiker ${PK_.hiker + 1}.`,
       camp: '⛺ Tent! Visit the site as normal, or take a ' +
         'Campsite action.',
       parks: 'Tap a Park to visit it (or reserve one), then Done.',
@@ -430,7 +434,7 @@ function pkRender() {
     html = '<p class="pk-hint">' +
       escapeHtml(hints[b.step] || '') + '</p>';
     // Small choices stay as buttons; board taps cover the rest.
-    const boardActs = /^(move_|end_|visit|buy_\d|canteen_\d|passion_\d|camp_)/;
+    const boardActs = /^(move_|end_|visit|buy_\d|canteen_\d|camp_)/;
     const btns = (b.pending_options || []).filter(o =>
       !boardActs.test(o.id));
     html += '<div class="pk-actions-row">' + btns.map(o =>
@@ -443,10 +447,6 @@ function pkRender() {
   if (log) log.innerHTML = (b.log || []).map(x => escapeHtml(x)).join('<br>');
   const show = id => { const e = document.getElementById(id); if (e) e.classList.remove('hidden'); };
   const hide = id => { const e = document.getElementById(id); if (e) e.classList.add('hidden'); };
-  const lobby = b.phase === 'lobby';
-  if (lobby && !b.is_player) show('pkJoin'); else hide('pkJoin');
-  if (lobby && b.is_player) show('pkNpc'); else hide('pkNpc');
-  if (lobby && b.is_player) show('pkStart'); else hide('pkStart');
   if (b.phase === 'game_end' && !PK_.replaying) show('pkRematch');
   else hide('pkRematch');
   show('pkHowTo');

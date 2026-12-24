@@ -91,10 +91,9 @@ function swArtStyle(sheet, id) {
 function swCard(b, cid, act, cls) {
   const m = swMeta(b, cid);
   const art = swArtStyle('cards', cid);
-  const open = `<div class="sw-card ${cls || ''}" data-sw-cid="${escapeHtml(cid)}` +
-    (act ? ' sw-clickable" data-sw-act="' +
-      escapeHtml(act) : '') +
-    `" title="${escapeHtml(m.label || cid)}"`;
+  const open = `<div class="sw-card ${cls || ''}${act ? ' sw-clickable' : ''}"` +
+    ` data-sw-cid="${escapeHtml(cid)}" title="${escapeHtml(m.label || cid)}"` +
+    (act ? ` data-sw-act="${escapeHtml(act)}"` : '');
   if (art) return open + ` style="${art}"></div>`;
   const col = SW_COLORS[m.color] || '#666';
   return open + '>' +
@@ -232,6 +231,18 @@ function swStructure(b) {
   return html + '</div>';
 }
 
+function swLobby(b) {
+  const options = b.options || {};
+  return '<p class="sw-hint">' +
+    (b.can_toggle ? 'Optional expansions' : 'Only the creator can change expansions') +
+    '</p>' + ['pantheon', 'agora'].map(k =>
+      `<button class="sw-chip${options[k] ? ' sw-on' : ''}"` +
+      ` data-sw-act="toggle_${k}" aria-pressed="${!!options[k]}"` +
+      (b.can_toggle ? '' : ' disabled') + '>' +
+      (k === 'pantheon' ? 'Pantheon' : 'Agora') +
+      (options[k] ? ' · On' : ' · Off') + '</button>').join('');
+}
+
 function swDraft(b) {
   if (b.step !== 'draft') return '';
   return '<div class="sw-draft">' + (b.draft_pool || []).map(w => {
@@ -331,7 +342,11 @@ function swHint(b) {
   if (b.pending_kind)
     return '👉 ' + (b.pending_why || 'Choose') + ' — tap on the board or a chip.';
   if (SW_.wonderMode) return '🏛️ Tap one of your Wonders to construct it.';
-  if (SW_.sel) return 'Choose what to do with the selected card.';
+  if (SW_.sel) {
+    const {r, i} = SW_.sel;
+    const meta = swMeta(b, b.structure[r][i].card);
+    return [meta.name, meta.effect, 'Tap again to deselect'].filter(Boolean).join(' · ');
+  }
   return '🃏 Tap an accessible card' +
     (b.options.pantheon && b.age >= 2
       ? ', or a Divinity to activate it.' : '.');
@@ -377,6 +392,11 @@ function swFlights(b, snaps) {
 function swRender() {
   const b = SW_.board;
   if (!b) return;
+  if (SW_.sel && (!swCanAct(b) || b.pending_kind ||
+      !swOption(b, `discard_${SW_.sel.r}_${SW_.sel.i}`))) {
+    SW_.sel = null;
+    SW_.wonderMode = false;
+  }
   const sig = JSON.stringify(b) + '|' + SW_.replaying + '|' +
     JSON.stringify(SW_.sel) + '|' + SW_.wonderMode;
   if (sig === SW_.sig) return;
@@ -400,6 +420,8 @@ function swRender() {
       : b.phase === 'play' && cur
       ? (swCanAct(b) ? ' — ▶️ your move' : ` — ⏳ ${cur} to move`)
       : '');
+  const lobby = b.phase === 'lobby';
+  const seats = renderTableControls('sw', b, SW_.replaying);
   document.getElementById('swTurn').innerHTML =
     b.phase === 'game_end'
       ? '<div class="sw-end"><b>🏆 ' +
@@ -408,23 +430,16 @@ function swRender() {
         (b.players || []).map(pl =>
           `<div>${escapeHtml(pl.name)}: ⭐ ${pl.score}</div>`
         ).join('') + '</div>'
-      : '';
-  document.getElementById('swMain').innerHTML =
-    (b.phase !== 'lobby' ? swTrack(b) + swProgress(b) : '') +
-    swPantheon(b) + swDraft(b) + swStructure(b) + swSenate(b);
+      : seats;
+  document.getElementById('swMain').innerHTML = lobby ? swLobby(b) :
+    swDraft(b) + swTrack(b) + swProgress(b) +
+    swPantheon(b) + swStructure(b) + swSenate(b);
   const order = (b.players || []).map((p, i) => i)
     .sort((x, y) => (x === b.me ? -1 : y === b.me ? 1 : x - y));
-  document.getElementById('swPlayers').innerHTML =
+  document.getElementById('swPlayers').innerHTML = lobby ? '' :
     order.map(i => swPlayer(b, b.players[i], i)).join('');
   let html = '';
-  if (b.phase === 'lobby') {
-    html = '<p>2 players. Creator toggles expansions:</p>' +
-      ['pantheon', 'agora'].map(k =>
-        `<button class="sw-chip${b.options[k] ? ' sw-on' : ''}"` +
-        ` data-sw-act="toggle_${k}">` +
-        `${b.options[k] ? '✅' : '⬜'} ${k === 'pantheon'
-          ? '🏛️ Pantheon' : '🏛️ Agora'}</button>`).join('');
-  } else if (b.phase === 'game_end') {
+  if (lobby || b.phase === 'game_end') {
     html = '';
   } else if (SW_.replaying) {
     html = '<p>🤖 ' + escapeHtml(npcName) +
@@ -442,9 +457,8 @@ function swRender() {
       if (swOption(b, `build_${r}_${i}`))
         chips.push([`build_${r}_${i}`,
           swOption(b, `build_${r}_${i}`).label]);
-      chips.push([`discard_${r}_${i}`,
-        swOption(b, `discard_${r}_${i}`)
-          ? swOption(b, `discard_${r}_${i}`).label : 'Discard']);
+      const discard = swOption(b, `discard_${r}_${i}`);
+      chips.push([discard.id, discard.label]);
       const wonderOpts = (b.pending_options || []).filter(o =>
         o.id.startsWith(`wonder_${r}_${i}_`));
       if (wonderOpts.length)
@@ -473,10 +487,6 @@ function swRender() {
     if (e) e.classList.remove('hidden'); };
   const hide = id => { const e = document.getElementById(id);
     if (e) e.classList.add('hidden'); };
-  const lobby = b.phase === 'lobby';
-  if (lobby && !b.is_player) show('swJoin'); else hide('swJoin');
-  if (lobby && b.is_player) show('swNpc'); else hide('swNpc');
-  if (lobby && b.is_player) show('swStart'); else hide('swStart');
   if (b.phase === 'game_end' && !SW_.replaying) show('swRematch');
   else hide('swRematch');
   show('swRulebook');
@@ -642,8 +652,9 @@ function swWire() {
       if (!target || target.disabled) return;
       const act = target.dataset.swAct;
       if (act.startsWith('sel_')) {
-        const [, r, i] = act.split('_');
-        SW_.sel = {r: parseInt(r, 10), i: parseInt(i, 10)};
+        const [, r, i] = act.split('_').map(Number);
+        SW_.sel = SW_.sel && SW_.sel.r === r && SW_.sel.i === i
+          ? null : {r, i};
         SW_.wonderMode = false;
         SW_.sig = '';
         swRender();

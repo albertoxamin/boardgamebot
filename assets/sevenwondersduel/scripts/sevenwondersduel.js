@@ -232,14 +232,15 @@ function swStructure(b) {
 }
 
 function swLobby(b) {
+  const options = b.options || {};
   return '<p class="sw-hint">' +
     (b.can_toggle ? 'Optional expansions' : 'Only the creator can change expansions') +
     '</p>' + ['pantheon', 'agora'].map(k =>
-      `<button class="sw-chip${b.options[k] ? ' sw-on' : ''}"` +
-      ` data-sw-act="toggle_${k}" aria-pressed="${!!b.options[k]}"` +
+      `<button class="sw-chip${options[k] ? ' sw-on' : ''}"` +
+      ` data-sw-act="toggle_${k}" aria-pressed="${!!options[k]}"` +
       (b.can_toggle ? '' : ' disabled') + '>' +
       (k === 'pantheon' ? 'Pantheon' : 'Agora') +
-      (b.options[k] ? ' · On' : ' · Off') + '</button>').join('');
+      (options[k] ? ' · On' : ' · Off') + '</button>').join('');
 }
 
 function swDraft(b) {

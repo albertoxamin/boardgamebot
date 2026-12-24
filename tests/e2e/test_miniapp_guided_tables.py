@@ -125,3 +125,28 @@ def test_table(browser, monkeypatch, tmp_path, key, prefix):
         page.close()
         server.shutdown()
         server.server_close()
+
+
+@pytest.mark.parametrize("key,preview", [
+    ("harmonies", '.hm-lobby-img[alt="Board side A"]'),
+    ("sevenwondersduel", '[data-sw-act="toggle_agora"]:disabled'),
+])
+def test_empty_tv_preview(browser, monkeypatch, key, preview):
+    monkeypatch.setattr(BOT, "WEB_PORT", 0)
+    state = {}
+    code, error = BOT.tv_create(state, key)
+    assert not error
+    chat = BOT.tv_board(state, code)["chat_id"]
+    server = BOT.start_web_server(state)
+    page = browser.new_page()
+    try:
+        errors = []
+        wire(page, errors, errors)
+        page.goto(f"http://127.0.0.1:{server.server_port}/flip7.html"
+                  f"?app={key}{chat}&tvroom={code}&tvspec=1")
+        expect(page.locator(preview)).to_be_visible()
+        assert not errors
+    finally:
+        page.close()
+        server.shutdown()
+        server.server_close()

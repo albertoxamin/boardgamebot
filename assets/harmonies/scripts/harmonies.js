@@ -215,7 +215,7 @@ function hmMain(b) {
       `<button class="hm-actbtn" data-hm-act="${escapeHtml(o.id)}"` +
       (b.is_player ? '' : ' disabled') + '>' +
       escapeHtml(o.label) + '</button>').join('') +
-      `<img class="hm-lobby-img" alt="Board side ${escapeHtml(b.side)}" ` +
+      `<img class="hm-lobby-img" alt="Board side ${escapeHtml(b.side || 'A')}" ` +
       `src="${HM_BOARD_IMG[b.side] || HM_BOARD_IMG.A}">`;
   }
   if (b.phase === 'game_end') return '';

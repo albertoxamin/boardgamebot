@@ -51,7 +51,12 @@ class AltayEngineTests(unittest.TestCase):
         self.assertEqual(board["players"][1]["hand_count"], 5)
         game["players"][1]["npc"] = True
         board = altay.board_json(game, 42)
-        self.assertEqual(len(board["players"][1]["hand"]), 5)
+        # TV mode (2026-12-24): NPC hands are private too — the TV
+        # spectator and other phones must not see them; NPCs autoplay.
+        self.assertEqual(board["players"][1]["hand"], [])
+        self.assertEqual(board["players"][1]["hand_count"], 5)
+        spectator = altay.board_json(game, None)
+        self.assertEqual(spectator["players"][0]["hand"], [])
 
     def test_play_produces_and_expire_at_end_of_turn(self):
         game, events = self.new_game()

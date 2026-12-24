@@ -1234,7 +1234,7 @@ def board_json(g, viewer_id=None):
     actor = current_index(g)
     players = []
     for i, p in enumerate(g["players"]):
-        show_bag = viewer == i or p.get("npc")
+        show_bag = viewer == i  # NPC bag private too (TV)
         players.append({
             "name": html.escape(p["name"]), "npc": bool(p.get("npc")),
             "money": p["money"], "popcorn": p["popcorn"], "audience": p["audience"],
@@ -1269,7 +1269,9 @@ def board_json(g, viewer_id=None):
                               for t in g["market"].get("tiles", {}).get(s, [])]
                       for s in (1, 2, 3)},
         },
-        "pending": g.get("pending"),
+        "pending": ({k: v for k, v in g["pending"].items()
+                     if k != "guests" or viewer == actor}
+                    if g.get("pending") else None),
         "options": action_options(g, viewer_id),
         "log": list(g.get("log", [])[-12:]),
         "can_act": actor is not None and (viewer == actor or

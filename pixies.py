@@ -691,7 +691,10 @@ def state_for_player(g, viewer_index):
             "name": p["name"], "user_id": p["user_id"],
             "npc": bool(p.get("npc")), "total": p["total"],
             "round_scores": list(p["round_scores"]),
-            "grid": [dict(s) for s in p["grid"]],
+            "grid": [{"up": s["up"],
+                      "under": s["under"] if i == viewer_index
+                      else (-1 if s["under"] is not None else None)}
+                     for s in p["grid"]],
             "giants": {k: list(v) for k, v in p["giants"].items()},
             "breakdown": score_breakdown(g, i)
             if g["phase"] != "lobby" else None,

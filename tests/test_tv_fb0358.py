@@ -74,10 +74,17 @@ class CreateJoinTests(TvTestCase):
         self.assertEqual(board["deck_count"], 94)
         self.assertNotIn("deck", board)  # deck order never exposed
 
-    def test_create_rejects_other_games(self):
+    def test_create_rejects_unknown_games(self):
+        # Behaviour intentionally changed 2026-12-24: TV mode was
+        # generalised from the Flip 7 prototype to every game, so
+        # azul creates a room now; unknown names still refuse.
         code, err = bot.tv_create(self.state, game="azul")
+        self.assertIsNone(err)
+        self.assertEqual(bot.tv_board(self.state, code)["game_key"],
+                         "azul")
+        code, err = bot.tv_create(self.state, game="not-a-game")
         self.assertIsNone(code)
-        self.assertIn("Flip 7 only", err)
+        self.assertIn("unknown game", err)
 
     def test_join_three_and_token_rejoin_identity(self):
         code, joins = self.room()
@@ -155,8 +162,9 @@ class MoveTests(TvTestCase):
         events, err = bot.tv_move(self.state, code,
                                   joins[0]["token"], "start")
         self.assertIsNone(err)
-        self.assertEqual(bot.tv_board(self.state, code)["phase"],
-                         "playing")
+        # dealing = a dealt Second Chance choice is pending
+        self.assertIn(bot.tv_board(self.state, code)["phase"],
+                      ("playing", "dealing"))
 
     def test_only_current_player_can_hit_or_stay(self):
         code, joins = self.room()
@@ -488,8 +496,8 @@ class HttpTests(TvTestCase):
             "room": code, "token": joins[0]["token"],
             "action": "start"})
         self.assertEqual(status, 200)
-        self.assertEqual(json.loads(body)["board"]["phase"],
-                         "playing")
+        self.assertIn(json.loads(body)["board"]["phase"],
+                      ("playing", "dealing"))
 
         status, headers, body = self.req(
             "/api/tv/qr?u=" + urllib.request.quote(

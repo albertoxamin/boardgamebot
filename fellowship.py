@@ -900,11 +900,14 @@ def public_board(g, viewer_id=None):
                     for i, p in enumerate(g["players"])],
         "goals": goal_status(g),
         "my_legal": legal_cards(g, idx) if idx is not None and g["phase"] == "playing" else [],
-        "current_legal": (legal_cards(g, g.get("current")) if g.get("phase") == "playing" else []),
+        "current_legal": (legal_cards(g, g.get("current"))
+                          if g.get("phase") == "playing" and me is not None
+                          and g.get("current") is not None
+                          and g["players"][g["current"]].get("npc") else []),
         "current_is_npc": (bool(g["players"][g["current"]].get("npc"))
                            if g.get("phase") == "playing" and g.get("current") is not None else False),
         "pending_hand": (sorted(g["players"][pend["actor"]]["hand"])
-                         if pend and pend.get("actor") is not None
+                         if me is not None and pend and pend.get("actor") is not None
                          and g["players"][pend["actor"]].get("npc") else []),
     }
     return out

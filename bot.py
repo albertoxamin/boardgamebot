@@ -6,7 +6,7 @@ Add the bot to a group, make it admin (or disable privacy via @BotFather
 /setprivacy) so it reads commands, then: /games.
 State file: state.json next to this script (override with FLIP7_STATE).
 """
-import copy, gzip, hashlib, hmac, html, json, os, re, secrets, sys, threading, time, urllib.parse, urllib.request, urllib.error
+import copy, gzip, hashlib, hmac, html, json, math, os, re, secrets, sys, threading, time, urllib.parse, urllib.request, urllib.error
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import game as G
@@ -71,7 +71,7 @@ STATE_FILE = os.environ.get("FLIP7_STATE") or os.path.join(
 #                     -> legacy Telegram HTML5 Game; currently unused (no
 #                     /play command sends a game message)
 WEB_URL = os.environ.get("FLIP7_WEB_URL", "")
-WEB_VER = 228
+WEB_VER = 230
 GAME_URL = os.environ.get("FLIP7_GAME_URL", "")
 GAME_SHORT_NAME = os.environ.get("FLIP7_GAME_SHORT_NAME", "")
 # Mini App assets: per-game scripts in assets/<game>/scripts/, per-game
@@ -136,7 +136,25 @@ RETRY_METHODS = {"getUpdates", "getMe", "deleteWebhook", "answerCallbackQuery",
                  "deleteMessage", "editMessageText"}
 
 
+TV_CHAT_ID_BASE = 8 * 10 ** 12  # synthetic TV-room chat ids live in
+TV_CHAT_ID_LIMIT = 9 * 10 ** 12  # [base, limit): never a Telegram chat
+
+
+def is_tv_chat_id(chat_id):
+    """True for a synthetic TV-room chat id.  Every Telegram send
+    path checks this first: TV rooms reuse the games' render()
+    (NPC autoplay + board text) but must never send anything to
+    Telegram, churn board_message_id, or error on a missing token."""
+    try:
+        cid = int(chat_id)
+    except (TypeError, ValueError):
+        return False
+    return TV_CHAT_ID_BASE <= cid < TV_CHAT_ID_LIMIT
+
+
 def api(method, **params):
+    if is_tv_chat_id(params.get("chat_id")):
+        return {"ok": False, "error": "tv room: no Telegram"}
     if not API:
         raise SystemExit("Set TELEGRAM_BOT_TOKEN (create a bot with @BotFather or python3 create_bot.py)")
     data = json.dumps(params).encode()
@@ -160,6 +178,8 @@ def api(method, **params):
 
 
 def send(chat_id, text, kb=None):
+    if is_tv_chat_id(chat_id):
+        return {"ok": False, "error": "tv room: no Telegram"}
     p = {"chat_id": chat_id, "text": text, "parse_mode": "HTML",
          "disable_web_page_preview": True}
     if kb:
@@ -190,6 +210,8 @@ def cover_path(game):
 
 def send_photo(chat_id, path, caption="", kb=None):
     """sendPhoto via multipart/form-data (stdlib only)."""
+    if is_tv_chat_id(chat_id):
+        return {"ok": False, "error": "tv room: no Telegram"}
     import uuid
     boundary = "----flip7" + uuid.uuid4().hex
     with open(path, "rb") as f:
@@ -227,6 +249,8 @@ def send_photo(chat_id, path, caption="", kb=None):
 def send_board(g, game, text, kb=None):
     """Send the board. Lobbies show the game's box art as a photo with the
     board text as caption; during play boards stay plain text messages."""
+    if is_tv_chat_id(g.get("chat_id")):
+        return {"ok": False, "error": "tv room: no Telegram"}
     path = cover_path(game) if g.get("phase") == "lobby" else None
     # Caption limit is 1024 chars and must stay valid HTML: fall back to a
     # normal text message when the accumulated events would overflow it.
@@ -238,6 +262,8 @@ def send_board(g, game, text, kb=None):
 
 
 def edit(chat_id, msg_id, text, kb=None):
+    if is_tv_chat_id(chat_id):
+        return {"ok": False, "error": "tv room: no Telegram"}
     p = {"chat_id": chat_id, "message_id": msg_id, "text": text,
          "parse_mode": "HTML", "disable_web_page_preview": True}
     if kb:
@@ -255,6 +281,8 @@ def answer_cb(cb_id, text=""):
 
 def send_document(chat_id, path, caption=""):
     """sendDocument via multipart/form-data (stdlib only)."""
+    if is_tv_chat_id(chat_id):
+        return {"ok": False, "error": "tv room: no Telegram"}
     import uuid
     boundary = "----flip7" + uuid.uuid4().hex
     with open(path, "rb") as f:
@@ -3768,12 +3796,16 @@ def handle_fliptoons(state, msg, cmd, text, uid, name):
 
 
 def _ft_card_json(c):
-    return {"id": c["id"],
-            "name": "?" if c["fd"] else FT.card_name(c),
-            "fame": 0 if c["fd"] else FT.base_fame(c),
-            "fd": c["fd"], "starter": c["s"] is not None,
+    if c["fd"]:
+        # Face-down identity must not leak: id/r/s all name the card.
+        return {"id": 0, "name": "?", "fame": 0, "fd": True,
+                "starter": False, "s": None, "r": -1,
+                "dismissable": False, "dismiss_cost": FT.DISMISS_COST}
+    return {"id": c["id"], "name": FT.card_name(c),
+            "fame": FT.base_fame(c),
+            "fd": False, "starter": c["s"] is not None,
             "s": c["s"], "r": c["r"],
-            "dismissable": (not c["fd"]) and c["r"] not in FT.UNDISMISSABLE,
+            "dismissable": c["r"] not in FT.UNDISMISSABLE,
             "dismiss_cost": 3 if c["s"] == FT.CATERPILLAR else FT.DISMISS_COST}
 
 
@@ -5385,7 +5417,7 @@ def _toybattle_board_json(g, viewer_id=None):
             "color": p["color"], "hq": p["hq"], "medals": p["medals"],
             "reserve": len(p["reserve"]), "discard": len(p["discard"]),
             "rack_count": len(p["rack"]),
-            "rack": list(p["rack"]) if i == me_idx or _is_npc(p) else [],
+            "rack": list(p["rack"]) if i == me_idx else [],  # NPC rack is private too (TV)
             "is_current": i == actor,
         })
     bases = {}
@@ -6401,7 +6433,7 @@ def _harvest_board_json(g, viewer_id=None):
     cur = HV.current_player(g)
     actor = g["players"].index(cur) if cur is not None else None
     npc_turn = cur is not None and _is_npc(cur)
-    view = me if me is not None else (actor if npc_turn and actor is not None else 0)
+    view = me if me is not None else 10**9  # spectator: no seat, no private choices
     board = HV.state_for_player(g, view)
     can_act = (board.get("phase") in ("setup", "sunrise", "placement", "pending")
                and (me == actor or npc_turn))
@@ -6624,14 +6656,7 @@ def rvg_board_json(g, viewer_id=None):
     cur = RV.current_player(g)
     actor = g["players"].index(cur) if cur is not None else None
     npc_turn = cur is not None and _is_npc(cur)
-    if npc_turn:
-        view = actor
-    elif me is not None:
-        view = me
-    elif actor is not None:
-        view = actor
-    else:
-        view = 0
+    view = me if me is not None else 10**9  # spectator: no seat
     if g["players"]:
         board = RV.state_for_player(g, view)
     else:
@@ -6717,7 +6742,9 @@ def handle_rvg(state, msg, cmd, text, uid, name):
         rvg_render(g); return True
     return False
 
-def rvg_api_move(state, chat_id, user_id, body):
+def rvg_api_move(state, chat_id, user_id, body, replay=None):
+    # replay accepted for the uniform api_move signature (TV
+    # adapter); RVG has no NPC replay ticks, so it stays empty.
     g = rvg_get(state, chat_id)
     if not g:
         return [], "no River Valley Glassworks game in that chat"
@@ -6828,7 +6855,7 @@ def _knarr_board_json(g, viewer_id=None):
     cur = KN.current_player(g)
     actor = g["players"].index(cur) if cur is not None else None
     npc_turn = cur is not None and _is_npc(cur)
-    view = me if me is not None else -1
+    view = me if me is not None else 10**9  # spectator: no seat (never -1 = last player)
     if g["players"]:
         board = KN.state_for_player(g, view)
     else:
@@ -7026,7 +7053,7 @@ def _agentavenue_board_json(g, viewer_id=None):
     cur = AA.current_player(g)
     actor = g["players"].index(cur) if cur is not None else None
     npc_turn = cur is not None and _is_npc(cur)
-    view = me if me is not None else -1
+    view = me if me is not None else 10**9  # spectator: no seat (never -1 = last player)
     if g["players"]:
         board = AA.state_for_player(g, view)
     else:
@@ -7271,7 +7298,7 @@ def _solstis_board_json(g, viewer_id=None):
     cur = SO.current_player(g)
     actor = g["players"].index(cur) if cur is not None else None
     npc_turn = cur is not None and _is_npc(cur)
-    view = me if me is not None else -1
+    view = me if me is not None else 10**9  # spectator: no seat (never -1 = last player)
     if g["players"]:
         board = SO.state_for_player(g, view)
     else:
@@ -7501,7 +7528,7 @@ def _coffeerush_board_json(g, viewer_id=None):
     cur = CR.current_player(g)
     actor = g["players"].index(cur) if cur is not None else None
     npc_turn = cur is not None and _is_npc(cur)
-    view = me if me is not None else -1
+    view = me if me is not None else 10**9  # spectator: no seat (never -1 = last player)
     if g["players"]:
         board = CR.state_for_player(g, view)
     else:
@@ -7706,7 +7733,7 @@ def _pointsalad_board_json(g, viewer_id=None):
     cur = PS.current_player(g)
     actor = g["players"].index(cur) if cur is not None else None
     npc_turn = cur is not None and _is_npc(cur)
-    view = me if me is not None else -1
+    view = me if me is not None else 10**9  # spectator: no seat (never -1 = last player)
     if g["players"]:
         board = PS.state_for_player(g, view)
     else:
@@ -7911,7 +7938,7 @@ def _forestshuffle_board_json(g, viewer_id=None):
     cur = FS.current_player(g)
     actor = g["players"].index(cur) if cur is not None else None
     npc_turn = cur is not None and _is_npc(cur)
-    view = me if me is not None else -1
+    view = me if me is not None else 10**9  # spectator: no seat (never -1 = last player)
     if g["players"]:
         board = FS.state_for_player(g, view)
     else:
@@ -8134,7 +8161,7 @@ def _thecrew_board_json(g, viewer_id=None):
         cur.get("jarvis") and _is_npc(g["players"][g["commander"]])))
     jarvis_mine = cur is not None and cur.get("jarvis") \
         and me == g["commander"]
-    view = me if me is not None else -1
+    view = me if me is not None else 10**9  # spectator: no seat (never -1 = last player)
     if g["players"]:
         board = TC.state_for_player(g, view)
     else:
@@ -8339,7 +8366,7 @@ def _potionexplosion_board_json(g, viewer_id=None):
     cur = PE.current_player(g)
     actor = g["players"].index(cur) if cur is not None else None
     npc_turn = cur is not None and _is_npc(cur)
-    view = me if me is not None else -1
+    view = me if me is not None else 10**9  # spectator: no seat (never -1 = last player)
     if g["players"]:
         board = PE.state_for_player(g, view)
     else:
@@ -10329,7 +10356,7 @@ def _biomos_board_json(g, viewer_id=None):
     cur = BI.current_player(g)
     actor = g["players"].index(cur) if cur is not None else None
     npc_turn = cur is not None and _is_npc(cur)
-    view = me if me is not None else -1
+    view = me if me is not None else 10**9  # spectator: no seat (never -1 = last player)
     if g["players"]:
         board = BI.state_for_player(g, view)
     else:
@@ -10535,7 +10562,7 @@ def _carnuta_board_json(g, viewer_id=None):
     cur = CA.current_player(g)
     actor = g["players"].index(cur) if cur is not None else None
     npc_turn = cur is not None and _is_npc(cur)
-    view = me if me is not None else -1
+    view = me if me is not None else 10**9  # spectator: no seat (never -1 = last player)
     if g["players"]:
         board = CA.state_for_player(g, view)
     else:
@@ -10740,7 +10767,7 @@ def _wanderingtowers_board_json(g, viewer_id=None):
     cur = WT.current_player(g)
     actor = g["players"].index(cur) if cur is not None else None
     npc_turn = cur is not None and _is_npc(cur)
-    view = me if me is not None else -1
+    view = me if me is not None else 10**9  # spectator: no seat (never -1 = last player)
     if g["players"]:
         board = WT.state_for_player(g, view)
     else:
@@ -10963,7 +10990,7 @@ def _resarcana_board_json(g, viewer_id=None):
     cur = RA.current_player(g)
     actor = g["players"].index(cur) if cur is not None else None
     npc_turn = cur is not None and _is_npc(cur)
-    view = me if me is not None else -1
+    view = me if me is not None else 10**9  # spectator: no seat (never -1 = last player)
     if g["players"]:
         board = RA.state_for_player(g, view)
     else:
@@ -11205,7 +11232,7 @@ def _seasaltpaper_board_json(g, viewer_id=None):
     cur = SS.current_player(g)
     actor = g["players"].index(cur) if cur is not None else None
     npc_turn = cur is not None and _is_npc(cur)
-    view = me if me is not None else -1
+    view = me if me is not None else 10**9  # spectator: no seat (never -1 = last player)
     if g["players"]:
         board = SS.state_for_player(g, view)
     else:
@@ -11434,7 +11461,7 @@ def _reforest_board_json(g, viewer_id=None):
     cur = RF.current_player(g)
     actor = g["players"].index(cur) if cur is not None else None
     npc_turn = cur is not None and _is_npc(cur)
-    view = me if me is not None else -1
+    view = me if me is not None else 10**9  # spectator: no seat (never -1 = last player)
     if g["players"]:
         board = RF.state_for_player(g, view)
     else:
@@ -11657,7 +11684,7 @@ def _harmonies_board_json(g, viewer_id=None):
     cur = HM.current_player(g)
     actor = g["players"].index(cur) if cur is not None else None
     npc_turn = cur is not None and _is_npc(cur)
-    view = me if me is not None else -1
+    view = me if me is not None else 10**9  # spectator: no seat (never -1 = last player)
     if g["players"]:
         board = HM.state_for_player(g, view)
     else:
@@ -11899,7 +11926,7 @@ def _parks_board_json(g, viewer_id=None):
     cur = PK.current_player(g)
     actor = g["players"].index(cur) if cur is not None else None
     npc_turn = cur is not None and _is_npc(cur)
-    view = me if me is not None else -1
+    view = me if me is not None else 10**9  # spectator: no seat (never -1 = last player)
     if g["players"]:
         board = PK.state_for_player(g, view)
     else:
@@ -12132,7 +12159,7 @@ def _citadelsduel_board_json(g, viewer_id=None):
     cur = CD.current_player(g)
     actor = g["players"].index(cur) if cur is not None else None
     npc_turn = cur is not None and _is_npc(cur)
-    view = me if me is not None else -1
+    view = me if me is not None else 10**9  # spectator: no seat (never -1 = last player)
     if g["players"]:
         board = CD.state_for_player(g, view)
     else:
@@ -12342,7 +12369,7 @@ def _finca_board_json(g, viewer_id=None):
     cur = FI.current_player(g)
     actor = g["players"].index(cur) if cur is not None else None
     npc_turn = cur is not None and _is_npc(cur)
-    view = me if me is not None else -1
+    view = me if me is not None else 10**9  # spectator: no seat (never -1 = last player)
     if g["players"]:
         board = FI.state_for_player(g, view)
     else:
@@ -12552,7 +12579,7 @@ def _loveletter_board_json(g, viewer_id=None):
     cur = LL.current_player(g)
     actor = g["players"].index(cur) if cur is not None else None
     npc_turn = cur is not None and _is_npc(cur)
-    view = me if me is not None else -1
+    view = me if me is not None else 10**9  # spectator: no seat (never -1 = last player)
     if g["players"]:
         board = LL.state_for_player(g, view)
     else:
@@ -12776,7 +12803,7 @@ def _sevenwondersduel_board_json(g, viewer_id=None):
     cur = SW.current_player(g)
     actor = g["players"].index(cur) if cur is not None else None
     npc_turn = cur is not None and _is_npc(cur)
-    view = me if me is not None else -1
+    view = me if me is not None else 10**9  # spectator: no seat (never -1 = last player)
     if len(g["players"]) == 2:
         board = SW.state_for_player(g, view)
     else:
@@ -13003,7 +13030,7 @@ def _pixies_board_json(g, viewer_id=None):
     cur = PX.current_player(g)
     actor = g["players"].index(cur) if cur is not None else None
     npc_turn = cur is not None and _is_npc(cur)
-    view = me if me is not None else -1
+    view = me if me is not None else 10**9  # spectator: no seat (never -1 = last player)
     if g["players"]:
         board = PX.state_for_player(g, view)
     else:
@@ -13253,7 +13280,7 @@ def _shallowsea_board_json(g, viewer_id=None):
     cur = SH.current_player(g)
     actor = g["players"].index(cur) if cur is not None else None
     npc_turn = cur is not None and _is_npc(cur)
-    view = me if me is not None else -1
+    view = me if me is not None else 10**9  # spectator: no seat (never -1 = last player)
     if g["players"]:
         board = SH.state_for_player(g, view)
     else:
@@ -16816,22 +16843,83 @@ def api_move(state, chat_id, user_id, action, target_index=None, name="", replay
                        render_fn=_render)
 
 
-# ---------- TV mode (FB-0358 prototype: Flip 7 only) ----------
-# A plain URL, no Telegram: the TV opens /tv, creates a room and
-# shows the public board big with a QR code + room code; each player
-# scans it on their phone, enters a name (no Telegram account) and
-# plays from the phone while the TV only ever shows public info
-# (Flip 7 hands are face-up, so the TV showing every pile is
-# correct).  Identity is a per-player token stored on the phone, so
-# a refresh rejoins the same seat.  Rooms live in state["tv"] and
-# persist via save_state like everything else; moves reuse the
-# _flip7_move core with a render sink that never sends to Telegram.
+# ---------- TV mode (FB-0358 prototype, generalised to all games) ----------
+# A plain URL, no Telegram: the TV opens /tv, picks a game, creates
+# a room and shows the public board big with a QR code + room code;
+# each player scans it on their phone, enters a name (no Telegram
+# account) and plays from the phone while the TV only ever shows
+# public info (spectator board_json(g, None)).  Identity is a
+# per-player token stored on the phone, so a refresh rejoins the
+# same seat.  Rooms live in state["tv"] and persist via save_state.
+#
+# Generic adapter: a room holds the game dict (room["g"], Flip 7
+# keeps its prototype room["flip7"]) under a synthetic chat_id in
+# the reserved TV range.  For a move/board the game is temporarily
+# registered in state[key][str(chat_id)] so the existing
+# <prefix>_api_move / <prefix>_board_json / rematch_game work
+# unchanged; renders still run (NPC autoplay) but every Telegram
+# send path no-ops for TV chat ids (is_tv_chat_id).  The phone/TV
+# board UI is the existing Mini App page in an iframe, with a shim
+# in flip7.html rewriting its /api/<game>/* calls to /api/tv/*.
+# Flip 7 keeps its custom TV UI (face-up hands, big seats).
 TV_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  # no 0/O/1/I/L
-TV_MAX_PLAYERS = 6  # same cap as /flip7_join
+TV_MAX_PLAYERS = 6  # Flip 7 cap; other games use their registry max
 TV_MAX_ROOMS = 200
 TV_ROOM_TTL = 24 * 3600  # rooms older than a day are pruned
 TV_ACTIONS = ("start", "hit", "stay", "action", "next", "rematch",
-              "revenge")
+              "revenge")  # Flip 7 prototype whitelist
+# Games that cannot be made safe/correct in TV mode, key -> reason.
+# Empty = every registry game is offered in the TV picker.  The
+# guard tests assert picker == enabled and dispatch exists for
+# each, so excluding a game is a deliberate, visible act here.
+TV_EXCLUDED = {}
+TV_ENABLED_KEYS = tuple(spec.key for spec in GR.GAME_SPECS
+                        if spec.key not in TV_EXCLUDED)
+# Engine start minimums that differ from the registry catalog
+# minimum (Spots catalog says 1-4, start_game needs 2 seats —
+# a second phone or an NPC).  Picker/board show the real number.
+TV_MIN_PLAYERS = {"spots": 2}
+# board_json/api_move function-name prefixes where they differ
+# from the registry key (Flip 7 is the unprefixed original).
+# Looked up lazily in globals(): several board_json fns are
+# defined below this section.
+TV_FN_PREFIX = {"games": "", "regicide": "rg", "fellowship": "fotr",
+                "rivervalleyglassworks": "rvg"}
+
+
+def _tv_spec(game):
+    """Registry spec for a TV game name: accepts the spec key,
+    the web module, or "flip7" for the "games" key."""
+    if not isinstance(game, str):
+        return None
+    game = game.strip().lower()
+    if game == "flip7":
+        game = "games"
+    if game in GR.GAMES_BY_KEY:
+        return GR.GAMES_BY_KEY[game]
+    return next((s for s in GR.GAME_SPECS if s.web_module == game),
+                None)
+
+
+def tv_games_payload():
+    """Picker list: every TV-enabled game, registry order."""
+    return [{"key": spec.key, "name": spec.name,
+             "web_module": spec.web_module,
+             "min_players": TV_MIN_PLAYERS.get(spec.key,
+                                              spec.min_players),
+             "max_players": spec.max_players}
+            for spec in GR.GAME_SPECS if spec.key in TV_ENABLED_KEYS]
+
+
+def _tv_board_fn(key):
+    prefix = TV_FN_PREFIX.get(key, key)
+    return globals()[f"{prefix}_board_json" if prefix
+                     else "_board_json"]
+
+
+def _tv_api_move_fn(key):
+    prefix = TV_FN_PREFIX.get(key, key)
+    return globals()[f"{prefix}_api_move" if prefix else "api_move"]
 
 
 def _tv_rooms(state):
@@ -16852,10 +16940,53 @@ def _tv_room(state, code):
     return _tv_rooms(state).get(code.strip().upper())
 
 
+def _tv_key(room):
+    """Registry key of a room (prototype Flip 7 rooms say flip7)."""
+    game = room.get("game", "flip7")
+    return "games" if game == "flip7" else game
+
+
+def _tv_game(room):
+    return room.get("g") or room.get("flip7")
+
+
+def _tv_chat_id(room):
+    g = _tv_game(room)
+    return room.get("chat_id") or (g or {}).get("chat_id") or 0
+
+
+def _tv_registered(state, room):
+    """Context: game temporarily in state[key][str(chat_id)] so
+    existing get/api_move/rematch code finds it.  Restores any
+    previous entry afterwards — the room is the only durable
+    home, so save_state never writes two diverging copies."""
+    key, chat_id, g = _tv_key(room), _tv_chat_id(room), _tv_game(room)
+    bucket = state.setdefault(key, {})
+    prev = bucket.get(str(chat_id))
+    bucket[str(chat_id)] = g
+
+    class _Ctx:
+        def __enter__(self):
+            return g
+
+        def __exit__(self, *exc):
+            if prev is None:
+                bucket.pop(str(chat_id), None)
+            else:
+                bucket[str(chat_id)] = prev
+            return False
+
+    return _Ctx()
+
+
 def tv_create(state, game="flip7", now=None):
-    """Create a TV room.  Returns (room_code, error_or_None)."""
-    if game != "flip7":
-        return None, "TV mode is Flip 7 only for now"
+    """Create a TV room for any enabled game.
+    Returns (room_code, error_or_None)."""
+    spec = _tv_spec(game)
+    if spec is None:
+        return None, "unknown game"
+    if spec.key not in TV_ENABLED_KEYS:
+        return None, f"TV mode is not available for {spec.name}"
     _tv_prune(state, now)
     rooms = _tv_rooms(state)
     if len(rooms) >= TV_MAX_ROOMS:
@@ -16866,12 +16997,30 @@ def tv_create(state, game="flip7", now=None):
             break
     else:
         return None, "could not allocate a room code - try again"
-    g = G.new_game(0, 0, "")
+    if spec.key == "games":
+        # Prototype shape kept: chat_id 0, game under "flip7",
+        # custom TV UI, cap 6.
+        g = G.new_game(0, 0, "")
+        g["players"] = []  # lobby fills via /api/tv/join
+        g["created_by"] = 0
+        rooms[code] = {"game": "flip7",
+                       "created": time.time() if now is None else now,
+                       "flip7": g, "tokens": {}, "events": []}
+        return code, None
+    used = {_tv_chat_id(r) for r in rooms.values()}
+    while True:
+        chat_id = TV_CHAT_ID_BASE + secrets.randbelow(
+            TV_CHAT_ID_LIMIT - TV_CHAT_ID_BASE)
+        if chat_id not in used:
+            break
+    g = GAME_MAKERS[spec.key](chat_id, 0, "")
     g["players"] = []  # lobby fills via /api/tv/join, not a creator
     g["created_by"] = 0
-    rooms[code] = {"game": "flip7",
+    g["chat_type"] = "private"
+    rooms[code] = {"game": spec.key,
                    "created": time.time() if now is None else now,
-                   "flip7": g, "tokens": {}, "events": []}
+                   "chat_id": chat_id, "g": g,
+                   "tokens": {}, "events": []}
     return code, None
 
 
@@ -16883,24 +17032,26 @@ def _tv_me_index(room, token):
     pid = room.get("tokens", {}).get(token)
     if pid is None:
         return None
-    return next((i for i, p in enumerate(room["flip7"]["players"])
+    g = _tv_game(room)
+    return next((i for i, p in enumerate(g["players"])
                  if p["user_id"] == pid), None)
 
 
 def tv_board(state, code, token=None):
-    """Public board for a TV room, or None if the room is unknown.
-    Same shape as _board_json (deck order never exposed) plus the
-    room code, the viewer's seat index ("me", None = spectator),
-    recent events and lobby facts.  Safe with 0 players."""
+    """Board for a TV room, or None if the room is unknown.
+    Spectator (no/bad token) gets board_json(g, None) — public
+    info only; a seated phone gets its own view.  Plus room
+    facts: code, game, viewer's seat ("me"), events, caps.
+    Safe with 0 players (several board_json fns assume a seat)."""
     room = _tv_room(state, code)
     if room is None:
         return None
-    g = room["flip7"]
+    key = _tv_key(room)
+    spec = GR.GAMES_BY_KEY[key]
+    g = _tv_game(room)
     me = _tv_me_index(room, token)
     viewer_id = g["players"][me]["user_id"] if me is not None else None
-    if g["players"]:
-        board = _board_json(g, viewer_id)
-    else:
+    if key == "games" and not g["players"]:
         # _board_json assumes players[dealer_index] exists.
         board = {"chat_id": g["chat_id"], "phase": g["phase"],
                  "round": g["round"], "mode": g.get("mode", "classic"),
@@ -16909,13 +17060,51 @@ def tv_board(state, code, token=None):
                  "current_index": g["current_index"],
                  "winner_id": g["winner_id"], "players": [],
                  "flip3": None, "pending_action": None}
+    elif not g["players"]:
+        board = {"chat_id": _tv_chat_id(room),
+                 "phase": g.get("phase", "lobby"), "players": [],
+                 "is_player": False, "can_act": False, "actor": None}
+    else:
+        with _tv_registered(state, room):
+            board = _tv_board_fn(key)(g, viewer_id)
+    board = dict(board)
     board["room"] = code.strip().upper()
+    board["game_key"] = key
+    board["game_name"] = spec.name
+    board["web_module"] = spec.web_module
     board["me"] = me
-    board["dealer_index"] = g["dealer_index"] if g["players"] else None
+    board["is_player"] = me is not None
+    if me is None and "can_act" in board:
+        # A spectator must never be offered controls (some
+        # board_json set can_act for an NPC actor for any viewer;
+        # NPCs autoplay server-side, nobody drives them by tap).
+        board["can_act"] = False
+    # Actor options can encode private info (The Crew/Res Arcana/
+    # Reforest/Parks/7 Wonders Duel pending_options name the actor's
+    # hand/pack/choices; Black Flag legal.defend narrows a hand).
+    # Outside the lobby only the actor's own phone keeps them.
+    _actor = next((board.get(k) for k in ("actor", "current",
+                                          "current_index")
+                   if isinstance(board.get(k), int)), None)
+    if board.get("phase") != "lobby" and (me is None or me != _actor):
+        for _k in ("pending_options", "options"):
+            if isinstance(board.get(_k), list):
+                board[_k] = []
+        if isinstance(board.get("legal"), dict):
+            board["legal"] = {}
+        if key == "reforest":
+            board["ctx"] = None
+    if me is None and "you" in board:
+        board["you"] = None
+    if key == "games":
+        board["dealer_index"] = (g["dealer_index"]
+                                 if g["players"] else None)
     board["events"] = list(room.get("events", []))[-12:]
-    board["max_players"] = TV_MAX_PLAYERS
-    board["join_open"] = (g["phase"] == "lobby"
-                          and len(g["players"]) < TV_MAX_PLAYERS)
+    board["min_players"] = TV_MIN_PLAYERS.get(key,
+                                              spec.min_players)
+    board["max_players"] = spec.max_players
+    board["join_open"] = (g.get("phase") == "lobby"
+                          and len(g["players"]) < spec.max_players)
     return board
 
 
@@ -16945,10 +17134,12 @@ def tv_join(state, code, raw_name):
     room = _tv_room(state, code)
     if room is None:
         return None, "room not found"
-    g = room["flip7"]
-    if g["phase"] != "lobby":
+    key = _tv_key(room)
+    spec = GR.GAMES_BY_KEY[key]
+    g = _tv_game(room)
+    if g.get("phase") != "lobby":
         return None, "game already started"
-    if len(g["players"]) >= TV_MAX_PLAYERS:
+    if len(g["players"]) >= spec.max_players:
         return None, "room is full"
     taken = {p["name"].lower() for p in g["players"]}
     name = _tv_clean_name(raw_name, taken)
@@ -16961,44 +17152,87 @@ def tv_join(state, code, raw_name):
         pid = 10 ** 12 + secrets.randbelow(10 ** 12)
         if pid not in used:
             break
-    token = secrets.token_urlsafe(18)
-    g["players"].append(G.new_player(pid, name))
-    if g["created_by"] == 0:
+    token = secrets.token_urlsafe(24)
+    first = not g["players"]
+    g["players"].append(PLAYER_MAKERS[key](pid, name))
+    if first or g.get("created_by") in (0, None):
+        # First joiner is the creator: creator-gated lobby options
+        # (Altay seafarers, expansion toggles) work from their phone.
         g["created_by"] = pid
-    room["tokens"][token] = pid
+    room.setdefault("tokens", {})[token] = pid
     room.setdefault("events", []).append(f"🙋 {name} joined.")
     return {"token": token, "player_id": pid, "name": name}, None
 
 
 def _tv_render(g, events, plain=False):
-    """Render sink for TV moves: exactly render()'s state
-    advancement (deal the round, autoplay NPCs — none in the
-    prototype, but the path must not break) with no Telegram send."""
+    """Render sink for Flip 7 TV moves: exactly render()'s state
+    advancement (deal the round, autoplay NPCs) with no Telegram
+    send.  Generic games render through their own render fn,
+    whose sends no-op on the TV chat id."""
     if g["phase"] == "dealing":
         advance(g, events)
     flip7_autoplay_npcs(g, events)
 
 
-def tv_move(state, code, token, action, target_index=None):
-    """One phone player's move.  Only the token's own seat may act;
-    turn/chooser validation is _flip7_move's, exactly as the Mini
-    App.  Returns (events, error_or_None)."""
+def tv_move(state, code, token, action=None, target_index=None,
+            body=None, replay=None):
+    """One phone player's move.  Only the token's own seat may
+    act; turn/chooser validation is the game's api_move, exactly
+    as the Mini App.  body carries the Mini App move payload for
+    generic games; Flip 7 keeps action/target_index.
+    Returns (events, error_or_None)."""
     room = _tv_room(state, code)
     if room is None:
         return [], "room not found"
     me = _tv_me_index(room, token)
     if me is None:
         return [], "not seated in this room"
-    if action not in TV_ACTIONS:
-        return [], "unknown action"
-    g = room["flip7"]
+    key = _tv_key(room)
+    g = _tv_game(room)
     pid = g["players"][me]["user_id"]
-    if action == "rematch":
-        events, err = rematch_game(state, "games", g["chat_id"], pid,
-                                    game=g, render=False)
+    body = dict(body or {})
+    action = action or body.get("action")
+    if key == "games":
+        if action not in TV_ACTIONS:
+            return [], "unknown action"
+        if action == "rematch":
+            events, err = rematch_game(state, "games", g["chat_id"],
+                                       pid, game=g, render=False)
+        else:
+            events, err = _flip7_move(g, pid, action, target_index,
+                                      render_fn=_tv_render)
     else:
-        events, err = _flip7_move(g, pid, action, target_index,
-                                  render_fn=_tv_render)
+        if action == "join":
+            # Already seated via the QR join; the Mini App lobby
+            # Join button is a no-op for a seated phone.
+            return [], None
+        if action in ("npc", "join_npc"):
+            # Uniform NPC add even where the game's api_move has
+            # no NPC branch (Azul, Toy Battle, ...): the TV lobby
+            # offers it so min-player games can fill seats.
+            if g.get("phase") != "lobby":
+                return [], "game already started"
+            err = add_npc(key, g)
+            if err:
+                return [], err
+            events = ["🤖 NPC joined - it plays by itself!"]
+            RENDERERS[key](g, list(events))
+        else:
+            # Strip transport/identity fields: the seat is the
+            # token's, init_data is a shim fake and must never be
+            # read for a name or identity.
+            for field in ("init_data", "chat_id", "room", "token"):
+                body.pop(field, None)
+            body["action"] = action
+            try:
+                with _tv_registered(state, room):
+                    events, err = _tv_api_move_fn(key)(
+                        state, _tv_chat_id(room), pid, body,
+                        replay=replay)
+            except Exception as exc:  # never drop the connection
+                print(f"TV move {key}/{action} failed: {exc!r}",
+                      file=sys.stderr)
+                return [], "move failed - try again"
     if not err and events:
         room.setdefault("events", []).extend(events)
         del room["events"][:-40]
@@ -17016,7 +17250,6 @@ def tv_qr_svg(url):
     if not isinstance(url, str) or not _TV_QR_URL.match(url):
         return None
     return QR.svg(url)
-
 
 def rg_board_json(g, viewer_id=None):
     """Regicide board; only the viewer's own hand is included (private hands)."""
@@ -17276,8 +17509,15 @@ def _lsd_board_json(g, viewer_id=None):
     pend = g.get("pending")
     pend_out = None
     if pend:
-        pend_out = dict(pend)
-        pend_out["options_detail"] = lsd_pending_options(g)
+        # Whitelist: raw pend carries private look-at data (rosemary
+        # top-3, gross_book deck order). Options only for the chooser
+        # (or a seated viewer driving an NPC chooser).
+        chooser = g["players"][pend["player"]] if 0 <= pend.get("player", -1) < len(g["players"]) else {}
+        pend_out = {"kind": pend.get("kind"), "player": pend.get("player"),
+                    "name": pend.get("name"),
+                    "options_detail": (lsd_pending_options(g)
+                                       if me is not None and (chooser.get("user_id") == viewer_id
+                                                              or chooser.get("npc")) else [])}
     return {
         "chat_id": g["chat_id"], "phase": g["phase"],
         "current_index": g["current_index"], "created_by": g["created_by"],
@@ -17784,6 +18024,9 @@ def start_web_server(state):
                 return self._send(200, open(TV_JS_PATH, "rb").read(),
                                   "text/javascript",
                                   cache=self._asset_cache(u.path, u.query))
+            if u.path == "/api/tv/games":
+                return self._send(200, {"ok": True,
+                                        "games": tv_games_payload()})
             if u.path == "/api/tv/game":
                 q = urllib.parse.parse_qs(u.query)
                 with STATE_LOCK:
@@ -17792,8 +18035,14 @@ def start_web_server(state):
                 if board is None:
                     return self._send(404, {"ok": False,
                                             "error": "room not found"})
-                return self._send(200, {"ok": True, "room": board["room"],
-                                        "me": board["me"], "board": board})
+                # "game"/"games" aliases: the Mini App shim in
+                # flip7.html feeds this payload to loaders that
+                # expect the /api/<game>/game|mygames shapes.
+                return self._send(200, {
+                    "ok": True, "room": board["room"],
+                    "me": board["me"], "board": board, "game": board,
+                    "games": [board] if board["me"] is not None
+                    else []})
             if u.path == "/api/tv/qr":
                 q = urllib.parse.parse_qs(u.query)
                 svg = tv_qr_svg(q.get("u", [""])[0])
@@ -18881,10 +19130,15 @@ def start_web_server(state):
                         if err:
                             return self._send(400, {"ok": False,
                                                     "error": err})
+                        board = tv_board(state, code)
                         save_state(state)
                         return self._send(200, {
                             "ok": True, "room": code,
-                            "join_path": f"/tv?room={code}"})
+                            "join_path": f"/tv?room={code}",
+                            "game_key": board["game_key"],
+                            "game_name": board["game_name"],
+                            "web_module": board["web_module"],
+                            "board": board})
                     if path == "/api/tv/join":
                         resp, err = tv_join(state, body.get("room"),
                                             body.get("name"))
@@ -18897,19 +19151,24 @@ def start_web_server(state):
                         return self._send(200, {"ok": True, **resp,
                                                 "me": board["me"],
                                                 "board": board})
-                    # /api/tv/move
+                    # /api/tv/move — body is the Mini App move
+                    # payload plus room/token (shim) or the Flip 7
+                    # action/target_index pair (prototype UI).
+                    replay = []
                     events, err = tv_move(state, body.get("room"),
                                           body.get("token"),
                                           body.get("action"),
-                                          body.get("target_index"))
+                                          body.get("target_index"),
+                                          body=body, replay=replay)
                     save_state(state)
                     board = tv_board(state, body.get("room"),
                                      body.get("token"))
+                resp = {"ok": not err, "error": err,
+                        "events": events,
+                        "me": board["me"] if board else None,
+                        "board": board, "game": board}
                 return self._send(200 if not err else 400,
-                                  {"ok": not err, "error": err,
-                                   "events": events,
-                                   "me": board["me"] if board else None,
-                                   "board": board})
+                                  _attach_replay(resp, replay, board))
             if path in ("/api/spots/create", "/api/spots/move"):
                 try:
                     body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))

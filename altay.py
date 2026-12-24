@@ -1689,7 +1689,7 @@ def board_json(game, viewer_id=None):
     _normalize(game)
     players = []
     for index, player in enumerate(game["players"]):
-        show_hand = (viewer_id is None or player["user_id"] == viewer_id or player.get("npc"))
+        show_hand = player["user_id"] == viewer_id  # TV/spectator: hands are private
         info = {
             "index": index,
             "name": player.get("name", f"Player {index + 1}"),
@@ -1751,6 +1751,8 @@ def board_json(game, viewer_id=None):
             ],
         })
     current = game.get("current", 0)
+    _viewer_is_current = (0 <= current < len(game["players"])
+                          and game["players"][current].get("user_id") == viewer_id)
     market_info = [card_info(game, current, card_id) for card_id in market(game)]
     achievements = []
     for achievement_id, achievement in achievement_defs(game).items():
@@ -1775,8 +1777,8 @@ def board_json(game, viewer_id=None):
         "ship_placements": ship_placements(game, current),
         "market": market_info,
         "achievements": achievements,
-        "build_options": legal_build(game, current),
-        "attack_options": attack_options(game, current),
+        "build_options": legal_build(game, current) if _viewer_is_current else [],
+        "attack_options": attack_options(game, current) if _viewer_is_current else [],
         "logs": list(game.get("logs", []))[-12:],
         "winner": game.get("winner"),
         "scores": game.get("scores"),

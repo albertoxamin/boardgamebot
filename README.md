@@ -147,27 +147,52 @@ static-file server for local testing of the page — it does not serve the
 via `/newgame`), and the bot still answers `game_short_name` callbacks with
 the game URL — but nothing sends a game message any more (there is no
 `/play` command), so this path is currently unused.
-## TV mode (Flip 7 prototype, FB-0358)
+## TV mode (all 47 games, FB-0358)
 
 A plain URL, **not tied to Telegram**: open `/tv` on the TV (e.g.
-`https://flip7.xamin.it/tv`), tap *Create room*, and the screen shows
-the public Flip 7 board big with a QR code and a 5-character room
-code. Each player scans the QR on their phone, enters a name (no
-Telegram account), and plays from the phone — own pile big,
-Hit/Stay and action choices there — while the TV only ever shows
-public info (Flip 7 hands are face-up, so every pile is shown).
-Identity is a token stored on the phone, so a refresh rejoins the
-same seat; joining closes once the game starts (latecomers spectate).
-Rooms live in `state["tv"]`, expire after 24 h, and never send
-Telegram messages — moves reuse the same Flip 7 core as the Mini App
-(`_flip7_move` in `bot.py`) with a render sink that only advances
-the game. The QR code is generated locally (`qr.py`, stdlib-only
-byte-mode encoder, EC level M — no external QR service), and the join
-URL is built from the page's own origin so it works on any host.
-Prototype scope: Flip 7 only (classic + Revenge toggle), 2-6 players,
-no NPCs. Page: `assets/tv/tv.html` + `assets/tv/scripts/tv.js`;
-API: `POST /api/tv/create|join|move`, `GET /api/tv/game`,
-`GET /api/tv/qr`. Tests: `tests/test_tv_fb0358.py`.
+`https://flip7.xamin.it/tv`), pick a game, and the screen shows the
+public board big with a QR code and a 5-character room code. Each
+player scans the QR on their phone, enters a name (no Telegram
+account), and plays from the phone — private hands stay on the
+phone, the TV only ever shows the spectator board (`viewer=None`).
+The first joiner is the creator and starts from their phone; lobby
+options, NPC fill and rematch work as in the Mini App. Identity is a
+token stored on the phone, so a refresh rejoins the same seat;
+joining closes once the game starts (latecomers spectate). Rooms
+live in `state["tv"]`, expire after 24 h, and never send Telegram
+messages (synthetic chat ids in a reserved range are guarded in
+`api()`/`send()`/`send_board()` and friends).
+
+All 47 games are enabled: 🎴 Flip 7, ⚔️ Regicide, 🛡️ Odin,
+🍃 13 Leaves, 😈 Let's Summon Demons, 🐶 Spots, 🎲 Yahtzee,
+🦋 Fliptoons, 🏰 Castle Combo, 🛥️ Tornado Splash,
+🥬 Abandon All Artichokes, 💍 Fellowship of the Ring, 🔷 Azul,
+🎯 Toy Battle, 🗾 Tokaido Duo, 🏜️ Altay, 🏴‍☠️ Black Flag,
+⚔️ Rumble Nation, 🪡 Fadenfroh, 🍿 Popcorn, 🐡 Fugu, 🏔️ Lodge,
+☕ Café Baras, 🌾 Harvest, 🫙 River Valley Glassworks, ⛵ Knarr,
+🕵️ Agent Avenue, 🏔️ Solstis, ☕ Coffee Rush, 🥗 Point Salad,
+🌲 Forest Shuffle, 🧪 Potion Explosion, 🚀 The Crew, 🌍 Biomos,
+🧙 Carnuta, 🏰 Wandering Towers, 🔮 Res Arcana,
+🐚 Sea Salt and Paper, 🌳 Reforest, 🦁 Harmonies, 🏞️ Parks,
+🏰 Citadels Duel, 🫏 Finca, 💌 Love Letter, 🏛️ 7 Wonders Duel,
+🧚 Pixies, 🐠 Shallow Sea. Player caps come from the registry
+(Spots needs 2 in TV: its engine minimum, despite a 1-player
+catalog entry).
+
+Flip 7 keeps its custom TV board; every other game reuses its
+existing Mini App UI untouched — the TV page embeds the shared Mini
+App page in an iframe (spectator on the TV, seated player on the
+phone) with a small shim (`window.__TV` in
+`assets/shared/flip7.html`) that fakes the Telegram WebApp identity
+and rewrites `apiJson` calls to `/api/tv/*` with room+token. The QR
+code is generated locally (`qr.py`, stdlib-only byte-mode encoder,
+EC level M — no external QR service), and the join URL is built
+from the page's own origin so it works on any host.
+Page: `assets/tv/tv.html` + `assets/tv/scripts/tv.js`;
+API: `POST /api/tv/create|join|move`,
+`GET /api/tv/game|games|qr`.
+Tests: `tests/test_tv_fb0358.py`, `tests/test_tv_all_games.py`
+(picker/dispatch, start + first move + spectator privacy per game).
 
 ## Flip 7 (2-6 players)
 

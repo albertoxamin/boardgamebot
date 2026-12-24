@@ -942,13 +942,14 @@ def board_json(g, viewer_id=None):
     pend = g.get("pending")
     if pend:
         out["pending"] = {"kind": pend["kind"], "by": pend["by"]}
-        if viewer_id is None or viewer_id == g["players"][pend["by"]]["user_id"]:
+        if viewer_id is not None and viewer_id == g["players"][pend["by"]]["user_id"]:
             # Bonus pendings carry no cards; a replay frame (or a poll)
             # landing on the viewer's own B/C choice must not KeyError.
             out["pending"]["cards"] = list(pend.get("cards", []))
-        out["options"] = pending_options(g, pend["by"])
+        out["options"] = (pending_options(g, pend["by"])
+                          if viewer_id == g["players"][pend["by"]]["user_id"] else [])
     for i, p in enumerate(g["players"]):
-        show = viewer_id is None or p["user_id"] == viewer_id
+        show = p["user_id"] == viewer_id  # supply is private (TV)
         out["players"].append({
             "user_id": p["user_id"], "name": p["name"], "score": p["score"],
             "threads": p["threads"], "needles": p["needles"], "thimble": p["thimble"],

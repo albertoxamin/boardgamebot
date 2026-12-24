@@ -4,6 +4,87 @@
 <title>Flip 7</title>
 <script data-cfasync="false" src="https://telegram.org/js/telegram-web-app.js"></script>
 <script data-cfasync="false">
+// TV mode shim (FB-0358 generalised): /tv embeds this page in an
+// iframe with ?app=<game><chat_id>&tvroom=CODE&tvtoken=TOKEN&
+// tvpid=ID&tvname=NAME (phone) or &tvspec=1 (TV spectator).  Fake
+// the Telegram WebApp identity the loaders read (tgInit) so the
+// existing game UI runs untouched in a plain browser; the apiJson
+// wrapper at the end of body rewrites /api/<game>/* to /api/tv/*
+// with room+token, so identity is really the token server-side —
+// this fake initData is never verified or trusted.  No tvroom
+// param = real Telegram Mini App, shim is inert.
+(function(){
+ var q=new URLSearchParams(location.search);
+ var room=q.get('tvroom')||'';
+ if(!room)return;
+ var spec=q.get('tvspec')==='1';
+ var pid=spec?1:(parseInt(q.get('tvpid'),10)||1);
+ var name=q.get('tvname')||(spec?'TV':'Player');
+ var app=q.get('app')||'';
+ var chat=app.replace(/^[a-z]+/,'');
+ window.__TV={room:room,token:q.get('tvtoken')||'',pid:pid,
+              name:name,spectator:spec};
+ var user={id:pid,first_name:name};
+ var init='user='+encodeURIComponent(JSON.stringify(user))+
+   '&start_param='+encodeURIComponent(app)+
+   '&chat_instance='+encodeURIComponent(chat);
+ window.Telegram={WebApp:{initData:init,
+   initDataUnsafe:{user:user,start_param:app,chat_instance:chat},
+   ready:function(){},expand:function(){},close:function(){},
+   sendData:function(){},
+   openLink:function(u){window.open(u,'_blank');}}};
+ var st=document.createElement('style');
+ st.textContent=
+   // Phone is already seated via QR join: no Join button.
+   'body.tv-phone [id$="Join"]{display:none!important}'+
+   // TV is view-only: no lobby/game controls at all.
+   'body.tv-spectator [id$="Join"],body.tv-spectator [id$="Start"],'+
+   'body.tv-spectator [id$="Npc"],body.tv-spectator [id$="Rematch"]'+
+   '{display:none!important}'+
+   // TV board is fit-scaled by the /tv parent (whole board on
+   // one screen, no scroll) — no zoom here, and the spectator
+   // iframe itself never scrolls.
+   'body.tv-spectator{overflow:hidden}'+
+   // TV cannot tap: help/rulebook chrome only adds height.
+   'body.tv-spectator [id*="HowTo"],body.tv-spectator [id$="Rulebook"],'+
+   'body.tv-spectator #guideBtn,body.tv-spectator #rulebookBtn'+
+   '{display:none!important}'+
+   // Tall phone layouts stack full-width player boards; on TV
+   // they sit side by side so fit-scaling maximises instead of
+   // shrinking to a narrow column (measured 2026-12-24: Azul,
+   // Shallow Sea, Fliptoons, Tokaido Duo were scale <0.45).
+   'body.tv-spectator #azBoard{display:grid;'+
+   'grid-template-columns:1fr 1fr;gap:8px}'+
+   'body.tv-spectator #azBoard .aztable{grid-column:1/-1}'+
+   'body.tv-spectator #azBoard .azplayer{margin:0}'+
+   'body.tv-spectator #shPlayers{display:grid;'+
+   'grid-template-columns:1fr 1fr;gap:8px}'+
+   'body.tv-spectator #shPlayers .sh-player{margin-top:0}'+
+   'body.tv-spectator .ftplayers{display:grid;'+
+   'grid-template-columns:1fr 1fr}'+
+   'body.tv-spectator #tdBoard{display:grid;'+
+   'grid-template-columns:auto 1fr;gap:10px;align-items:start}'+
+   'body.tv-spectator #tdBoard .tdboard{grid-row:1/4}'+
+   'body.tv-spectator #tdBoard .seats{display:grid;gap:8px}';
+ document.head.appendChild(st);
+ document.addEventListener('DOMContentLoaded',function(){
+   document.body.classList.add(spec?'tv-spectator':'tv-phone');
+   // Spectate bars say "join in Telegram" — on TV it's the QR.
+   var fix=function(){
+     var w=document.createTreeWalker(document.body,
+       NodeFilter.SHOW_TEXT);
+     var n;while(n=w.nextNode()){
+       if(n.nodeValue.indexOf('(join in Telegram to play)')>=0)
+         n.nodeValue=n.nodeValue.replace(
+           '(join in Telegram to play)','(join with the QR code)');
+     }};
+   fix();
+   new MutationObserver(function(){fix();})
+     .observe(document.body,{childList:true,subtree:true});
+ });
+})();
+</script>
+<script data-cfasync="false">
 // Preload (2026-12-24): game scripts lazy-load from the map below,
 // but the loader sits at the end of a 242 KB page, so the opened
 // game's JS only started downloading after the whole HTML streamed
@@ -3017,6 +3098,34 @@ window.retryMs = function(state) {
   return Math.min(900 * Math.pow(2, state._retryN - 1), 5000);
 };
 </script>
+  <script data-cfasync="false">
+// TV mode apiJson rewrite (see head shim): loaders call
+// /api/<game>/mygames|game|create|move with fake init_data; in a
+// TV iframe those become /api/tv/game (board for room+token,
+// shaped with game/games aliases) and /api/tv/move (move payload
+// + room/token).  Timeout/retry semantics stay window.apiJson's:
+// GET retried once, POST never.  /api/guide passes through.
+(function(){
+ if(!window.__TV)return;
+ var orig=window.apiJson;
+ window.apiJson=function(path,opts,ms){
+   var m=String(path).match(
+     /^\/api\/(?:[a-z0-9]+\/)?(mygames|game|create|move)(\?|$)/);
+   if(!m)return orig(path,opts,ms);
+   var tv=window.__TV;
+   if(m[1]==='move'){
+     var body={};
+     try{body=JSON.parse((opts||{}).body||'{}');}catch(e){}
+     body.room=tv.room;body.token=tv.token;
+     return orig('/api/tv/move',{method:'POST',
+       headers:{'Content-Type':'application/json'},
+       body:JSON.stringify(body)},ms);
+   }
+   return orig('/api/tv/game?room='+encodeURIComponent(tv.room)+
+     '&token='+encodeURIComponent(tv.token),{cache:'no-store'},ms);
+ };
+})();
+  </script>
   <script data-cfasync="false" src="/assets/shared/scripts/flip7.js?v=53"></script>
   <script data-cfasync="false" src="/assets/shared/scripts/npc-replay.js?v=2"></script>
   <script data-cfasync="false">

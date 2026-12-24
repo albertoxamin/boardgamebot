@@ -817,7 +817,8 @@ class RegistryTests(unittest.TestCase):
             board = bot.toybattle_board_json(game, 42)
         self.assertEqual(board["actor"], 0)  # FB-0302: NPC moved by itself
         self.assertTrue(board["can_act"])
-        self.assertTrue(board["players"][1]["rack"])
+        # TV mode: NPC rack is private too
+        self.assertEqual(board["players"][1]["rack"], [])
         state = {"toybattle": {"7": game}}
         with patch.object(bot, "send_board", return_value={"ok": False}):
             _, err = bot.toybattle_api_move(state, 7, 42, {"action": "draw"})
@@ -836,7 +837,9 @@ class RegistryTests(unittest.TestCase):
         self.assertIsNone(bot.AL.start_game(game, events))
         board = bot.altay_board_json(game, 42)
         self.assertTrue(board["can_act"])
-        self.assertEqual(len(board["players"][1]["hand"]), 5)
+        # TV mode: NPC hands are private too (autoplay, no driving)
+        self.assertEqual(board["players"][1]["hand"], [])
+        self.assertEqual(board["players"][1]["hand_count"], 5)
         self.assertEqual(len(board["market"]), 10)
         game["players"][1]["npc"] = False
         game["players"][1]["user_id"] = 43
@@ -968,7 +971,8 @@ class BlackFlagTests(unittest.TestCase):
         # FB-0302: the NPC took its whole turn by itself; whoever must
         # act now is a human (its turn may end in a defence choice).
         self.assertFalse(game["players"][board["actor"]].get("npc"))
-        self.assertTrue(board["players"][npc_index]["hand"])
+        # TV mode: NPC hand is private too
+        self.assertEqual(board["players"][npc_index]["hand"], [])
         game["players"][npc_index]["npc"] = False
         game["players"][npc_index]["user_id"] = 99
         game["current"] = npc_index

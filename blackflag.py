@@ -281,7 +281,8 @@ def role_info(role, visible=True):
         name, team = ROLES[rid]
     except (KeyError, TypeError, ValueError):
         return {"id": role, "name": "Unknown", "team": "solo", "hidden": True}
-    return {"id": rid, "name": name if visible else "Hidden Role", "team": team, "hidden": not visible}
+    return {"id": rid if visible else None, "name": name if visible else "Hidden Role",
+            "team": team if visible else None, "hidden": not visible}
 
 
 def name_of(g, user_id):
@@ -1326,8 +1327,8 @@ def board_json(g, viewer_id=None):
     who = actor(g)
     players = []
     for index, player in enumerate(g["players"]):
-        visible = bool(player["role_revealed"] or _is_npc_player(player) or index == me or g["phase"] == "game_end")
-        hand_visible = index == me or _is_npc_player(player)
+        visible = bool(player["role_revealed"] or index == me or g["phase"] == "game_end")
+        hand_visible = index == me  # NPC hand/role private too (TV)
         players.append({
             "user_id": player["user_id"],
             "name": player["name"],
@@ -1343,7 +1344,12 @@ def board_json(g, viewer_id=None):
             "equipment": [card_info(card) for card in player["equipment"]],
             "is_current": index == who,
         })
-    legal = legal_actions(g, viewer_id)
+    # Spectator gets no legal actions: legal.defend would narrow
+    # the pending target's hand (TV audit 2026-12-24).
+    legal = legal_actions(g, viewer_id) if me is not None else {
+        "actor": who, "hand": [], "targets": [], "ships": [],
+        "defend": [], "pass": False, "end": False,
+        "ability": False, "pending": None}
     return {
         "schema": SCHEMA,
         "chat_id": g["chat_id"],

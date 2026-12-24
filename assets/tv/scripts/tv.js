@@ -6,7 +6,8 @@
    Identity = token, so a refresh rejoins the same seat. */
 const TV = {room: null, token: null, tvMode: false, board: null,
             prevPiles: null, lastJson: '', sideSig: '', busy: false,
-            connErr: false, timer: null};
+            connErr: false, timer: null, frameSrc: '',
+            fitTimer: null, fitInfo: null, frameObserver: null};
 
 function tvEsc(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, c =>
@@ -133,6 +134,87 @@ function tvJoinUrl() {
   return location.origin + '/tv?room=' + TV.room;
 }
 
+/* TV screen layout (Albert, 2026-12-24): a TV does not scroll.
+   Lobby = QR side panel big; once started the side panel hides
+   and the board maximises into the full viewport box, scaled to
+   fit width AND height (centred).  Phone view never fits/scales:
+   it scrolls and controls as before. */
+function tvApplyScreenClass(b) {
+  const started = TV.tvMode && b && b.phase !== 'lobby';
+  document.body.classList.toggle('tv-screen', TV.tvMode);
+  document.body.classList.toggle('tv-started', !!started);
+  document.body.classList.toggle('tv-lobby', TV.tvMode && !started);
+}
+
+function tvScheduleFit() {
+  if (!TV.tvMode) return;
+  clearTimeout(TV.fitTimer);
+  TV.fitTimer = setTimeout(tvFit, 60);
+}
+
+/* Measure the iframe's real content box (same-origin): widest /
+   lowest non-fixed child of body, plus body padding.  scrollHeight
+   alone cannot shrink below the iframe's own height. */
+function tvFrameContentSize(frame) {
+  const doc = frame.contentDocument;
+  if (!doc || !doc.body) return null;
+  const win = frame.contentWindow;
+  if (win && (win.scrollX || win.scrollY)) win.scrollTo(0, 0);
+  let w = 0, h = 0;
+  for (const el of doc.body.children) {
+    const pos = win.getComputedStyle(el).position;
+    if (pos === 'fixed') continue;  // overlays/popups, not board
+    const r = el.getBoundingClientRect();
+    if (!r.width && !r.height) continue;
+    w = Math.max(w, r.right);
+    h = Math.max(h, r.bottom);
+  }
+  if (!h) h = doc.documentElement.scrollHeight;
+  return {w: Math.ceil(w) + 12, h: Math.ceil(h) + 12};
+}
+
+function tvFit() {
+  if (!TV.tvMode) return;
+  const boardEl = document.getElementById('board');
+  if (!boardEl || boardEl.classList.contains('hidden')) return;
+  const availW = boardEl.clientWidth, availH = boardEl.clientHeight;
+  if (!availW || !availH) return;
+  // Logical layout width: wide enough that boards use the TV's
+  // width (grids spread out, height drops), capped so text does
+  // not get tiny when scaled; scale then maximises into the box.
+  const logicalW = Math.max(860, Math.min(1500, availW));
+  const frame = document.getElementById('gameframe');
+  const inner = document.getElementById('fitinner');
+  let el = null, contentW = logicalW, contentH = 0;
+  if (frame) {
+    frame.style.width = logicalW + 'px';
+    const size = tvFrameContentSize(frame);
+    if (!size) { tvScheduleFit(); return; }
+    contentW = Math.max(logicalW, size.w);
+    contentH = size.h;
+    frame.style.height = contentH + 'px';
+    el = frame;
+  } else if (inner) {
+    inner.style.width = logicalW + 'px';
+    contentH = inner.scrollHeight;
+    el = inner;
+  } else {
+    return;
+  }
+  if (!contentH) { tvScheduleFit(); return; }
+  const scale = Math.min(availW / contentW, availH / contentH);
+  const x = Math.max(0, (availW - contentW * scale) / 2);
+  const y = Math.max(0, (availH - contentH * scale) / 2);
+  const transform = 'translate(' + x.toFixed(1) + 'px,' +
+    y.toFixed(1) + 'px) scale(' + scale.toFixed(4) + ')';
+  if (el.style.transform !== transform)
+    el.style.transform = transform;
+  TV.fitInfo = {scale: scale, contentW: contentW,
+                contentH: contentH, availW: availW, availH: availH,
+                phase: TV.board ? TV.board.phase : null};
+  window.__tvFit = TV.fitInfo;  // proof/assertion hook
+}
+
 function tvChooserIndex(b) {
   if (!b.pending_action) return null;
   const i = b.players.findIndex(
@@ -230,7 +312,10 @@ function tvFlyNewCards(deckRect) {
 
 function tvRenderBoard(b) {
   const json = JSON.stringify(b);
-  if (json === TV.lastJson) return;  // unchanged poll: no flicker
+  if (json === TV.lastJson) {  // unchanged poll: no flicker
+    tvScheduleFit();
+    return;
+  }
   const deckEl = document.querySelector('#board .deckpile .fcard');
   const deckRect = deckEl ? deckEl.getBoundingClientRect() : null;
   TV.lastJson = json;
@@ -257,7 +342,10 @@ function tvRenderBoard(b) {
     b.players.map((p, i) => tvSeatHtml(p, i, b)).join('') + '</div>';
   if (!b.players.length)
     html += '<div class="banner">📱 Scan the QR code to join!</div>';
-  document.getElementById('board').innerHTML = html;
+  // #fitinner is the TV fit-scale target; plain wrapper on phone.
+  document.getElementById('board').innerHTML =
+    '<div id="fitinner">' + html + '</div>';
+  tvFit();
   TV.prevPiles = b.players.map(p => {
     const t = tvTokensOf(p);
     if (p.second_chance) t.push('sc');
@@ -299,7 +387,7 @@ function tvRenderHeader(b) {
   } else {
     t.textContent = '';
   }
-  const ev = (b.events || []).slice(-3);
+  const ev = (b.events || []).slice(TV.tvMode ? -1 : -3);
   document.getElementById('events').innerHTML =
     (TV.connErr
       ? '<div>⏳ caricamento… riprovo tra pochi secondi.</div>' : '') +
@@ -384,8 +472,154 @@ function tvRenderSide(b) {
   }
 }
 
+/* Generic games: board = existing Mini App page in an iframe
+   (shim in flip7.html fakes Telegram identity + rewrites its
+   /api/<game>/* calls to /api/tv/*).  TV spectator gets no token
+   (public board only, pointer-events off); a seated phone gets
+   its token/pid/name so its private hand renders there. */
+function tvFrameSrc(b) {
+  const seated = !TV.tvMode && b.me !== null && TV.token;
+  let src = '/?app=' + encodeURIComponent(b.web_module + b.chat_id) +
+    '&tvroom=' + encodeURIComponent(TV.room);
+  if (seated) {
+    const me = b.players[b.me] || {};
+    src += '&tvtoken=' + encodeURIComponent(TV.token) +
+      '&tvpid=' + encodeURIComponent(me.user_id || '') +
+      '&tvname=' + encodeURIComponent(me.name || '');
+  } else {
+    src += '&tvspec=1';
+  }
+  return src;
+}
+
+function tvRenderGeneric(b) {
+  document.getElementById('title').textContent = '📺 ' + b.game_name;
+  const chip = document.getElementById('roomchip');
+  chip.textContent = 'Room ' + TV.room;
+  chip.classList.remove('hidden');
+  const t = document.getElementById('turn');
+  const actor = (b.actor !== null && b.actor !== undefined)
+    ? b.players[b.actor] : null;
+  if (b.phase === 'lobby') {
+    t.textContent = b.players.length < b.min_players
+      ? '🪑 Waiting for players (' + b.players.length + '/' +
+        b.min_players + ' minimum)…'
+      : '🪑 Ready — start from a phone';
+  } else if (!TV.tvMode && b.me !== null && b.actor === b.me) {
+    t.textContent = '👉 Your turn';
+  } else if (actor) {
+    t.textContent = '👉 ' + actor.name + "'s turn";
+  } else if (String(b.phase).includes('end') ||
+             b.phase === 'won' || b.phase === 'lost') {
+    t.textContent = '🏆 Game over';
+  } else {
+    t.textContent = '';
+  }
+  const ev = (b.events || []).slice(TV.tvMode ? -1 : -3);
+  document.getElementById('events').innerHTML =
+    (TV.connErr
+      ? '<div>⏳ caricamento… riprovo tra pochi secondi.</div>' : '') +
+    ev.map(e => '<div>' + tvEsc(e) + '</div>').join('');
+  // Iframe board: recreate only when identity/game changes
+  // (join, view toggle) — polls must not reload the game UI.
+  const src = tvFrameSrc(b);
+  const boardEl = document.getElementById('board');
+  if (src !== TV.frameSrc) {
+    TV.frameSrc = src;
+    if (TV.frameObserver) { TV.frameObserver.disconnect();
+                            TV.frameObserver = null; }
+    boardEl.innerHTML = '<iframe id="gameframe" title="' +
+      tvEsc(b.game_name) + ' board" src="' + tvEsc(src) + '"></iframe>';
+    const fresh = document.getElementById('gameframe');
+    if (fresh) fresh.addEventListener('load', () => {
+      // Refit when the game UI inside changes (poll renders,
+      // images landing) — debounced in tvScheduleFit, and the
+      // transform only changes when the scale really does.
+      try {
+        const doc = fresh.contentDocument;
+        if (doc && doc.body && TV.tvMode) {
+          TV.frameObserver = new MutationObserver(tvScheduleFit);
+          TV.frameObserver.observe(doc.body,
+            {childList: true, subtree: true, attributes: true,
+             attributeFilter: ['style', 'class']});
+          doc.addEventListener('load', tvScheduleFit, true);
+        }
+      } catch (e) { /* same-origin; poll refit still covers us */ }
+      tvFit();
+    });
+  }
+  const frame = document.getElementById('gameframe');
+  if (frame)
+    frame.classList.toggle('spectator', TV.tvMode || b.me === null);
+  tvRenderSideGeneric(b);
+  tvScheduleFit();
+}
+
+function tvRenderSideGeneric(b) {
+  const me = b.me !== null && !TV.tvMode;
+  const names = b.players.map(p => p.name).join(',');
+  const sig = ['generic', b.phase, b.me, TV.tvMode, b.join_open,
+               names, TV.busy].join('|');
+  if (sig === TV.sideSig) return;
+  TV.sideSig = sig;
+  const side = document.getElementById('side');
+  const nameInput = document.getElementById('nameinput');
+  const typedName = nameInput ? nameInput.value : '';
+  const hadFocus = nameInput && document.activeElement === nameInput;
+  side.classList.toggle('small', b.phase !== 'lobby');
+  let html = '';
+  if (b.phase === 'lobby')
+    html += '<h2>📱 Scan to join</h2>';
+  html += '<img id="qr" alt="QR code to join room ' + tvEsc(TV.room) +
+    '" src="/api/tv/qr?u=' + encodeURIComponent(tvJoinUrl()) + '">' +
+    '<div id="code">' + tvEsc(TV.room) + '</div>' +
+    '<div id="joinurl">' + tvEsc(tvJoinUrl()) + '</div>';
+  if (b.players.length)
+    html += '<ul id="joined">' + b.players.map((p, i) =>
+      '<li>' + tvEsc(p.name) +
+      (p.npc ? ' 🤖' : '') +
+      (!TV.tvMode && b.me === i ? ' (you)' : '') + '</li>').join('') +
+      '</ul>';
+  html += '<div id="sideerr" role="alert"></div><div id="controls">';
+  if (!me && b.me === null && b.join_open && !TV.tvMode) {
+    html += '<input id="nameinput" type="text" maxlength="24" ' +
+      'placeholder="Your name" autocomplete="name" value="' +
+      tvEsc(typedName || localStorage.getItem('tv_name') || '') + '">' +
+      '<button id="joinroom" type="button"' +
+      (TV.busy ? ' disabled' : '') + '>🙋 Join game</button>';
+  } else if (me && b.phase === 'lobby') {
+    html += '<p class="note">▶️ Start, options and NPCs are in the ' +
+      'game lobby below.</p>';
+    if (b.players.length < b.max_players)
+      html += '<button id="npcbtn" class="ghost" type="button"' +
+        (TV.busy ? ' disabled' : '') +
+        '>🤖 Add NPC (plays by itself)</button>';
+  } else if (!TV.tvMode && b.me === null && !b.join_open &&
+             b.phase !== 'lobby') {
+    html += '<p class="note">👁 Spectating — view only. ' +
+      'Joining opens again in the next lobby.</p>';
+  }
+  html += '</div>';
+  html += '<button class="toggle" id="viewtoggle" type="button">' +
+    (TV.tvMode
+      ? (b.me !== null ? '🎮 Back to my seat'
+                       : '🎮 Join as a player on this screen')
+      : '📺 This screen is the TV') + '</button>';
+  side.innerHTML = html;
+  if (hadFocus) {
+    const ni = document.getElementById('nameinput');
+    if (ni) { ni.focus(); ni.setSelectionRange(ni.value.length,
+                                                ni.value.length); }
+  }
+}
+
 function tvRender(b) {
   TV.board = b;
+  tvApplyScreenClass(b);
+  if (b.game_key && b.game_key !== 'games') {
+    tvRenderGeneric(b);
+    return;
+  }
   tvRenderHeader(b);
   tvRenderBoard(b);
   tvRenderSide(b);
@@ -429,7 +663,7 @@ async function tvMove(action, target) {
   if (TV.busy || !TV.token) return;
   TV.busy = true;
   TV.sideSig = '';
-  if (TV.board) tvRenderSide(TV.board);
+  if (TV.board) tvRender(TV.board);
   try {
     const r = await tvPost('/api/tv/move', {room: TV.room,
       token: TV.token, action: action, target_index: target});
@@ -440,7 +674,7 @@ async function tvMove(action, target) {
   } finally {
     TV.busy = false;
     TV.sideSig = '';
-    if (TV.board) tvRenderSide(TV.board);
+    if (TV.board) tvRender(TV.board);
     tvLoad();
   }
 }
@@ -463,13 +697,14 @@ async function tvJoinRoom() {
   } finally {
     TV.busy = false;
     TV.sideSig = '';
-    if (TV.board) tvRenderSide(TV.board);
+    if (TV.board) tvRender(TV.board);
   }
 }
 
 function tvInitRoom() {
   document.getElementById('landing').classList.add('hidden');
   document.querySelector('header').classList.remove('hidden');
+  document.getElementById('events').classList.remove('hidden');
   const layout = document.getElementById('layout');
   layout.classList.remove('hidden');
   document.getElementById('turn').textContent = '⏳ caricamento…';
@@ -478,25 +713,57 @@ function tvInitRoom() {
 }
 
 function tvInitLanding() {
+  document.body.classList.remove('tv-screen', 'tv-started',
+                                 'tv-lobby');
   document.getElementById('layout').classList.add('hidden');
   document.querySelector('header').classList.add('hidden');
-  document.getElementById('events').innerHTML = '';
+  const ev = document.getElementById('events');
+  ev.innerHTML = '';
+  ev.classList.add('hidden');  // else its min-height scrolls picker
   const landing = document.getElementById('landing');
   landing.classList.remove('hidden');
   document.getElementById('turn').textContent = '';
-  document.getElementById('createbtn').addEventListener('click',
-    async () => {
-      const err = document.getElementById('err');
-      err.textContent = '';
-      try {
-        const r = await tvPost('/api/tv/create', {game: 'flip7'});
-        if (!r.ok) throw new Error(r.error || 'create failed');
-        location.search = '?room=' + r.room + '&tv=1';
-      } catch (e) {
-        err.textContent = '⛔ Could not create a room — riprovo? ' +
-          'Check the connection and tap again.';
-      }
-    });
+  // Game picker: every TV-enabled game from the server (the
+  // list is the enabled set — guard-tested), Flip 7 first, then
+  // alphabetical.  Big targets for a TV remote / touch screen.
+  const picker = document.getElementById('picker');
+  const loadPicker = async () => {
+    try {
+      const r = await tvApi('/api/tv/games');
+      if (!r.ok || !r.games) throw new Error('no games');
+      const plain = n => n.replace(/^[^\p{L}\p{N}]+/u, '');
+      const games = [...r.games].sort((a, b) =>
+        (a.key === 'games' ? -1 : b.key === 'games' ? 1
+          : plain(a.name).localeCompare(plain(b.name))));
+      picker.innerHTML = games.map(g =>
+        '<button type="button" data-game="' + tvEsc(g.key) + '">' +
+        tvEsc(g.name) + '<span class="meta">' + g.min_players +
+        '–' + g.max_players + ' players</span></button>').join('');
+    } catch (e) {
+      picker.innerHTML = '<p class="note">⏳ caricamento… ' +
+        'riprovo tra pochi secondi.</p>';
+      setTimeout(loadPicker, 2000);
+    }
+  };
+  loadPicker();
+  picker.addEventListener('click', async e => {
+    const btn = e.target.closest('[data-game]');
+    if (!btn || TV.busy) return;
+    TV.busy = true;
+    const err = document.getElementById('err');
+    err.textContent = '';
+    try {
+      const r = await tvPost('/api/tv/create',
+                             {game: btn.dataset.game});
+      if (!r.ok) throw new Error(r.error || 'create failed');
+      location.search = '?room=' + r.room + '&tv=1';
+    } catch (e2) {
+      err.textContent = '⛔ Could not create a room — riprovo? ' +
+        'Check the connection and tap again.';
+    } finally {
+      TV.busy = false;
+    }
+  });
   const go = () => {
     const code = document.getElementById('codeinput').value
       .trim().toUpperCase();
@@ -519,6 +786,7 @@ document.getElementById('side').addEventListener('click', e => {
   else if (id === 'nextbtn') tvMove('next');
   else if (id === 'rematchbtn') tvMove('rematch');
   else if (id === 'joinroom') tvJoinRoom();
+  else if (id === 'npcbtn') tvMove('npc');
   else if (id === 'viewtoggle') {
     location.search = '?room=' + TV.room + (TV.tvMode ? '' : '&tv=1');
   }
@@ -533,6 +801,7 @@ document.getElementById('board').addEventListener('click', e => {
 document.getElementById('side').addEventListener('keydown', e => {
   if (e.target.id === 'nameinput' && e.key === 'Enter') tvJoinRoom();
 });
+window.addEventListener('resize', tvScheduleFit);
 
 (function tvMain() {
   const q = new URLSearchParams(location.search);

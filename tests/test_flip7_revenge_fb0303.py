@@ -196,12 +196,14 @@ def test_flip_four_bust_loses_deferred():
     assert g["flip3"]["deferred"]  # still queued in the dead sequence
 
 
-def test_bot_flow_revenge_lobby_toggle_and_zero_stay():
+def test_bot_flow_revenge_lobby_toggle_and_zero_stay(monkeypatch):
     import bot as BOT
-    BOT.send_board = lambda *a, **k: {"ok": True, "result": {"message_id": 1}}
-    BOT.send = lambda *a, **k: {"ok": True}
-    BOT.edit = lambda *a, **k: {"ok": True}
-    BOT.api = lambda *a, **k: {"ok": True}
+    # monkeypatch, not assignment: permanent stubs bypass the TV
+    # no-Telegram guards in send()/send_board() for later tests.
+    monkeypatch.setattr(BOT, "send_board", lambda *a, **k: {"ok": True, "result": {"message_id": 1}})
+    monkeypatch.setattr(BOT, "send", lambda *a, **k: {"ok": True})
+    monkeypatch.setattr(BOT, "edit", lambda *a, **k: {"ok": True})
+    monkeypatch.setattr(BOT, "api", lambda *a, **k: {"ok": True})
     g = G.new_game(-5, 1, "A", mode="revenge")
     g["players"].append(G.new_player(2, "B"))
     kb = BOT.keyboard(g)
@@ -223,12 +225,12 @@ def test_bot_flow_revenge_lobby_toggle_and_zero_stay():
     assert board["players"][0]["specials"] == ["zero"]
 
 
-def test_npc_revenge_games_finish():
+def test_npc_revenge_games_finish(monkeypatch):
     import bot as BOT
-    BOT.send_board = lambda *a, **k: {"ok": True, "result": {"message_id": 1}}
-    BOT.send = lambda *a, **k: {"ok": True}
-    BOT.edit = lambda *a, **k: {"ok": True}
-    BOT.api = lambda *a, **k: {"ok": True}
+    monkeypatch.setattr(BOT, "send_board", lambda *a, **k: {"ok": True, "result": {"message_id": 1}})
+    monkeypatch.setattr(BOT, "send", lambda *a, **k: {"ok": True})
+    monkeypatch.setattr(BOT, "edit", lambda *a, **k: {"ok": True})
+    monkeypatch.setattr(BOT, "api", lambda *a, **k: {"ok": True})
     for seed in range(12):
         random.seed(seed)
         g = G.new_game(-9, -1, "🤖 NPC", mode="revenge")

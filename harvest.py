@@ -1901,7 +1901,8 @@ def state_for_player(g, player_index):
     ensure_characters(g)
     for pl in g.get("players", []):
         _ensure_board(pl)
-    p = g["players"][player_index]
+    p = (g["players"][player_index]
+         if 0 <= player_index < len(g["players"]) else None)  # spectator
     return {
         "phase": g.get("phase"),
         "round": g.get("round"),

@@ -355,7 +355,10 @@ class EngineTests(unittest.TestCase):
         self.assertTrue(b["can_act"])
         self.assertEqual(b["actor"], 0)
         self.assertTrue(b["players"][1]["npc"])
-        self.assertEqual(b["players"][1]["rack"], g["players"][1]["rack"])
+        # TV mode: NPC rack is private (count only)
+        self.assertEqual(b["players"][1]["rack"], [])
+        self.assertEqual(b["players"][1]["rack_count"],
+                         len(g["players"][1]["rack"]))
 
 
 class NpcTests(unittest.TestCase):

@@ -447,7 +447,7 @@ class ViewTests(unittest.TestCase):
         self.assertIsNotNone(m)
         self.assertEqual([c.strip().strip("'\"") for c in m.group(1).split(",")],
                          ["red", "blue", "orange", "white"])
-        self.assertIn("'/4 · '", js)
+        self.assertIn("min: 2, max: 4", js)
         self.assertNotIn("p < 2", js)
         self.assertNotIn("'/2 · '", js)
         css = open(os.path.join(ROOT, "assets", "shared", "flip7.html")).read()
@@ -514,7 +514,7 @@ class ViewTests(unittest.TestCase):
         js = open(os.path.join(ROOT, "assets", "rumblenation", "scripts", "rumblenation.js")).read()
         self.assertNotIn("'⚔️ Turn ' + g.turn", js)
         self.assertIn("Rumble Nation lobby", js)
-        self.assertIn("wins! · ' + names", js)
+        self.assertIn("wins!') + ' · ' + names", js)
 
     def test_shared_map_is_labelled(self):
         # FB-0101: Annalisa read the one shared map as a map per player and

@@ -557,7 +557,7 @@ def test_miniapp_notices_a_new_version():
     assert "New version — reopen the Mini App" in js
     html = open(os.path.join(ROOT, "assets", "shared", "flip7.html"),
                 encoding="utf-8").read()
-    assert "tokaidoduo:['/assets/tokaidoduo/scripts/tokaidoduo.js?v=13']" in html
+    assert "tokaidoduo:['/assets/tokaidoduo/scripts/tokaidoduo.js?v=14']" in html
 
 
 def test_character_markers_use_bga_meeples_on_boutique_symbols():

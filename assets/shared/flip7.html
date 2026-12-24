@@ -173,12 +173,12 @@ window.GAME_SCRIPTS={
    artichokes:['/assets/artichokes/scripts/artichokes.js?v=20'],
    fellowship:['/assets/fellowship/scripts/fellowship.js?v=15'],
    azul:['/assets/azul/scripts/azul.js?v=14'],
-   toybattle:['/assets/toybattle/scripts/toybattle.js?v=10'],
-   tokaidoduo:['/assets/tokaidoduo/scripts/tokaidoduo.js?v=13'],
-   altay:['/assets/altay/scripts/altay.js?v=15'],
-   blackflag:['/assets/blackflag/scripts/blackflag.js?v=9'],
-   rumblenation:['/assets/rumblenation/scripts/rumblenation.js?v=9'],
-   fadenfroh:['/assets/fadenfroh/scripts/fadenfroh.js?v=13'],
+   toybattle:['/assets/toybattle/scripts/toybattle.js?v=11'],
+   tokaidoduo:['/assets/tokaidoduo/scripts/tokaidoduo.js?v=14'],
+   altay:['/assets/altay/scripts/altay.js?v=16'],
+   blackflag:['/assets/blackflag/scripts/blackflag.js?v=10'],
+   rumblenation:['/assets/rumblenation/scripts/rumblenation.js?v=10'],
+   fadenfroh:['/assets/fadenfroh/scripts/fadenfroh.js?v=14'],
    popcorn:['/assets/popcorn/scripts/popcorn.js?v=11'],
    fugu:['/assets/fugu/scripts/fugu.js?v=12'],
    lodge:['/assets/lodge/scripts/lodge.js?v=17'],
@@ -1055,6 +1055,58 @@ h1.azmyturn{color:#4ade80}
 #azBoard .azscore{flex:none;align-self:flex-start}
 @media(prefers-reduced-motion:reduce){#azBoard .azzone{animation:none}}
 .azturn{font-size:17px;font-weight:800;background:linear-gradient(#0f172aee,#0f172aee),url(/assets/azul/images/azul_assets/img/bag.webp) 8px center/30px no-repeat;border-radius:10px;padding:8px 10px 8px 46px;margin-bottom:8px}
+.table-panel{overflow-wrap:break-word}
+.table-panel .table-lobby,.table-panel>[id$=Turn]{overflow-wrap:anywhere}
+.table-panel>[id$=Turn]{padding:10px 12px;margin:6px 0;background:#19273d;border-radius:14px;
+ font-size:15px;line-height:1.45;font-weight:650;font-variant-numeric:tabular-nums}
+.table-panel>[id$=Turn]:has(.table-lobby){padding:0;background:none}
+body.my-turn #toybattle .tbmyturn,body.my-turn #fadenfroh .ffturnbanner{display:none}
+.table-panel .table-lobby,#altay .table-lobby.atlobby{display:block;min-height:0;border-radius:16px;padding:16px;
+ text-align:left;border:1px solid #42536c;background-color:#19273d}
+.table-lobby .table-title{font-size:20px;line-height:1.2;color:#fff}
+.table-lobby p{font-size:14px;font-weight:500;color:#d5e0ef;margin:6px 0 14px}
+.table-lobby .table-count{display:flex;justify-content:space-between;font-size:12px;
+ text-transform:uppercase;letter-spacing:1px;color:#a5b9d2}
+.table-lobby ol{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr));
+ list-style:none;padding:0;gap:6px;margin:6px 0 12px}
+.table-lobby li{display:flex;align-items:center;gap:8px;padding:8px;background:#0b1529dc;
+ border:1px solid #41536d;border-radius:10px;min-width:0}
+.table-lobby li span:first-child{flex:none;display:grid;place-items:center;width:26px;height:26px;
+ border-radius:50%;background:#324461;font-size:13px}
+.table-lobby li.me{border-color:#65e5c3;color:#9ef8de}
+.table-lobby .table-status{font-size:14px;color:#fde68a}
+.table-lobby .table-status.ready{color:#9ef8de}
+.table-panel>[id$=Actions]{margin:0;gap:6px;align-items:center}
+.table-panel>[id$=Actions] button{margin:0;min-height:44px;flex:1 1 auto;
+ font-size:15px;max-width:100%;padding:8px 10px;touch-action:manipulation}
+.table-panel .move-hint{width:100%;font-size:14px;line-height:1.35;color:#d5e0ef}
+.table-panel>.log:not(:empty){border-top:1px solid #334155;padding-top:10px;margin-top:12px;color:#bfcee1}
+.table-panel>[id$=Join]{width:calc(100% - 8px)}
+.table-panel>[id$=Start]:disabled{background:#334155;color:#cbd5e1;opacity:1;border-color:#475569;box-shadow:none}
+#altay .atbtn[aria-pressed=true],#blackflag .bfcardwrap[aria-pressed=true]{outline:2px solid #fbbf24}
+#altay #ayActions .athint{font-size:14px;line-height:1.35;color:#d5e0ef}
+#blackflag .bfboard{box-sizing:border-box;padding:6px}
+#blackflag .bfboard:empty{display:none}
+#blackflag .bflabel{width:100%}
+#blackflag .bfcardwrap,#blackflag .bfshipwrap{display:flex;flex-direction:column;align-items:center;
+ gap:4px;background:#15223a;color:#e2e8f0;opacity:1;font:inherit;font-size:12px;padding:4px;margin:0}
+#blackflag .bfshipwrap{width:138px}
+#blackflag .bfship{box-sizing:border-box}
+#blackflag .bfcap,#rumblenation .rncardcap{font-size:12px}
+#rumblenation .rncards{flex-wrap:wrap}
+#rumblenation .rnreserve{max-width:100%;box-sizing:border-box}
+#rumblenation .rnreserve .rnmeeple,#rumblenation .rnturnbadge{flex:none}
+#rumblenation .rnreserve .rnname{min-width:0;overflow-wrap:anywhere}
+#rumblenation .rnstock{white-space:nowrap}
+#rumblenation .rncard{margin:0;padding:0}
+#rumblenation .rncard:enabled{border-color:#65e5c3}
+#rumblenation .rncard.rnselected{border-color:#fbbf24;box-shadow:0 0 0 2px #fbbf24;transform:none}
+#fadenfroh .ffsolo-pick,#ffActions .ffstitch,#ffActions .ffcardpick{padding:0;margin:0;background:#19273d;color:white}
+#fadenfroh .ffoffer{flex-wrap:wrap;max-width:100%}
+#fadenfroh .ffplayer{overflow-x:auto;font-size:14px}
+#ffActions .ffpickcap{display:block;font-size:13px}
+#ffActions .ffcardpick{display:flex;align-items:center;gap:3px;border-radius:8px;flex:none}
+#ffActions .ffdiscard{width:44px;padding:0;font-size:18px}
 .tbboard{position:relative;width:min(100%,600px);aspect-ratio:600/1000;margin:8px auto;background:#0b1220 url(/assets/toybattle/images/toybattle-board.webp) center/100% 100% no-repeat;border:2px solid #475569;border-radius:8px}
 .tbbase{position:absolute;width:44px;height:58px;transform:translate(-50%,-50%);display:flex;align-items:center;justify-content:center;border-radius:4px;z-index:2}
 .tbemptybase{width:100%;height:100%;background:#0f172acc;border:1px dashed #64748b;border-radius:4px;display:flex;align-items:center;justify-content:center;color:#fbbf24;font-size:20px}
@@ -3179,7 +3231,36 @@ function tableLobby(prefix,state,min,max,move){
 <button class="primary hidden" id="azRematch">🔄 Rematch!</button>
 <div class="log" id="azLog"></div>
 </div>
-<div id="toybattle" class="hidden">
+<script data-cfasync="false">
+function renderTableLobby(g, viewer, {turn, join, start, npc, title, art, intro, min, max}) {
+  const count = g.players.length;
+  const full = count >= max;
+  const needed = Math.max(0, min - count);
+  const solo = min === 1 && count === 1;
+  const panel = turn.parentElement.id;
+  const invite = npc ? 'Invite a friend or add an NPC.' :
+    'Invite a friend or send /' + panel + '_join_npc in Telegram.';
+  const hint = full && g.players.every(p => p.npc) ? 'NPC table full. Waiting for the game to start in Telegram.' :
+    !g.is_player ? (full ? 'Table full. You can watch when play starts.' : 'Join to take a seat.') :
+    needed ? 'Need ' + needed + ' more. ' + invite :
+    solo ? 'Start solo or add more players.' : 'Ready to play. Any seated player can start.';
+  turn.innerHTML = '<div class="table-lobby ' + art + '">' +
+    '<div class="table-title">' + escapeHtml(title) + '</div><p>' + escapeHtml(intro) + '</p>' +
+    '<div class="table-count">Players <span>' + count + ' / ' + max + '</span></div>' +
+    '<ol>' + g.players.map((p, i) => {
+      const me = p.user_id === viewer;
+      return '<li' + (me ? ' class="me"' : '') + '><span>' + (i + 1) + '</span><span>' +
+        escapeHtml(p.name) + (me ? ' · You' : p.npc ? ' · NPC' : '') + '</span></li>';
+    }).join('') + '</ol><div class="table-status' + (!needed && g.is_player ? ' ready' : '') +
+    '">' + escapeHtml(hint) + '</div></div>';
+  join.classList.toggle('hidden', g.is_player || full);
+  if (npc) npc.classList.toggle('hidden', !g.is_player || full);
+  start.classList.toggle('hidden', !g.is_player);
+  start.disabled = !g.is_player || needed > 0;
+  start.textContent = needed ? 'Waiting for ' + needed + ' more' : solo ? 'Start solo game' : 'Start game';
+}
+</script>
+<div id="toybattle" class="table-panel hidden">
 <div id="tbTurn" class="azturn"></div>
 <div id="tbBoard"></div>
 <div id="tbActions" class="azopts"></div>
@@ -3190,7 +3271,7 @@ function tableLobby(prefix,state,min,max,move){
 <button class="primary hidden" id="tbRematch">🔄 Rematch!</button>
 <div class="log" id="tbLog"></div>
 </div>
-<div id="tokaidoduo" class="hidden">
+<div id="tokaidoduo" class="table-panel hidden">
 <div id="tdTurn" class="azturn"></div>
 <div id="tdBoard"></div>
 <div id="tdActions" class="azopts"></div>
@@ -3201,7 +3282,7 @@ function tableLobby(prefix,state,min,max,move){
 <div class="log" id="tdLog"></div>
 </div>
 </div>
- <div id="altay" class="hidden">
+ <div id="altay" class="table-panel hidden">
  <div id="ayTurn" class="azturn"></div>
  <div id="ayPlayers" class="atplayers"></div>
  <div id="ayBoard"></div>
@@ -3219,7 +3300,7 @@ function tableLobby(prefix,state,min,max,move){
  <button class="primary hidden" id="ayRematch">🔄 Rematch!</button>
   <div class="log" id="ayLog"></div>
   </div>
- <div id="blackflag" class="hidden">
+ <div id="blackflag" class="table-panel hidden">
   <div id="bfTurn" class="azturn"></div>
   <div id="bfPlayers" class="bfplayers"></div>
   <div id="bfBoard" class="bfboard"></div>
@@ -3232,7 +3313,7 @@ function tableLobby(prefix,state,min,max,move){
   <button class="primary hidden" id="bfRematch">🔄 Rematch!</button>
   <div class="log" id="bfLog"></div>
  </div>
-<div id="rumblenation" class="hidden">
+<div id="rumblenation" class="table-panel hidden">
  <div id="rnTurn" class="azturn"></div>
  <div id="rnBoard"></div>
  <div id="rnActions" class="azopts"></div>
@@ -3244,7 +3325,7 @@ function tableLobby(prefix,state,min,max,move){
  <button class="primary hidden" id="rnRematch">🔄 Rematch!</button>
   <div class="log" id="rnLog"></div>
  </div>
-<div id="fadenfroh" class="hidden">
+<div id="fadenfroh" class="table-panel hidden">
   <div id="ffTurn" class="ffturn"></div>
   <div id="ffGoals" class="ffgoals"></div>
   <div id="ffMarket" class="ffmarket"></div>

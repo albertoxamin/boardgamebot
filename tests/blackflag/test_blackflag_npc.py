@@ -32,6 +32,18 @@ class BlackFlagNpcAutoplayTests(unittest.TestCase):
                              f"control stuck on NPC actor {bf.actor(game)} "
                              f"pending={game.get('pending')}")
 
+    def test_pass_available_with_nonempty_hand_and_no_defense(self):
+        game, events = self.make_game()
+        game["players"][0].update(captain=910, hand=[929])
+        bf._start_pending(game, "shot", 1, 0, 1, 929, events)
+        board = bf.board_json(game, 42)
+        self.assertEqual(board["legal"]["defend"], [])
+        self.assertTrue(board["legal"]["pass"])
+        self.assertTrue(board["can_act"])
+        self.assertFalse(bf.board_json(game, 999)["legal"]["pass"])
+        self.assertIsNone(bf.apply_action(game, 0, "pass", {}, events))
+        self.assertIsNone(game["pending"])
+
     def test_npc_turns_auto_resolve_and_return_to_human(self):
         game, _ = self.make_game()
         game["current"] = 1

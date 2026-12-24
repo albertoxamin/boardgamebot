@@ -197,9 +197,9 @@ function alCard(card, clickable, attrs) {
 // Card + a caption with its name and effect text: title tooltips never
 // show on touch, so the effect must be readable on the card itself
 // (FB-0013). `who` optionally prefixes the caption with the player.
-function alCardCell(card, clickable, attrs, who) {
+function alCardCell(card, clickable, attrs, who, price) {
   const cap = (who ? escapeHtml(who) + ' · ' : '') + '<b>' + escapeHtml(card.name) +
-    '</b><br>' + escapeHtml(card.text || '');
+    '</b><br>' + (price ? '<strong>' + escapeHtml(price) + '</strong><br>' : '') + escapeHtml(card.text || '');
   // FB-0022: the tap target is the whole card incl. its caption — the
   // data-* attribute used to sit on the card image only, so tapping the
   // name/effect text under it did nothing.
@@ -207,7 +207,7 @@ function alCardCell(card, clickable, attrs, who) {
     '" style="width:74px;display:flex;flex-direction:column;' +
     'align-items:center;gap:2px" ' + (attrs || '') + '>' +
     alCard(card, clickable) +
-    '<div class="atcap" style="font-size:10px;line-height:1.25;' +
+    '<div class="atcap" style="font-size:12px;line-height:1.3;' +
     'text-align:center;color:#cbd5e1;word-break:break-word">' +
     cap + '</div></div>';
 }
@@ -467,50 +467,51 @@ function alRender() {
   [join, npc, sea, start, howto, howtoSea, rematch].forEach(el => el.classList.add('hidden'));
   [board, inv, hand, actions, market, achievements].forEach(el => { el.innerHTML = ''; });
   alRenderLog();
+  if (g.phase === 'lobby') {
+    players.innerHTML = '';
+    renderTableLobby(g, ATG.user_id, {turn, join, start, npc, min: 2, max: g.max_players || 4,
+      title: 'Altay lobby', art: 'atlobby',
+      intro: 'Build settlements and develop your civilization.' + (g.seafarers ? ' Seafarers is on: ships, crews and islands.' : '')});
+    if (g.me === 0) {
+      sea.textContent = '🌊 Seafarers: ' + (g.seafarers ? 'on' : 'off');
+      sea.classList.remove('hidden');
+    }
+    howto.classList.remove('hidden');
+    howtoSea.classList.remove('hidden');
+    ATG.prevBoard = g;
+    return;
+  }
   const names = g.players.map(p => escapeHtml(p.name) + (p.npc ? ' 🤖' : '') +
     ' <b style="color:' + p.color + '">' + p.score + ' VP</b>').join(' · ');
   // Frames say can_act (the actor is the NPC, whom a human may play
   // for); the replay locks input until it settles.
-  const canAct = g.can_act && !ATG.replaying;
+  const canAct = g.can_act && g.actor === g.me && !ATG.replaying;
+  if (!canAct) ATG.mode = null;
   if (ATG.replaying) {
     const cur = g.players[g.current];
     const npc = (cur && cur.npc) ? cur.name : '🤖 NPC'; // final frame's actor is the human
     turn.innerHTML = escapeHtml(npc) + ' is playing… tap to skip · 🏜️ Turn ' +
       (g.turn + 1) + ' · ' + names;
   } else {
-    turn.innerHTML = g.phase === 'lobby' ? '🏜️ Altay lobby — ' + g.players.length + '/' + (g.max_players || 2) + ' · ' + names :
+    turn.innerHTML =
       g.phase === 'over' ? '🏆 ' + (g.winner === null ? 'Draw' :
-        escapeHtml((g.players[g.winner] || {}).name || 'Winner')) + ' wins! · ' + names :
-      '🏜️ Turn ' + (g.turn + 1) + ' · ' + names + (canAct ? ' · <b>your move</b>' : '');
+        escapeHtml((g.players[g.winner] || {}).name || 'Winner') + ' wins!') + ' · ' + names :
+      '🏜️ Turn ' + (g.turn + 1) + (canAct ? '' : ' · ' + escapeHtml(g.players[g.actor].name) + ' to act') +
+      (!g.is_player ? ' · Spectating' : '');
   }
   if (ATG.newVer) turn.innerHTML += ' · 🔄 <b>New version — reopen the Mini App</b>';
   players.innerHTML = g.players.map((p, i) => '<div class="atplayer' +
-    (i === g.current && g.phase !== 'lobby' ? ' atcurrent' : '') +
+    (i === g.actor ? ' atcurrent' : '') +
     '" data-al-player="' + i + '">' +
     '<span class="atfaction" style="' + alFactionStyle(p.faction) + '"></span>' +
-    '<b>' + escapeHtml(p.name) + '</b> · ' + escapeHtml(p.faction_name) + ' · ' + p.score + ' VP<br>' +
+    '<b>' + escapeHtml(p.name) + '</b>' + (i === g.me ? ' · You' : p.npc ? ' · NPC' : '') +
+    ' · ' + escapeHtml(p.faction_name) + ' · ' + p.score + ' VP<br>' +
     '<span class="atres">' + alResources(p) + '</span> · 🃏 ' + p.hand_count +
     ' · 🏠 ' + p.reserve + ' · ⚔️ ' + p.captured + ' · 🎯 ' + p.markers + '<br>' +
     (g.seafarers ? '<span class="atfleet">🪙 ' + (p.coins || 0) + ' ships ' +
       (g.sea_zones || []).map(z => z + ':' + ((p.ships || {})[z] || 0)).join(' ') +
       ' · supply ' + (p.ship_supply || 0) + ' · crews ' + (p.crews || 0) + '</span><br>' : '') +
     '📜 ' + escapeHtml(p.achievement || 'no active achievement') + '</div>').join('');
-  if (g.phase === 'lobby') {
-    board.innerHTML = '<div class="atlobby">Join or add an NPC, then start.<br>' +
-      'Seafarers: ' + (g.seafarers ? 'on' : 'off') + ' — two sea zones, two islands, ships and crews.<br>' +
-      'The board and your cards appear once the game starts.<br>' + names + '</div>';
-    if (!g.is_player) join.classList.remove('hidden');
-    if (g.players.length < (g.max_players || 2)) npc.classList.remove('hidden');
-    if (g.me === 0) {
-      sea.textContent = '🌊 Seafarers: ' + (g.seafarers ? 'on' : 'off');
-      sea.classList.remove('hidden');
-    }
-    start.classList.remove('hidden');
-    howto.classList.remove('hidden');
-    howtoSea.classList.remove('hidden');
-    ATG.prevBoard = g;
-    return;
-  }
   if (g.phase === 'over' && !ATG.replaying) rematch.classList.remove('hidden');
   board.innerHTML = '<div class="atboard">' + g.regions.map(r => alRegion(r, g)).join('') +
     alSeaBadges(g) + '</div>';
@@ -526,7 +527,7 @@ function alRender() {
       alLog(alWhy(ATG.mode));
     }
   }));
-  const me = g.players[g.me] || {hand: []};
+  const me = g.players[g.me] || {hand: [], resources: {}};
   // FB-0013: a labelled inventory for the viewer — all resources even
   // when zero, plus reserve, swords, builds and markers — and the cards
   // played this turn, each with its effect text.
@@ -549,9 +550,8 @@ function alRender() {
       '<div class="atrow">' + played.map(p =>
         p.played.map(c => alCardCell(c, false, '', p.name)).join('')).join('') + '</div>';
   }
-  hand.innerHTML = '<div class="atlabel">Your hand</div>' + (me.hand.length
-    ? me.hand.map((c, i) => alCardCell(c, canAct, 'data-hand="' + i + '"')).join('')
-    : '<span class="atcardback"></span>'.repeat(Math.max(1, me.hand_count)));
+  if (g.is_player) hand.innerHTML = '<div class="atlabel">Your hand · ' + me.hand.length + '</div>' +
+    me.hand.map((c, i) => alCardCell(c, canAct, canAct ? 'data-hand="' + i + '"' : '')).join('');
   hand.querySelectorAll('[data-hand]').forEach(el => el.addEventListener('click', () => {
     alMove('play', {index: Number(el.dataset.hand)});
   }));
@@ -560,38 +560,45 @@ function alRender() {
     b.type = 'button';
     b.className = 'atbtn';
     b.textContent = label;
-    b.disabled = !canAct;
+    b.setAttribute('aria-pressed', String(ATG.mode === mode));
     b.addEventListener('click', () => {
       // FB-0022: tapping Build/Attack with nothing available used to do
       // nothing at all — explain what is missing instead.
       if (ATG.mode !== mode) {
         const legal = mode === 'build' ? (g.legal.build || []) : (g.legal.attack || []);
-        if (!legal.length) { alLog(alWhy(mode)); return; }
+        if (!legal.length) {
+          const reason = alWhy(mode);
+          actions.querySelector('.athint').textContent = reason;
+          alLog(reason);
+          return;
+        }
       }
       ATG.mode = ATG.mode === mode ? null : mode; alRender();
+      if (ATG.mode) board.scrollIntoView({block: 'center'});
     });
     return b;
   };
-  actions.appendChild(mkBtn('🏠 Build', 'build'));
-  actions.appendChild(mkBtn('⚔️ Attack', 'attack'));
-  const end = document.createElement('button');
-  end.type = 'button';
-  end.className = 'atbtn';
-  end.textContent = '✅ End turn';
-  end.disabled = !canAct;
-  end.addEventListener('click', () => alMove('end'));
-  actions.appendChild(end);
   // FB-0022: Buy, Build, Attack and Develop all need what hand cards
   // give you — resources, builds, swords — and end_turn discards all
   // of them, so at the start of every turn the four buttons look dead
   // unless you play cards first. Say so right next to the buttons.
   if (canAct) {
+    actions.appendChild(mkBtn('Build', 'build'));
+    actions.appendChild(mkBtn('Attack', 'attack'));
+    const end = document.createElement('button');
+    end.type = 'button';
+    end.className = 'atbtn';
+    end.textContent = 'End turn';
+    end.addEventListener('click', () => alMove('end'));
+    actions.appendChild(end);
     const res = Object.values(me.resources || {}).reduce((a, n) => a + n, 0);
     const hint = document.createElement('div');
     hint.className = 'athint';
-    hint.textContent = (me.builds > 0 || me.swords > 0 || res > 0)
-      ? '💡 Builds ' + (me.builds || 0) + ' · Swords ' + (me.swords || 0) + ' · Resources ' + res + ' — tap Buy, Build, Attack or Develop to use them.'
-      : '💡 No resources, builds or swords yet — play cards from your hand first, then Buy, Build, Attack and Develop work.';
+    hint.setAttribute('role', 'status');
+    hint.textContent = ATG.mode ? 'Tap a highlighted territory to ' + ATG.mode + ' or tap the action again to cancel.' :
+      (me.builds > 0 || me.swords > 0 || res > 0)
+      ? 'Builds ' + me.builds + ' · Swords ' + me.swords + ' · Resources ' + res
+      : 'To gain resources, builds or swords, play cards from your hand first.';
     actions.appendChild(hint);
   }
   // Real achievements: Engineering (trash 1 card to draw 1) and
@@ -672,17 +679,19 @@ function alRender() {
       alMove('trade', {give: give, receive: trade.querySelector('#ayReceive').value});
     });
   }
-  market.innerHTML = '<div class="atlabel">Market — buy once per turn</div>' + (g.market || []).map(c => {
+  market.innerHTML = '<div class="atlabel">Market · One of each per turn</div>' + (g.market || []).map(c => {
     const affordable = Object.entries(c.cost || {}).every(([k, n]) => (me.resources[k] || 0) >= n);
     const bought = (me.bought || []).includes(c.id);
     const clickable = canAct && affordable && !bought;
-    return alCardCell(c, clickable, 'data-buy="' + escapeHtml(c.id) + '"');
+    const cost = Object.entries(c.cost || {}).map(([k, n]) => (g.resource_icons[k] || k) + n).join(' ');
+    return alCardCell(c, clickable, clickable ? 'data-buy="' + escapeHtml(c.id) + '"' : '', null,
+      bought ? 'Bought' : cost || 'Free');
   }).join('');
   market.querySelectorAll('[data-buy]').forEach(el => el.addEventListener('click', () => {
     if (!canAct) return;
     alMove('buy', {card: el.dataset.buy});
   }));
-  achievements.innerHTML = '<div class="atlabel">Achievements — click to invest one resource</div>' +
+  achievements.innerHTML = '<div class="atlabel">Achievements' + (canAct ? ' · Tap to invest one resource' : '') + '</div>' +
     (g.achievements || []).map(a => alAch(a, g.me === null ? 0 : g.me)).join('');
   achievements.querySelectorAll('[data-ach]').forEach(el => el.addEventListener('click', () => {
     if (!canAct) return;

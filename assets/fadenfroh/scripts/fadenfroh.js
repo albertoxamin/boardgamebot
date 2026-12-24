@@ -188,9 +188,7 @@ function ffTurnStyle() {
     'background-size:792px 567px;border:2px dashed #f59e0b;border-radius:3px;opacity:.85;box-sizing:border-box;cursor:pointer}' +
     '.ffcardpick{position:relative}' +
     '.ffcardpick.ffselected{border-color:#f59e0b;box-shadow:0 0 0 2px #f59e0b55,0 0 10px #f59e0b66;transform:translateY(-2px)}' +
-    '.ffdiscard{position:absolute;top:-7px;right:-7px;width:22px;height:22px;border-radius:50%;' +
-    'background:#7f1d1d;color:#fff;border:1px solid #fca5a5;font-size:12px;line-height:20px;' +
-    'text-align:center;cursor:pointer;z-index:2}' +
+    '.ffdiscard{background:#7f1d1d;color:#fff;border:1px solid #fca5a5}' +
     '.ffseg{display:flex;gap:6px;width:100%;margin:6px 0}' +
     '.ffseg button{flex:1;background:#1e293b;border:1px solid #475569;border-radius:9px;' +
     'padding:8px 4px;color:#e2e8f0;font-size:13px;font-weight:800;cursor:pointer}' +
@@ -327,16 +325,20 @@ function ffRenderPlace(g, actions, pend) {
   head.textContent = FF.placeCard === null
     ? '🧵 Tap a card to stitch it:'
     : '🧵 Stitching #' + (Number(pend.cards[FF.placeCard]) + 1) +
-      ' — tap the ghost on your board where it goes. Tap the card again to put it back.';
+      ' · Tap a ghost to place, or the card to cancel.';
   actions.appendChild(head);
   pend.cards.forEach((cid, i) => {
     const tile = document.createElement('div');
     tile.className = 'ffcardpick' + (FF.placeCard === i ? ' ffselected' : '');
-    tile.innerHTML = ffCardHtml(cid) + '<div class="ffpickcap">#' + (Number(cid) + 1) + '</div>' +
-      '<span class="ffdiscard" title="Discard this card">🗑</span>';
-    tile.addEventListener('click', () => {
+    const number = Number(cid) + 1;
+    tile.innerHTML = '<button type="button" class="ffstitch" aria-pressed="' + (FF.placeCard === i) + '">' +
+      ffCardHtml(cid) + '<span class="ffpickcap">#' + number + '</span></button>' +
+      '<button type="button" class="ffdiscard" aria-label="Discard card ' + number + '" title="Discard this card">🗑</button>';
+    tile.querySelector('.ffstitch').addEventListener('click', () => {
       FF.placeCard = FF.placeCard === i ? null : i;
       ffRender();
+      if (FF.placeCard !== null)
+        document.querySelector('#ffPlayers .ffturn .ffrow').scrollIntoView({block: 'start'});
     });
     tile.querySelector('.ffdiscard').addEventListener('click', (e) => {
       e.stopPropagation();
@@ -358,6 +360,7 @@ function ffRenderPlace(g, actions, pend) {
       b.type = 'button';
       b.textContent = label;
       b.title = title;
+      b.setAttribute('aria-pressed', String(FF.placeMode === mode));
       if (FF.placeMode === mode) b.classList.add('on');
       const has = (g.options || []).some(o => {
         const p = String(o.value).split(':');
@@ -379,7 +382,8 @@ function ffRenderKeep(g, actions, pend) {
   head.textContent = '🧶 You traded 3 threads — tap a card to keep it. The others are discarded.';
   actions.appendChild(head);
   pend.cards.forEach((cid, i) => {
-    const tile = document.createElement('div');
+    const tile = document.createElement('button');
+    tile.type = 'button';
     tile.className = 'ffcardpick';
     tile.innerHTML = ffCardHtml(cid) + '<div class="ffpickcap">Keep this card</div>';
     tile.addEventListener('click', () => ffMove('choice', {value: String(i)}));
@@ -503,9 +507,9 @@ function ffRender() {
     '<div class="lobby-note">👁 Spectating — view only (join in Telegram to play)</div>' : '';
   const turnSuffix = FF.replaying ?
     ' · <b>' + (npcTurn ? escapeHtml(actorP.name) : '🤖 NPC') + ' is playing… tap to skip</b>' :
-    myTurn ? ' · <b>your move</b>' : npcTurn ? ' · <b>NPC\'s turn</b>' :
+    myTurn ? '' : npcTurn ? ' · <b>NPC\'s turn</b>' :
     actorP ? ' · <b>' + escapeHtml(actorP.name) + '\'s turn</b>' : '';
-  turn.innerHTML = specBar + ffTurnBanner(g) + (g.phase === 'lobby' ? '🪡 Fadenfroh lobby — ' + g.players.length + '/4 · ' + names :
+  turn.innerHTML = specBar + ffTurnBanner(g) + (
     g.phase === 'game_end' ? (g.solo ?
       '🏁 Solo: ' + escapeHtml((g.players[0] || {}).name || '') + ' — ' +
       (g.players[0] || {}).score + ' VP · ' + escapeHtml(g.solo_band || '') :
@@ -546,7 +550,7 @@ function ffRender() {
     if (FF.soloKey !== soloKey) { FF.soloKey = soloKey; FF.soloPick = []; }
     let mh = '';
     if (soloShop) {
-      mh = '<div class="ffhint">👆 Solo: tap 1 or 2 adjacent cards, then ✓ Take them. The rest of the market is cleared.</div>';
+      mh = '<div class="ffhint">Solo: take a material or select one or two adjacent cards. Taking cards clears the market.</div>';
     } else if (shopping) {
       mh = '<div class="ffhint">👆 Tap a material to take it, or tap an offer to take it and start stitching.</div>';
     }
@@ -569,8 +573,11 @@ function ffRender() {
         const idx = flat++;
         if (!soloShop) return ffCardHtml(cid);
         const sel = FF.soloPick.indexOf(idx) !== -1;
-        return '<span class="ffsolo-pick' + (sel ? ' on' : '') + '" data-solo-card="' + idx +
-          '" title="Tap to pick this card">' + ffCardHtml(cid) + '</span>';
+        const blocked = !sel && (FF.soloPick.length === 2 ||
+          (FF.soloPick.length === 1 && Math.abs(FF.soloPick[0] - idx) !== 1));
+        return '<button type="button" class="ffsolo-pick' + (sel ? ' on' : '') + '" data-solo-card="' + idx +
+          '" aria-pressed="' + sel + '" aria-label="Select card ' + (Number(cid) + 1) + '"' +
+          (blocked ? ' disabled' : '') + '>' + ffCardHtml(cid) + '</button>';
       }).join('');
       mh += '<div class="ffoffer' + (shopping && !soloShop ? '' : ' ffstatic') + '"' +
         (soloShop ? '' : ' data-offer="' + i + '"') +
@@ -580,8 +587,8 @@ function ffRender() {
     mh += '</div>';
     if (soloShop) {
       const n = FF.soloPick.length;
-      mh += '<div class="fftake" data-take="1" title="Take the selected cards and start stitching">' +
-        (n ? '✓ Take selected (' + n + ')' : '✓ Pass — take no cards') + '</div>';
+      mh += '<button type="button" class="fftake" data-take="1"' + (flat && !n ? ' disabled' : '') + '>' +
+        (n ? 'Take selected (' + n + ')' : flat ? 'Select a card first' : 'Pass — no cards left') + '</button>';
     }
     market.innerHTML = mh;
     if (shopping) {
@@ -632,12 +639,9 @@ function ffRender() {
   players.querySelectorAll('[data-place]').forEach(el =>
     el.addEventListener('click', () => ffMove('choice', {value: el.dataset.place})));
   if (g.phase === 'lobby') {
-    // Join is for non-players (it was inverted: shown only to players,
-    // who are already seated, so a spectator could never join — and the
-    // server-side join accepts any user). Start is for seated players
-    // only: the API lets anyone start, so a spectator must not see it.
-    if (!g.is_player) join.classList.remove('hidden');
-    if (g.is_player) start.classList.remove('hidden');
+    renderTableLobby(g, FF.me, {turn, join, start, npc, min: 1, max: 4,
+      title: 'Fadenfroh lobby', art: 'fflobby',
+      intro: 'Collect fabric and stitch patterns over five rounds.'});
     howto.classList.remove('hidden');
     finish();
     return;

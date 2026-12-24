@@ -156,14 +156,16 @@ function rnSprite(sheet, pos, w, h, sheetW, sheetH) {
     'px;background-position:' + (-pos[0] * (w / (sheet === 'card' ? 201 : sheet === 'token' ? 104 : 75))) +
     'px ' + (-pos[1] * (w / (sheet === 'card' ? 201 : sheet === 'token' ? 104 : 75))) + 'px';
 }
-function rnCard(c) {
+function rnCard(c, playable) {
   const pos = RN_TACTIC_POS[c.id] || [2, 722];
-  return '<div class="rncardwrap"><button type="button" class="rncard btn' +
-    (c.used_by !== null ? ' rnused' : '') + (RNG.card === c.id ? ' rnselected' : '') +
-    '" data-card="' + c.id + '" style="' + rnSprite('card', pos, 64, 87, 1350, 998) +
+  const selected = RNG.card === c.id;
+  return '<div class="rncardwrap"><button type="button" data-rn-tactic="' + c.id + '" class="rncard btn' +
+    (c.used_by !== null ? ' rnused' : '') + (selected ? ' rnselected' : '') +
+    '" aria-pressed="' + selected + '" ' + (playable ? 'data-card="' + c.id + '"' : 'disabled') +
+    ' style="' + rnSprite('card', pos, 64, 87, 1350, 998) +
     '" title="' + escapeHtml(c.name + ': ' + c.text) + '"></button>' +
     '<div class="rncardcap"><b>' + escapeHtml(c.name) + '</b><br>' +
-    escapeHtml(c.text) + '</div></div>';
+    (c.used_by !== null ? 'Used · ' : '') + escapeHtml(c.text) + '</div></div>';
 }
 // FB-0094: the header line alone did not make it clear whose turn it
 // is (one dense line, and the player rows carry no turn marker). A big
@@ -208,9 +210,9 @@ function rnReserve(g) {
     const pos = [RN_SOLDIER_POS[i * 2], RN_SOLDIER_POS[i * 2 + 1]];
     const active = g.actor === i;
     return '<span class="rnreserve' + (active ? ' rnturn' : '') + '"><span class="rnmeeple" data-rn-reserve="' + i + '" style="' +
-      rnSprite('token', pos, 22, 22, 687, 593) + '"></span> <span class="rn' +
-      RN_COLORS[i] + '">' + escapeHtml(p.name) + '</span>: <b>' + p.stock +
-      '</b> soldier' + (p.stock === 1 ? '' : 's') + ' in reserve' +
+      rnSprite('token', pos, 22, 22, 687, 593) + '"></span> <span class="rnname rn' +
+      RN_COLORS[i] + '">' + escapeHtml(p.name) + '</span><span class="rnstock"><b>' + p.stock +
+      '</b> in reserve</span>' +
       (active ? ' <span class="rnturnbadge">▶ ' +
         (p.user_id === RNG.me ? 'your turn' : 'turn') + '</span>' : '') + '</span>';
   }).join('') + '</div>';
@@ -302,7 +304,7 @@ function rnFlights(g, snaps, reserves) {
   (g.tactics || []).forEach(c => {
     const was = (prev.tactics || []).find(x => x.id === c.id);
     if (was && was.used_by === null && c.used_by !== null) {
-      const el = document.querySelector(`[data-card="${c.id}"]`);
+      const el = document.querySelector(`[data-rn-tactic="${c.id}"]`);
       if (el) el.classList.add('rn-pop');
     }
   });
@@ -330,6 +332,7 @@ function rnRender() {
   const rematch = document.getElementById('rnRematch');
   const roll = document.getElementById('rnRoll');
   const reroll = document.getElementById('rnReroll');
+  actions.before(roll, reroll);
   [join, start, howto, rematch, roll, reroll].forEach(el => el.classList.add('hidden'));
   actions.innerHTML = '';
   document.getElementById('rnLog').textContent = (g.log || []).join('\n');
@@ -338,17 +341,18 @@ function rnRender() {
   // FB-0098: Annalisa asked to remove the dense header line below the
   // turn banner during play — the banner already says whose turn it
   // is, and the reserve rows show each player's soldiers. The header
-  // stays in the lobby and at game end, where there is no banner.
+  // stays at game end, where there is no banner.
   // (Turn number and points are still on the Telegram board.)
-  turn.innerHTML = rnTurnBanner(g) + (g.phase === 'lobby' ? '⚔️ Rumble Nation lobby — ' + g.players.length + '/4 · ' + names :
+  turn.innerHTML = rnTurnBanner(g) + (
     RNG.replaying && g.phase === 'game_end' ? '🤖 NPC is playing… tap to skip' :
     g.phase === 'game_end' ? '🏆 ' + (g.winner === null ? 'Draw' :
-      escapeHtml((g.players[g.winner] || {}).name || 'Winner')) + ' wins! · ' + names :
+      escapeHtml((g.players[g.winner] || {}).name || 'Winner') + ' wins!') + ' · ' + names :
     '');
   if (g.phase === 'lobby') {
-    board.innerHTML = '<div class="rnlobby">Join, then anyone taps Start.</div>';
-    if (!g.is_player) join.classList.remove('hidden');
-    start.classList.remove('hidden');
+    board.innerHTML = '';
+    renderTableLobby(g, RNG.me, {turn, join, start, min: 2, max: 4,
+      title: 'Rumble Nation lobby', art: 'rnlobby',
+      intro: 'Deploy soldiers and compete for castles on one shared map.'});
     howto.classList.remove('hidden');
     RNG.prevBoard = g;
     return;
@@ -367,7 +371,10 @@ function rnRender() {
       return '<span data-rn-die="' + i + '" style="' + rnSprite('dice', RN_DIE_POS[d], 42, 42, 385, 385) + '"></span>';
     }).join('') + '</div>';
   }
-  html += '<div class="rncards">' + g.tactics.map(rnCard).join('') + '</div>';
+  const canAct = g.can_act && !RNG.replaying;
+  const playable = new Set(canAct && g.phase === 'action' ? g.options.map(o => o.card) : []);
+  if (!playable.has(RNG.card)) RNG.card = null;
+  html += '<div class="rncards">' + g.tactics.map(c => rnCard(c, playable.has(c.id))).join('') + '</div>';
   html += '<div class="rnlegend">🎲 The single die decides the soldiers: ' +
     '1–2 → 1 soldier · 3–4 → 2 soldiers · 5–6 → 3 soldiers</div>';
   board.innerHTML = html;
@@ -375,18 +382,21 @@ function rnRender() {
   // tapping used to highlight a card even though no action buttons follow.
   // Frames say the NPC is to act (can_act is true: a human may play
   // its seat); the replay locks input until it settles.
-  const canAct = g.can_act && !RNG.replaying;
   if (canAct) board.querySelectorAll('[data-card]').forEach(el => el.addEventListener('click', () => {
-    RNG.card = Number(el.dataset.card);
+    const id = Number(el.dataset.card);
+    RNG.card = RNG.card === id ? null : id;
     rnRender();
   }));
   rnFlights(g, flightSnaps, flightReserves);
   RNG.prevBoard = g;
   if (!canAct) return;
   if (g.phase === 'action') {
-    roll.classList.remove('hidden');
     const cards = RNG.card === null ? [] : g.options.filter(o => o.card === RNG.card);
-    if (RNG.card !== null && !cards.length) {
+    if (!cards.length) {
+      if (playable.size) actions.innerHTML = '<div class="move-hint">Roll or choose a highlighted tactic.</div>';
+      roll.classList.remove('hidden');
+      actions.appendChild(roll);
+    } else {
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'primary'; b.textContent = '↩️ Pick another card';
       b.addEventListener('click', () => { RNG.card = null; rnRender(); });
@@ -399,14 +409,18 @@ function rnRender() {
       actions.appendChild(b);
     });
   } else if (g.phase === 'select') {
-    if (g.rerolls) reroll.classList.remove('hidden');
+    actions.innerHTML = '<div class="move-hint">Choose a deployment · Dice: ' + g.dice.join(' · ') + '</div>';
     g.deploy.forEach(o => {
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'primary';
-      b.textContent = '🪖 ' + o.soldiers + ' → castle ' + o.castle;
+      b.textContent = o.soldiers + (o.soldiers === 1 ? ' soldier' : ' soldiers') + ' → Castle ' + o.castle;
       b.addEventListener('click', () => rnMove('deploy', {die: o.die, castle: o.castle}));
       actions.appendChild(b);
     });
+    if (g.rerolls) {
+      reroll.classList.remove('hidden');
+      actions.appendChild(reroll);
+    }
   }
 }
 document.getElementById('rnJoin').addEventListener('click', () => rnMove('join'));

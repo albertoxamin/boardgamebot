@@ -131,33 +131,34 @@ function bfReplay(frames, finalBoard, events) {
     }
   });
 }
-function bfCard(card, clickable, attrs) {
+function bfCard(card, clickable) {
   const sprite = card.sprite || [9, 9];
   const cls = 'bfcard' + (clickable ? ' bfclick' : '');
   // Card sheet is a 10x16 grid (background-size 1000% 1600%); cards use
   // the top-left 5x8 block. A % position aligns that point of the sheet
   // with the div, so steps are /(cols-1) and /(rows-1).
-  return '<div class="' + cls + '" style="background-position:' + (sprite[0] * 100 / 9) + '% ' +
-    (sprite[1] * 100 / 15) + '%" title="' + escapeHtml(card.name + ' — ' + (card.text || '')) + '" ' +
-    (attrs || '') + '></div>';
+  return '<span class="' + cls + '" style="background-position:' + (sprite[0] * 100 / 9) + '% ' +
+    (sprite[1] * 100 / 15) + '%"></span>';
 }
 // Card + a caption with its name and description: title tooltips never
 // show on touch, so what a card does must be readable under the card
 // itself (FB-0016).
 function bfCardCell(card, clickable, attrs) {
   const cap = '<b>' + escapeHtml(card.name) + '</b><br>' + escapeHtml(card.text || '');
-  return '<div class="bfcardwrap" data-bf-cid="' + card.id + '">' +
-    bfCard(card, clickable, attrs) +
-    '<div class="bfcap">' + cap + '</div></div>';
+  return '<button type="button" class="bfcardwrap" data-bf-cid="' + card.id + '" ' +
+    (clickable ? attrs : 'disabled') + '>' + bfCard(card, clickable) +
+    '<span class="bfcap">' + cap + '</span></button>';
 }
 function bfShip(ship, clickable, attrs) {
   const sprite = ship.sprite || [9, 9];
   const cls = 'bfship' + (clickable ? ' bfclick' : '');
   // Ship sheet is 4 cols x 4 rows (background-size 400% 400%).
-  return '<div class="' + cls + '" data-bf-shipid="' + ship.id +
+  const stats = 'Range ' + ship.range + ' · Cannons ' + ship.ammo + ' · Barrels ' + ship.barrels;
+  return '<button type="button" class="bfshipwrap" ' + (clickable ? attrs : 'disabled') + '>' +
+    '<span class="' + cls + '" data-bf-shipid="' + ship.id +
     '" style="background-position:' + (sprite[0] * 100 / 3) + '% ' +
-    (sprite[1] * 100 / 3) + '%" title="' + escapeHtml(ship.name + ' Range ' + ship.range +
-      ' · Cannons ' + ship.ammo + ' · Barrels ' + ship.barrels) + '" ' + (attrs || '') + '></div>';
+    (sprite[1] * 100 / 3) + '%"></span><b>' + escapeHtml(ship.name) + '</b>' +
+    '<span>' + stats + '</span></button>';
 }
 function bfPop(el, delay) {
   if (!el || FX.reduced() || !el.animate) return;
@@ -295,7 +296,16 @@ function bfRender() {
   document.getElementById('bfLog').textContent = (g.log || []).join('\n');
   // Frames say the NPC is to act (a human may play its seat, so
   // can_act is true); the replay locks input until it settles.
-  const canAct = g.can_act && !BFG.replaying;
+  const canAct = g.can_act && g.me === g.actor && !BFG.replaying;
+  if (!canAct || g.pending) BFG.mode = null;
+  if (g.phase === 'lobby') {
+    renderTableLobby(g, BFG.user_id, {turn, join, start, npc, min: 4, max: g.max_players || 8,
+      title: 'Black Flag lobby', art: 'bflobby',
+      intro: 'Choose a ship and keep your role secret.'});
+    howto.classList.remove('hidden');
+    BFG.prevBoard = g;
+    return;
+  }
   const names = g.players.map(p => escapeHtml(p.name) + (p.npc ? ' 🤖' : '') +
     ' <span class="bfpill">' + p.barrels + '/' + p.max_barrels + '</span>').join(' · ');
   if (BFG.replaying) {
@@ -303,15 +313,16 @@ function bfRender() {
     turn.textContent = ((actor && actor.npc) ? actor.name : '🤖 NPC') +
       ' is playing… tap to skip';
   } else {
-    turn.innerHTML = g.phase === 'lobby' ? '🏴‍☠️ Black Flag lobby — ' + g.players.length + '/8 · ' + names :
+    turn.innerHTML =
       g.phase === 'game_end' ? '🏆 ' + escapeHtml((g.winner_names || []).join(', ') || 'Draw') + ' · ' + names :
       '🏴‍☠️ Turn ' + (g.turn + 1) + ' · Chest ' + g.chest + ' · Flags ±' + g.flags +
-      ' · Hourglass ' + g.hourglass + ' · ' + names + (canAct ? ' · <b>your move</b>' : '');
+      ' · Hourglass ' + g.hourglass + (canAct ? '' : ' · ' + escapeHtml(g.players[g.actor].name) + ' to act') +
+      (!g.is_player ? ' · Spectating' : '');
   }
   players.innerHTML = g.players.map((p, i) => '<div class="bfplayer' +
     (i === g.actor && g.phase !== 'lobby' ? ' bfcurrent' : '') +
     '" data-bf-player="' + i + '">' +
-    '<b>' + escapeHtml(p.name) + '</b>' + (p.npc ? ' 🤖' : '') +
+    '<b>' + escapeHtml(p.name) + '</b>' + (i === g.me ? ' · You' : p.npc ? ' 🤖' : '') +
     '<span class="bfrole">' + escapeHtml((p.role && p.role.name) || 'Hidden') + '</span><br>' +
     escapeHtml((p.captain && p.captain.name) || '?') + ' / ' +
     '<span data-bf-shipname="' + i + '" style="display:inline-block">' +
@@ -320,15 +331,6 @@ function bfRender() {
     ' · ⚙️ ' + p.equipment.map(c =>
       '<span data-bf-eq="' + c.id + '" style="display:inline-block">' +
       escapeHtml(c.name) + '</span>').join(', ') + '</div>').join('');
-  if (g.phase === 'lobby') {
-    board.innerHTML = '<div class="bflobby">Join or add an NPC, then start. ' + names + '</div>';
-    if (!g.is_player) join.classList.remove('hidden');
-    if (g.players.length < (g.max_players || 8)) npc.classList.remove('hidden');
-    start.classList.remove('hidden');
-    howto.classList.remove('hidden');
-    BFG.prevBoard = g;
-    return;
-  }
   if (g.phase === 'game_end') {
     board.innerHTML = '<div class="bflobby">🏁 ' + escapeHtml(g.end_reason || 'Game over') + '<br>' +
       'Winner: ' + escapeHtml((g.winner_names || []).join(', ') || 'nobody') + '</div>';
@@ -337,19 +339,19 @@ function bfRender() {
     return;
   }
   const legal = g.legal || {};
-  let html = '<div class="bfrow"><span class="bfpill">🚢 Ship row</span>';
-  if (!g.players[legal.actor].ship) {
-    html += (g.ship_row || []).map((s, i) => bfShip(s, canAct, 'data-ship="' + i + '"')).join('') +
-      (canAct && legal.ships && legal.ships.includes('deck') ? '<button class="atbtn" data-ship="deck">Blind deck</button>' : '');
-  } else {
-    html += (g.ship_row || []).map(s => bfShip(s, false)).join('');
-  }
+  const choosingShip = canAct && legal.ships.length > 0;
+  let html = '<div class="bfrow"><div class="bflabel">' +
+    (choosingShip ? 'Choose your ship' : 'Ship row') + '</div>';
+  html += g.ship_row.map((s, i) =>
+    bfShip(s, choosingShip && legal.ships.includes(i), 'data-ship="' + i + '"')).join('');
+  if (choosingShip && legal.ships.includes('deck'))
+    html += '<button class="primary" data-ship="deck">Draw a random ship</button>';
   html += '<span class="bfpill" data-bf-deck="1">🃏 Deck ' + g.deck_count + '</span>';
   html += '<span class="bfpill">🚢 Fleet ' + g.ship_deck_count + '</span></div>';
   if (g.pending) {
     const target = g.players[g.pending.target];
     html += '<div class="bfpending" data-bf-pending="1">⚔️ ' + escapeHtml(g.players[g.pending.attacker].name) + ' → ' +
-      escapeHtml(target.name) + ' · ' + (g.pending.kind === 'boarding' ? 'Boarding' : 'Shot') +
+      escapeHtml(target.name) + ' · ' + escapeHtml(g.pending.kind) +
       (BFG.replaying ? ' · ⏳ ' + escapeHtml(target.name) + ' to choose…' : '') + '</div>';
   }
   board.innerHTML = html;
@@ -357,21 +359,15 @@ function bfRender() {
     if (!canAct) return;
     bfMove('ship', {choice: el.dataset.ship});
   }));
-  const me = g.players[g.me] || g.players[legal.actor];
+  const me = g.players[g.me];
   const handCards = g.players[legal.actor].hand;
-  const visible = (g.me === legal.actor || g.players[legal.actor].npc) ? handCards : (me.hand || []);
-  if (!g.players[legal.actor].ship) {
-    hand.innerHTML = '<div class="bflabel">Choose a Ship first</div><div class="bfcardback"></div>';
-  } else if (visible.length) {
-    const targets = legal.defend || [];
-    hand.innerHTML = '<div class="bflabel">' +
-      (BFG.replaying ? escapeHtml(g.players[legal.actor].name) + "'s hand" :
-        g.pending ? 'Choose a defense' : 'Your hand') + '</div>' +
-      visible.map((c, i) => bfCardCell(c, canAct && (!g.pending || targets.includes(i)),
+  if (me) {
+    const playable = g.pending ? legal.defend : legal.hand;
+    const label = canAct && g.pending ? (playable.length ? 'Choose a defense or pass' : 'No defense available · Pass to continue') :
+      me.hand.length ? 'Your hand' : 'Your hand is empty';
+    hand.innerHTML = '<div class="bflabel">' + label + '</div>' +
+      me.hand.map((c, i) => bfCardCell(c, canAct && playable.includes(i),
         g.pending ? 'data-defend="' + i + '"' : 'data-hand="' + i + '"')).join('');
-  } else {
-    hand.innerHTML = '<div class="bflabel">Hidden hand</div>' +
-      '<div class="bfcardback"></div>'.repeat(Math.max(1, g.players[legal.actor].hand_count));
   }
   hand.querySelectorAll('[data-hand]').forEach(el => el.addEventListener('click', () => {
     if (!canAct) return;
@@ -390,19 +386,30 @@ function bfRender() {
   const mk = (label, fn, disabled) => {
     const b = document.createElement('button');
     b.type = 'button';
-    b.className = 'atbtn';
+    b.className = 'primary';
     b.textContent = label;
     b.disabled = !!disabled;
     b.addEventListener('click', fn);
     return b;
   };
-  if (BFG.mode !== null && legal.targets) {
-    actions.appendChild(mk('🎯 Choose target', () => {}, true));
+  if (BFG.mode !== null && handCards[BFG.mode]) {
+    const hint = document.createElement('div');
+    hint.className = 'move-hint';
+    hint.textContent = handCards[BFG.mode].name + (legal.targets.length ? ' · Choose a target' : ' · No targets available');
+    actions.appendChild(hint);
+    hand.querySelector('[data-hand="' + BFG.mode + '"]').setAttribute('aria-pressed', 'true');
     legal.targets.forEach(target => actions.appendChild(mk(g.players[target].name,
       () => bfMove('play', {index: BFG.mode, target: target}), !canAct)));
     actions.appendChild(mk('↩️ Back', () => { BFG.mode = null; bfRender(); }, BFG.replaying));
-  } else if (!BFG.replaying) {
-    if (legal.pass) actions.appendChild(mk('⏭ Pass', () => bfMove('pass'), !canAct));
+  } else if (canAct) {
+    if (legal.pass) {
+      const hint = document.createElement('div');
+      hint.className = 'move-hint';
+      hint.textContent = g.players[g.pending.attacker].name + ' · ' + g.pending.kind +
+        (legal.defend.length ? ' · Choose a defense or pass' : ' · No defense available');
+      actions.appendChild(hint);
+      actions.appendChild(mk('Pass defense', () => bfMove('pass')));
+    }
     if (legal.ability) actions.appendChild(mk('🔥 Extra Shot', () => bfMove('ability'), !canAct));
     if (legal.end) actions.appendChild(mk('✅ End turn', () => bfMove('end'), !canAct));
   }

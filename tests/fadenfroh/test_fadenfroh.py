@@ -603,8 +603,8 @@ class FlowTests(unittest.TestCase):
         # Undealt lobby goals render nothing instead of "Goal A:
         # undefined" tiles with NaN sprite positions.
         js = open(os.path.join(ROOT, "assets", "fadenfroh", "scripts", "fadenfroh.js")).read()
-        self.assertIn("if (!g.is_player) join.classList.remove('hidden')", js)
-        self.assertIn("if (g.is_player) start.classList.remove('hidden')", js)
+        self.assertIn("renderTableLobby(g, FF.me", js)
+        self.assertIn("min: 1, max: 4", js)
         self.assertIn("rematch.classList.remove('hidden'); finish(); return;", js)
         self.assertIn("g.goals[k] !== undefined", js)
 

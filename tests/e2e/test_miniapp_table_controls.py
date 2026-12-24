@@ -88,7 +88,11 @@ def test_table_controls(browser, tmp_path, monkeypatch, key, prefix, minimum, ma
 
         # Start in the engine so we can always exercise the viewer's own turn.
         assert not engine.start_game(game, [])
-        if key == "tokaidoduo":
+        if key == "toybattle":
+            for owner, medal in enumerate(list(game["medals"])[:2]):
+                game["medals"][medal] = owner
+                game["players"][owner]["medals"] = 1
+        elif key == "tokaidoduo":
             game["dice"]["merchant"] = 2  # Two destinations from the starting town.
         elif key == "blackflag":
             game["current"] = 0
@@ -100,6 +104,11 @@ def test_table_controls(browser, tmp_path, monkeypatch, key, prefix, minimum, ma
         expect(panel.locator(f"#{prefix}Turn")).to_be_visible()
         assert panel.evaluate("el => getComputedStyle(el).backgroundImage !== 'none'")
         if key == "toybattle":
+            for team in ("blue", "red"):
+                marker = panel.locator(f".tbmedal.tbclaimed.tb{team}")
+                expect(marker).to_be_visible()
+                assert "toybattle-medals.webp" in marker.evaluate(
+                    "el => getComputedStyle(el).backgroundImage")
             draw = actions.locator("#tbDraw")
             expect(draw).to_have_text("Draw 2 troops")
             player = game["players"][0]

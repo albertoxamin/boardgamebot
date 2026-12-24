@@ -138,7 +138,12 @@ button.ghost{background:rgba(255,255,255,.14);color:var(--ink);
 @keyframes cardin{from{transform:translateY(-26px) scale(.6) rotate(-6deg);
   opacity:0}to{transform:none;opacity:1}}
 .card-in{animation:cardin .45s ease-out}
-.fxflight{position:fixed;z-index:50;pointer-events:none;margin:0;
+/* Specificity must beat the skeuo layer's .fcard{position:
+   relative} below: a clone left in flow becomes a flex item of
+   the TV/phone column layout, steals board height for its
+   600ms life and the fit scaler shrinks then zooms back
+   (Albert, 2026-12-24). */
+.fcard.fxflight{position:fixed;z-index:50;pointer-events:none;margin:0;
   transition:transform .55s cubic-bezier(.2,.8,.3,1),opacity .55s}
 @media (prefers-reduced-motion:reduce){
   .card-in{animation:none}.fxflight{transition:none}
@@ -626,5 +631,5 @@ body.tv-generic{background:
   <main id="board"><div class="banner">⏳ caricamento…</div></main>
   <aside id="side"></aside>
 </div>
-<script data-cfasync="false" src="/assets/tv/scripts/tv.js?v=12"></script>
+<script data-cfasync="false" src="/assets/tv/scripts/tv.js?v=13"></script>
 </body></html>

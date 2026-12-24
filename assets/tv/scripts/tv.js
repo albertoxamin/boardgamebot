@@ -599,10 +599,19 @@ function tvFrameContentSize(frame) {
   for (const el of doc.body.children) {
     const pos = win.getComputedStyle(el).position;
     if (pos === 'fixed') continue;  // overlays/popups, not board
-    const r = el.getBoundingClientRect();
-    if (!r.width && !r.height) continue;
-    w = Math.max(w, r.right);
-    h = Math.max(h, r.bottom);
+    if (!el.offsetWidth && !el.offsetHeight) continue;
+    // Layout box, not getBoundingClientRect: rects include
+    // animation transforms (placement pop/bump overshoot), so
+    // measuring them refits mid-animation and the board
+    // shrinks then zooms back (Albert, 2026-12-24).
+    let x = 0, y = 0, node = el;
+    while (node && node !== doc.body) {
+      x += node.offsetLeft || 0;
+      y += node.offsetTop || 0;
+      node = node.offsetParent;
+    }
+    w = Math.max(w, x + el.offsetWidth);
+    h = Math.max(h, y + el.offsetHeight);
   }
   if (!h) h = doc.documentElement.scrollHeight;
   return {w: Math.ceil(w) + 12, h: Math.ceil(h) + 12};
@@ -631,7 +640,11 @@ function tvFit() {
     el = frame;
   } else if (inner) {
     inner.style.width = logicalW + 'px';
-    contentH = inner.scrollHeight;
+    // Layout height, NOT scrollHeight: transformed animation
+    // overflow (bust stamp scale(2.6), seat shake, card-in)
+    // inflates scrollHeight mid-animation and the board would
+    // shrink then zoom back (Albert, 2026-12-24).
+    contentH = inner.offsetHeight + 6;
     el = inner;
   } else {
     return;
@@ -750,6 +763,7 @@ function tvFlyNewCards(deckRect) {
     const clone = el.cloneNode();
     clone.classList.remove('card-in');
     clone.classList.add('fxflight');
+    clone.style.position = 'fixed';  // never a layout flex item
     clone.style.left = deckRect.left + 'px';
     clone.style.top = deckRect.top + 'px';
     clone.style.width = deckRect.width + 'px';

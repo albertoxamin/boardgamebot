@@ -583,7 +583,7 @@ class WaitingTests(TvTestCase):
         html = open(os.path.join(ROOT, "assets/tv/tv.html")).read()
         self.assertIn('id="waitbar"', html)
         self.assertIn("body.my-turn #waitbar", html)
-        self.assertIn("tv.js?v=12", html)
+        self.assertIn("tv.js?v=13", html)
         js = open(os.path.join(
             ROOT, "assets/tv/scripts/tv.js")).read()
         for needle in ("tvRenderWaiting", "navigator.vibrate",
@@ -645,7 +645,7 @@ class WaitingTests(TvTestCase):
         # silent.
         html = open(os.path.join(ROOT, "assets/tv/tv.html")).read()
         self.assertIn('id="soundbtn"', html)
-        self.assertIn("tv.js?v=12", html)
+        self.assertIn("tv.js?v=13", html)
         js = open(os.path.join(
             ROOT, "assets/tv/scripts/tv.js")).read()
         for needle in ("TV_SOUND_FILES", "tvSoundDiff",
@@ -724,6 +724,24 @@ class WaitingTests(TvTestCase):
         self.assertIn("classList.add('yz-skeuo')", yz)
         self.assertIn("body.yz-skeuo", app)
 
+
+    def test_animation_zoom_wiring(self):
+        # Albert 2026-12-24: "During animations the screen
+        # becomes small and then it zooms back in".  The skeuo
+        # layer's .fcard{position:relative} overrode
+        # .fxflight{position:fixed} (same specificity, later),
+        # so fly clones became flex items of the TV column and
+        # stole board height; the fit measure also used
+        # scrollHeight/rects, which animation transforms
+        # inflate.  Guard all three.
+        html = open(os.path.join(ROOT, "assets/tv/tv.html")).read()
+        self.assertIn(".fcard.fxflight{position:fixed", html)
+        js = open(os.path.join(
+            ROOT, "assets/tv/scripts/tv.js")).read()
+        self.assertIn("clone.style.position = 'fixed'", js)
+        self.assertIn("contentH = inner.offsetHeight", js)
+        self.assertNotIn("contentH = inner.scrollHeight", js)
+        self.assertIn("el.offsetWidth", js)
 
     def test_mobile_chrome_visual_viewport_wiring(self):
         # Albert 2026-12-24: mobile Chrome bottom actions

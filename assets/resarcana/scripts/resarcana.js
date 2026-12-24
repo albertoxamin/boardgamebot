@@ -60,7 +60,7 @@ function raOption(b, id) {
   return (b.pending_options || []).find(o => o.id === id && o.enabled !== false);
 }
 function raCanAct(b) {
-  if (RA_.replaying) return false;
+  if (RA_.replaying || b.is_player === false) return false;
   if (b.can_act !== undefined) return !!b.can_act;
   return b.phase === 'play' && b.actor !== null && b.actor === b.me;
 }
@@ -121,12 +121,13 @@ function raBoard(b) {
     const exp = b.expansions || {};
     const toggle = (key, label) =>
       '<button class="ra-toggle' + (exp[key] ? ' ra-on' : '') +
-      '" data-ra-toggle="' + key + '">' + label + ': ' +
+      '" aria-pressed="' + !!exp[key] + '"' +
+      (b.is_player ? ' data-ra-toggle="' + key + '"' : ' disabled') + '>' + label + ': ' +
       (exp[key] ? 'ON ✅' : 'off') + '</button>';
-    return '<div class="ra-lobby"><p>Expansions (tap to toggle):</p>' +
+    return '<div class="ra-lobby"><b>Expansions</b>' +
       toggle('lux', '🌗 Lux et Tenebrae') +
       toggle('pea', '⚪ Perlae Imperii') +
-      '<p class="ra-note">Lux: demons, scrolls, 5th player. ' +
+      '<p class="ra-note">Either unlocks a fifth seat. Lux: demons and scrolls. ' +
       'Perlae: pearls (1 VP each), race to 13 VP.</p></div>';
   }
   let html = '<div class="ra-centre">';
@@ -175,7 +176,6 @@ function raPlayer(b, p, i) {
     raPoolHtml(b, p, i) +
     '<span class="ra-pill">✋ ' + p.hand_count + ' 🂠 ' +
     p.deck_count + '</span></div>';
-  if (b.phase === 'lobby') return html + '</div>';
   // Mage + item + components + scrolls.
   html += '<div class="ra-comps">';
   const comp = (cid, cls) => {
@@ -227,7 +227,7 @@ function raPlayer(b, p, i) {
       const act = raCanAct(b) && b.step === 'actions'
         ? 'sel_' + cid : '';
       return raCardHtml(b, cid, act,
-        'ra-sz-hand' + (sel ? ' ra-selected' : ' ra-target'));
+        'ra-sz-hand' + (sel ? ' ra-selected' : act ? ' ra-target' : ''));
     }).join('') + '</div>';
     if (RA_.sel && raCanAct(b) && b.step === 'actions') {
       const play = raOption(b, 'play_' + RA_.sel);
@@ -245,11 +245,14 @@ function raPlayer(b, p, i) {
 function raHint(b) {
   if (!raCanAct(b)) return '';
   switch (b.step) {
-    case 'draft': return 'Tap a card in your pack to draft it.';
+    case 'draft': return `Draft a card · ${b.players[b.me].drafted_count}/8 chosen`;
     case 'mage': return 'Tap the mage you want to be.';
     case 'item': return 'Tap a magic item to take it.';
     case 'pass_item': return 'You passed — tap a magic item to swap to (or keep yours in your tableau).';
-    case 'actions': return 'Tap a hand card to play/discard it, a monument or Place of Power to claim it, or one of your components to use a power.';
+    case 'actions':
+      if (RA_.sel) return 'Play the selected card or tap an essence to discard it.';
+      if (RA_.selComp) return 'Choose a power for the selected component.';
+      return 'Select a hand card, claim a monument or place, or tap a power.';
     default: return '';
   }
 }
@@ -331,7 +334,7 @@ function raFlights(b, snaps, seats) {
 
 function raRender() {
   const b = RA_.board;
-  if (!b) return;
+  if (!b || !window.renderTablePanel) return;
   const sig = JSON.stringify(b) + '|' + RA_.replaying + '|' +
     RA_.sel + '|' + RA_.selComp;
   if (sig === RA_.sig) return;
@@ -340,15 +343,6 @@ function raRender() {
   Object.assign(RA_.snapMem, FX.snap('[data-ra-cid]', 'data-ra-cid'));
   const flightSnaps = RA_.snapMem;
   const flightSeats = FX.snap('[data-ra-player]', 'data-ra-player');
-  const curP = b.players[b.actor] || {};
-  const cur = curP.name || '';
-  const h1 = document.querySelector('h1');
-  if (h1) h1.textContent = '🔮 Res Arcana' +
-    (RA_.replaying ? ' — 🤖 ' + (curP.npc ? cur : 'NPC') +
-      ' is playing… tap to skip'
-      : b.phase === 'play' && cur
-        ? (raCanAct(b) ? ' — ▶️ your move' : ' — ⏳ ' + cur + ' to move')
-        : '');
   document.getElementById('raTurn').innerHTML =
     b.phase === 'game_end'
       ? '<div class="ra-end"><b>🏆 ' +
@@ -358,24 +352,15 @@ function raRender() {
           ': ⭐ ' + pl.score + '</div>').join('') + '</div>'
       : '';
   document.getElementById('raMain').innerHTML = raBoard(b);
-  const order = (b.players || []).map((p, i) => i)
-    .sort((x, y) => (x === b.me ? -1 : y === b.me ? 1 : x - y));
-  document.getElementById('raPlayers').innerHTML =
-    order.map(i => raPlayer(b, b.players[i], i)).join('');
+  document.getElementById('resarcana').classList.toggle('ra-choosing',
+    b.is_player && b.phase === 'play' && ['draft', 'mage'].includes(b.step));
   let html = '';
-  if (b.phase === 'lobby') {
-    html = '<p>Join and start when ready (' + (b.players || []).length +
-      '/' + (b.max_players || 5) + ' players, 2-4, or 2-5 with an expansion).</p>';
-  } else if (b.phase === 'game_end') {
-    html = '';
-  } else if (RA_.replaying) {
+  if (RA_.replaying) {
     html = '<p>🤖 NPC is playing… tap to skip</p>';
-  } else if (b.is_player === false) {
+  } else if (b.phase === 'play' && b.is_player === false) {
     html = '<p class="lobby-note">👁 Spectating — view only ' +
       '(join in Telegram to play)</p>';
-  } else if (!raCanAct(b)) {
-    html = '<p>Waiting for the active player.</p>';
-  } else {
+  } else if (raCanAct(b)) {
     html = '<p class="ra-hint">' + escapeHtml(raHint(b)) + '</p>';
     // Board taps cover draft/mage/item/play/discard/claim/power;
     // only pass + pearl conversion stay as buttons (≤5).
@@ -390,19 +375,11 @@ function raRender() {
           escapeHtml(o.label) + '</button>';
       });
   }
-  document.getElementById('raActions').innerHTML = html;
-  const log = document.getElementById('raLog');
-  if (log) log.innerHTML = (b.log || b.events || [])
-    .map(x => escapeHtml(x)).join('<br>');
-  const show = id => { const e = document.getElementById(id); if (e) e.classList.remove('hidden'); };
-  const hide = id => { const e = document.getElementById(id); if (e) e.classList.add('hidden'); };
-  const lobby = b.phase === 'lobby';
-  if (lobby && !b.is_player) show('raJoin'); else hide('raJoin');
-  if (lobby && b.is_player) show('raNpc'); else hide('raNpc');
-  if (lobby && b.is_player) show('raStart'); else hide('raStart');
-  if (b.phase === 'game_end' && !RA_.replaying) show('raRematch');
-  else hide('raRematch');
-  show('raRulebook'); show('raRulebookLux'); show('raRulebookPea');
+  window.renderTablePanel('ra', b, raPlayer, html, {
+    replaying: RA_.replaying, max: 5,
+    startBlock: b.players.length === 5 && !b.expansions?.lux && !b.expansions?.pea
+      ? 'Enable an expansion to play with five' : ''
+  });
   raFlights(b, flightSnaps, flightSeats);
   RA_.prevBoard = b;
 }
@@ -551,10 +528,12 @@ function raWire() {
       if (!target || target.disabled) return;
       const act = target.dataset.raAct;
       if (act.startsWith('sel_')) {
+        RA_.selComp = null;
         RA_.sel = RA_.sel === act.slice(4) ? null : act.slice(4);
         RA_.sig = ''; raRender(); return;
       }
       if (act.startsWith('selcomp_')) {
+        RA_.sel = null;
         RA_.selComp = RA_.selComp === act.slice(8) ? null : act.slice(8);
         RA_.sig = ''; raRender(); return;
       }

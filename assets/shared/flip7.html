@@ -193,12 +193,12 @@ window.GAME_SCRIPTS={
    forestshuffle:['/assets/forestshuffle/scripts/forestshuffle.js?v=8'],
    potionexplosion:['/assets/potionexplosion/scripts/potionexplosion.js?v=8'],
    thecrew:['/assets/thecrew/scripts/thecrew.js?v=7'],
-   biomos:['/assets/biomos/scripts/biomos.js?v=6'],
-   carnuta:['/assets/carnuta/scripts/carnuta.js?v=6'],
-   wanderingtowers:['/assets/wanderingtowers/scripts/wanderingtowers.js?v=6'],
-   resarcana:['/assets/resarcana/scripts/resarcana.js?v=6'],
-   seasaltpaper:['/assets/seasaltpaper/scripts/seasaltpaper.js?v=6'],
-   reforest:['/assets/reforest/scripts/reforest.js?v=6'],
+   biomos:['/assets/shared/scripts/table-panel.js?v=1','/assets/biomos/scripts/biomos.js?v=7'],
+   carnuta:['/assets/shared/scripts/table-panel.js?v=1','/assets/carnuta/scripts/carnuta.js?v=7'],
+   wanderingtowers:['/assets/shared/scripts/table-panel.js?v=1','/assets/wanderingtowers/scripts/wanderingtowers.js?v=7'],
+   resarcana:['/assets/shared/scripts/table-panel.js?v=1','/assets/resarcana/scripts/resarcana.js?v=7'],
+   seasaltpaper:['/assets/shared/scripts/table-panel.js?v=1','/assets/seasaltpaper/scripts/seasaltpaper.js?v=7'],
+   reforest:['/assets/shared/scripts/table-panel.js?v=1','/assets/reforest/scripts/reforest.js?v=7'],
    harmonies:['/assets/harmonies/scripts/harmonies.js?v=7'],
    parks:['/assets/parks/scripts/parks.js?v=7'],
    citadelsduel:['/assets/citadelsduel/scripts/citadelsduel.js?v=6'],
@@ -2216,6 +2216,29 @@ body:not(.tv-spectator) #aaMain .aa-street{order:1}
 .tc-pop{animation:tc-pop .45s ease}@keyframes tc-pop{0%{transform:scale(.55)}60%{transform:scale(1.12)}100%{transform:scale(1)}}
 @media (prefers-reduced-motion:reduce){.tc-pop{animation:none!important}}
 
+.table-panel:not(.hidden){display:flex;flex-direction:column;gap:8px;overflow-wrap:anywhere}
+.table-panel>div:empty{display:none}
+.table-panel .table-ready,.table-panel .table-seat{
+ display:flex;align-items:center;justify-content:space-between;gap:8px;
+ padding:10px 12px;border-radius:10px;font-size:15px;line-height:1.35}
+.table-panel .table-ready{background:#0f172a;color:#f8fafc;border:1px solid #64748b}
+.table-panel .table-ready span{white-space:nowrap;color:#99f6e4;font-weight:700;font-size:14px}
+.table-panel .table-seat{background:#ffffff14;border:1px solid #ffffff38}
+.table-panel .table-seat+.table-seat{margin-top:5px}
+.table-panel .table-seat span{font-size:12px;font-weight:700;padding:2px 9px;
+ border-radius:16px;background:#ccfbf1;color:#134e4a}
+.ssboard .table-seat{background:#ffffffaa;border-color:#7dd3fc}
+.table-panel button.primary:disabled{background:#334155;color:#cbd5e1;opacity:1;box-shadow:none;border-color:#64748b}
+.table-panel [id$="Actions"]{display:flex;flex-wrap:wrap;gap:6px;box-sizing:border-box}
+.table-panel [id$="Actions"]>*:not(button){flex:1 0 100%;box-sizing:border-box}
+.table-panel [id$="Actions"] p{font-size:14px;line-height:1.4;font-weight:600;
+ margin:0;text-align:left;padding:8px 10px;border-radius:8px;background:#ffffff14}
+.table-panel [id$="Actions"] button,.table-panel .ra-chip{
+ min-height:44px;max-width:100%;margin:0;padding:8px 12px;flex:auto;
+ font:700 14px/1.3 system-ui,sans-serif;touch-action:manipulation;
+ color:#f8fafc;background:#223149;border:1px solid #64748b}
+.table-panel [id$="Actions"] button:active:not(:disabled){background:#155e75}
+.table-panel .log{font-size:13px;line-height:1.45;max-height:9em}
 /* Biomos (FB-0313) - paste into flip7.html <style>. Root div
    biomos.biboard with biTurn, biMain, biPlayers, biActions, biLog
    and biJoin/biNpc/biStart/biRematch/biHowTo/biRulebook buttons.
@@ -2230,9 +2253,10 @@ body:not(.tv-spectator) #aaMain .aa-street{order:1}
 .bimain,.biplayers,.biactions{width:100%}
 .bi-poolrow,.bi-cardrow{display:flex;gap:6px;align-items:center;justify-content:center;flex-wrap:wrap;margin-bottom:6px}
 .bi-rowlabel{font-size:16px;width:22px;text-align:center}
-.bi-pouch{font-size:13px;opacity:.85}
+.bi-pouch{font-size:13px;max-width:24px;text-align:center}
 .bi-token{width:44px;height:44px;border-radius:50%;background-image:url(/assets/biomos/images/biomos-terrain.webp);background-size:500% 100%;background-repeat:no-repeat;border:2px solid #ffffffcc;box-shadow:1px 2px 5px #0008;flex:none;box-sizing:border-box;transition:transform .15s}
-.bi-pooltok{width:52px;height:52px}
+.bi-poolrow .bi-pooltok{width:clamp(38px,calc(20% - 11px),52px);height:auto;aspect-ratio:1}
+.bi-cardrow .bi-card{width:min(118px,calc(25% - 12px))}
 .bi-card{width:118px;aspect-ratio:167/120;background-repeat:no-repeat;border-radius:8px;border:1px solid #0006;box-shadow:1px 2px 5px #0007;flex:none;box-sizing:border-box;transition:transform .15s}
 .bi-card-sm{width:74px}
 .bi-empty{background:#ffffff22;border:2px dashed #7dd3fc66;box-shadow:none}
@@ -2271,7 +2295,11 @@ body:not(.tv-spectator) #aaMain .aa-street{order:1}
 .ca-end-line{font-size:14px}
 .ca-final{background:rgba(255,209,102,.18);border:1px solid #ffd166;border-radius:10px;padding:6px;text-align:center;margin-bottom:6px;font-size:13.5px}
 .ca-market{background:url(/assets/carnuta/images/carnuta-back.webp) center/cover;border-radius:10px;padding:6px}
-.ca-row{display:flex;gap:4px;align-items:flex-start;margin-bottom:4px}
+.ca-row{display:flex;gap:6px;align-items:flex-start;justify-content:center;margin-bottom:6px}
+.ca-row .ca-sz-market{width:min(58px,calc(20% - 5px));height:auto;aspect-ratio:58/86}
+.ca-row .ca-icon-cost{width:clamp(16px,5.6vw,22px);height:auto;aspect-ratio:1}
+.ca-reserve-pile.ca-target{min-width:44px;min-height:44px;align-items:center;box-sizing:border-box}
+#caActions button{padding:6px}
 .ca-reserve{display:flex;gap:6px;align-items:center;flex-wrap:wrap;background:rgba(0,0,0,.35);border-radius:8px;padding:4px 6px}
 .ca-reserve-pile{position:relative;display:inline-flex;gap:1px;padding:2px 14px 2px 2px;border-radius:8px}
 .ca-token{position:relative;width:32px;height:32px;display:inline-block}
@@ -2335,6 +2363,8 @@ body:not(.tv-spectator) #aaMain .aa-street{order:1}
 .wt-piles{display:flex;gap:6px;align-items:center}
 .wt-final{background:#7c2d12;color:#fff;border-radius:8px;padding:2px 8px;font-size:12px;font-weight:700}
 .wt-space{position:absolute;width:17%;aspect-ratio:1;z-index:2}
+.wt-space:has([data-wt-act]){cursor:pointer}
+.wt-choices{display:flex;gap:6px;flex-wrap:wrap}
 .wt-tower{position:absolute;left:4%;bottom:0;width:92%;aspect-ratio:1;background-repeat:no-repeat;border-radius:50%;filter:drop-shadow(0 2px 3px #0009)}
 .wt-keep{border-radius:0;pointer-events:none}
 .wt-shield{position:absolute;left:38%;top:1%;width:24%;aspect-ratio:1;background-size:cover;background-repeat:no-repeat;opacity:.95;z-index:1;pointer-events:none}
@@ -2360,7 +2390,10 @@ body:not(.tv-spectator) #aaMain .aa-street{order:1}
 .wt-pill{background:rgba(0,0,0,.35);border-radius:9px;padding:1px 7px;font-size:12px}
 .wt-flasks{display:flex;gap:2px;margin-top:3px}
 .wt-flask{width:22px;height:29px;background-repeat:no-repeat;flex:none}
-.wt-hand{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.wt-hand{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin:10px 0 20px}
+.wt-hand .wt-card{width:min(96px,calc(33.33% - 10px))}
+.wt-move-label{position:absolute;bottom:-12px;left:50%;transform:translateX(-50%);
+ padding:2px 5px;background:#0f172a;color:#fff;border-radius:6px;font-size:14px;font-weight:700;white-space:nowrap}
 .wt-hint{font-size:13.5px;margin:6px 2px 4px}
 .wt-actbtn{background:#14532d;color:#fff;border:1px solid #4ade80;border-radius:9px;padding:7px 10px;margin:3px 4px 3px 0;font-size:13.5px;cursor:pointer}
 .wt-actbtn:disabled{opacity:.45;cursor:default}
@@ -2390,6 +2423,10 @@ body:not(.tv-spectator) #aaMain .aa-street{order:1}
 .ra-clickable:hover{filter:brightness(1.1)}
 .ra-badge{position:absolute;right:-6px;top:-8px;background:#2b2040;color:#fff;border:2px solid #fff;border-radius:999px;min-height:20px;padding:0 5px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;box-shadow:0 2px 5px #0008;z-index:3}
 .ra-players,.raplayers{display:flex;flex-direction:column;gap:8px}
+.ra-choosing #raActions{order:-2}
+.ra-choosing #raPlayers{order:-1}
+.ra-hand:not(:empty),.ra-centre:not(:empty){margin:8px 0}
+.ra-ess.ra-target{display:grid;place-items:center;min-width:44px;min-height:44px;box-sizing:border-box}
 .ra-player{background:#ffffff22;border:1px solid #7c5cbf;border-radius:8px;padding:8px;font-size:12px}
 .ra-player.ra-current{border-color:#f59e0b;box-shadow:0 0 0 2px #f59e0b inset}
 .ra-phead{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px}
@@ -2420,6 +2457,11 @@ body:not(.tv-spectator) #aaMain .aa-street{order:1}
 .ss-back{background-image:url(/assets/seasaltpaper/images/seasaltpaper-back.webp);background-size:100% 100%}
 .ss-card-sm{width:44px}
 .ss-empty{background:#ffffff55;box-shadow:none}
+.ss-drop{margin:0;padding:4px;font-size:13px;font-weight:700;background:#fff;color:#075985;border:2px dashed}
+.ss-centre+.ss-centre,.ss-hand:not(:empty){margin-top:14px}
+.ssboard #ssActions{color:#f0f9ff}
+.ssboard #ssActions p{background:#075985}
+.ssboard .ss-left{display:block;font-size:12px;opacity:1;color:#bae6fd}
 .ss-event{width:208px;max-width:100%;aspect-ratio:208/149;background-image:url(/assets/seasaltpaper/images/seasaltpaper-events.webp);background-size:100% 1200%;background-repeat:no-repeat;border-radius:8px;border:1px solid #0006;box-shadow:1px 2px 5px #0007;position:relative;margin:0 auto}
 .ss-event-sm{width:150px;margin:4px 0}
 .ss-event-name{position:absolute;left:4px;bottom:4px;background:#082f49cc;color:#fff;border-radius:999px;padding:2px 8px;font-size:11px;font-weight:800}
@@ -2479,9 +2521,9 @@ body:not(.tv-spectator) #aaMain .aa-street{order:1}
 .rf-space{position:relative;width:54px;flex:none}
 .rf-stackcard{position:absolute;left:0}
 .rf-ghost{position:absolute;inset:0;height:76px;border:2px dashed #ffd166;border-radius:6px;color:#ffd166;display:flex;align-items:center;justify-content:center;font-size:20px;background:rgba(255,209,102,.16);cursor:pointer}
-.rf-hand{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+.rf-hand{display:flex;flex-wrap:wrap;gap:7px;margin:10px 0}
 .rf-handcard{width:66px}
-.rf-handname{font-size:9.5px;line-height:1.15;text-align:center;opacity:.92;margin-top:2px;min-height:22px}
+.rf-handname{font-size:11px;line-height:1.2;text-align:center;margin-top:4px;min-height:26px}
 .rf-hint{font-size:13.5px;margin:6px 2px 4px}
 .rf-actbtn{background:#2e5d33;color:#fff;border:1px solid #7fb069;border-radius:9px;padding:7px 10px;margin:3px 4px 3px 0;font-size:13.5px;cursor:pointer}
 .rf-actbtn:disabled{opacity:.45;cursor:default}
@@ -3559,11 +3601,11 @@ function renderTableSeats(prefix, b, playerHtml) {
   <button class="primary hidden" id="tcRulebook">📖 Rulebook</button>
   <div class="log" id="tcLog"></div>
 </div>
-<div id="biomos" class="hidden biboard">
+<div id="biomos" class="hidden biboard table-panel">
   <div id="biTurn" class="biturn"></div>
+  <div id="biActions" class="biactions" aria-live="polite"></div>
   <div id="biMain" class="bimain"></div>
   <div id="biPlayers" class="biplayers"></div>
-  <div id="biActions" class="biactions"></div>
   <button class="primary hidden" id="biJoin">🙋 Join Biomos</button>
   <button class="primary hidden" id="biNpc">🤖 Add NPC</button>
   <button class="primary hidden" id="biStart">🎮 Start game</button>
@@ -3572,11 +3614,11 @@ function renderTableSeats(prefix, b, playerHtml) {
   <button class="primary hidden" id="biRulebook">📖 Rulebook</button>
   <div class="log" id="biLog"></div>
 </div>
-<div id="carnuta" class="hidden caboard">
+<div id="carnuta" class="hidden caboard table-panel">
   <div id="caTurn" class="caturn"></div>
+  <div id="caActions" class="caactions" aria-live="polite"></div>
   <div id="caMain" class="camain"></div>
   <div id="caPlayers" class="caplayers"></div>
-  <div id="caActions" class="caactions"></div>
   <button class="primary hidden" id="caJoin">🙋 Join Carnuta</button>
   <button class="primary hidden" id="caNpc">🤖 Add NPC</button>
   <button class="primary hidden" id="caStart">🎮 Start game</button>
@@ -3585,11 +3627,11 @@ function renderTableSeats(prefix, b, playerHtml) {
   <button class="primary hidden" id="caRulebook">📖 Rulebook</button>
   <div class="log" id="caLog"></div>
 </div>
-<div id="wanderingtowers" class="hidden wtboard">
+<div id="wanderingtowers" class="hidden wtboard table-panel">
   <div id="wtTurn" class="wtturn"></div>
+  <div id="wtActions" class="wtactions" aria-live="polite"></div>
   <div id="wtMain" class="wtmain"></div>
   <div id="wtPlayers" class="wtplayers"></div>
-  <div id="wtActions" class="wtactions"></div>
   <button class="primary hidden" id="wtJoin">🙋 Join Wandering Towers</button>
   <button class="primary hidden" id="wtNpc">🤖 Add NPC</button>
   <button class="primary hidden" id="wtStart">🎮 Start game</button>
@@ -3598,11 +3640,11 @@ function renderTableSeats(prefix, b, playerHtml) {
   <button class="primary hidden" id="wtRulebook">📖 Rulebook</button>
   <div class="log" id="wtLog"></div>
 </div>
-<div id="resarcana" class="hidden raboard">
+<div id="resarcana" class="hidden raboard table-panel">
   <div id="raTurn" class="raturn"></div>
+  <div id="raActions" class="raactions" aria-live="polite"></div>
   <div id="raMain" class="ramain"></div>
   <div id="raPlayers" class="raplayers"></div>
-  <div id="raActions" class="raactions"></div>
   <button class="primary hidden" id="raJoin">🙋 Join Res Arcana</button>
   <button class="primary hidden" id="raNpc">🤖 Add NPC</button>
   <button class="primary hidden" id="raStart">🎮 Start game</button>
@@ -3612,11 +3654,11 @@ function renderTableSeats(prefix, b, playerHtml) {
   <button class="primary hidden" id="raRulebookPea">📖 Perlae Imperii rulebook</button>
   <div class="log" id="raLog"></div>
 </div>
-<div id="seasaltpaper" class="hidden ssboard">
+<div id="seasaltpaper" class="hidden ssboard table-panel">
   <div id="ssTurn" class="ssturn"></div>
+  <div id="ssActions" class="ssactions" aria-live="polite"></div>
   <div id="ssMain" class="ssmain"></div>
   <div id="ssPlayers" class="ssplayers"></div>
-  <div id="ssActions" class="ssactions"></div>
   <button class="primary hidden" id="ssJoin">🙋 Join Sea Salt and Paper</button>
   <button class="primary hidden" id="ssNpc">🤖 Add NPC</button>
   <button class="primary hidden" id="ssStart">🎮 Start game</button>
@@ -3627,11 +3669,11 @@ function renderTableSeats(prefix, b, playerHtml) {
   <button class="primary hidden" id="ssRulebookPepper">📖 Extra Pepper rulebook</button>
   <div class="log" id="ssLog"></div>
 </div>
-<div id="reforest" class="hidden rfboard">
+<div id="reforest" class="hidden rfboard table-panel">
   <div id="rfTurn" class="rfturn"></div>
+  <div id="rfActions" class="rfactions" aria-live="polite"></div>
   <div id="rfMain" class="rfmain"></div>
   <div id="rfPlayers" class="rfplayers"></div>
-  <div id="rfActions" class="rfactions"></div>
   <button class="primary hidden" id="rfJoin">🙋 Join Reforest</button>
   <button class="primary hidden" id="rfNpc">🤖 Add NPC</button>
   <button class="primary hidden" id="rfStart">🎮 Start game</button>

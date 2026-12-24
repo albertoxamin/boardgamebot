@@ -35,7 +35,7 @@ function rfOption(b, id) {
   return (b.pending_options || []).find(o => o.id === id && o.enabled !== false);
 }
 function rfCanAct(b) {
-  if (RF_.replaying) return false;
+  if (RF_.replaying || b.is_player === false) return false;
   if (b.can_act !== undefined) return !!b.can_act;
   return b.phase === 'play' && b.actor !== null && b.actor === b.me;
 }
@@ -222,15 +222,14 @@ function rfPlayer(b, p, i) {
     `${bd.visitors} + elevation ${bd.elevation} + hand ` +
     `${bd.hand}">⭐ ${p.score}</span>` +
     `<span class="rf-pill">✋ ${p.hand_count}</span></div>`;
-  if (b.phase === 'lobby') return html + '</div>';
   const interactive = me && rfCanAct(b) &&
     ['place', 'pay'].includes(b.step);
+  if (me && (p.hand || []).length) html += rfHand(b, p);
   html += rfRegion(b, p, interactive, i);
   if ((p.visitors || []).length)
     html += '<div class="rf-visitors">' +
       p.visitors.map(vid => rfVisitorCard(b, vid, 'rf-sz-visitor'))
         .join('') + '</div>';
-  if (me && (p.hand || []).length) html += rfHand(b, p);
   return html + '</div>';
 }
 
@@ -254,6 +253,8 @@ function rfHint(b) {
     case 'pay': {
       const paid = (ctx.pay_hand || []).length +
         (ctx.pay_energy || []).length;
+      if (paid > ctx.due) return `Deselect ${paid - ctx.due} to pay exactly ${ctx.due} for ${name}.`;
+      if (paid === ctx.due) return `Ready to plant ${name}.`;
       return `Pay ${ctx.due - paid} more for ${name} — tap ` +
         'hand cards or 🔋 stored energy, then Plant it.';
     }
@@ -327,7 +328,7 @@ function rfFlights(b, snaps, deckSnap, seats) {
 
 function rfRender() {
   const b = RF_.board;
-  if (!b) return;
+  if (!b || !window.renderTablePanel) return;
   const sig = JSON.stringify(b) + '|' + RF_.replaying;
   if (sig === RF_.sig) return;
   RF_.sig = sig;
@@ -338,16 +339,6 @@ function rfRender() {
   const deckEl = document.querySelector('.rf-deck');
   const deckSnap = deckEl ? FX.snapEl(deckEl) : null;
   const flightSeats = FX.snap('[data-rf-player]', 'data-rf-player');
-  const curP = b.players[b.actor] || {};
-  const cur = curP.name || '';
-  const npcName = curP.npc ? cur : 'NPC';
-  const h1 = document.querySelector('h1');
-  if (h1) h1.textContent = '🌳 Reforest' +
-    (RF_.replaying
-      ? ` — 🤖 ${npcName} is playing… tap to skip`
-      : b.phase === 'play' && cur
-      ? (rfCanAct(b) ? ' — ▶️ your move' : ` — ⏳ ${cur} to move`)
-      : '');
   document.getElementById('rfTurn').innerHTML =
     b.phase === 'game_end'
       ? '<div class="rf-end"><b>🏆 ' +
@@ -361,25 +352,13 @@ function rfRender() {
         '</div>'
       : '';
   document.getElementById('rfMain').innerHTML = rfBoard(b);
-  const order = (b.players || []).map((p, i) => i)
-    .sort((x, y) => (x === b.me ? -1 : y === b.me ? 1 : x - y));
-  document.getElementById('rfPlayers').innerHTML =
-    order.map(i => rfPlayer(b, b.players[i], i)).join('');
   let html = '';
-  if (b.phase === 'lobby') {
-    html = '<p>Join and start when ready (' + (b.players || []).length +
-      '/' + (b.max_players || 4) + ' players, 1-4).</p>';
-  } else if (b.phase === 'game_end') {
-    html = '';
-  } else if (RF_.replaying) {
-    html = '<p>🤖 ' + escapeHtml(npcName) +
-      ' is playing… tap to skip</p>';
-  } else if (b.is_player === false) {
+  if (RF_.replaying) {
+    html = '<p>🤖 NPC is playing… tap to skip</p>';
+  } else if (b.phase === 'play' && b.is_player === false) {
     html = '<p class="lobby-note">👁 Spectating — view only ' +
       '(join in Telegram to play)</p>';
-  } else if (!rfCanAct(b)) {
-    html = '<p>Waiting for the active player.</p>';
-  } else {
+  } else if (rfCanAct(b)) {
     html = '<p class="rf-hint">' + escapeHtml(rfHint(b)) + '</p>';
     // Board taps cover gather/play/place/pay/discard; only
     // done/confirm/cancel remain as buttons (<=3).
@@ -392,20 +371,9 @@ function rfRender() {
           escapeHtml(opt.label) + '</button>';
     });
   }
-  document.getElementById('rfActions').innerHTML = html;
-  const log = document.getElementById('rfLog');
-  if (log) log.innerHTML = (b.log || b.events || [])
-    .map(x => escapeHtml(x)).join('<br>');
-  const show = id => { const e = document.getElementById(id); if (e) e.classList.remove('hidden'); };
-  const hide = id => { const e = document.getElementById(id); if (e) e.classList.add('hidden'); };
-  const lobby = b.phase === 'lobby';
-  if (lobby && !b.is_player) show('rfJoin'); else hide('rfJoin');
-  if (lobby && b.is_player) show('rfNpc'); else hide('rfNpc');
-  if (lobby && b.is_player) show('rfStart'); else hide('rfStart');
-  if (b.phase === 'game_end' && !RF_.replaying) show('rfRematch');
-  else hide('rfRematch');
-  show('rfHowTo');
-  show('rfRulebook');
+  window.renderTablePanel('rf', b, rfPlayer, html, {
+    replaying: RF_.replaying, min: 1
+  });
   rfFlights(b, flightSnaps, deckSnap, flightSeats);
   RF_.prevBoard = b;
 }

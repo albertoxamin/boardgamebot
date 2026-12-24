@@ -59,7 +59,7 @@ function caOption(b, id) {
   return (b.pending_options || []).find(o => o.id === id && o.enabled !== false);
 }
 function caCanAct(b) {
-  if (CA_.replaying) return false;
+  if (CA_.replaying || b.is_player === false) return false;
   if (b.can_act !== undefined) return !!b.can_act;
   return b.phase === 'play' && b.actor !== null && b.actor === b.me;
 }
@@ -150,9 +150,10 @@ function caMarket(b) {
     const id = 'runes_' + face;
     const act = caCan(b, id) ? id : '';
     const n = (b.reserve || {})[face] || 0;
-    html += `<span class="ca-reserve-pile${act ? ' ca-target' : ''}" ` +
+    html += `<span class="ca-reserve-pile${act ? ' ca-clickable ca-target' : ''}" ` +
+      (act ? `data-ca-act="${act}" ` : '') +
       `title="Take ${face} runes">` +
-      (n ? caRune(face, act).repeat(Math.min(n, 3))
+      (n ? caRune(face, '').repeat(Math.min(n, 3))
          : caRune(face, '', 'ca-dim')) +
       `<span class="ca-badge">${n}</span></span>`;
   });
@@ -245,7 +246,6 @@ function caPlayer(b, p, i) {
       `<span class="ca-pill" title="bonus ${ing}">🎁` +
       `${caIcon(ing, 'ca-icon-pt')}</span>`).join('') +
     '</div>';
-  if (b.phase === 'lobby') return html + '</div>';
   // Rune board: six spaces, padlocks on the locked ones.
   html += '<div class="ca-runes" data-ca-runes="' + i + '">';
   (p.runes || []).forEach((r, s) => {
@@ -269,9 +269,8 @@ function caHint(b) {
     return '🗑 Tap hand cards to discard down to 3.';
   if (CA_.saltSel !== null)
     return '🧂 Tap the column the Salt lands on.';
-  return `🧙 ${b.actions_left} action(s) left — tap a centre ` +
-    'card to take it, a hand card to play it, or the reserve ' +
-    'runes to take runes.';
+  return `${b.actions_left} ${b.actions_left === 1 ? 'action' : 'actions'} left · ` +
+    'Take a card, play from hand or use runes.';
 }
 
 // Hand->board flights: market -> hand (take), hand -> tableau
@@ -326,7 +325,7 @@ function caFlights(b, snaps, seats, decks) {
 
 function caRender() {
   const b = CA_.board;
-  if (!b) return;
+  if (!b || !window.renderTablePanel) return;
   const sig = JSON.stringify(b) + '|' + CA_.replaying +
     '|' + CA_.saltSel;
   if (sig === CA_.sig) return;
@@ -336,16 +335,6 @@ function caRender() {
   const flightSnaps = CA_.snapMem;
   const flightSeats = FX.snap('[data-ca-player]', 'data-ca-player');
   const flightDecks = FX.snap('[data-ca-deck]', 'data-ca-deck');
-  const curP = b.players[b.actor] || {};
-  const cur = curP.name || '';
-  const npcName = curP.npc ? cur : 'NPC';
-  const h1 = document.querySelector('h1');
-  if (h1) h1.textContent = '🧙 Carnuta' +
-    (CA_.replaying
-      ? ` — 🤖 ${npcName} is playing… tap to skip`
-      : b.phase === 'play' && cur
-      ? (caCanAct(b) ? ' — ▶️ your move' : ` — ⏳ ${cur} to move`)
-      : '');
   document.getElementById('caTurn').innerHTML =
     b.phase === 'game_end'
       ? '<div class="ca-end"><b>🏆 ' +
@@ -359,52 +348,28 @@ function caRender() {
            'finish the round, then one final turn each!</div>'
          : '');
   document.getElementById('caMain').innerHTML = caMarket(b);
-  const order = (b.players || []).map((p, i) => i)
-    .sort((x, y) => (x === b.me ? -1 : y === b.me ? 1 : x - y));
-  document.getElementById('caPlayers').innerHTML =
-    order.map(i => caPlayer(b, b.players[i], i)).join('');
   let html = '';
-  if (b.phase === 'lobby') {
-    html = '<p>Join and start when ready (' +
-      (b.players || []).length + '/' + (b.max_players || 4) +
-      ' players, 2-4).</p>';
-  } else if (b.phase === 'game_end') {
-    html = '';
-  } else if (CA_.replaying) {
-    html = '<p>🤖 ' + escapeHtml(npcName) +
-      ' is playing… tap to skip</p>';
-  } else if (b.is_player === false) {
+  if (CA_.replaying) {
+    html = '<p>🤖 NPC is playing… tap to skip</p>';
+  } else if (b.phase === 'play' && b.is_player === false) {
     html = '<p class="lobby-note">👁 Spectating — view only ' +
       '(join in Telegram to play)</p>';
-  } else if (!caCanAct(b)) {
-    html = '<p>Waiting for the active player.</p>';
-  } else {
+  } else if (caCanAct(b)) {
     html = '<p class="ca-hint">' + escapeHtml(caHint(b)) + '</p>';
     // Board taps cover take/play/runes/bonus/discard; only the
     // flip, sickle and pass actions are chips (<=5).
-    (b.pending_options || [])
-      .filter(o => ['flip_', 'sickle_'].some(pre =>
-                o.id.startsWith(pre)) || o.id === 'pass')
-      .forEach(o => {
-        html += `<button class="ca-actbtn" data-ca-act="${o.id}"` +
-          (o.enabled === false ? ' disabled' : '') + '>' +
-          escapeHtml(o.label) + '</button>';
-      });
+    const labels = {flip_sun: 'Flip to sun', flip_moon: 'Flip to moon', pass: 'Pass',
+      sickle_day: '🌾 Refresh day', sickle_night: '🌾 Refresh night'};
+    for (const [id, label] of Object.entries(labels)) {
+      const opt = caOption(b, id);
+      if (opt)
+        html += `<button class="ca-actbtn" data-ca-act="${id}"` +
+          ` title="${escapeHtml(opt.label)}" aria-label="${escapeHtml(opt.label)}">${label}</button>`;
+    }
   }
-  document.getElementById('caActions').innerHTML = html;
-  const log = document.getElementById('caLog');
-  if (log) log.innerHTML = (b.log || b.events || [])
-    .map(x => escapeHtml(x)).join('<br>');
-  const show = id => { const e = document.getElementById(id); if (e) e.classList.remove('hidden'); };
-  const hide = id => { const e = document.getElementById(id); if (e) e.classList.add('hidden'); };
-  const lobby = b.phase === 'lobby';
-  if (lobby && !b.is_player) show('caJoin'); else hide('caJoin');
-  if (lobby && b.is_player) show('caNpc'); else hide('caNpc');
-  if (lobby && b.is_player) show('caStart'); else hide('caStart');
-  if (b.phase === 'game_end' && !CA_.replaying) show('caRematch');
-  else hide('caRematch');
-  show('caHowTo');
-  show('caRulebook');
+  window.renderTablePanel('ca', b, caPlayer, html, {
+    replaying: CA_.replaying
+  });
   caFlights(b, flightSnaps, flightSeats, flightDecks);
   CA_.prevBoard = b;
 }

@@ -30,7 +30,7 @@ function biChatId(raw) {
 function biOption(b, id) {
   return (b.pending_options || []).find(o => o.id === id && o.enabled !== false);
 }
-function biCanAct(b) { return !!(b.can_act && !BI_.replaying); }
+function biCanAct(b) { return !!(b.is_player && b.can_act && !BI_.replaying); }
 function biCan(b, id) { return !!(biCanAct(b) && biOption(b, id)); }
 
 // Terrain token disc from the BGA strip (5 cells).
@@ -91,7 +91,6 @@ function biPlanet(b, p, i) {
     `<span class="bi-pill">⭐ ${sc.total || 0}</span>` +
     `<span class="bi-pill">🌿 ${sc.biomes || 0} · 🌙 ${sc.moon || 0} · 🪐 ${sc.planet || 0}</span>` +
     '</div>';
-  if (b.phase === 'lobby') return html + '</div>';
   html += `<div class="bi-planet" style="background-position:${(planetIdx / 3 * 100).toFixed(2)}% 0">`;
   // Moon, top-left as printed.
   const moonAct = mine && biCan(b, 'moon') ? 'moon' : '';
@@ -163,7 +162,7 @@ function biPlanet(b, p, i) {
 
 function biMarket(b) {
   if (b.phase === 'lobby') return '';
-  let html = '<div class="bi-poolrow"><span class="bi-rowlabel">Pool</span>';
+  let html = '<div class="bi-poolrow">';
   (b.pool || []).forEach((tok, i) => {
     const act = biCan(b, 'take' + i) ? 'take' + i : '';
     html += biToken(tok, act, 'bi-pooltok' + (act ? ' bi-target' : ''),
@@ -309,7 +308,7 @@ function biFlights(b, src) {
 
 function biRender() {
   const b = BI_.board;
-  if (!b) return;
+  if (!b || !window.renderTablePanel) return;
   const sig = JSON.stringify(b) + '|' + BI_.replaying;
   if (sig === BI_.sig) {
     if (!BI_.replaying) BI_.animNext = false;
@@ -318,16 +317,6 @@ function biRender() {
   BI_.sig = sig;
   const animate = BI_.animNext || BI_.replaying;
   const flightSrc = animate ? biCaptureSrc() : null;
-  const curP = b.players[b.actor] || {};
-  const cur = curP.name || '';
-  const npcName = curP.npc ? cur : 'NPC';
-  const h1 = document.querySelector('h1');
-  if (h1) h1.textContent = '🌍 Biomos' +
-    (BI_.replaying
-      ? ` — 🤖 ${npcName} is playing… tap to skip`
-      : b.phase === 'play' && cur
-      ? (biCanAct(b) ? ' — ▶️ your move' : ` — ⏳ ${cur} to move`)
-      : '');
   document.getElementById('biTurn').innerHTML =
     b.phase === 'game_end'
       ? '<div class="bi-end"><b>🏆 ' +
@@ -339,24 +328,17 @@ function biRender() {
         }).join('') + '</div>'
       : '';
   document.getElementById('biMain').innerHTML = biMarket(b);
-  document.getElementById('biPlayers').innerHTML =
-    (b.players || []).map((p, i) => biPlanet(b, p, i)).join('');
   let html = '';
   const btn = (id, label) => biCan(b, id)
     ? `<button class="bi-actbtn" data-bi-act="${id}">${label}</button>` : '';
-  if (b.phase === 'lobby') {
-    html = '<p>Join and start when ready (' + (b.players || []).length +
-      '/' + (b.max_players || 4) + ' players, 2-4).</p>';
-  } else if (b.phase === 'game_end') {
-    html = '';
-  } else if (BI_.replaying) {
-    html = '<p>🤖 ' + escapeHtml(npcName) + ' is playing… tap to skip</p>';
-  } else if (!b.is_player) {
+  if (BI_.replaying) {
+    html = '<p>🤖 NPC is playing… tap to skip</p>';
+  } else if (b.phase === 'play' && !b.is_player) {
     html = '<p class="lobby-note">👁 Spectating — view only (join in Telegram to play)</p>';
   } else if (!biCanAct(b)) {
-    html = '<p>Waiting for the active player.</p>';
+    html = '';
   } else if (b.step === 'select') {
-    html = '<p class="bi-hint">Tap a terrain token in the pool.</p>';
+    html = '<p class="bi-hint">Choose terrain from the pool.</p>';
   } else if (b.step === 'place') {
     html = `<p class="bi-hint">Tap where the ${BI_EMOJI[b.selected] || ''} ` +
       `${escapeHtml(b.selected || '')} lands — a ghost in your track, ` +
@@ -381,19 +363,9 @@ function biRender() {
     html = '<p class="bi-hint">Tap a glowing biome card to claim it (one per turn).</p>' +
       btn('skipbiome', '✅ Claim none — end turn');
   }
-  document.getElementById('biActions').innerHTML = html;
-  const log = document.getElementById('biLog');
-  if (log) log.innerHTML = (b.log || []).map(x => escapeHtml(x)).join('<br>');
-  const show = id => { const e = document.getElementById(id); if (e) e.classList.remove('hidden'); };
-  const hide = id => { const e = document.getElementById(id); if (e) e.classList.add('hidden'); };
-  const lobby = b.phase === 'lobby';
-  if (lobby && !b.is_player) show('biJoin'); else hide('biJoin');
-  if (lobby && b.is_player) show('biNpc'); else hide('biNpc');
-  if (lobby && b.is_player) show('biStart'); else hide('biStart');
-  if (b.phase === 'game_end' && !BI_.replaying) show('biRematch');
-  else hide('biRematch');
-  show('biHowTo');
-  show('biRulebook');
+  window.renderTablePanel('bi', b, biPlanet, html, {
+    replaying: BI_.replaying
+  });
   if (animate) biFlights(b, flightSrc);
   BI_.prevBoard = b;
   if (!BI_.replaying) BI_.animNext = false;

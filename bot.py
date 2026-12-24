@@ -102,6 +102,8 @@ GAME_JS_FILES = {
 }
 GAME_JS_FILES["/assets/castlecombo/scripts/castlecombo-faces.js"] = (
     os.path.join(ASSETS_DIR, "castlecombo", "scripts", "castlecombo-faces.js"))
+GAME_JS_FILES["/assets/shared/scripts/table-panel.js"] = (
+    os.path.join(ASSETS_DIR, "shared", "scripts", "table-panel.js"))
 STATE_LOCK = threading.Lock()  # polling loop + HTTP API share one state
 _STATE = {"state": None}
 

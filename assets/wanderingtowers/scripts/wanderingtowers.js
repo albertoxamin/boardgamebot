@@ -54,7 +54,7 @@ function wtOption(b, id) {
   return (b.pending_options || []).find(o => o.id === id && o.enabled !== false);
 }
 function wtCanAct(b) {
-  if (WT_.replaying) return false;
+  if (WT_.replaying || b.is_player === false) return false;
   if (b.can_act !== undefined) return !!b.can_act;
   return b.phase === 'play' && b.actor !== null && b.actor === b.me;
 }
@@ -114,8 +114,8 @@ function wtSpace(b, sp, ghosts) {
       'title="Raven space"></div>';
   if (sp.ghost_lights)
     html += `<div class="wt-lights">${'🔵'.repeat(sp.ghost_lights)}</div>`;
-  // Tower stack, bottom tier first, each disc offset up a touch
-  // so every tier stays tappable when it is a legal target.
+  // Offset stacked tiers slightly; a tap anywhere on a stack opens
+  // the tier choices instead of requiring a tap on a sliver of a disc.
   const tiers = (sp.towers || []).slice();
   tiers.forEach(t => {
     const id = `tower${sp.space}_${t.tier}`;
@@ -177,7 +177,8 @@ function wtCentre(b) {
 function wtBoard(b) {
   if (b.phase === 'lobby') return '';
   const ghosts = wtCanAct(b) ? wtGhosts(b) : {};
-  let html = '<div class="wt-board">';
+  let html = wtCanAct(b) && b.step === 'play' ? wtHand(b, b.players[b.me]) : '';
+  html += '<div class="wt-board">';
   html += wtCentre(b);
   html += (b.spaces || []).map(sp => wtSpace(b, sp, ghosts)).join('');
   return html + '</div>';
@@ -191,11 +192,11 @@ function wtHand(b, p) {
     const act = wtCan(b, id) ? id : '';
     const sel = ctx.hand_idx === i &&
       ['side', 'target'].includes(b.step);
+    const label = escapeHtml(b.cards[String(cid)].label);
     html += `<div class="wt-card${act ? ' wt-target' : ''}` +
       `${sel ? ' wt-selected' : ''}${wtActAttr(act)}" data-wt-hand="${cid}" ` +
       `style="${wtCardStyle(cid)}" ` +
-      `title="${escapeHtml(((b.cards || {})[String(cid)] || {}).label || '')}">` +
-      '</div>';
+      `title="${label}"><span class="wt-move-label">${label}</span></div>`;
   });
   return html + '</div>';
 }
@@ -214,15 +215,13 @@ function wtPlayer(b, p, i) {
     `${p.flasks_empty} empty</span>` +
     `<span class="wt-pill">🃏 ${p.hand_count}</span></div>`;
   // Potion bottles: full then empty, in the player's colour.
-  if (b.phase !== 'lobby') {
-    html += `<div class="wt-flasks" data-wt-flasks="${i}">`;
-    for (let k = 0; k < p.flasks_full; k++)
-      html += `<span class="wt-flask" style="${wtStrip('potions-full', p.colour, 6)}"></span>`;
-    for (let k = 0; k < p.flasks_empty; k++)
-      html += `<span class="wt-flask" style="${wtStrip('potions-empty', p.colour, 6)}"></span>`;
-    html += '</div>';
-  }
-  if (me && (p.hand || []).length) html += wtHand(b, p);
+  html += `<div class="wt-flasks" data-wt-flasks="${i}">`;
+  for (let k = 0; k < p.flasks_full; k++)
+    html += `<span class="wt-flask" style="${wtStrip('potions-full', p.colour, 6)}"></span>`;
+  for (let k = 0; k < p.flasks_empty; k++)
+    html += `<span class="wt-flask" style="${wtStrip('potions-empty', p.colour, 6)}"></span>`;
+  html += '</div>';
+  if (me && p.hand?.length && !(wtCanAct(b) && b.step === 'play')) html += wtHand(b, p);
   return html + '</div>';
 }
 
@@ -231,12 +230,13 @@ function wtHint(b) {
   const ctx = b.ctx || {};
   switch (b.step) {
     case 'play':
-      return `Play movement card ${b.cards_played + 1} of 2 — tap a ` +
-        'card in your hand' +
-        (b.spell_cast ? '.' : ', or tap a spell disc to cast it.');
+      return `Play card ${b.cards_played + 1} of 2 from your hand` +
+        ((b.pending_options || []).some(o => o.id.startsWith('spell'))
+          ? ' or tap a spell disc.' : '.');
     case 'side':
       return 'Move a wizard or a tower with this card?';
     case 'target':
+      if (wtCan(b, 'skip')) return 'No legal move. Choose an action below.';
       return ctx.side === 'wizard'
         ? `Tap one of your wizards to move it ${ctx.value} space(s) ` +
           'clockwise (ring = where it lands).'
@@ -378,7 +378,7 @@ function wtFlights(b, src) {
 
 function wtRender() {
   const b = WT_.board;
-  if (!b) return;
+  if (!b || !window.renderTablePanel) return;
   const sig = JSON.stringify(b) + '|' + WT_.replaying;
   if (sig === WT_.sig) {
     if (!WT_.replaying) WT_.animNext = false;
@@ -387,16 +387,6 @@ function wtRender() {
   WT_.sig = sig;
   const animate = WT_.animNext || WT_.replaying;
   const flightSrc = animate ? wtCaptureSrc() : null;
-  const curP = b.players[b.actor] || {};
-  const cur = curP.name || '';
-  const npcName = curP.npc ? cur : 'NPC';
-  const h1 = document.querySelector('h1');
-  if (h1) h1.textContent = '🏰 Wandering Towers' +
-    (WT_.replaying
-      ? ` — 🤖 ${npcName} is playing… tap to skip`
-      : b.phase === 'play' && cur
-      ? (wtCanAct(b) ? ' — ▶️ your move' : ` — ⏳ ${cur} to move`)
-      : '');
   document.getElementById('wtTurn').innerHTML =
     b.phase === 'game_end'
       ? '<div class="wt-end"><b>🏆 ' +
@@ -408,27 +398,13 @@ function wtRender() {
         ).join('') + '</div>'
       : '';
   document.getElementById('wtMain').innerHTML = wtBoard(b);
-  // Viewer's seat first so their hand needs no scrolling.
-  const order = (b.players || []).map((p, i) => i)
-    .sort((x, y) => (x === b.me ? -1 : y === b.me ? 1 : x - y));
-  document.getElementById('wtPlayers').innerHTML =
-    order.map(i => wtPlayer(b, b.players[i], i)).join('');
   let html = '';
-  if (b.phase === 'lobby') {
-    html = '<p>Join and start when ready (' + (b.players || []).length +
-      '/' + (b.max_players || 6) + ' players, 2-6).</p>';
-  } else if (b.phase === 'game_end') {
-    html = '';
-  } else if (WT_.replaying) {
-    html = '<p>🤖 ' + escapeHtml(npcName) +
-      ' is playing… tap to skip</p>';
-  } else if (b.is_player === false) {
+  if (WT_.replaying) {
+    html = '<p>🤖 NPC is playing… tap to skip</p>';
+  } else if (b.phase === 'play' && b.is_player === false) {
     html = '<p class="lobby-note">👁 Spectating — view only ' +
       '(join in Telegram to play)</p>';
-  } else if (!wtCanAct(b)) {
-    html = '<p>Waiting for the active player. ' +
-      'Remember where your imprisoned wizards are! 🔒</p>';
-  } else {
+  } else if (wtCanAct(b)) {
     html = '<p class="wt-hint">' + escapeHtml(wtHint(b)) + '</p>';
     // Board taps cover cards/wizards/towers/spells; the rest
     // (side, reroll, skip, cancel, push, direction, end turn)
@@ -442,20 +418,9 @@ function wtRender() {
           escapeHtml(o.label) + '</button>';
       });
   }
-  document.getElementById('wtActions').innerHTML = html;
-  const log = document.getElementById('wtLog');
-  if (log) log.innerHTML = (b.log || b.events || [])
-    .map(x => escapeHtml(x)).join('<br>');
-  const show = id => { const e = document.getElementById(id); if (e) e.classList.remove('hidden'); };
-  const hide = id => { const e = document.getElementById(id); if (e) e.classList.add('hidden'); };
-  const lobby = b.phase === 'lobby';
-  if (lobby && !b.is_player) show('wtJoin'); else hide('wtJoin');
-  if (lobby && b.is_player) show('wtNpc'); else hide('wtNpc');
-  if (lobby && b.is_player) show('wtStart'); else hide('wtStart');
-  if (b.phase === 'game_end' && !WT_.replaying) show('wtRematch');
-  else hide('wtRematch');
-  show('wtHowTo');
-  show('wtRulebook');
+  window.renderTablePanel('wt', b, wtPlayer, html, {
+    replaying: WT_.replaying, max: 6
+  });
   if (animate) wtFlights(b, flightSrc);
   WT_.prevBoard = b;
   if (!WT_.replaying) WT_.animNext = false;
@@ -600,7 +565,27 @@ function wtWire() {
   ['wtMain', 'wtPlayers', 'wtActions'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.addEventListener('click', ev => {
-      const target = ev.target.closest('[data-wt-act]');
+      const space = ev.target.closest('.wt-space');
+      let target = ev.target.closest('[data-wt-act]');
+      if (space) {
+        const choices = space.querySelectorAll('[data-wt-act]');
+        if (choices.length === 1) target = choices[0];
+        if (choices.length > 1) {
+          const bar = document.getElementById('wtActions');
+          bar.querySelector('.wt-choices')?.remove();
+          const group = document.createElement('div');
+          group.className = 'wt-choices';
+          for (const piece of choices) {
+            const button = document.createElement('button');
+            button.dataset.wtAct = piece.dataset.wtAct;
+            button.textContent = piece.title;
+            group.appendChild(button);
+          }
+          bar.prepend(group);
+          bar.scrollTop = 0;
+          return;
+        }
+      }
       if (target && !target.disabled)
         wtMove('act', {choice: target.dataset.wtAct});
     });

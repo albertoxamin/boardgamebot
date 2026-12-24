@@ -179,14 +179,14 @@ window.GAME_SCRIPTS={
    blackflag:['/assets/blackflag/scripts/blackflag.js?v=9'],
    rumblenation:['/assets/rumblenation/scripts/rumblenation.js?v=9'],
    fadenfroh:['/assets/fadenfroh/scripts/fadenfroh.js?v=13'],
-   popcorn:['/assets/popcorn/scripts/popcorn.js?v=10'],
-   fugu:['/assets/fugu/scripts/fugu.js?v=11'],
+   popcorn:['/assets/popcorn/scripts/popcorn.js?v=11'],
+   fugu:['/assets/fugu/scripts/fugu.js?v=12'],
    lodge:['/assets/lodge/scripts/lodge.js?v=17'],
    cafebaras:['/assets/cafebaras/scripts/cafebaras.js?v=8'],
-   harvest:['/assets/harvest/scripts/harvest.js?v=27'],
-   rivervalleyglassworks:['/assets/rivervalleyglassworks/scripts/rivervalleyglassworks.js?v=14'],
-   knarr:['/assets/knarr/scripts/knarr.js?v=9'],
-   agentavenue:['/assets/agentavenue/scripts/agentavenue.js?v=8'],
+   harvest:['/assets/harvest/scripts/harvest.js?v=28'],
+   rivervalleyglassworks:['/assets/rivervalleyglassworks/scripts/rivervalleyglassworks.js?v=15'],
+   knarr:['/assets/knarr/scripts/knarr.js?v=10'],
+   agentavenue:['/assets/agentavenue/scripts/agentavenue.js?v=9'],
    solstis:['/assets/solstis/scripts/solstis.js?v=17'],
    coffeerush:['/assets/coffeerush/scripts/coffeerush.js?v=7'],
    pointsalad:['/assets/pointsalad/scripts/pointsalad.js?v=8'],
@@ -1277,6 +1277,73 @@ h1.azmyturn{color:#4ade80}
 .ffneedle{position:absolute;width:18px;height:63px;background:url(/assets/fadenfroh/images/fadenfroh-needle.webp) center/16px 54px no-repeat;opacity:.85}
 .ffstart{position:absolute;width:44px;height:63px;background-image:url(/assets/fadenfroh/images/fadenfroh-starting.webp);background-size:352px 189px;border:2px solid #fbbf24;border-radius:3px}
 .ffactions button{max-width:100%}
+:is(#popcorn,#fugu,#harvest,#rivervalleyglassworks,#knarr,#agentavenue){overflow-wrap:anywhere}
+.seat-lobby:not(.hidden){display:flex;flex-direction:column;gap:8px}
+.seat-lobby>div:empty{display:none}
+.seat-lobby>button.primary{margin:0;max-width:100%}
+.seat-lobby .seat-summary{background:#101c30ee;border:1px solid #40526b;border-radius:12px;padding:14px;font:500 15px/1.4 system-ui;color:#dce6fa}
+.seat-lobby .seat-summary strong{font-size:19px;color:#fff}
+.seat-lobby .seat-roster{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+.seat-lobby .seat-roster span{background:#1c4246;color:#abffed;border-radius:12px;padding:6px 10px;font-weight:700}
+:is(#hvActions,#rvActions,#knActions,#aaActions) button{margin:0;min-height:44px;touch-action:manipulation}
+:is(#rvActions,#knActions,#aaActions) button:not(.aa-mode-on){background:#223149;color:#eef4ff;border:1px solid #52708d;padding:9px 12px;font:600 15px/1.3 system-ui}
+:is(#rvActions,#knActions,#aaActions)>p{margin:0;width:100%;font-size:14px;line-height:1.4}
+:is(#rvActions,#knActions,#aaActions):not(:empty){background:#101c30e8;padding:10px;box-sizing:border-box;border-radius:10px}
+#harvest :is(.hv-farm,.hv-prompt,.hv-boardstrip img),#rvPlayers .rv-player,#aaPlayers .aa-player,#knPlayers .kn-player{box-sizing:border-box}
+/* Draft cards need room for their rules, not a scrolling thumb bar. */
+#hvActions:has(.hv-setuprow,.hv-sunchoice){position:static;max-height:none;overflow:visible;padding:0;background:none;box-shadow:none}
+#hvActions .hv-setupchoice{flex:1 1 120px;min-width:0;padding:8px;justify-content:flex-start}
+#hvActions :is(.hv-char,.hv-fhtile){max-width:100%;height:auto}
+#hvActions>.hv-choice{flex:1 1 125px;justify-content:center;padding:8px}
+#rvActions{margin:0}
+#rvActions button{flex:1 1 120px}
+#rvActions [data-act="back"]{flex:0 1 auto}
+#rvPlayers .rv-hand .rv-clickable{width:40px;height:40px;box-shadow:0 0 0 2px #65e5c3;margin:3px}
+#rvPlayers .rv-hand{flex-wrap:wrap}
+#rvPlayers .rv-mine,#aaPlayers .aa-mine,#knPlayers .kn-mine{order:-1}
+#rvMain .rv-lakegems .rv-gem{height:auto;width:28%;aspect-ratio:1}
+#knarr.kn-paying #knMain{order:1}
+#knarr.kn-paying .log{order:2}
+#knarr button.kn-clickable{margin:0;padding:0;background-color:transparent}
+#knarr button.kn-overlap{margin-top:max(-64px,-17vw)}
+#knMain .kn-hand{padding:8px;border-radius:10px;background:#071426bb;justify-content:space-evenly;gap:4px}
+#knMain .kn-cardwrap{max-width:31%}
+#knarr .kn-clickable:not(.kn-selected),#agentavenue .aa-clickable:not(.aa-selected){outline:2px solid #65e5c3;outline-offset:1px}
+#knPlayers .kn-column{min-width:0;flex:1}
+#knPlayers .kn-mini{max-width:100%;box-sizing:border-box}
+#knPlayers .kn-overlap{margin-top:max(-64px,-17vw)}
+#knarr .kn-destwrap{min-width:0;flex:1 1 125px}
+#knMain .kn-dests{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(125px,100%),1fr))}
+#knarr .kn-boardrow{gap:5px}
+#knarr .kn-slot{min-width:0;flex:1}
+#knarr .kn-slot .kn-cardwrap{max-width:100%;width:100%}
+#knarr .kn-slot .kn-card{max-width:100%;box-sizing:border-box}
+#knarr .kn-carddesc{font-size:11px}
+#aaMain .aa-street{max-width:100%;box-sizing:border-box}
+#agentavenue button.aa-card{font:inherit;margin:0;padding:0;background-color:transparent}
+#agentavenue .aa-hand{gap:8px}
+#agentavenue .aa-hand .aa-agent{flex:1 1 60px;max-width:96px;text-align:center;font-size:12px}
+#agentavenue .aa-hand .aa-card{width:100%;box-sizing:border-box;display:block;margin-bottom:6px}
+#agentavenue .aa-agent small{display:block;margin-top:3px;color:#b5f7e7;font-size:12px}
+#agentavenue .aa-unavailable{filter:grayscale(1);opacity:.45}
+#agentavenue .aa-selected{transform:translateY(-4px)}
+body:not(.tv-spectator) #aaMain{display:contents}
+body:not(.tv-spectator) #aaMain .aa-street{order:1}
+#agentavenue .log{order:2}
+#pcTurn{font-size:15px;line-height:1.5;background:#101c30e8;padding:8px;border-radius:8px}
+#pcMarket .pc-offer{display:flex;align-self:stretch;align-items:stretch;padding:4px;margin:0;min-width:0;background:#13233b;border:2px solid #65e5c3;touch-action:manipulation}
+#pcMarket .pc-offer[aria-expanded="true"]{border-color:#fbbf24;background:#4b3213}
+#pcMarket .pc-offer:disabled{opacity:.65;border-color:#64748b}
+#pcMarket :is(.pcmovie,.pctilewrap){width:clamp(74px,23vw,104px)}
+#pcMarket :is(.pcposter,.pctile){width:100%;box-sizing:border-box}
+#pcMarket small{font-size:12px}
+#pcMarket .pc-destinations{display:flex;box-sizing:border-box;scroll-margin-block:100px 160px;flex-wrap:wrap;gap:6px;width:100%;padding:10px;background:#101c30f5;border-radius:10px}
+#pcMarket .pc-destinations strong{width:100%}
+#pcActions button,#pcMarket .pc-destinations button{margin:0;flex:auto;max-width:100%}
+#pcActions .pc-hint{width:100%;padding:8px;background:#101c30e8;font-size:15px;border-radius:8px}
+#pcPlayers .pcplayer{min-width:0}
+#pcPlayers .pctile{width:min(132px,48%)}
+#pcPlayers .pcposter-sm{width:min(64px,24%)}
 .pcboard{background:linear-gradient(rgba(15,23,42,.55),rgba(15,23,42,.55)),url(/assets/popcorn/images/popcorn-bg.webp) center/cover;border:1px solid #475569;border-radius:10px;padding:8px}
 .pcturn{font-size:18px;font-weight:800;margin:6px 0}
 .pcmarket,.pcplayers,.pcactions{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0}
@@ -1304,6 +1371,19 @@ h1.azmyturn{color:#4ade80}
    so 9 fit per row in a 336px player panel (9x34 + 8x3 gap = 330) and
    rows wrap 9+9 on a phone. */
 .fgboard{background:linear-gradient(rgba(15,23,42,.45),rgba(15,23,42,.45)),url(/assets/fugu/images/front-parallax.webp?v=1) center/cover;border:1px solid #475569;border-radius:10px;padding:8px}
+#fgCentre{justify-content:center;gap:12px}
+#fgCentre .fglabel{text-align:center}
+#fugu :is(button.fgcentrewrap,button.fgslot){padding:0;margin:0;background:transparent;line-height:0;touch-action:manipulation}
+#fgPlayers .fgcurrent{order:-1}
+#fgPlayers .fgrow{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:5px 3px;max-width:375px}
+#fgPlayers .fgslot{line-height:0}
+#fgPlayers .fgrowcard{width:100%;box-sizing:border-box;aspect-ratio:1/2;height:auto}
+#fgActions{background:#101c30f7;border-radius:10px}
+#fgActions:empty{display:none}
+#fgActions button{flex:1 1 auto;margin:0;padding:8px}
+#fgActions [aria-pressed="true"]{background:#ffe7ac;color:#451a03}
+#fgActions .fghint{width:100%;font-size:14px;text-align:center}
+#fgActions .fg-confirm{background:#912f34}
 .fgturn{font-size:18px;font-weight:800;margin:6px 0}
 .fglabel{width:100%;font-size:13px;font-weight:800;color:#cbd5e1;margin:4px 0}
 .fgcentre,.fgplayers,.fgactions{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0}
@@ -3177,11 +3257,48 @@ function tableLobby(prefix,state,min,max,move){
   <button class="primary hidden" id="ffRematch">🔄 Rematch!</button>
    <div class="log" id="ffLog"></div>
   </div>
+<script data-cfasync="false">
+// Panels with Turn, Players, Actions and dedicated lobby controls.
+function renderSeatLobby(prefix, board, replaying, min = 2, max = board.max_players || 4) {
+  const el = suffix => document.getElementById(prefix + suffix);
+  const turn = el('Turn'), panel = turn.parentElement;
+  const lobby = board.phase === 'lobby';
+  const seated = board.is_player, count = board.players.length;
+  const free = count < max, ready = count >= min;
+  panel.classList.toggle('seat-lobby', lobby);
+  el('Join').classList.toggle('hidden', !lobby || replaying || seated || !free);
+  el('Npc').classList.toggle('hidden', !lobby || replaying || !seated || !free);
+  el('Start').classList.toggle('hidden', !lobby || replaying || !seated);
+  el('Rematch').classList.toggle('hidden', board.phase !== 'game_end' || !seated || replaying);
+  panel.querySelectorAll('[id*="HowTo"]').forEach(btn =>
+    btn.classList.toggle('hidden', !lobby || replaying));
+  if (!lobby) return false;
+
+  // Clear the previous game's board on rematch, without removing delegated listeners.
+  for (const suffix of ['Players', 'Actions', 'Main', 'Centre', 'Market', 'Board']) {
+    el(suffix)?.replaceChildren();
+  }
+  el('Log').textContent = (board.log || []).join('\n');
+  el('Start').disabled = !ready;
+  const solo = min === 1 && count === 1;
+  el('Start').textContent = solo ? 'Start solo' : 'Start game';
+  const status = !seated ? (free ? 'Join to take a seat.' : 'Table full · Spectating')
+    : !ready ? 'Waiting for one more player. Invite a friend or add an NPC.'
+    : solo ? 'Play solo against Mayor Gairy or invite friends.'
+    : free ? 'Ready to start · ' + (max - count) + ' open seat' + (max - count === 1 ? '' : 's')
+    : 'Table full · Ready to start';
+  turn.innerHTML = '<div class="seat-summary"><strong>Players · ' + count + '/' + max +
+    '</strong><div class="seat-roster">' + board.players.map((p, i) =>
+      '<span>' + escapeHtml(p.name) + (seated && i === board.me ? ' · You' : '') + '</span>').join('') +
+    '</div><div role="status">' + status + '</div></div>';
+  return true;
+}
+</script>
  <div id="popcorn" class="hidden pcboard">
   <div id="pcTurn" class="pcturn"></div>
+  <div id="pcActions" class="pcactions"></div>
   <div id="pcMarket" class="pcmarket"></div>
   <div id="pcPlayers" class="pcplayers"></div>
-  <div id="pcActions" class="pcactions"></div>
   <button class="primary hidden" id="pcJoin">🙋 Join</button>
   <button class="primary hidden" id="pcNpc">🤖 Add NPC</button>
   <button class="primary hidden" id="pcStart">🎮 Start game</button>
@@ -3192,8 +3309,8 @@ function tableLobby(prefix,state,min,max,move){
  <div id="fugu" class="hidden fgboard">
   <div id="fgTurn" class="fgturn"></div>
   <div id="fgCentre" class="fgcentre"></div>
-  <div id="fgPlayers" class="fgplayers"></div>
   <div id="fgActions" class="fgactions"></div>
+  <div id="fgPlayers" class="fgplayers"></div>
   <button class="primary hidden" id="fgJoin">🙋 Join</button>
   <button class="primary hidden" id="fgNpc">🤖 Add NPC</button>
   <button class="primary hidden" id="fgStart">🎮 Start game</button>
@@ -3203,9 +3320,9 @@ function tableLobby(prefix,state,min,max,move){
  </div>
 <div id="harvest" class="hidden hvboard">
   <div id="hvTurn" class="hvturn"></div>
+  <div id="hvActions" class="hvactions"></div>
   <div id="hvBoard" class="hvdisplay"></div>
   <div id="hvPlayers" class="hvplayers"></div>
-  <div id="hvActions" class="hvactions"></div>
   <button class="primary hidden" id="hvJoin">🙋 Join Harvest</button>
   <button class="primary hidden" id="hvNpc">🤖 Add NPC</button>
   <button class="primary hidden" id="hvStart">🎮 Start game</button>
@@ -3217,8 +3334,8 @@ function tableLobby(prefix,state,min,max,move){
 <div id="rivervalleyglassworks" class="hidden rvboard">
   <div id="rvTurn" class="rvturn"></div>
   <div id="rvMain" class="rvmain"></div>
-  <div id="rvPlayers" class="rvplayers"></div>
   <div id="rvActions" class="rvactions"></div>
+  <div id="rvPlayers" class="rvplayers"></div>
   <button class="primary hidden" id="rvJoin">🙋 Join River Valley Glassworks</button>
   <button class="primary hidden" id="rvNpc">🤖 Add NPC</button>
   <button class="primary hidden" id="rvStart">🎮 Start game</button>
@@ -3228,9 +3345,9 @@ function tableLobby(prefix,state,min,max,move){
 </div>
 <div id="knarr" class="hidden knboard">
   <div id="knTurn" class="knturn"></div>
+  <div id="knActions" class="knactions"></div>
   <div id="knMain" class="knmain"></div>
   <div id="knPlayers" class="knplayers"></div>
-  <div id="knActions" class="knactions"></div>
   <button class="primary hidden" id="knJoin">🙋 Join Knarr</button>
   <button class="primary hidden" id="knNpc">🤖 Add NPC</button>
   <button class="primary hidden" id="knStart">🎮 Start game</button>
@@ -3240,9 +3357,9 @@ function tableLobby(prefix,state,min,max,move){
 </div>
 <div id="agentavenue" class="hidden aaboard">
   <div id="aaTurn" class="aaturn"></div>
+  <div id="aaActions" class="aaactions"></div>
   <div id="aaMain" class="aamain"></div>
   <div id="aaPlayers" class="aaplayers"></div>
-  <div id="aaActions" class="aaactions"></div>
   <button class="primary hidden" id="aaJoin">🙋 Join Agent Avenue</button>
   <button class="primary hidden" id="aaNpc">🤖 Add NPC</button>
   <button class="primary hidden" id="aaStart">🎮 Start game</button>

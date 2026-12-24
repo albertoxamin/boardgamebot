@@ -390,7 +390,7 @@ class WiringTests(unittest.TestCase):
         # centres), not the BGA section offsets that sat too high.
         self.assertIn("RVG_BOARD_CY = [35.8, 34.8, 34.5, 34.0, 36.0]", js)
         self.assertNotIn("RVG_BOARD_TOP", js)
-        self.assertIn("rivervalleyglassworks.js?v=14", html)
+        self.assertIn("rivervalleyglassworks.js?v=15", html)
         # FB-0262: first-player marker next to the name.
         self.assertIn('rv-firstplayer', js)
         self.assertIn('first-player.png', js)

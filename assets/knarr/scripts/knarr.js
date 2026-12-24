@@ -28,16 +28,17 @@ function knOption(b, id) {
 }
 // Frames say the NPC is to act (a human may play its seat, so
 // can_act is true); while a replay ticks through, input is locked.
-function knCanAct(b) { return !!(b.can_act && !KN_.replaying); }
+function knCanAct(b) { return !!(b.is_player && b.can_act && !KN_.replaying); }
 function knCan(b, id) { return !!(knCanAct(b) && knOption(b, id)); }
 
 function knCard(card, act, cls) {
   if (!card) return '<div class="kn-card kn-empty"></div>';
   const idx = (card.color - 1) * 4 + card.gain;
+  const tag = act ? 'button' : 'div';
   const click = act ? ` kn-clickable" data-kn-act="${escapeHtml(act)}` : '';
-  return `<div class="kn-card ${cls || ''}${click}" data-kn-card="${card.color}_${card.gain}" ` +
+  return `<${tag} class="kn-card ${cls || ''}${click}" data-kn-card="${card.color}_${card.gain}" ` +
     `style="background-position:${(idx / 20 * 100).toFixed(2)}% 0" ` +
-    `title="${knCardDesc(card)}"></div>`;
+    `title="${knCardDesc(card)}"></${tag}>`;
 }
 // FB-0280: short description shown under each card (colour + the asset
 // its icon gives when its column is recruited), mirroring the spots
@@ -72,15 +73,16 @@ function knDest(b, destId, act, cls) {
   const d = (b.destinations || {})[String(destId)];
   if (!d) return '';
   const row = d.type === 1 ? d.id : d.id - 20;
+  const tag = act ? 'button' : 'div';
   const click = act ? ` kn-clickable" data-kn-act="${escapeHtml(act)}` : '';
   const cost = knCostLabel(d);
   const gain = knAssetsLabel(d.gain) || '—';
   const type = d.type === 1 ? 'Trading Lands' : 'Lands of Influence';
   const desc = `${type} — cost ${knCostWords(d)}, gain ${gain}, ` +
     `trade ${knTradeLabel(d)}`;
-  return `<div class="kn-destwrap" data-kn-dest="${d.id}"><div class="kn-dest ${cls || ''}${click}" ` +
+  return `<div class="kn-destwrap" data-kn-dest="${d.id}"><${tag} class="kn-dest ${cls || ''}${click}" ` +
     `style="background-position:${d.type === 1 ? 0 : 100}% ${(row / 20 * 100).toFixed(2)}%" ` +
-    `title="#${d.id}: ${desc}"></div>` +
+    `title="#${d.id}: ${escapeHtml(desc)}"></${tag}>` +
     `<div class="kn-destlabel">#${d.id} ${cost} → ${gain}</div>` +
     `<div class="kn-carddesc">${escapeHtml(desc)}</div></div>`;
 }
@@ -106,7 +108,11 @@ function knIcon(asset) {
 }
 
 function knMain(b) {
-  if (b.phase === 'lobby') return '';
+  const hand = b.is_player ? b.players[b.me].hand : [];
+  const handHtml = hand.length
+    ? '<div class="kn-section">Your hand</div><div class="kn-hand">' +
+      hand.map((card, j) => knCardWithDesc(card, knCan(b, 'recruit' + j) ? 'recruit' + j : '')).join('') + '</div>'
+    : '';
   let html = '<div class="kn-section">⛵ Trading Lands (A)</div><div class="kn-dests">';
   html += (b.dest_faceup['1'] || []).map(id =>
     knDest(b, id, knCan(b, 'explore' + id) ? 'explore' + id : '',
@@ -116,7 +122,8 @@ function knMain(b) {
     knDest(b, id, knCan(b, 'explore' + id) ? 'explore' + id : '',
       knOption(b, 'explore' + id) ? '' : 'kn-dim')).join('');
   html += '</div>';
-  html += `<div class="kn-section">🧑 Board Vikings (deck ${b.deck_count})` +
+  const lands = html;
+  html = `<div class="kn-section">🧑 Board Vikings (deck ${b.deck_count})` +
     (b.step === 'recruit_pick' && knCanAct(b)
       ? ` — tap the Viking to take into hand (the ${KN_COLORS[b.recruit_color]} space is free, others cost 1 recruit)` : '') +
     '</div><div class="kn-boardrow">';
@@ -126,15 +133,12 @@ function knMain(b) {
       b.step === 'recruit_pick' && slot + 1 === b.recruit_color ? 'kn-target' : '') +
     '</div>').join('');
   html += '</div>';
-  if (b.step === 'explore_pay' && b.pay) {
+  html = b.step === 'recruit_pick' ? html + handHtml + lands : handHtml + lands + html;
+  if (b.step === 'explore_pay' && b.pay && !knCanAct(b)) {
     const d = b.destinations[String(b.pay.dest)];
-    html += KN_.replaying
-      ? `<div class="kn-paybar">⛵ ${escapeHtml((b.players[b.current] || {}).name || 'NPC')} ` +
-        `is paying for destination #${b.pay.dest} (cost ${knCostLabel(d)}), ` +
-        `recruit tokens used: ${b.pay.recruits}.</div>`
-      : `<div class="kn-paybar">⛵ Paying for destination #${b.pay.dest} ` +
-        `(cost ${knCostLabel(d)}): tap your crew Vikings to select/deselect, ` +
-        `recruit tokens used: ${b.pay.recruits}. Then confirm below.</div>`;
+    html += `<div class="kn-paybar">⛵ ${escapeHtml((b.players[b.current] || {}).name || 'NPC')} ` +
+      `is paying for destination #${b.pay.dest} (cost ${knCostLabel(d)}), ` +
+      `recruit tokens used: ${b.pay.recruits}.</div>`;
   }
   return html;
 }
@@ -161,11 +165,8 @@ function knPlayer(b, p, i) {
   const dests = (p.destinations || []).length
     ? '<div class="kn-owned">' + p.destinations.map(id => knDest(b, id, '', 'kn-destmini')).join('') + '</div>'
     : '';
-  const hand = me && (p.hand || []).length
-    ? '<div class="kn-section">🖐 Your hand — tap a Viking to recruit it</div><div class="kn-hand">' +
-      p.hand.map((card, j) => knCardWithDesc(card, knCan(b, 'recruit' + j) ? 'recruit' + j : '')).join('') + '</div>'
-    : `<div class="kn-line">🖐 Hand: ${p.hand_count} card${p.hand_count === 1 ? '' : 's'}</div>`;
-  return `<div class="kn-player${b.phase === 'play' && i === b.current ? ' kn-current' : ''}" data-kn-player="${i}">` +
+  const hand = `<div class="kn-line">🖐 Hand: ${p.hand_count} card${p.hand_count === 1 ? '' : 's'}</div>`;
+  return `<div class="kn-player${me ? ' kn-mine' : ''}${b.phase === 'play' && i === b.current ? ' kn-current' : ''}" data-kn-player="${i}">` +
     `<div class="kn-phead"><b>${b.phase === 'play' && i === b.current ? '▶️ ' : ''}${escapeHtml(p.name)}${p.npc ? ' 🤖' : ''}${me ? ' (you)' : ''}</b>` +
     `<span class="kn-pill">${knIcon('vp')} ${p.score} VP</span>` +
     `<span class="kn-pill">${knIcon('reputation')} rep ${p.reputation} (+${p.reputation_vp}/turn)</span>` +
@@ -263,7 +264,7 @@ function knFlights(b, snaps, seats) {
   Object.keys(myHandAfter).forEach(key => {
     if ((myHandAfter[key] || 0) <= (myHandBefore[key] || 0)) return;
     const els = document.querySelectorAll(
-      `[data-kn-player="${me}"] .kn-hand [data-kn-card="${key}"]`);
+      `#knMain .kn-hand [data-kn-card="${key}"]`);
     const dest = els[els.length - 1];
     if (!dest) return;
     const snap = boardBefore[key] ? snaps['board:' + key] : null;
@@ -290,7 +291,7 @@ function knRender() {
     Object.entries(FX.snap(sel, 'data-kn-card'))
       .map(([k, v]) => [prefix + k, v]));
   Object.assign(KN_.snapMem,
-    scoped('#knPlayers .kn-hand [data-kn-card]', 'hand:'),
+    scoped('#knMain .kn-hand [data-kn-card]', 'hand:'),
     scoped('#knMain .kn-boardrow [data-kn-card]', 'board:'),
     Object.fromEntries(Object.entries(
       FX.snap('#knMain [data-kn-dest]', 'data-kn-dest'))
@@ -317,6 +318,10 @@ function knRender() {
       ? (knCanAct(b) ? ' — ▶️ your move' : ` — ⏳ ${cur} to move`)
       : '') + (b.final_round && !KN_.replaying
         ? ' · final round!' : '');
+  if (renderSeatLobby('kn', b, KN_.replaying)) {
+    KN_.prevBoard = b;
+    return;
+  }
   document.getElementById('knTurn').innerHTML =
     b.phase === 'game_end'
       ? '<div class="kn-end"><b>🏆 ' +
@@ -325,13 +330,12 @@ function knRender() {
           `<div class="kn-end-line">${escapeHtml(pl.name)}: ` +
           `${pl.score} VP</div>`).join('') + '</div>'
       : '';
+  document.getElementById('knarr').classList.toggle('kn-paying', b.step === 'explore_pay' && knCanAct(b));
   document.getElementById('knMain').innerHTML = knMain(b);
   document.getElementById('knPlayers').innerHTML =
     (b.players || []).map((p, i) => knPlayer(b, p, i)).join('');
   let html = '';
-  if (b.phase === 'lobby') {
-    html = '<p>Join and start when ready (' + (b.players || []).length + '/' + (b.max_players || 4) + ' players, 2-4).</p>';
-  } else if (b.phase === 'game_end') {
+  if (b.phase === 'game_end') {
     html = '';  // result banner is at the top (knTurn)
   } else if (KN_.replaying) {
     html = '<p>🤖 ' + escapeHtml(npcName) +
@@ -349,20 +353,13 @@ function knRender() {
     html = (b.pending_options || []).filter(o => o.enabled !== false && keep(o.id))
       .map(o => `<button class="kn-actbtn" data-kn-act="${escapeHtml(o.id)}">${escapeHtml(o.label)}</button>`).join('');
     if (b.step === 'main')
-      html += '<p class="kn-hint">Tap a Viking in your hand to recruit, or a destination to explore. Trade is optional, once, before or after your action.</p>';
+      html += '<p>Recruit a Viking from your hand or explore a highlighted destination. Trade once before or after.</p>';
+    if (b.step === 'explore_pay' && b.pay)
+      html += '<p>Select crew for #' + b.pay.dest + ' (' + knCostWords(b.destinations[b.pay.dest]) + ') · ' + b.pay.selected.length + ' Vikings + ' + b.pay.recruits + ' recruits.</p>';
   }
   document.getElementById('knActions').innerHTML = html;
   const log = document.getElementById('knLog');
   if (log) log.innerHTML = (b.log || []).map(x => escapeHtml(x)).join('<br>');
-  const show = id => { const e = document.getElementById(id); if (e) e.classList.remove('hidden'); };
-  const hide = id => { const e = document.getElementById(id); if (e) e.classList.add('hidden'); };
-  const lobby = b.phase === 'lobby';
-  if (lobby && !b.is_player) show('knJoin'); else hide('knJoin');
-  if (lobby && b.is_player) show('knNpc'); else hide('knNpc');
-  if (lobby && b.is_player) show('knStart'); else hide('knStart');
-  if (b.phase === 'game_end' && !KN_.replaying) show('knRematch');
-  else hide('knRematch');
-  if (lobby) show('knHowTo'); else hide('knHowTo');
   knFlights(b, flightSnaps, flightSeats);
   KN_.prevBoard = b;
 }

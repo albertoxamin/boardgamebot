@@ -33,6 +33,8 @@ async function pcLoad(){
  try{
   if(pick)await pcSelect(pick.chat_id||pref);
   else if(pref){
+   const existing=await pcApi('/api/popcorn/game?chat_id='+encodeURIComponent(pref)+'&init_data='+encodeURIComponent(tg.init));
+   if(existing.game)return await pcSelect(pref);
    const cr=await pcApi('/api/popcorn/create',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({init_data:tg.init,chat_id:pref})});
    if(cr.game)await pcSelect(cr.game.chat_id||pref);
    else{pcLog('⛔ '+(cr.error||'create failed'));pcLoadFail('create');}
@@ -65,15 +67,18 @@ async function pcRefresh(){
  let r;
  try{r=await pcApi('/api/popcorn/game'+q);}
  catch(e){pcLoadFail('game');return;}
+ if(PC.pending||PC.replaying)return;
  if(r.game){PC.board=r.game;try{pcRender();}catch(e){pcLoadFail('render');}}
  else pcLoadFail('game');
 }
 async function pcMove(action,extra){
- if(PC.replaying)return; // input locked while the NPC turn ticks through
+ if(PC.pending||PC.replaying)return; // input locked while the NPC turn ticks through
+ PC.pending=true;
  const body=Object.assign({chat_id:PC.chat_id,action:action,init_data:PC.init},extra||{});
  let r;
  try{r=await pcApi('/api/popcorn/move',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});}
  catch(e){pcLog('⛔ move failed — check your connection and try again');return;}
+ finally{PC.pending=false;}
  if(r.events)r.events.forEach(e=>pcLog(e));
  if(r.error)pcLog('⛔ '+r.error);
  if(r.game&&r.npc_replay&&r.npc_replay.length>2)pcReplay(r.npc_replay,r.game);
@@ -106,8 +111,7 @@ function pcMeeple(color,cls,attr){
  const gi=PC_GUEST[color];if(gi===undefined)return '';
  return '<span class="pcmeeple '+(cls||'')+'" '+(attr||'')+' style="background-position:'+(gi/5*100)+'% 0"></span>';
 }
-function pcCard(c){
- const extra=(c.row==='premiers'?2:0),cost=(c.cost||0)+extra;
+function pcCard(c,cost){
  // The card's "seats" is the theater size that triggers its showing
  // bonus (0 = no bonus) — show it only when there is one.
  const bonus=c.seats?(' · '+c.seats+'-seat bonus'):'';
@@ -140,6 +144,80 @@ function pcTheater(t,i,pi){
 function pcButton(label,fn){
  const b=document.createElement('button');b.type='button';b.className='primary';b.textContent=label;
  b.addEventListener('click',fn);return b;
+}
+// Choose one offer on the market, then one of its server-provided destinations.
+function pcMarket(g,market,actions){
+ const actor=g.players[g.actor];
+ const buying=g.is_player&&g.can_act&&!PC.replaying&&g.phase==='buy';
+ let available=0;
+ market.replaceChildren();
+ function section(label){
+  const title=document.createElement('div');
+  title.className='pclabel';
+  title.textContent=label;
+  market.appendChild(title);
+ }
+ function offer(item,movie,art,cost){
+  const choices=buying?g.options.filter(o=>movie
+   ? o.action==='movie'&&o.params.movie===item.id
+   : o.action==='theater'&&o.params.tile===item.id):[];
+  if(!choices.length){market.insertAdjacentHTML('beforeend',art);return;}
+  const button=pcButton('',()=>{
+   const expanded=button.getAttribute('aria-expanded')==='true';
+   market.querySelector('.pc-destinations')?.remove();
+   market.querySelector('[aria-expanded="true"]')?.setAttribute('aria-expanded','false');
+   if(expanded)return;
+   button.setAttribute('aria-expanded','true');
+   const panel=document.createElement('div');
+   panel.className='pc-destinations';
+   const title=document.createElement('strong');
+   title.textContent=(movie?item.title:item.size+'-seat theater')+' · $'+cost;
+   panel.appendChild(title);
+   choices.forEach(o=>{
+    const slot=o.params.slot,old=actor.theaters[slot];
+    const label='T'+(slot+1)+' · '+(!old?.size?'Build here':movie?'Replace '+old.movie:'Replace '+old.size+'-seat');
+    const bonus=movie&&old.size===item.seats&&item.bonus?.k==='money'
+     ? Math.max(1,item.bonus.n||1):0;
+    const balance=(bonus?' · +$'+bonus+' bonus':'')+' · $'+(actor.money-cost+bonus)+' left';
+    panel.appendChild(pcButton(label+balance,()=>pcMove('move',{code:o.code})));
+   });
+   panel.appendChild(pcButton('Cancel',()=>{button.click();button.focus();}));
+   // Keep the other offers in place when opening a row's choices.
+   let end=button;
+   while(end.nextElementSibling&&!end.nextElementSibling.classList.contains('pclabel')){
+    end=end.nextElementSibling;
+   }
+   end.after(panel);
+   panel.scrollIntoView({block:'nearest'});
+  });
+  button.className='pc-offer';
+  button.setAttribute('aria-expanded','false');
+  button.disabled=cost>actor.money;
+  if(!button.disabled)available++;
+  button.innerHTML=art;
+  market.appendChild(button);
+ }
+ for(const row of ['features','premiers']){
+  section(row==='features'?'🎞️ Features':'🌟 Premiers (includes $2 fee)');
+  for(const c of g.market[row]||[]){
+   const cost=c.cost+(row==='premiers'?2:0);
+   offer(c,true,pcCard(c,cost),cost);
+  }
+ }
+ section('🏛️ Theaters for sale');
+ for(const size of [1,2,3]){
+  for(const t of g.market.tiles[size]||[]){
+   const art='<span class="pctilewrap">'+pcTileArt(t,true)+'<small>'+t.size+'-seat · $'+t.cost+'</small></span>';
+   offer(t,false,art,t.cost);
+  }
+ }
+ if(buying){
+  const hint=document.createElement('div');
+  hint.className='pc-hint';
+  hint.textContent='$'+actor.money+' left · '+(available?
+   'Choose a highlighted offer, then a theater.':'No purchases available.');
+  actions.appendChild(hint);
+ }
 }
 // Market->cinema flights: a bought movie flies market->theater
 // poster, a bought theater tile flies market->cinema, guests
@@ -211,6 +289,7 @@ function pcRender(){
  const sig=JSON.stringify(g)+'|'+PC.replaying;
  if(sig===PC.sig)return;
  PC.sig=sig;
+ if(renderSeatLobby('pc',g,PC.replaying)){PC.prevBoard=g;return;}
  const flightSrc={movies:FX.snap('#pcMarket [data-pc-movie]','data-pc-movie'),
   tiles:FX.snap('#pcMarket [data-pc-tile]','data-pc-tile'),
   seats:FX.snap('[data-pc-player]','data-pc-player'),
@@ -222,11 +301,7 @@ function pcRender(){
   const c=el.getAttribute('data-pc-guest'),snap=FX.snapEl(el);
   if(c&&snap)(flightSrc.seated[c]=flightSrc.seated[c]||[]).push(snap);});
  const turn=document.getElementById('pcTurn'),market=document.getElementById('pcMarket'),
-  players=document.getElementById('pcPlayers'),actions=document.getElementById('pcActions'),
-  join=document.getElementById('pcJoin'),npc=document.getElementById('pcNpc'),
-  start=document.getElementById('pcStart'),rematch=document.getElementById('pcRematch'),
-  howto=document.getElementById('pcHowTo');
- [join,npc,start,rematch,howto].forEach(el=>el.classList.add('hidden'));
+  players=document.getElementById('pcPlayers'),actions=document.getElementById('pcActions');
  actions.innerHTML='';
  document.getElementById('pcLog').textContent=(g.log||[]).join('\n');
  const names=g.players.map((p,i)=>escapeHtml(p.name)+' <b>'+p.popcorn+'🍿</b> $'+p.money+
@@ -236,17 +311,10 @@ function pcRender(){
   const npc=(cur&&cur.npc)?cur.name:'🤖 NPC'; // final frame's actor is the human
   turn.innerHTML=escapeHtml(npc)+' is playing… tap to skip · 🍿 Round '+g.round+(g.final?' (FINAL)':'')+' · '+g.phase+' · '+names;
  }
- else if(g.phase==='lobby')turn.innerHTML='🍿 Popcorn lobby — '+g.players.length+'/4 · '+names;
  else if(g.phase==='game_end')turn.innerHTML='🏆 '+escapeHtml((g.players[g.winner]||{}).name||'Winner')+' wins! · '+names;
- else turn.innerHTML='🍿 Round '+g.round+(g.final?' (FINAL)':'')+' · '+g.phase+' · '+names+(g.can_act?' · <b>your move</b>':'');
- market.innerHTML=g.phase==='lobby'?'':'<div class="pclabel">🎞️ Features</div>'+
-  (g.market.features||[]).map(c=>pcCard(Object.assign({row:'features'},c))).join('')+
-  '<div class="pclabel">🌟 Premiers (+$2)</div>'+
-  (g.market.premiers||[]).map(c=>pcCard(Object.assign({row:'premiers'},c))).join('')+
-  '<div class="pclabel">🏛️ Theaters for sale</div>'+
-  [1,2,3].map(s=>(g.market.tiles||{})[s]||[]).map(ts=>ts.map(t=>
-   '<span class="pctilewrap">'+pcTileArt(t,true)+'<small>'+t.size+'-seat · $'+t.cost+'</small></span>').join('')).join('');
- players.innerHTML=g.phase==='lobby'?'':g.players.map((p,pi)=>{
+ else turn.innerHTML='🍿 Round '+g.round+(g.final?' (FINAL)':'')+' · '+g.phase+' · '+names+(!g.is_player?' · Spectating — view only':g.can_act?' · <b>your move</b>':'');
+ pcMarket(g,market,actions);
+ players.innerHTML=g.players.map((p,pi)=>{
   // Cinema board per player: orange, teal, pink, green (cells 0, 1, 4, 5).
   const boardCell=[0,1,4,5][pi%4];
   return '<div class="pcplayer" data-pc-player="'+pi+'" style="background-position:'+pcSpritePos(4,2,boardCell)+'"><b>'+escapeHtml(p.name)+'</b> · 🍿'+p.popcorn+' 💵'+p.money+
@@ -255,17 +323,11 @@ function pcRender(){
   ' 🏆'+(p.awards||[]).map(a=>'<span class="pcaward" style="background-position:'+pcSpritePos(3,9,a.id+1)+'" title="'+escapeHtml(a.name)+'"></span>').join('')+
   '<div>🚪 '+(p.exit||[]).map(c=>pcMeeple(c,'pcmeeple-sm','data-pc-exit="'+c+'"')).join('')+'</div>'+
   '<div>'+(p.theaters||[]).map((t,ti)=>pcTheater(t,ti,pi)).join('')+'</div></div>';}).join('');
- if(g.phase==='lobby'){
-  // Join is for non-players (a player is already in); showing it only to
-  // players was inverted — same fix as Fadenfroh's Join button.
-  if(!g.is_player)join.classList.remove('hidden');
-  npc.classList.remove('hidden');start.classList.remove('hidden');howto.classList.remove('hidden');PC.prevBoard=g;return;
- }
  pcFlights(g,flightSrc);
  PC.prevBoard=g;
- if(g.phase==='game_end'){if(!PC.replaying)rematch.classList.remove('hidden');return;}
- if(!g.can_act||PC.replaying)return; // no buttons while the NPC ticks
- (g.options||[]).forEach(o=>actions.appendChild(pcButton(o.label,()=>pcMove('move',{code:o.code}))));
+ if(g.phase==='game_end'||!g.is_player||!g.can_act||PC.replaying)return; // no buttons while the NPC ticks
+ (g.options||[]).filter(o=>o.action!=='movie'&&o.action!=='theater').forEach(o=>
+  actions.appendChild(pcButton(o.action==='done'?'Finish buying':o.label,()=>pcMove('move',{code:o.code}))));
 }
 document.getElementById('pcJoin').addEventListener('click',()=>pcMove('join'));
 document.getElementById('pcNpc').addEventListener('click',()=>pcMove('join_npc'));

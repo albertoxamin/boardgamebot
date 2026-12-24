@@ -18,6 +18,7 @@ import hashlib
 import hmac
 import json
 import os
+import shutil
 import tempfile
 import time
 import urllib.parse
@@ -46,6 +47,8 @@ USER_ID = 42
 USER_NAME = "Ada"
 TOKEN = os.environ["TELEGRAM_BOT_TOKEN"]
 CHROME = Path.home() / ".cache/ms-playwright/chromium-1255/chrome-linux/chrome"
+if not CHROME.exists() and shutil.which("google-chrome"):
+    CHROME = Path(shutil.which("google-chrome"))
 SHOTS = Path(__file__).resolve().parent / "screenshots"
 
 

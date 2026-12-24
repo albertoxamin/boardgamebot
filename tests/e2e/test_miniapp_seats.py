@@ -65,6 +65,10 @@ def test_lobby(open_game, key, prefix, solo):
     lobby = page.locator(f"#{key} .seat-lobby")
     start = page.locator(f"#{prefix}Start")
     expect(lobby).to_contain_text(T.USER_NAME + " (you)")
+    art = lobby.evaluate("el => getComputedStyle(el).backgroundImage")
+    assert f"/assets/{key}/images/table.svg" in art
+    assert not page.locator("#synced, .app-header").evaluate_all(
+        "els => els.some(el => getComputedStyle(el).getPropertyValue('--scene'))")
     expect(start).to_be_in_viewport(ratio=1)
     if solo:
         expect(start).to_be_enabled()
@@ -175,6 +179,18 @@ def test_lodge_find_targets(open_game):
     expect(page.locator(".ldghost").first).to_be_in_viewport()
     page.get_by_text("Cancel selection").tap()
     expect(page.locator(".ldghost")).to_have_count(0)
+
+
+def test_lodge_hint_without_refresh_buttons(open_game):
+    game = two_players(BOT.LG)
+    game["players"][0]["refresh_tokens"] = 0
+    page = open_game("lodge", game)
+    hint = page.locator("#ldActions .ldhint")
+    expect(hint).to_contain_text("Tap a room")
+    expect(page.locator("#ldActions button")).to_have_count(0)
+    # Without a pinned dock the hint sits on the light board.
+    expect(hint).to_have_css("color", page.locator("#lodge").evaluate(
+        "el => getComputedStyle(el).color"))
 
 
 def test_cafebaras_refill(open_game):

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 116 72">
+  <g fill="none" stroke="#e9b858"><circle cx="60" cy="48" r="42"/><circle cx="60" cy="48" r="38"/><path d="M0 58H116M0 62H116M4 30L9 25L14 30L9 35ZM103 21L107 17L111 21L107 25Z"/></g>
+  <g id="tile">
+  <rect x="43" y="13" width="34" height="48" rx="5" fill="#bb8c54" stroke="#17233c" stroke-width="2"/>
+  <rect x="43" y="11" width="34" height="46" rx="5" fill="#fff4d8" stroke="#17233c" stroke-width="2"/>
+  <path fill="#e2be81" d="M55 47Q61 44 66 47Q61 53 55 47"/>
+  </g>
+  <g transform="rotate(-18 41 158)">
+  <use href="#tile"/><path d="M54 25L60 21V40M54 40H66" fill="none" stroke="#c33230" stroke-width="4"/>
+  </g>
+  <g transform="rotate(18 79 158)">
+  <use href="#tile"/><path d="M53 23Q66 18 66 26Q66 31 59 31Q66 30 66 36Q66 43 53 39" fill="none" stroke="#e48013" stroke-width="4"/>
+  </g>
+  <use href="#tile"/>
+  <path d="M53 26C54 19 66 19 66 26Q66 31 54 39H68" fill="none" stroke="#1955a7" stroke-width="4"/>
+  <path fill="#f3c568" d="M0 66H116V71H0Z"/>
+</svg>

@@ -210,14 +210,14 @@ function spRender(){let b=SP.board; if(!b)return;
  if(pend&&pend.kind==='place'&&(myPool||SP.replaying)){
    // During a replay the pool is read-only: the NPC's dice leave it
    // one by one, no buttons, nothing to tap.
-   poolHtml='<div class="card" style="border-color:#f59e0b"><div class="small"><b>🎲 Dice to place:</b> '
+   poolHtml='<div class="card"><div class="small"><b>🎲 Dice to place:</b> '
     +(SP.replaying?escapeHtml((b.players[pend.player]||{}).name||'🤖 NPC')+' is placing…'
       :track?'Select one to place or several to reroll':
        'Tap a highlighted spot or select a die to bury'+(search?' · Search: '+b.trick.placed_sum+'/8':''))
     +'</div><div>'
     + dice.map((v,i)=>'<img class="sdice'+(!SP.replaying&&(track?SP.rerollSel.has(i):SP.dieSel===i)?' sel':'')+(!canPlace(i)?' dim':'')+'" data-i="'+i+'" src="/assets/spots/images/spots_dice/'+v+'.png" alt="die '+v+'" title="die showing '+v+'">').join('')+'</div>'
     + (!SP.replaying&&SP.dieSel!==null&&dice[SP.dieSel]!==undefined&&me.yard.reduce((a,c)=>a+c,0)+dice[SP.dieSel]>7
-       ?'<div class="small" style="color:#fca5a5">⚠️ Burying this die busts you (yard '+me.yard.reduce((a,c)=>a+c,0)+' + '+dice[SP.dieSel]+' = '+(me.yard.reduce((a,c)=>a+c,0)+dice[SP.dieSel])+')</div>':'')
+       ?'<div class="small sp-warning">⚠️ Burying this die busts you (yard '+me.yard.reduce((a,c)=>a+c,0)+' + '+dice[SP.dieSel]+' = '+(me.yard.reduce((a,c)=>a+c,0)+dice[SP.dieSel])+')</div>':'')
     + (SP.replaying?'':'<button class="lsdchoice" id="spBury"'+(canPlace(SP.dieSel)?'':' disabled')+'>⛏ Bury '+(dice[SP.dieSel]||'selected die')+' in yard</button>'
     + (canReroll?'<button class="lsdchoice" id="spReroll"'+(track&&!SP.rerollSel.size?' disabled':'')+'>🎲 Reroll '+(track?SP.rerollSel.size:'all')+' (1 treat)</button>':'')
     + (b.trick&&b.trick.tile==='search'?'<button class="lsdchoice" id="spDone">✅ Done (discard rest)</button>':''))

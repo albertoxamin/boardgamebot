@@ -71,6 +71,13 @@ def test_join_and_readiness(table, key):
     page = table(key, game, other_table=True)
     panel = page.locator("#" + key)
     start = panel.locator('[id$="Start"]')
+    scene = panel.locator(".table-scene")
+    expect(scene).to_be_visible()
+    expect(page.locator(".table-scene:visible")).to_have_count(1)
+    accent = panel.evaluate("el => getComputedStyle(el).getPropertyValue('--accent')")
+    assert accent
+    expect(page.locator(".app-header h1")).to_have_css(
+        "color", "rgb(%d, %d, %d)" % tuple(bytes.fromhex(accent.lstrip("#"))))
     expect(start).to_be_hidden()
     panel.locator('[id$="Join"]').tap()
     expect(panel.locator(".lobby-player")).to_have_count(2)
@@ -81,6 +88,17 @@ def test_join_and_readiness(table, key):
     else:
         expect(start).to_be_enabled()
     expect(start).to_be_in_viewport(ratio=1)
+    if key != "leaves":
+        start.tap()
+        expect(panel.locator(".table-lobby")).to_have_count(0)
+        expect(scene).to_be_hidden()
+
+
+def test_illustrated_theme_is_scoped(table):
+    page = table("fliptoons", BOT.GAME_MAKERS["fliptoons"](T.CHAT_ID, 1, "Visitor"))
+    expect(page.locator("#fliptoons")).to_be_visible()
+    expect(page.locator(".table-scene:visible")).to_have_count(0)
+    expect(page.locator(".illustrated-table:visible")).to_have_count(0)
 
 
 def test_regicide_combo_and_discard(table):
@@ -121,6 +139,7 @@ def test_leaves_choose_stack_before_passing(table):
     game["players"][0]["hand"] = [3, 3, 7]
     page = table("leaves", game)
     hand = page.locator("#lvHand .lvcard")
+    expect(page.locator("#leaves .table-scene")).to_be_hidden()
     hand.first.tap()
     expect(page.locator("#lvPlay")).to_be_disabled()
     hand.nth(1).tap()

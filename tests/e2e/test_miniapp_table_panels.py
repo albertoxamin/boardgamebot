@@ -117,6 +117,13 @@ def test_table_phone(browser, tmp_path, monkeypatch, key, prefix, choice):
         page.reload()
         expect(page.locator(f"#{prefix}Actions")).to_contain_text("Spectating")
         expect(page.locator(f"[data-{prefix}-act]")).to_have_count(0)
+
+        # A spectator can reopen a finished table without taking a seat.
+        game["phase"] = "game_end"
+        page.reload()
+        page.locator(f"#{prefix}Rematch").tap(timeout=4000)
+        expect(page.locator(f"#{prefix}Join")).to_be_visible()
+        expect(seats).to_contain_text(f"2 / {engine.MAX_PLAYERS}")
         assert not errors
     finally:
         page.close()

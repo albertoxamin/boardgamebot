@@ -15,8 +15,7 @@ window.renderTablePanel = function (prefix, b, renderSeat, actions, {
   el('Start').classList.toggle('hidden', !lobby || !seated);
   el('Start').disabled = count < min || !!startBlock;
   el('Start').textContent = solo ? 'Start solo' : 'Start game';
-  el('Rematch').classList.toggle('hidden',
-    b.phase !== 'game_end' || !seated || replaying);
+  el('Rematch').classList.toggle('hidden', b.phase !== 'game_end' || replaying);
   el('Turn').parentElement.querySelectorAll('[id$="HowTo"],[id*="Rulebook"]')
     .forEach(button => button.classList.remove('hidden'));
 

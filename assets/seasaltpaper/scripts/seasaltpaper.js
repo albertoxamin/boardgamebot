@@ -31,7 +31,7 @@ function ssChatId(raw) {
 function ssOption(b, id) {
   return (b.pending_options || []).find(o => o.id === id && o.enabled !== false);
 }
-function ssCanAct(b) { return !!(b.can_act && !SS_.replaying); }
+function ssCanAct(b) { return !!(b.is_player && b.can_act && !SS_.replaying); }
 function ssCan(b, id) { return !!(ssCanAct(b) && ssOption(b, id)); }
 
 // BGA sheets: base 10x6, Extra Salt 8x1, events 1x12 landscape,
@@ -68,7 +68,16 @@ function ssEventCard(b, idx, act, cls) {
 }
 
 function ssCentre(b) {
-  if (b.phase === 'lobby' || b.phase === 'game_end') return '';
+  if (b.phase === 'lobby') {
+    const toggle = (key, label) => {
+      const on = !!b.expansions?.[key];
+      return `<button class="ss-toggle${on ? ' ss-on' : ''}" aria-pressed="${on}"` +
+        (b.is_player ? ` data-ss-move="${key}"` : ' disabled') +
+        `>${label}: ${on ? 'on' : 'off'}</button>`;
+    };
+    return toggle('extra_salt', '🧂 Extra Salt') + toggle('extra_pepper', '🌶️ Extra Pepper');
+  }
+  if (b.phase === 'game_end') return '';
   let html = '';
   if (b.round_event !== null && b.round_event !== undefined)
     html += '<div class="ss-centre">' + ssEventCard(b, b.round_event) + '</div>';
@@ -85,15 +94,18 @@ function ssCentre(b) {
     else if (b.step === 'discard_one' && SS_.discardPick !== null &&
              ssCan(b, `discard_${SS_.discardPick}_${i}`))
       act = `discard_${SS_.discardPick}_${i}`;
-    html += ssCard(b, pile.top, act, act ? 'ss-target' : '',
-      pile.count ? String(pile.count) : '');
+    // When a discard pile is empty the rules require filling it first.
+    if (act && pile.top == null)
+      html += `<button class="ss-card ss-drop ss-target" data-ss-act="${act}">Discard here</button>`;
+    else
+      html += ssCard(b, pile.top, act, act ? 'ss-target' : '',
+        pile.count ? String(pile.count) : '');
   }
   html += '</div>';
   // Private sub-step cards (only sent to the acting viewer).
   const priv = b.private || {};
   if (b.step === 'discard_one' && priv.drawn) {
-    html += '<div class="ss-hint">Tap the drawn card to discard, ' +
-      'then tap a discard pile.</div><div class="ss-centre">' +
+    html += '<div class="ss-centre">' +
       priv.drawn.map(cid =>
         `<div data-ss-pick="${cid}">` +
         ssCard(b, cid, '', 'ss-target' +
@@ -157,7 +169,6 @@ function ssPlayer(b, p, i) {
     html += ssEventCard(b, p.event,
       b.event_choice && me && ssCan(b, 'keep_old') ? 'keep_old' : '',
       'ss-event-sm');
-  if (b.phase === 'lobby') return html + '</div>';
   // Played groups (public); steal-pair targets in Water Rodeo.
   if ((p.played || []).length) {
     html += '<div class="ss-played">' + p.played.map((grp, gi) => {
@@ -189,23 +200,21 @@ function ssPlayer(b, p, i) {
 }
 
 function ssHint(b) {
-  if (b.phase === 'lobby') {
-    const exp = b.expansions || {};
-    return '<p>Join and start when ready (' + (b.players || []).length +
-      '/' + (b.max_players || 4) + ' players, 2-4).' +
-      (exp.extra_salt ? ' 🧂 Extra Salt on.' : '') +
-      (exp.extra_pepper ? ' 🌶️ Extra Pepper on.' : '') + '</p>';
-  }
-  if (b.phase === 'game_end') return '';
+  if (b.phase === 'lobby' || b.phase === 'game_end') return '';
   if (SS_.replaying) return '<p>🤖 NPC is playing… tap to skip</p>';
   if (!b.is_player)
     return '<p class="lobby-note">👁 Spectating — view only (join in Telegram to play)</p>';
-  if (!ssCanAct(b)) return '<p>Waiting for the active player.</p>';
+  if (!ssCanAct(b)) return '';
   const hints = {
-    draw: 'Tap the deck to draw 2 and keep 1, or tap a discard top to take it.',
-    discard_one: 'Tap the drawn card to discard, then a discard pile.',
-    play: 'Tap two hand cards to play a duo (add a ⭐ starfish for a trio), ' +
-      'then end your turn or call STOP / LAST CHANCE at 7+ pts.',
+    draw: ssCan(b, 'draw_restricted') ? 'Tap the deck to draw one card.'
+      : 'Draw two and keep one, or take a discard.',
+    discard_one: SS_.discardPick === null ? 'Select a drawn card to discard.'
+      : 'Tap a highlighted pile to discard the selected card.',
+    play: (b.pending_options || []).some(o => o.id.startsWith('trio_'))
+      ? 'Tap a pair to play it. Select a starfish first for a trio.'
+      : (b.pending_options || []).some(o => /^play_\d/.test(o.id))
+        ? 'Play a pair or choose how to end your turn.'
+        : 'Choose how to end your turn.',
     crab_pile: '🦀 Tap a discard pile to search it.',
     crab_pick: '🦀 Tap a card to take it.',
     lobster_pick: '🦞 Tap one card to keep.',
@@ -284,7 +293,7 @@ function ssFlights(b, snaps, seats, deckSnap) {
 
 function ssRender() {
   const b = SS_.board;
-  if (!b) return;
+  if (!b || !window.renderTablePanel) return;
   const sig = JSON.stringify(b) + '|' + SS_.replaying + '|' +
     SS_.selected.join(',') + '|' + SS_.discardPick;
   if (sig === SS_.sig) return;
@@ -295,14 +304,6 @@ function ssRender() {
   const flightSeats = FX.snap('[data-ss-player]', 'data-ss-player');
   const deckEl = document.querySelector('#ssMain [data-ss-back]');
   const deckSnap = deckEl ? FX.snapEl(deckEl) : null;
-  const curP = b.players[b.actor] || {};
-  const cur = curP.name || '';
-  const h1 = document.querySelector('h1');
-  if (h1) h1.textContent = '🐚 Sea Salt and Paper' +
-    (SS_.replaying ? ' — 🤖 NPC is playing… tap to skip'
-      : b.phase === 'play' && cur
-        ? (ssCanAct(b) ? ' — ▶️ your move' : ` — ⏳ ${cur} to move`)
-        : '');
   document.getElementById('ssTurn').innerHTML =
     b.phase === 'game_end'
       ? '<div class="ss-end"><b>🏆 ' +
@@ -312,8 +313,6 @@ function ssRender() {
           .join('') + '</div>'
       : '';
   document.getElementById('ssMain').innerHTML = ssCentre(b);
-  document.getElementById('ssPlayers').innerHTML =
-    (b.players || []).map((p, i) => ssPlayer(b, p, i)).join('');
   let html = ssHint(b);
   if (b.phase === 'play' && ssCanAct(b)) {
     const buttons = [
@@ -331,34 +330,17 @@ function ssRender() {
         `<button class="ss-actbtn" data-ss-act="${o.id}">🪸 Shell face down (immune)</button>`)
         .join('');
   }
-  if (b.phase === 'lobby' && b.is_player) {
-    const exp = b.expansions || {};
-    html += `<button class="ss-toggle${exp.extra_salt ? ' ss-on' : ''}" ` +
-      `data-ss-move="extra_salt">🧂 Extra Salt: ${exp.extra_salt ? 'on' : 'off'}</button>` +
-      `<button class="ss-toggle${exp.extra_pepper ? ' ss-on' : ''}" ` +
-      `data-ss-move="extra_pepper">🌶️ Extra Pepper: ${exp.extra_pepper ? 'on' : 'off'}</button>`;
-  }
   if ((b.last_breakdown || []).length && b.phase !== 'lobby') {
-    html += '<div class="ss-breakdown">Last round: ' +
+    document.getElementById('ssMain').insertAdjacentHTML('beforeend',
+      '<div class="ss-breakdown">Last round: ' +
       b.last_breakdown.map(r =>
         `${escapeHtml(r.name)} ${r.card_score} pts` +
         (r.bonus ? ` +${r.bonus} colour` : '') +
-        ` → +${r.gained}`).join(' · ') + '</div>';
+        ` → +${r.gained}`).join(' · ') + '</div>');
   }
-  document.getElementById('ssActions').innerHTML = html;
-  const log = document.getElementById('ssLog');
-  if (log) log.innerHTML = (b.log || b.events || [])
-    .map(x => escapeHtml(x)).join('<br>');
-  const show = id => { const e = document.getElementById(id); if (e) e.classList.remove('hidden'); };
-  const hide = id => { const e = document.getElementById(id); if (e) e.classList.add('hidden'); };
-  const lobby = b.phase === 'lobby';
-  if (lobby && !b.is_player) show('ssJoin'); else hide('ssJoin');
-  if (lobby && b.is_player) show('ssNpc'); else hide('ssNpc');
-  if (lobby && b.is_player) show('ssStart'); else hide('ssStart');
-  if (b.phase === 'game_end' && !SS_.replaying) show('ssRematch');
-  else hide('ssRematch');
-  show('ssHowTo'); show('ssRulebook');
-  show('ssRulebookSalt'); show('ssRulebookPepper');
+  window.renderTablePanel('ss', b, ssPlayer, html, {
+    replaying: SS_.replaying
+  });
   ssFlights(b, flightSnaps, flightSeats, deckSnap);
   SS_.prevBoard = b;
 }

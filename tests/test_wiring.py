@@ -1176,7 +1176,7 @@ class NpcTests(unittest.TestCase):
         # can't hide it), show caricamento immediately, and on
         # failure show riprovo and retry -- never a blank panel.
         # A new game shipping without the pattern fails here.
-        skip = {"castlecombo-faces.js", "npc-replay.js"}
+        skip = {"castlecombo-faces.js", "npc-replay.js", "table-panel.js"}
         missing = []
         for root, _dirs, files in os.walk(web_assets.ASSETS_DIR):
             if os.path.basename(root) != "scripts":

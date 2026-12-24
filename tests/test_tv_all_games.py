@@ -378,7 +378,7 @@ class FrontendWiringTests(unittest.TestCase):
         # maximise; a TV does not scroll, whole board on screen.
         html = open(os.path.join(ROOT, "assets/tv/tv.html")).read()
         js = open(os.path.join(ROOT, "assets/tv/scripts/tv.js")).read()
-        self.assertIn("tv.js?v=10", html)
+        self.assertIn("tv.js?v=11", html)
         # Fixed one-screen TV layout, side panel gone once started
         # (returns in lobby: class is phase-driven in tv.js).
         self.assertIn("body.tv-screen{height:100dvh;overflow:hidden",

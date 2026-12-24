@@ -22,3 +22,25 @@ encoded as mono mp3.
 
 Packs: Casino Audio 1.1, Interface Sounds, Music Jingles —
 all by Kenney Vleugels (Kenney.nl), CC0.
+
+Yahtzee / Rummikub / Spots (added 2026-12-24, same packs):
+
+| File | Source |
+|---|---|
+| roll1.mp3 | Casino Audio `dice-shake-1.ogg` (trimmed) into `dice-throw-1.ogg` |
+| roll2.mp3 | Casino Audio `dice-shake-3.ogg` (trimmed) into `dice-throw-3.ogg` |
+| hold.mp3 | Interface Sounds `toggle_002.ogg` |
+| score.mp3 | Interface Sounds `scratch_004.ogg` + `confirmation_002.ogg` |
+| yahtzee.mp3 | Music Jingles `jingles_STEEL02.ogg` (ascending steel) + Casino Audio `chips-collide-2.ogg` |
+| bonus.mp3 | Music Jingles `jingles_PIZZI08.ogg` + Casino Audio `chip-lay-3.ogg` |
+| tile1.mp3 | Casino Audio `chip-lay-3.ogg` |
+| tile2.mp3 | Casino Audio `chips-stack-2.ogg` |
+| meld.mp3 | Casino Audio `chips-handle-5.ogg` (trimmed) + Interface Sounds `confirmation_001.ogg` |
+| rkdraw.mp3 | Casino Audio `dice-grab-1.ogg` (trimmed) |
+| joker.mp3 | Interface Sounds `pluck_002.ogg` + `glass_002.ogg` |
+| rkround.mp3 | Music Jingles `jingles_SAX10.ogg` (ascending sax) + Casino Audio `chips-collide-3.ogg` |
+| place1.mp3 | Casino Audio `chip-lay-1.ogg` |
+| place2.mp3 | Casino Audio `chip-lay-2.ogg` |
+| bury.mp3 | Interface Sounds `drop_004.ogg` |
+| spotsbust.mp3 | Casino Audio `chips-collide-4.ogg` + Interface Sounds `error_003.ogg` |
+| scored.mp3 | Music Jingles `jingles_PIZZI13.ogg` + Casino Audio `chips-stack-1.ogg` |

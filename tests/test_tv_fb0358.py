@@ -583,7 +583,7 @@ class WaitingTests(TvTestCase):
         html = open(os.path.join(ROOT, "assets/tv/tv.html")).read()
         self.assertIn('id="waitbar"', html)
         self.assertIn("body.my-turn #waitbar", html)
-        self.assertIn("tv.js?v=10", html)
+        self.assertIn("tv.js?v=11", html)
         js = open(os.path.join(
             ROOT, "assets/tv/scripts/tv.js")).read()
         for needle in ("tvRenderWaiting", "navigator.vibrate",
@@ -645,7 +645,7 @@ class WaitingTests(TvTestCase):
         # silent.
         html = open(os.path.join(ROOT, "assets/tv/tv.html")).read()
         self.assertIn('id="soundbtn"', html)
-        self.assertIn("tv.js?v=10", html)
+        self.assertIn("tv.js?v=11", html)
         js = open(os.path.join(
             ROOT, "assets/tv/scripts/tv.js")).read()
         for needle in ("TV_SOUND_FILES", "tvSoundDiff",
@@ -665,6 +665,33 @@ class WaitingTests(TvTestCase):
                 os.path.join(sounds, name + ".mp3")), name)
         self.assertTrue(os.path.isfile(
             os.path.join(sounds, "CREDITS.md")))
+
+    def test_yahtzee_rummikub_spots_sound_wiring(self):
+        # Albert 2026-12-24: TV sounds for Yahtzee, Rummikub
+        # and Spots too, same sampled CC0 mechanics as Flip 7.
+        js = open(os.path.join(
+            ROOT, "assets/tv/scripts/tv.js")).read()
+        for needle in ("TV_SOUND_GAMES", "TV_SOUND_DIFFS",
+                       "tvYahtzeeSoundDiff",
+                       "tvRummikubSoundDiff",
+                       "tvSpotsSoundDiff", "prevSoundGen"):
+            self.assertIn(needle, js)
+        for fx in ("roll", "hold", "score", "yahtzee", "bonus",
+                   "tile", "meld", "rkdraw", "joker", "rkround",
+                   "place", "bury", "spotsbust", "scored"):
+            self.assertIn(fx + ":", js)
+        sounds = os.path.join(ROOT, "assets/tv/sounds")
+        for name in ("roll1", "roll2", "hold", "score",
+                     "yahtzee", "bonus", "tile1", "tile2",
+                     "meld", "rkdraw", "joker", "rkround",
+                     "place1", "place2", "bury", "spotsbust",
+                     "scored"):
+            self.assertTrue(os.path.isfile(
+                os.path.join(sounds, name + ".mp3")), name)
+        credits = open(os.path.join(sounds, "CREDITS.md")).read()
+        for needle in ("dice-shake", "dice-throw", "chip-lay",
+                       "jingles_STEEL02", "CC0"):
+            self.assertIn(needle, credits)
 
     def test_tv_modern_skeuomorphism_wiring(self):
         # Albert 2026-12-24: TV app carries the same modern

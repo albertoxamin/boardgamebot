@@ -12,7 +12,7 @@ const TV = {room: null, token: null, tvMode: false, board: null,
             prevStatus: null, prevNames: null, prevBustSeq: null,
             bustFx: {},
             bustNames: [], bustHoldUntil: 0, heldBoard: null,
-            justStayed: [], prevSound: null,
+            justStayed: [], prevSound: null, prevSoundGen: null,
             bustTimer: null};
 /* Bust moment (Albert, 2026-12-24): when a player busts on TV
    the seat shakes under a big BUST stamp with the duplicate
@@ -39,7 +39,19 @@ const TV_SOUND_FILES = {
   action: ['action'], freeze: ['freeze'], save: ['save'],
   flip7: ['flip7'], round: ['round'], win: ['win'],
   turn: ['turn'],
+  /* Yahtzee / Rummikub / Spots (Albert, 2026-12-24): dice
+     shake+throw, hold toggle, score scratch, Yahtzee steel
+     fanfare, upper bonus; tile clacks, meld, pool draw,
+     joker sparkle, round sax; die place, bury, spots bust,
+     dog scored.  Win/turn shared with Flip 7. */
+  roll: ['roll1', 'roll2'], hold: ['hold'], score: ['score'],
+  yahtzee: ['yahtzee'], bonus: ['bonus'],
+  tile: ['tile1', 'tile2'], meld: ['meld'], rkdraw: ['rkdraw'],
+  joker: ['joker'], rkround: ['rkround'],
+  place: ['place1', 'place2'], bury: ['bury'],
+  spotsbust: ['spotsbust'], scored: ['scored'],
 };
+const TV_SOUND_GAMES = ['games', 'yahtzee', 'rummikub', 'spots'];
 const TV_SOUND = {ctx: null, master: null, buffers: {},
                   raw: {}, cardFlip: 0,
                   on: localStorage.getItem('tv_sound') !== '0'};
@@ -94,7 +106,7 @@ function tvSoundToggleUi(b) {
   const btn = document.getElementById('soundbtn');
   if (!btn) return;
   const show = TV.tvMode && b &&
-    (!b.game_key || b.game_key === 'games');
+    (!b.game_key || TV_SOUND_GAMES.includes(b.game_key));
   btn.classList.toggle('hidden', !show);
   btn.textContent = TV_SOUND.on ? '🔊' : '🔇';
   btn.title = TV_SOUND.on ? 'Sound on' : 'Sound off';
@@ -206,6 +218,204 @@ function tvSoundDiff(prev, b) {
       prev.phase === 'playing')
     tvPlaySound('turn');
 }
+
+/* Generic-game sound diffing (Yahtzee/Rummikub/Spots): same
+   discipline as Flip 7 — board-summary diffs in tvRender,
+   never on load or an unchanged poll, one clear moment at a
+   time with short staggers for batches (NPC turns landing in
+   one poll).  Summaries use only the public spectator board. */
+function tvSoundNamesSame(prev, cur) {
+  return prev.names.length === cur.names.length &&
+    prev.names.every((n, i) => n === cur.names[i]);
+}
+
+const TV_YZ_UPPER = ['ones', 'twos', 'threes', 'fours',
+                     'fives', 'sixes'];
+function tvYahtzeeSummary(b) {
+  const t = b.turn || {};
+  return {
+    names: (b.players || []).map(p => p.name),
+    phase: b.phase, current: b.current_index,
+    rolls: t.rolls || 0,
+    dice: (t.dice || []).join(','),
+    keep: (t.keep || []).map(k => k ? 1 : 0).join(''),
+    players: (b.players || []).map(p => ({
+      filled: p.filled || 0,
+      yahtzeeBox: (p.scores || {}).yahtzee,
+      yahtzeeBonus: p.yahtzee_bonus || 0,
+      upper: TV_YZ_UPPER.reduce(
+        (s, k) => s + ((p.scores || {})[k] || 0), 0),
+    })),
+  };
+}
+function tvYahtzeeSoundDiff(prev, b) {
+  if (!prev) return;
+  const cur = tvYahtzeeSummary(b);
+  if (!tvSoundNamesSame(prev, cur) || prev.phase === 'lobby')
+    return;
+  const won = b.phase === 'game_end' && prev.phase !== 'game_end';
+  let scored = -1, yahtzee = false, bonus = false;
+  cur.players.forEach((p, i) => {
+    if (p.filled > prev.players[i].filled) {
+      scored = i;
+      if ((p.yahtzeeBox === 50 &&
+           prev.players[i].yahtzeeBox !== 50) ||
+          p.yahtzeeBonus > prev.players[i].yahtzeeBonus)
+        yahtzee = true;
+      if (p.upper >= 63 && prev.players[i].upper < 63)
+        bonus = true;
+    }
+  });
+  let delay = 0;
+  if (yahtzee) { tvPlaySound('yahtzee'); delay = 900; }
+  if (won) { tvPlaySound('win', delay); return; }
+  if (scored >= 0) {
+    if (!yahtzee) tvPlaySound('score');
+    if (bonus) tvPlaySound('bonus', yahtzee ? delay : 550);
+    return;
+  }
+  if (b.phase !== 'playing') return;
+  if (cur.current === prev.current && cur.rolls > prev.rolls) {
+    tvPlaySound('roll');
+    return;
+  }
+  if (cur.current === prev.current && cur.rolls > 0 &&
+      cur.rolls === prev.rolls && cur.dice === prev.dice &&
+      cur.keep !== prev.keep) {
+    tvPlaySound('hold');
+    return;
+  }
+  if (cur.current !== prev.current && prev.phase === 'playing')
+    tvPlaySound('turn');
+}
+
+function tvRummikubSummary(b) {
+  const table = b.table || [];
+  const lp = b.last_play || null;
+  return {
+    names: (b.players || []).map(p => p.name),
+    phase: b.phase, round: b.round, current: b.current_index,
+    pool: b.pool_count,
+    tableTiles: table.reduce((s, set) => s + set.length, 0),
+    tableJokers: table.flat().filter(t => t.c === 'joker').length,
+    melded: (b.players || []).map(p => !!p.melded),
+    racks: (b.players || []).map(p => p.rack_count),
+    lastPlay: lp ? lp.player + ':' + (lp.tiles || []).join(',')
+                 : '',
+    lastTiles: lp ? (lp.tiles || []).length : 0,
+    /* Engine event lines ride in `log` (the TV shell owns
+       board.events for room events). */
+    events: b.log || [],
+  };
+}
+function tvRummikubSoundDiff(prev, b) {
+  if (!prev) return;
+  const cur = tvRummikubSummary(b);
+  if (!tvSoundNamesSame(prev, cur) || prev.phase === 'lobby' ||
+      cur.round < prev.round)
+    return;
+  const won = b.phase === 'game_end' && prev.phase !== 'game_end';
+  const newRound = cur.round > prev.round;
+  const played = cur.lastPlay !== prev.lastPlay &&
+    cur.lastTiles > 0;
+  const drew = cur.lastPlay !== prev.lastPlay &&
+    cur.lastTiles === 0 && cur.pool < prev.pool;
+  /* NPC turns can land several plays in one poll: last_play
+     only names the last, the table delta counts them all. */
+  let placed = Math.max(played ? cur.lastTiles : 0,
+                        cur.tableTiles - prev.tableTiles, 0);
+  /* Round end re-deals and clears last_play/table, hiding the
+     final play; the public event line still names it. */
+  if (!placed && cur.events.some(
+        e => e.includes('empties their rack') &&
+             !prev.events.includes(e)))
+    placed = 2;
+  let delay = 0;
+  if (placed > 0) {
+    const n = Math.min(placed, 5);
+    for (let i = 0; i < n; i++)
+      tvPlaySound('tile', i * 130);
+    delay = n * 130 + 120;
+    const joker = cur.tableJokers > prev.tableJokers;
+    const meld = cur.melded.some(
+      (m, i) => m && !prev.melded[i]);
+    if (joker) { tvPlaySound('joker', delay); delay += 350; }
+    else if (meld) { tvPlaySound('meld', delay); delay += 450; }
+  } else if (drew) {
+    tvPlaySound('rkdraw');
+    delay = 400;
+  }
+  if (won) { tvPlaySound('win', delay); return; }
+  if (newRound) { tvPlaySound('rkround', delay); return; }
+  if (!delay && b.phase === 'play' &&
+      cur.current !== prev.current && prev.phase === 'play')
+    tvPlaySound('turn');
+}
+
+function tvSpotsSummary(b) {
+  const placedOf = p => (p.dogs || []).reduce(
+    (s, d) => s + Object.keys(d.placed || {}).length, 0);
+  return {
+    names: (b.players || []).map(p => p.name),
+    phase: b.phase, current: b.current_index,
+    lastRoll: (b.last_roll || []).join(','),
+    trick: b.trick ? b.trick.tile : null,
+    players: (b.players || []).map(p => ({
+      placed: placedOf(p),
+      yard: (p.yard || []).length,
+      scored: (p.scored || []).length,
+    })),
+  };
+}
+function tvSpotsSoundDiff(prev, b) {
+  if (!prev) return;
+  const cur = tvSpotsSummary(b);
+  if (!tvSoundNamesSame(prev, cur) || prev.phase === 'lobby')
+    return;
+  const won = b.phase === 'game_end' && prev.phase !== 'game_end';
+  const sum = (s, k) => s.players.reduce((a, p) => a + p[k], 0);
+  const scoredUp = sum(cur, 'scored') > sum(prev, 'scored');
+  /* Bust: a player's dice on dogs + yard wiped to zero with
+     no dog scored and the turn passed on.  Scoring also
+     clears placed dice, but scored goes up then. */
+  const bust = !scoredUp && cur.players.some((p, i) =>
+    p.placed + p.yard === 0 &&
+    prev.players[i].placed + prev.players[i].yard > 0) &&
+    cur.current !== prev.current;
+  if (bust) { tvPlaySound('spotsbust'); return; }
+  let delay = 0;
+  if (cur.lastRoll && cur.lastRoll !== prev.lastRoll) {
+    tvPlaySound('roll');
+    delay = 700;
+  }
+  const placedUp = Math.max(
+    0, sum(cur, 'placed') - sum(prev, 'placed'));
+  const yardUp = Math.max(0, sum(cur, 'yard') - sum(prev, 'yard'));
+  if (placedUp > 0) {
+    const n = Math.min(placedUp, 4);
+    for (let i = 0; i < n; i++)
+      tvPlaySound('place', delay + i * 150);
+    delay += n * 150 + 100;
+  }
+  if (yardUp > 0) {
+    tvPlaySound('bury', delay);
+    delay += 300;
+  }
+  if (scoredUp) {
+    tvPlaySound('scored', delay);
+    delay += 750;
+  }
+  if (won) { tvPlaySound('win', delay); return; }
+  if (!delay && b.phase === 'playing' &&
+      cur.current !== prev.current && prev.phase === 'playing')
+    tvPlaySound('turn');
+}
+
+const TV_SOUND_DIFFS = {
+  yahtzee: [tvYahtzeeSummary, tvYahtzeeSoundDiff],
+  rummikub: [tvRummikubSummary, tvRummikubSoundDiff],
+  spots: [tvSpotsSummary, tvSpotsSoundDiff],
+};
 
 function tvEsc(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, c =>
@@ -1000,9 +1210,20 @@ function tvRender(b) {
     TV.prevNames = null;
     TV.justStayed = [];
     TV.prevSound = null;
+    const snd = TV_SOUND_DIFFS[b.game_key];
+    if (snd && TV.tvMode) {
+      const prev = TV.prevSoundGen &&
+        TV.prevSoundGen.key === b.game_key
+        ? TV.prevSoundGen.summary : null;
+      snd[1](prev, b);
+      TV.prevSoundGen = {key: b.game_key, summary: snd[0](b)};
+    } else {
+      TV.prevSoundGen = null;
+    }
     tvRenderNow(b);
     return;
   }
+  TV.prevSoundGen = null;
   // Inside a bust hold: queue the newest board (poll, or a next
   // round tapped on a phone) and keep showing the bust frame.
   if (TV.bustHoldUntil > Date.now()) {

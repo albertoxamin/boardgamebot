@@ -184,9 +184,9 @@ function azZone(x0, y0, x1, y1, row, label) {
   const top = (y0 / AZ_BH * 100).toFixed(2);
   const w = ((x1 - x0) / AZ_BW * 100).toFixed(2);
   const h = ((y1 - y0) / AZ_BH * 100).toFixed(2);
-  return '<span class="azzone" data-az-row="' + row + '" title="' + escapeHtml(label || '') +
+  return '<button class="azzone" data-az-row="' + row + '" title="' + escapeHtml(label || '') +
          '" style="left:' + left + '%;top:' + top + '%;width:' + w + '%;height:' + h + '%">' +
-         (label ? '<span class="azzonelabel">' + escapeHtml(label) + '</span>' : '') + '</span>';
+         (label ? '<span class="azzonelabel">' + escapeHtml(label) + '</span>' : '') + '</button>';
 }
 function azPlayer(p, b, idx) {
   let tiles = '';
@@ -228,6 +228,7 @@ function azPlayer(p, b, idx) {
   if (placing) {
     const pend = b.pending;
     const rows = pend.rows || [];
+    const floorSpace = Math.max(0, AZ_FLOOR_X.length - 1 - p.floor.length - (pend.marker ? 1 : 0));
     rows.forEach(r => {
       const line = p.pattern[r];
       const free = (r + 1) - line.length;
@@ -237,8 +238,13 @@ function azPlayer(p, b, idx) {
         tiles += azPos(AZ_COLS[c], AZ_ROWS[r], AZ_COLS[c + 1], AZ_ROWS[r + 1],
                        pend.color, 'azghost');
       }
+      const spill = pend.tiles.length - ghosts;
+      const floor = Math.min(spill, floorSpace);
+      const lid = spill - floor;
+      const overflow = floor && lid ? floor + ' floor, ' + lid + ' lid' :
+                       floor ? floor + ' to floor' : lid + ' to lid';
       tiles += azZone(AZ_COLS[0], AZ_ROWS[r], AZ_COLS[5], AZ_ROWS[r + 1], r,
-                      'Line ' + (r + 1));
+                      'Line ' + (r + 1) + (spill ? ' · ' + overflow : ''));
     });
     tiles += azZone(AZ_FLOOR_X[0], AZ_FLOOR_Y[0],
                     AZ_FLOOR_X[AZ_FLOOR_X.length - 1] + 53, AZ_FLOOR_Y[1], -1,
@@ -248,7 +254,7 @@ function azPlayer(p, b, idx) {
     '" data-az-player="' + idx + '">' +
     '<div class="azhead"><span>' + escapeHtml(p.name) + (p.npc ? ' 🤖' : '') +
     (p.winner ? ' 🏆' : '') +
-    (p.is_current && b.phase === 'draft' ? ' <span class="azturnbadge">👉 TURNO</span>' : '') +
+    (p.is_current && b.phase === 'draft' ? ' <span class="azturnbadge">Turn</span>' : '') +
     '</span><span class="azscore">' + p.score + ' pts</span></div>' +
     '<div class="azboard">' + tiles + '</div></div>';
 }
@@ -410,15 +416,18 @@ function azRender() {
     if (h1) { h1.textContent = '🔷 Azul'; h1.classList.remove('azmyturn'); }
     turn.textContent = 'Lobby — ' + b.players.length + '/4 players';
     banner.classList.add('hidden');
-    board.innerHTML = '<div class="table azlobby lobby-note">Join, then anyone taps Start.</div>' +
+    board.innerHTML = '<div class="table azlobby lobby-note">' +
+      (b.players.length < 2 ? 'Invite one more player in Telegram to start.' : 'Ready to start') + '</div>' +
       b.players.map(p => '<div class="azplayer"><div class="azhead">' + escapeHtml(p.name) + '</div></div>').join('');
     if (!b.is_player && !AZ.replaying) join.classList.remove('hidden');
-    if (!AZ.replaying) { start.classList.remove('hidden'); howto.classList.remove('hidden'); }
+    start.disabled = b.players.length < 2;
+    if (b.is_player && !AZ.replaying) start.classList.remove('hidden');
+    if (!AZ.replaying) howto.classList.remove('hidden');
     azFinish(b, animate, flightSrc);
     return;
   }
   const head = '🔷 Round ' + b.round + ' · bag ' + b.bag + ' · lid ' + b.lid +
-    ' · first: ' + escapeHtml(b.players[b.first_player] ? b.players[b.first_player].name : '?');
+    ' · first: ' + (b.players[b.first_player] ? b.players[b.first_player].name : '?');
   if (b.phase === 'game_end') {
     if (h1) { h1.textContent = '🔷 Azul'; h1.classList.remove('azmyturn'); }
     turn.textContent = head;
@@ -435,7 +444,7 @@ function azRender() {
   // Whose turn it is rides on the page title (Albert's rule, like
   // Solstis/Knarr) — the old big banner row is gone. Your own turn
   // keeps the 👉 and turns the title green (azmyturn) so it stays
-  // hard to miss; the TURNO badge on the current board remains.
+  // hard to miss; the turn badge on the current board remains.
   turn.textContent = head;
   banner.classList.add('hidden');
   const mine = !!(cur && cur.user_id === AZ.user_id) && !AZ.replaying;
@@ -483,15 +492,21 @@ function azRender() {
   } else if (b.can_act && b.pending && !AZ.replaying) {
     // No Line/Floor buttons: tap a highlighted line (or the floor line)
     // on your own board — the ghosts show where the tiles land.
-    opts.innerHTML = '<div class="small">Picked: ' + azPendingTiles(b) +
-      ' — tap a highlighted line on your board, or the floor line.</div>';
+    opts.innerHTML = '<div>Place ' + azPendingTiles(b) +
+      '<div class="small">Tap a highlighted line. Floor tiles cost points.' +
+      (b.pending.marker ? ' The marker goes to the floor.' : '') + '</div></div>';
   } else if (b.can_act && !AZ.replaying) {
     if (AZ.pick) {
-      opts.innerHTML = '<div class="small">Tap a tile in the highlighted ' +
-        escapeHtml(azSourceLabel(AZ.pick.source, AZ.pick.index)) +
-        ' — or tap it again to cancel.</div>';
+      const {source, index} = AZ.pick;
+      const choices = b.options.filter(o => o.source === source && o.index === index);
+      opts.innerHTML = '<b>Take from ' + azSourceLabel(source, index) + '</b>' +
+        '<button class="stay" data-az-clear>Cancel</button>' +
+        (source === 'center' && b.center.marker ? '<div class="small">Includes the first-player marker (floor penalty).</div>' : '') +
+        '<div class="azcolors">' + choices.map(o =>
+          '<button class="azopt" data-az-color="' + escapeHtml(o.color) + '">' +
+          azTile(o.color) + o.count + ' ' + escapeHtml(o.color) + '</button>').join('') + '</div>';
     } else {
-      opts.innerHTML = '<div class="small">Tap a factory or the center, then tap a tile.</div>';
+      opts.innerHTML = '<b>Choose a factory or the center</b><div class="small">Then take all tiles of one color.</div>';
     }
   }
   azFinish(b, animate, flightSrc);
@@ -502,8 +517,12 @@ function azRender() {
     if (AZ.replaying) return;
     const clear = e.target.closest('[data-az-clear]');
     if (clear) { AZ.pick = null; azRender(); return; }
-    const btn = e.target.closest('[data-az-act]');
-    if (btn && btn.dataset.azAct === 'place') azMove('place', {row: parseInt(btn.dataset.azRow, 10)});
+    const btn = e.target.closest('[data-az-color]');
+    if (btn && AZ.pick) {
+      const {source, index} = AZ.pick;
+      AZ.pick = null;
+      azMove('take', {source, index, color: btn.dataset.azColor});
+    }
   });
   document.getElementById('azBoard').addEventListener('click', e => {
     if (AZ.replaying) return; // the skipping tap is the stepper's

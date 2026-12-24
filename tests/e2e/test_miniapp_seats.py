@@ -65,6 +65,10 @@ def test_lobby(open_game, key, prefix, solo):
     lobby = page.locator(f"#{key} .seat-lobby")
     start = page.locator(f"#{prefix}Start")
     expect(lobby).to_contain_text(T.USER_NAME + " (you)")
+    art = lobby.evaluate("el => getComputedStyle(el).backgroundImage")
+    assert f"/assets/{key}/images/table.svg" in art
+    assert not page.locator("#synced, .app-header").evaluate_all(
+        "els => els.some(el => getComputedStyle(el).getPropertyValue('--scene'))")
     expect(start).to_be_in_viewport(ratio=1)
     if solo:
         expect(start).to_be_enabled()

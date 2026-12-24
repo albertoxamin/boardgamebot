@@ -50,7 +50,7 @@ function rvgGem(piece, act, data) {
 function rvgOptionEnabled(b, id) {
   // Frames say the NPC is to act (can_act, a human may play its
   // seat); the replay locks every board tap until it settles.
-  return !!(!RVG_.replaying && b.can_act && (b.pending_options || []).some(
+  return !!(!RVG_.replaying && b.is_player && b.can_act && (b.pending_options || []).some(
     o => o.id === id && o.enabled !== false));
 }
 
@@ -139,8 +139,8 @@ function rvgGlassworks(p, i) {
 
 function rvgPlayer(p, b, i) {
   const sc = p.score || {};
-  return `<div class="rv-player ${i === b.current ? 'rv-active' : ''}" data-rv-player="${i}">
-    <div class="rv-handlabel">${i === b.first_player ? '<img class="rv-firstplayer" src="/assets/rivervalleyglassworks/first-player.png" alt="First player" title="First player"> ' : ''}${escapeHtml(p.name)}'s hand (max 5)${p.npc ? ' 🤖' : ''}</div>
+  return `<div class="rv-player ${b.is_player && i === b.me ? 'rv-mine' : ''} ${i === b.current ? 'rv-active' : ''}" data-rv-player="${i}">
+    <div class="rv-handlabel">${i === b.first_player ? '<img class="rv-firstplayer" src="/assets/rivervalleyglassworks/first-player.png" alt="First player" title="First player"> ' : ''}${escapeHtml(p.name)}'s hand (${p.satchel.length}/5)${p.npc ? ' 🤖' : ''}</div>
     <div class="rv-hand">${(p.satchel || []).map((gem, gi) =>
       // FB-0246: tap a hand piece to choose it (pick_gem/pick_second),
       // so the whole turn can be played on the board.
@@ -287,22 +287,25 @@ function rvgRender() {
   // lake, glassworks) even when nothing changed — that repaint is the
   // flicker. Skip the render when the board is identical (Artichokes
   // sig pattern).
-  const sig = JSON.stringify(b);
+  const sig = JSON.stringify(b) + '|' + RVG_.replaying;
   if (sig === RVG_.sig) {
     if (!RVG_.replaying) RVG_.animNext = false;
     return;
   }
   RVG_.sig = sig;
+  if (renderSeatLobby('rv', b, RVG_.replaying)) {
+    RVG_.prevBoard = b;
+    return;
+  }
   const animate = RVG_.animNext || RVG_.replaying;
   const flightSrc = animate ? rvgCaptureSrc() : null;
   const turn = document.getElementById('rvTurn');
-  const me = b.me || 0;
   const cur = (b.current !== null && b.current !== undefined) ? (b.players[b.current] || {}).name : '';
-  turn.innerHTML = `<b>🫙 River Valley Glassworks</b> — round ${b.round || 1}` +
+  turn.innerHTML = `Round ${b.round || 1}` +
     (b.triggered ? ' — <span class="rv-trig">end triggered</span>' : '') +
     (RVG_.replaying
       ? ` — ${escapeHtml(cur || '🤖 NPC')} is playing… tap to skip`
-      : (cur ? ` — ${b.can_act ? 'your move' : escapeHtml(cur)}` : ''));
+      : (cur ? ` — ${b.can_act && b.is_player ? 'your move' : escapeHtml(cur)}` : ''));
 
   const main = document.getElementById('rvMain');
   // FB-0239: river tiles flow into the lake in one strip, as on BGA.
@@ -313,9 +316,7 @@ function rvgRender() {
 
   const actions = document.getElementById('rvActions');
   let html = '';
-  if (b.phase === 'lobby') {
-    html = '<p>Join and start when ready (' + (b.players || []).length + '/' + (b.max_players || 5) + ').</p>';
-  } else if (b.phase === 'game_end') {
+  if (b.phase === 'game_end') {
     html = '<b>🏁 Game over</b><br>' + (b.scores || []).map((s, i) =>
       `${i === 0 ? '🥇 ' : ''}${escapeHtml(s.name)}: ${s.score} (rows ${s.rows} + cols ${s.columns} ${s.overflow})`).join('<br>');
   } else if (RVG_.replaying) {
@@ -326,22 +327,28 @@ function rvgRender() {
   } else if (!b.can_act) {
     html = '<p>Waiting for the active player.</p>';
   } else {
-    html = (b.pending_options || []).filter(o => o.enabled !== false).map(o =>
-      `<button id="rvAct" data-act="${escapeHtml(o.id)}">${escapeHtml(o.label)}</button>`).join('');
+    const kind = b.pending?.kind;
+    const prompts = {
+      turn: b.players[b.me].satchel.length ? 'Tap the river to place glass or the lake to draw.' : 'Your hand is empty. Tap the lake to draw.',
+      pick_gem: 'Choose a piece from your hand.',
+      pick_second: 'Place one piece or add a match to use any tile.',
+      pick_place: 'Choose a gold tile to place your glass.',
+      pick_take: 'Choose a blue neighbour to gather its glass.'
+    };
+    const draw = Math.min(4, b.lake.length);
+    const overflow = Math.max(0, b.players[b.me].satchel.length + draw - 5);
+    html = '<p>' + prompts[kind] + '</p>' +
+      (b.pending_options || []).filter(o => o.enabled !== false).map(o => {
+        const label = o.id !== 'draw' ? o.label : 'Draw ' + draw + ' from the lake' +
+          (overflow ? ' · ' + overflow + ' overflow (−' + overflow * 3 + ' points)' : '');
+        return `<button data-act="${escapeHtml(o.id)}">${escapeHtml(label)}</button>`;
+      }).join('');
   }
   actions.innerHTML = html;
 
   const log = document.getElementById('rvLog');
   if (log) log.innerHTML = (b.log || []).map(x => escapeHtml(x)).join('<br>');
 
-  const show = id => { const e = document.getElementById(id); if (e) e.classList.remove('hidden'); };
-  const hide = id => { const e = document.getElementById(id); if (e) e.classList.add('hidden'); };
-  const lobby = b.phase === 'lobby';
-  if (lobby && !b.is_player) show('rvJoin'); else hide('rvJoin');
-  if (lobby && b.is_player) show('rvNpc'); else hide('rvNpc');
-  if (lobby && b.is_player) show('rvStart'); else hide('rvStart');
-  if (b.phase === 'game_end' && !RVG_.replaying) show('rvRematch'); else hide('rvRematch');
-  if (lobby) show('rvHowTo'); else hide('rvHowTo');
   if (animate) rvgFlights(b, flightSrc);
   RVG_.prevBoard = b;
   if (!RVG_.replaying) RVG_.animNext = false;
@@ -498,7 +505,7 @@ function rvgWire() {
   if (actions) actions.addEventListener('click', ev => {
     const btn = ev.target.closest('button');
     if (!btn) return;
-    if (btn.id === 'rvAct') rvgMove('act', {choice: btn.dataset.act});
+    if (btn.dataset.act) rvgMove('act', {choice: btn.dataset.act});
   });
   // FB-0246: board taps — river tile, lake, hand piece.
   ['rvMain', 'rvPlayers'].forEach(id => {

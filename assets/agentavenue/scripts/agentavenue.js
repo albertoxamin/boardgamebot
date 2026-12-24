@@ -36,7 +36,7 @@ function aaOption(b, id) {
 }
 // Frames say the NPC is to act (a human may play its seat, so
 // can_act is true); while a replay ticks through, input is locked.
-function aaCanAct(b) { return !!(b.can_act && !AA_.replaying); }
+function aaCanAct(b) { return !!(b.is_player && b.can_act && !AA_.replaying); }
 function aaCan(b, id) { return !!(aaCanAct(b) && aaOption(b, id)); }
 
 function aaCard(card, act, cls, handIdx, mark) {
@@ -51,9 +51,10 @@ function aaCard(card, act, cls, handIdx, mark) {
     : 'Face-down agent';
   const key = card ? ` data-aa-card="${card.type}:${card.art || 0}"` : '';
   const mk = mark ? ` data-aa-mark="${mark}"` : '';
-  return `<div class="aa-card ${cls || ''}${click}${hand}"${key}${mk} ` +
+  const tag = click || hand ? 'button' : 'div';
+  return `<${tag} class="aa-card ${cls || ''}${click}${hand}"${key}${mk} ` +
     `style="background-position:${(col / 5 * 100).toFixed(2)}% ` +
-    `${(row / 7 * 100).toFixed(2)}%" title="${title}"></div>`;
+    `${(row / 7 * 100).toFixed(2)}%" title="${title}"></${tag}>`;
 }
 
 function aaBoard(b) {
@@ -105,30 +106,27 @@ function aaPlayer(b, p, i) {
   let hand = '';
   if (me && b.phase === 'play') {
     const myTurn = aaCanAct(b) && b.step === 'play';
-    hand = '<div class="aa-section">🖐 Your hand' +
-      (myTurn
-        ? (AA_.discardMode
-          ? ' — tap a card to discard & redraw'
-          : AA_.selUp === null
-            ? ' — tap a card to play it FACE UP'
-            : ' — now tap another card to play it FACE DOWN')
-        : '') + '</div><div class="aa-hand">' +
-      (p.hand || []).map((card, j) => aaCard(card, '',
-        (AA_.selUp === j ? 'aa-selected' : '') +
-        (myTurn ? '' : ' aa-dim'), myTurn ? j : null)).join('') +
+    hand = '<div class="aa-section">Your hand · Moves by copy</div><div class="aa-hand">' +
+      (p.hand || []).map((card, j) => {
+        const selected = AA_.selUp === j;
+        const blocked = AA_.selUp !== null && !selected && !aaCan(b, 'play' + AA_.selUp + '_' + j);
+        const cls = !myTurn ? 'aa-dim' : selected ? 'aa-selected' : blocked ? 'aa-unavailable' : '';
+        return '<div class="aa-agent">' + aaCard(card, '', cls, myTurn && !blocked ? j : null) +
+          AA_NAME[card.type] + '<small>' + AA_MOVES[card.type] + '</small></div>';
+      }).join('') +
       '</div>';
   } else {
     hand = `<div class="aa-line">🖐 Hand: ${p.hand_count} cards · ` +
       `🗑 discards left: ${p.discards_left}</div>`;
   }
-  return `<div class="aa-player${b.phase === 'play' && i === b.actor ? ' aa-current' : ''}" data-aa-player="${i}">` +
+  return `<div class="aa-player${me ? ' aa-mine' : ''}${b.phase === 'play' && i === b.actor ? ' aa-current' : ''}" data-aa-player="${i}">` +
     `<div class="aa-phead"><b>${b.phase === 'play' && i === b.actor ? '▶️ ' : ''}` +
     `<span class="aa-dot aa-dot-${p.color}"></span>${escapeHtml(p.name)}` +
     `${p.npc ? ' 🤖' : ''}${me ? ' (you)' : ''}</b>` +
     (b.phase !== 'lobby'
       ? `<span class="aa-pill">🏠 space ${p.space}</span>` +
         `<span class="aa-pill">🎯 ${p.gap} to catch</span>` : '') +
-    '</div>' + agents + hand + '</div>';
+    '</div>' + hand + agents + '</div>';
 }
 
 // Meeple/card flights: the old transition:left/top on .aa-meeple
@@ -229,6 +227,10 @@ function aaRender(force) {
         : ' — ▶️ your turn')
       : ` — ⏳ ${actor} to move`)
     : '');
+  if (renderSeatLobby('aa', b, AA_.replaying)) {
+    AA_.prevBoard = b;
+    return;
+  }
   document.getElementById('aaTurn').innerHTML =
     b.phase === 'game_end'
       ? '<div class="aa-end"><b>🏆 ' +
@@ -238,11 +240,7 @@ function aaRender(force) {
   document.getElementById('aaPlayers').innerHTML =
     (b.players || []).map((p, i) => aaPlayer(b, p, i)).join('');
   let html = '';
-  if (b.phase === 'lobby') {
-    html = '<p>Join and start when ready (' + (b.players || []).length +
-      '/2 players). Simple mode: catch your neighbour, 3 Codebreakers ' +
-      'win, 3 Daredevils lose.</p>';
-  } else if (b.phase === 'game_end') {
+  if (b.phase === 'game_end') {
     html = '';  // result banner is at the top (aaTurn)
   } else if (AA_.replaying) {
     html = '<p>🤖 ' + escapeHtml(npcName) +
@@ -252,40 +250,25 @@ function aaRender(force) {
   } else if (!aaCanAct(b)) {
     html = '<p>Waiting for the other spy…</p>';
   } else if (b.step === 'choose') {
-    html = '<p class="aa-hint">Tap the face-up or the face-down card ' +
-      'above to recruit it — your opponent gets the other one, then ' +
-      'both meeples move.</p>';
+    html = '<p class="aa-hint">Recruit one card. Your opponent gets the other.</p>';
   } else {
     const me = b.players[b.me] || {};
     if (me.discards_left > 0 && b.deck_count > 0) {
       html = `<button class="aa-actbtn${AA_.discardMode ? ' aa-mode-on' : ''}" ` +
-        `data-aa-mode="discard">🗑 Discard & redraw ` +
-        `(${me.discards_left} left)</button>`;
+        `data-aa-mode="discard" aria-pressed="${AA_.discardMode}">` +
+        (AA_.discardMode ? 'Cancel discard' : `Discard & redraw (${me.discards_left} left)`) + '</button>';
     }
     html += '<p class="aa-hint">' +
       (AA_.discardMode
         ? 'Tap a hand card to discard it face down and draw a new one.'
         : AA_.selUp === null
-          ? 'Tap a hand card to play it face up, then another to play ' +
-            'it face down (different names). Your opponent recruits ' +
-            'one, you get the other.'
-          : 'Face-up card chosen — tap a second card (different name) ' +
-            'to play it face down, or tap the chosen card to undo.') +
+          ? '1 of 2 · Choose a face-up agent. Your opponent picks which offer to keep.'
+          : '2 of 2 · Offer a highlighted agent face down. Tap your first card to undo.') +
       '</p>';
   }
   document.getElementById('aaActions').innerHTML = html;
   const log = document.getElementById('aaLog');
   if (log) log.innerHTML = (b.log || []).map(x => escapeHtml(x)).join('<br>');
-  const show = id => { const e = document.getElementById(id); if (e) e.classList.remove('hidden'); };
-  const hide = id => { const e = document.getElementById(id); if (e) e.classList.add('hidden'); };
-  const lobby = b.phase === 'lobby';
-  if (lobby && !b.is_player) show('aaJoin'); else hide('aaJoin');
-  if (lobby && b.is_player && (b.players || []).length < 2) show('aaNpc');
-  else hide('aaNpc');
-  if (lobby && b.is_player) show('aaStart'); else hide('aaStart');
-  if (b.phase === 'game_end' && !AA_.replaying) show('aaRematch');
-  else hide('aaRematch');
-  if (lobby) show('aaHowTo'); else hide('aaHowTo');
   if (flightSrc) aaFlights(b, flightSrc);
   AA_.prevBoard = b;
   AA_.anim = false;
@@ -434,14 +417,8 @@ function aaHandTap(j) {
     aaRender(true);
     return;
   }
-  const hand = (b.players[b.me] || {}).hand || [];
-  if (hand[AA_.selUp] && hand[j] &&
-      hand[AA_.selUp].type === hand[j].type &&
-      new Set(hand.map(c => c.type)).size > 1) {
-    aaLog('⛔ The 2 cards must have different names.');
-    return;
-  }
   const choice = 'play' + AA_.selUp + '_' + j;
+  if (!aaCan(b, choice)) return;
   AA_.selUp = null;
   aaMove('act', {choice: choice});
 }

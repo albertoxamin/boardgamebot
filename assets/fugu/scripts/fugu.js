@@ -1,4 +1,4 @@
-const FG_ = {chat_id: null, init: '', board: null, timer: null, sel: null, anchor: false, replaying: false};
+const FG_ = {chat_id: null, init: '', board: null, timer: null, sel: null, confirmPass: false, anchor: false, replaying: false};
 // NPC replay ticks: one NPC swap is a single frame, but back-to-back
 // NPCs (or an NPC playing on after the humans pass) can run to dozens
 // of swaps. Cap the whole replay at this budget - the shared stepper
@@ -95,15 +95,15 @@ async function fgSelect(chat_id) {
   await fgRefresh();
 }
 async function fgRefresh() {
-  if (!FG_.chat_id || FG_.replaying) return; // poll must not stomp a replay
+  if (!FG_.chat_id || FG_.pending || FG_.replaying) return; // poll must not stomp a replay
   const q = '?chat_id=' + encodeURIComponent(FG_.chat_id) + '&init_data=' + encodeURIComponent(FG_.init);
   let r;
   try { r = await fgApi('/api/fugu/game' + q); }
   catch (e) { fgLoadFail('game'); return; }
-  if (r.game) {
+  if (r.game && !FG_.pending && !FG_.replaying) {
     FG_.board = r.game;
     try { fgRender(); } catch (e) { fgLoadFail('render'); }
-  } else fgLoadFail('game');
+  } else if (!r.game) fgLoadFail('game');
 }
 async function fgMove(action, extra) {
   // Optimistic update: one move in flight at a time — input locks while
@@ -121,6 +121,7 @@ async function fgMove(action, extra) {
     opt.players[g.actor].row[slot] = {down: false, n: g.center[ci], anchor: anchor};
     opt.center[ci] = null;
     FG_.pending = {ci: ci, slot: slot, pi: g.actor};
+    FG_.anchor = false;
     FG_.board = opt;
     FG_.sel = null;
     fgRender();
@@ -205,67 +206,71 @@ function fgRender() {
   const g = FG_.board;
   if (!g) return;
   const turn = document.getElementById('fgTurn'), centre = document.getElementById('fgCentre'),
-    players = document.getElementById('fgPlayers'), actions = document.getElementById('fgActions'),
-    join = document.getElementById('fgJoin'), npc = document.getElementById('fgNpc'),
-    start = document.getElementById('fgStart'), rematch = document.getElementById('fgRematch'),
-    howto = document.getElementById('fgHowTo');
-  [join, npc, start, rematch, howto].forEach(el => el.classList.add('hidden'));
+    players = document.getElementById('fgPlayers'), actions = document.getElementById('fgActions');
+  if (renderSeatLobby('fg', g, FG_.replaying)) {
+    FG_.sel = null;
+    FG_.anchor = false;
+    FG_.confirmPass = false;
+    return;
+  }
   actions.innerHTML = '';
   document.getElementById('fgLog').textContent = (g.log || []).join('\n');
   const me = g.players[g.actor];
   // FB-0182: say it is the NPC's turn instead of "your move" — can_act is
   // also true while the NPC acts, the same FB-0095 trap as Toy Battle.
   const npcTurn = !!(me && me.npc);
+  const canPlay = g.can_act && !npcTurn && !FG_.pending && !FG_.replaying;
+  if (!canPlay) FG_.confirmPass = false;
+  const picking = canPlay && !FG_.confirmPass;
   const names = g.players.map((p, i) =>
     escapeHtml(p.name) + ' <b>' + p.score + '</b>' +
-    (p.passed ? ' (done)' : '') + (i === g.actor ? ' · <b>turn</b>' : '')).join(' · ');
-  if (g.phase === 'lobby') {
-    turn.innerHTML = '🐡 Fugu lobby — ' + g.players.length + '/4 · ' + names;
-  } else if (g.phase === 'game_end') {
+    (p.passed ? ' (done)' : '')).join(' · ');
+  if (g.phase === 'game_end') {
     const winners = (g.winners || []).map(w => escapeHtml(g.players.find(p => p.user_id === w)?.name || '')).join(', ');
     turn.innerHTML = '🏆 ' + winners + ' win' + ((g.winners || []).length > 1 ? '!' : 's!') + ' · ' + names;
   } else {
-    turn.innerHTML = '🐡 Fugu · ' + names + (FG_.replaying ?
+    turn.innerHTML = names + (FG_.replaying ?
       ' · <b>' + (npcTurn ? escapeHtml(me.name) : '🤖 NPC') + ' is playing… tap to skip</b>' :
       npcTurn ? ' · <b>🤖 NPC\'s turn — playing by itself…</b>' :
       g.can_act ? ' · <b>your move</b>' :
       (me ? ' · ' + escapeHtml(me.name) + '\'s turn' : '')) +
       ((FG_.pending && FG_.pending.pass) ? ' · ⏳ Passing…' : '');
   }
-  if (!g.is_player && g.phase !== 'lobby') {
+  if (!g.is_player) {
     turn.innerHTML += '<br><span class="lobby-note">👁 Spectating — view only (join in Telegram to play)</span>';
   }
   // Centre display: tap a card to select it.
-  centre.innerHTML = g.phase === 'lobby' ? '' :
-    '<div class="fglabel">🎯 Centre' + (FG_.replaying ? '' : ' — tap a card, then a slot in your row') + '</div>' +
+  centre.innerHTML =
+    '<div class="fglabel">🎯 Centre' + (picking ? ' — tap a card, then a slot in your row' : '') + '</div>' +
     g.center.map((n, ci) => {
       const legal = (g.legal && g.legal[ci]) || [];
-      const noFit = g.can_act && !FG_.replaying && !g.anchor && legal.length === 0 && !g.can_anchor;
+      const noFit = picking && !FG_.anchor && legal.length === 0 && !g.can_anchor;
       // Optimistic render: the centre slot is a shimmering card back
       // until the server reveals what was underneath; the revealed card
       // flips in once the authoritative board arrives.
-      const isPending = FG_.pending && FG_.pending.ci === ci;
       const isReveal = FG_.anim && FG_.anim.ci === ci;
       const card = (n === null || n === undefined)
         ? fgBackHtml('fgcentrecard fgpending-centre')
-        : fgCardHtml(n, 'fgcentrecard' + (g.can_act && !FG_.replaying ? ' fgtap' : '') + (isReveal ? ' fgreveal' : ''));
-      return '<span class="fgcentrewrap' + (FG_.sel === ci ? ' fgsel' : '') + (noFit ? ' fgunplaceable' : '') + '" data-ci="' + ci + '">' +
-        card + '</span>';
+        : fgCardHtml(n, 'fgcentrecard' + (picking ? ' fgtap' : '') + (isReveal ? ' fgreveal' : ''));
+      const tag = picking ? 'button' : 'span';
+      const label = picking ? ' aria-label="Card ' + n + '" aria-pressed="' + (FG_.sel === ci) + '"' : '';
+      return '<' + tag + label + ' class="fgcentrewrap' + (FG_.sel === ci ? ' fgsel' : '') + (noFit ? ' fgunplaceable' : '') + '" data-ci="' + ci + '">' +
+        card + '</' + tag + '>';
     }).join('');
   centre.querySelectorAll('.fgcentrewrap').forEach(wrap => {
     wrap.addEventListener('click', () => {
       const ci = parseInt(wrap.dataset.ci, 10);
-      if (!g.can_act || npcTurn || FG_.pending || FG_.replaying) return;
+      if (!picking) return;
       FG_.sel = FG_.sel === ci ? null : ci;
       fgRender();
     });
   });
   // Player rows: 18 slots each; face-down slots are tappable on your turn.
-  players.innerHTML = g.phase === 'lobby' ? '' : g.players.map((p, pi) => {
+  players.innerHTML = g.players.map((p, pi) => {
     // Frames say the NPC is to act (a human may play its seat) and the
     // last frame may already be the viewer's turn; the replay locks
     // input until it settles.
-    const isMe = pi === g.actor && g.can_act && !FG_.replaying;
+    const isMe = pi === g.actor && picking;
     const legal = isMe && FG_.sel !== null && !FG_.anchor ? ((g.legal && g.legal[FG_.sel]) || []) : [];
     const anchorable = isMe && FG_.sel !== null && FG_.anchor && g.can_anchor;
     const row = p.row.map((s, si) => {
@@ -293,7 +298,10 @@ function fgRender() {
       }
       const isMovedSlot = ((FG_.pending && FG_.pending.slot === si && pi === FG_.pending.pi) ||
         (FG_.anim && FG_.anim.slot === si && pi === FG_.anim.pi));
-      return '<span class="fgslot' + (isMovedSlot ? ' fgmovedslot' : '') + '" data-si="' + si + '">' + inner + '</span>';
+      const playable = s.down && (legal.includes(si) || anchorable);
+      const tag = playable ? 'button' : 'span';
+      const label = playable ? ' aria-label="Place in slot ' + (si + 1) + '"' : '';
+      return '<' + tag + label + ' class="fgslot' + (isMovedSlot ? ' fgmovedslot' : '') + '" data-si="' + si + '">' + inner + '</' + tag + '>';
     }).join('');
     return '<div class="fgplayer' + (pi === g.actor && g.phase === 'play' ? ' fgcurrent' : '') + '">' +
       '<div class="fgseat"><b>' + escapeHtml(p.name) + '</b>' +
@@ -302,7 +310,7 @@ function fgRender() {
   }).join('');
   players.querySelectorAll('.fgrow').forEach(rowEl => {
     const pi = parseInt(rowEl.dataset.pi, 10);
-    if (pi !== g.actor || !g.can_act || npcTurn || FG_.sel === null || FG_.pending || FG_.replaying) return;
+    if (pi !== g.actor || !picking || FG_.sel === null) return;
     rowEl.querySelectorAll('.fgslot').forEach(slotEl => {
       slotEl.addEventListener('click', () => {
         const si = parseInt(slotEl.dataset.si, 10);
@@ -314,52 +322,52 @@ function fgRender() {
       });
     });
   });
-  if (g.phase === 'lobby') {
-    if (!g.is_player) join.classList.remove('hidden');
-    npc.classList.remove('hidden');
-    start.classList.remove('hidden');
-    howto.classList.remove('hidden');
-    return;
-  }
-  if (g.phase === 'game_end') {
-    if (!FG_.replaying) rematch.classList.remove('hidden');
-    return;
-  }
-  if (FG_.replaying) return; // no mode switch / Pass while ticks play
+  if (g.phase === 'game_end' || FG_.replaying) return; // no mode switch / Pass while ticks play
   if (!g.can_act || npcTurn) return;
-  // One mode switch + Pass — the only controls; the board does the rest.
-  const mode = document.createElement('button');
-  mode.type = 'button';
-  mode.className = 'primary';
-  mode.textContent = FG_.anchor ? '⚓ Anchor-side up' : '🔢 Number-side up';
-  mode.addEventListener('click', () => {
-    if (FG_.pending) return;
-    if (!g.can_anchor && !FG_.anchor) {
-      fgLog('⛔ The first card must go in number-side up — no anchoring yet.');
-      return;
-    }
+  const hint = document.createElement('span');
+  hint.className = 'fghint';
+  hint.setAttribute('role', 'status');
+  actions.appendChild(hint);
+  if (FG_.pending) {
+    hint.textContent = FG_.pending.pass ? 'Passing…' : 'Placing card…';
+    return;
+  }
+  const control = (label, onClick) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'primary';
+    button.textContent = label;
+    button.addEventListener('click', onClick);
+    actions.appendChild(button);
+    return button;
+  };
+  if (FG_.confirmPass) {
+    hint.textContent = 'Pass for the rest of the game? You won’t take any more turns.';
+    control('Keep playing', () => { FG_.confirmPass = false; fgRender(); });
+    control('Pass for good', () => {
+      FG_.confirmPass = false;
+      fgMove('pass');
+    }).classList.add('fg-confirm');
+    return;
+  }
+  const penalty = (me.breakdown?.anchors || 0) + 1;
+  const mode = control(FG_.anchor ? 'Use numbers' : 'Anchor (−' + penalty + ')', () => {
     FG_.anchor = !FG_.anchor;
     fgRender();
   });
-  actions.appendChild(mode);
-  const pass = document.createElement('button');
-  pass.type = 'button';
-  pass.className = 'primary';
-  pass.textContent = '⏭️ Pass (end my game)';
-  pass.addEventListener('click', () => fgMove('pass'));
-  actions.appendChild(pass);
+  mode.disabled = !g.can_anchor;
+  mode.setAttribute('aria-pressed', String(FG_.anchor));
+  control('Pass', () => { FG_.confirmPass = true; fgRender(); });
   if (FG_.sel === null) {
-    const hint = document.createElement('span');
-    hint.className = 'fghint';
-    hint.textContent = 'Tap a centre card first.';
-    actions.appendChild(hint);
-  } else if (!FG_.anchor) {
-    const n = ((g.legal && g.legal[FG_.sel]) || []).length;
-    const hint = document.createElement('span');
-    hint.className = 'fghint';
-    hint.textContent = n ? n + ' slot' + (n > 1 ? 's' : '') + ' fit — tap one.' :
-      'No slot fits number-side up — switch to ⚓ Anchor or pick another card.';
-    actions.appendChild(hint);
+    hint.textContent = FG_.anchor ? 'Anchor mode · Pick a card to place in any empty slot.'
+      : g.can_anchor ? 'Number mode · Keep your row in ascending order.'
+      : 'Place your first card number-side up to unlock anchors.';
+  } else {
+    const n = (g.legal[FG_.sel] || []).length;
+    const card = g.center[FG_.sel];
+    hint.textContent = FG_.anchor ? 'Anchor ' + card + ' in any green slot (−' + penalty + (penalty === 1 ? ' point).' : ' points).')
+      : n ? card + ' fits in ' + n + ' slot' + (n > 1 ? 's' : '') + ' · Tap a green slot.'
+      : 'No fit for ' + card + '. Pick another card or use an anchor.';
   }
 }
 document.getElementById('fgJoin').addEventListener('click', () => fgMove('join'));

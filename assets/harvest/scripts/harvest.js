@@ -74,7 +74,7 @@ function hvGairyPanel(b) {
 // mini form, overlaid on the Workshop section of the board itself).
 // When a build choice is pending the cards are tappable.
 function hvWorkshopAct(b, i) {
-  if (!b.can_act || HV_.replaying) return null;
+  if (!b.is_player || !b.can_act || HV_.replaying) return null;
   const opt = (b.pending_options || []).find(o =>
     (o.id === 'ws:build:' + i || o.id === 'rose:build:' + i) &&
     o.enabled !== false);
@@ -139,7 +139,7 @@ const HV_SPACE_SHORT = {
   trading: '🤝 Trading Post',
 };
 function hvSpaceTargets(b, part) {
-  if (b.phase !== 'placement' || !b.can_act || HV_.replaying) return '';
+  if (b.phase !== 'placement' || !b.is_player || !b.can_act || HV_.replaying) return '';
   return (b.available_spaces || []).filter(o => {
     const pos = HV_SPACES[o.id];
     return pos && pos[0] === part;
@@ -353,9 +353,13 @@ function hvRender() {
   if (!b) return;
   // Same anti-flicker guard as RVG (FB-0228): don't repaint the whole
   // board on every 3s poll when nothing changed.
-  const sig = JSON.stringify(b);
+  const sig = JSON.stringify(b) + '|' + HV_.replaying;
   if (sig === HV_.sig) { HV_.anim = false; return; }
   HV_.sig = sig;
+  if (renderSeatLobby('hv', b, HV_.replaying, 1)) {
+    HV_.prevBoard = b;
+    return;
+  }
   const flightSrc = HV_.anim ? hvCaptureSrc() : null;
   const turn = document.getElementById('hvTurn');
   const me = b.me || 0;
@@ -372,9 +376,9 @@ function hvRender() {
   const hvActorName = b.gairy ? '🐮 Mayor Gairy'
     : ((hvActor && hvActor.npc) ? hvActor.name : '🤖 NPC');
   turn.innerHTML = HV_.replaying
-    ? `<b>🌾 Harvest</b> — round ${b.round || 1}/4 — ${escapeHtml(b.phase || '')} — ${escapeHtml(hvActorName)} is playing… tap to skip`
-    : `<b>🌾 Harvest</b> — round ${b.round || 1}/4 — ${escapeHtml(b.phase || '')}` +
-    (b.current !== null && b.current !== undefined ? ` — ${b.can_act ? 'your move' : escapeHtml((b.players[b.current] || {}).name || 'other player')}` : '');
+    ? `Round ${b.round || 1}/4 — ${escapeHtml(b.phase || '')} — ${escapeHtml(hvActorName)} is playing… tap to skip`
+    : `Round ${b.round || 1}/4 — ${escapeHtml(b.phase || '')}` +
+    (b.current !== null && b.current !== undefined ? ` — ${b.can_act && b.is_player ? 'your move' : escapeHtml(hvActor?.name || 'other player')}` : '');
 
   const players = document.getElementById('hvPlayers');
   players.innerHTML = (b.players || []).map((p, i) => {
@@ -392,7 +396,7 @@ function hvRender() {
     const seeds = [['wheat', 1], ['strawberry', 2], ['blueberry_bush', 3],
                    ['pumpkin', 4]]
       .map(([k, n]) => hvIcon('seed' + n, (p.seeds || {})[k] || 0)).join(' ');
-    return `<div class="hv-player ${i === b.current ? 'hv-active' : ''}" data-hv-player="${i}">
+    return `<div class="hv-player ${i === hvActorIdx ? 'hv-active' : ''}" data-hv-player="${i}">
       <div class="hv-sumhead">${cid ? `<div class="hv-charmini" role="img" aria-label="${escapeHtml(cname)}" title="${escapeHtml(cname)}" style="background-position:${cx}% 100%"></div>` : '<div class="hv-charmini hv-charminiblank" role="img" aria-label="Character to choose">🎴</div>'}
       <div><b>${escapeHtml(p.name)}</b><br><small>${escapeHtml(cname)}</small></div> ${sun}</div>
       <div class="hv-res">${hvIcon('worker' + ((i % 4) + 1), p.wheelbarrows_left)}/${p.wheelbarrows_total || 3}
@@ -420,9 +424,7 @@ function hvRender() {
 
   const actions = document.getElementById('hvActions');
   let html = '';
-  if (b.phase === 'lobby') {
-    html = '<p>Join and start when ready.</p>';
-  } else if (b.phase === 'game_end') {
+  if (b.phase === 'game_end') {
     html = '<b>Game over</b><br>' + (b.scores || []).map(s => `${escapeHtml(s.name)}: ${s.score}${s.band ? ' — ' + escapeHtml(s.band) : ''}`).join('<br>');
   } else if (HV_.replaying) {
     // The NPC is answering its own sunrise/placement/pending choice;
@@ -444,14 +446,14 @@ function hvRender() {
     // the buttons, with what they do written under them).
     const kind = (b.pending || {}).kind || '';
     if (kind === 'setup_character') {
-      html = '<div class="hv-prompt">🎴 Setup — you were dealt 2 character cards: tap the one you want to play (the other returns to the box):</div><div class="hv-setuprow">' +
+      html = '<div class="hv-prompt">Setup 1 of 2 · Choose your character</div><div class="hv-setuprow">' +
         ((you && you.character_choices) || []).map(cid => {
           const c = HV_CHARS[cid] || [];
           const x = ((cid - 1) / 7 * 100).toFixed(4);
           return `<button class="hv-choice hv-setupchoice" id="hvAct" data-act="setup:char:${cid}"><span class="hv-char" role="img" aria-label="${escapeHtml(c[0] || '')}" style="background-position:${x}% 0"></span><b>${escapeHtml(c[0] || '')}</b><span>${escapeHtml(c[1] || '')} — ${escapeHtml(c[2] || '')}</span><span class="hv-tap">👆 tap to choose</span></button>`;
         }).join('') + '</div>';
     } else {
-      html = '<div class="hv-prompt">🏡 Setup — you were dealt 2 farmhouse tiles: tap the one for your farm board (50-point side down; the other returns to the box):</div><div class="hv-setuprow">' +
+      html = '<div class="hv-prompt">Setup 2 of 2 · Choose your farmhouse</div><div class="hv-setuprow">' +
         ((you && you.farmhouse_choices) || []).map(fh => {
           const x = ((fh - 1) * 14.2857142857).toFixed(4);
           return `<button class="hv-choice hv-setupchoice" id="hvAct" data-act="setup:fh:${fh}"><span class="hv-fhtile" role="img" aria-label="Farmhouse tile" style="background-position:${x}% 0"></span><b>Farmhouse tile</b><span>At sunrise: ${escapeHtml(HV_FARMHOUSES[fh] || '')}</span><span class="hv-tap">👆 tap to choose</span></button>`;
@@ -461,7 +463,7 @@ function hvRender() {
     // FB-0247: choosing was bare text buttons detached from the
     // tiles. Now a clear prompt + the sunrise tiles themselves as
     // big tappable cards (value + what you gain).
-    html = '<div class="hv-prompt">🌅 Your turn — tap a sunrise tile to take it (you gain what it shows, and it sets your turn order):</div>' +
+    html = '<div class="hv-prompt">🌅 Choose turn order · tap a sunrise tile to take its rewards.</div>' +
       (b.sunrise_options || []).map(o => {
         const tile = (b.sunrise_display || [])[o.index];
         return `<button class="hv-choice hv-sunchoice" id="hvSun${o.index}">${hvSunTile(tile, true)}<b>Sunrise ${o.value}</b><span>${escapeHtml(o.label)}</span></button>`;
@@ -469,14 +471,14 @@ function hvRender() {
   } else if (b.phase === 'placement') {
     const icons = {general_store: '🏪', fields: '🌱', workshop: '🔨',
                    market: '🧺', trading: '🤝'};
-    html = '<div class="hv-prompt">🚜 Your turn — tap a glowing action space on the board to place your wheelbarrow there (or use the buttons):</div>' +
+    html = '<div class="hv-prompt">🚜 Place your wheelbarrow on a glowing space or choose below.</div>' +
       (b.available_spaces || []).map(o =>
         `<button class="hv-choice" id="hvPlace" data-space="${escapeHtml(o.id)}"><b>${icons[o.kind] || '🚜'} ${escapeHtml(o.label)}</b></button>`).join('');
   } else if (b.phase === 'pending') {
     const kind = (b.pending || {}).kind || '';
     const prompts = {
-      workshop: '🔨 Workshop — tap a building tile on the board above to build it, or choose:',
-      rose: '🌹 Sunrise action — tap a building tile above to build it, or choose:',
+      workshop: '🔨 Workshop — tap a building tile on the board to build it, or choose:',
+      rose: '🌹 Sunrise action — tap a building tile on the board to build it, or choose:',
       buy_seed: '🏪 General Store — tap a seed to buy it:',
       fields: '🌱 Fields — what do you want to do?',
       fields_bonus: '🌱 Fields — take your bonus:',
@@ -496,15 +498,6 @@ function hvRender() {
   }
   actions.innerHTML = html;
 
-  const show = id => { const e = document.getElementById(id); if (e) e.classList.remove('hidden'); };
-  const hide = id => { const e = document.getElementById(id); if (e) e.classList.add('hidden'); };
-  const lobby = b.phase === 'lobby';
-  if (lobby && !b.is_player && !HV_.replaying) show('hvJoin'); else hide('hvJoin');
-  if (lobby && b.is_player && !HV_.replaying) show('hvNpc'); else hide('hvNpc');
-  if (lobby && b.is_player && !HV_.replaying) show('hvStart'); else hide('hvStart');
-  if (b.phase === 'game_end' && !HV_.replaying) show('hvRematch'); else hide('hvRematch');
-  if (lobby && !HV_.replaying) show('hvHowTo'); else hide('hvHowTo');
-  if (lobby && !HV_.replaying) show('hvHowToOfficial'); else hide('hvHowToOfficial');
   const log = document.getElementById('hvLog');
   if (log) log.innerHTML = (b.log || []).map(x => escapeHtml(x)).join('<br>');
   if (flightSrc) hvFlights(b, flightSrc);

@@ -190,6 +190,8 @@ def test_artichokes_descriptions_use_the_printed_card_bands(phone):
     game["current_index"] = 0
     game["garden_row"][0]["v"] = "carrot"
     game["garden_row"][1]["v"] = "beet"
+    game["players"][0]["hand"][0]["v"] = "beet"
+    game["players"][0]["hand"][1]["v"] = "peas"
     page = phone(artichokes, game)
     for index, ink in enumerate(("rgb(0, 0, 0)", "rgb(255, 255, 255)")):
         desc = page.locator("[data-at-h] .atdesc").nth(index)
@@ -197,6 +199,11 @@ def test_artichokes_descriptions_use_the_printed_card_bands(phone):
         expect(desc).to_have_css("color", ink)
         expect(desc).to_have_css("bottom", "0px")
         expect(desc).to_have_css("height", "42px")
+    for veg in ("beet", "peas"):
+        text = page.locator(f'.athandcard[data-at-v="{veg}"] .atdesc span').first
+        expect(text).to_be_visible()
+        assert text.evaluate("""el => el.scrollHeight <= el.clientHeight &&
+            el.clientHeight <= el.parentElement.clientHeight""")
 
 
 def test_harvest_then_switch_selection(phone):

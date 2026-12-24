@@ -706,11 +706,8 @@ function tvApplyScreenClass(b) {
   document.body.classList.toggle('tv-screen', TV.tvMode);
   document.body.classList.toggle('tv-started', !!started);
   document.body.classList.toggle('tv-lobby', TV.tvMode && !started);
-  // Generic games embed the Mini App board (slate #0f172a): the
-  // page background matches it and the frame loses its radius/
-  // padding, so the board reads as the page itself, not a window
-  // inside a window (Albert, 2026-12-24).  Flip 7's custom board
-  // keeps the green felt.  Applies to phone view too.
+  // Same theme key as the picker, including direct QR joins.
+  document.body.dataset.game = (b && b.game_key) || 'games';
   document.body.classList.toggle('tv-generic',
     !!(b && b.game_key && b.game_key !== 'games'));
 }
@@ -1110,7 +1107,7 @@ function tvFrameSrc(b) {
 }
 
 function tvRenderGeneric(b) {
-  document.getElementById('title').textContent = '📺 ' + b.game_name;
+  document.getElementById('title').textContent = b.game_name;
   const chip = document.getElementById('roomchip');
   chip.textContent = 'Room ' + TV.room;
   chip.classList.remove('hidden');
@@ -1623,10 +1620,16 @@ function tvInitLanding() {
       const games = [...r.games].sort((a, b) =>
         (a.key === 'games' ? -1 : b.key === 'games' ? 1
           : plain(a.name).localeCompare(plain(b.name))));
-      picker.innerHTML = games.map(g =>
-        '<button type="button" data-game="' + tvEsc(g.key) + '">' +
-        tvEsc(g.name) + '<span class="meta">' + g.min_players +
-        '–' + g.max_players + ' players</span></button>').join('');
+      picker.innerHTML = games.map(g => {
+        const name = plain(g.name);
+        const icon = g.name.slice(0, g.name.length - name.length).trim();
+        const seats = g.min_players === g.max_players
+          ? g.max_players : g.min_players + '–' + g.max_players;
+        return '<button type="button" data-game="' + tvEsc(g.key) + '">' +
+          '<span class="symbol" aria-hidden="true">' + tvEsc(icon) + '</span>' +
+          '<span class="game-name">' + tvEsc(name) + '</span>' +
+          '<span class="meta">' + tvEsc(seats) + ' players</span></button>';
+      }).join('');
     } catch (e) {
       picker.innerHTML = '<p class="note">⏳ caricamento… ' +
         'riprovo tra pochi secondi.</p>';

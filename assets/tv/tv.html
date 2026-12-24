@@ -38,9 +38,6 @@ h1{font-size:clamp(24px,3.4vw,44px);margin:0;letter-spacing:.5px}
 body.tv-lobby #soundbtn{margin-left:auto}
 body.tv-lobby #soundbtn.hidden + #wakebtn{margin-left:auto}
 .wakebtn.wake-off{opacity:.55}
-/* Picker copy floats bottom-right: in flow it would squeeze
-   the one-screen picker rows. */
-#landing .wakebtn{position:fixed;right:18px;bottom:14px;z-index:2}
 #events{padding:2px 18px 6px;color:var(--muted);
   font-size:clamp(13px,1.5vw,20px);min-height:1.4em}
 #events div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -161,18 +158,11 @@ button.ghost{background:rgba(255,255,255,.14);color:var(--ink);
 @media (prefers-reduced-motion:reduce){
   .card-in{animation:none}.fxflight{transition:none}
   .seat.bust-fx,.bust-stamp,.fcard.dup-fx,.fcard.stay-turn{animation:none}}
-/* Generic game board: the existing Mini App page in an iframe
-   (shim in flip7.html).  TV spectator is view-only.  Seamless
-   (Albert, 2026-12-24): no radius/frame, and the page background
-   matches the Mini App slate (#0f172a) under body.tv-generic, so
-   the board reads as the page itself, not a window in a window.
-   The inner h1 hides in the shim — the header above is the one
-   title. */
+/* The embedded Mini App owns the board. Its shim hides the duplicate
+   title and makes the TV spectator view-only. */
 #gameframe{width:100%;height:calc(100vh - 170px);min-height:480px;
   border:0;border-radius:0;background:#0f172a;display:block}
 #gameframe.spectator{pointer-events:none}
-body.tv-generic{background:radial-gradient(120% 90% at 50% 0%,
-  #1e293b 0%,#0f172a 60%)}
 body.tv-generic #layout{padding-left:0;padding-right:0}
 body.tv-generic #side{margin-right:14px}
 body.tv-started.tv-generic #layout{padding:0}
@@ -188,13 +178,7 @@ body.tv-started.tv-generic #side{margin-right:0}
 #landing p{font-size:clamp(16px,2.4vw,22px);color:var(--muted)}
 #picker{display:grid;gap:12px;margin:22px 0;
   grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}
-#picker button{margin:0;padding:20px 14px;text-align:left;
-  font-size:clamp(19px,2vw,26px);background:rgba(255,255,255,.13);
-  color:var(--ink);border:1px solid var(--line);box-shadow:none}
-#picker button:focus-visible,#picker button:hover{
-  background:var(--accent);color:#3a2c00;outline:none}
-#picker .meta{display:block;font-size:.62em;font-weight:700;
-  opacity:.75;margin-top:4px}
+#picker button{margin:0;padding:16px;text-align:left;font-size:20px}
 #landing .joinrow{display:flex;gap:10px;margin:26px auto 0;
   max-width:640px}
 #landing .joinrow button{font-size:clamp(20px,3vw,30px);padding:16px 22px}
@@ -221,7 +205,6 @@ body.tv-started.tv-generic #side{margin-right:0}
     flex-wrap:wrap;margin:4px 0}
   #layout:has(#gameframe) #side.small #joined li{margin:0;
     font-size:14px;padding:2px 8px}
-  #picker{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}
   .seats{grid-template-columns:1fr}
   .seat.me{--cw:66px;order:-1}
   header{padding:10px 12px 2px}
@@ -272,22 +255,24 @@ body.tv-lobby #side .toggle{margin-top:auto}
   body.tv-lobby #joined li{padding:2px 8px}
   body.tv-lobby #side h2{font-size:20px;margin-bottom:4px}
 }
-/* Landing picker on a TV/wide screen: all 47 games on one
+/* Landing picker on a TV/wide screen: all 49 games on one
    screen, no scroll (phone keeps the scrolling picker). */
 @media (min-width:1000px){
   #landing{max-width:97vw;height:100dvh;margin:0 auto;
-    padding:2vh 16px 2vh;display:flex;flex-direction:column;
-    overflow:hidden}
-  #landing h1{font-size:clamp(34px,5.5vh,58px)}
-  #landing p{margin:.4em 0;font-size:clamp(14px,2vh,20px)}
-  #picker{flex:1 1 auto;min-height:0;margin:10px 0;gap:8px;
-    grid-template-columns:repeat(auto-fill,minmax(210px,1fr));
-    grid-auto-rows:1fr}
-  #picker button{height:100%;padding:6px 12px;overflow:hidden;
-    font-size:clamp(16px,2.1vh,24px)}
-  #landing .joinrow{margin:8px auto 0}
-  #landing .joinrow button{padding:10px 20px}
-  #landing .joinrow input{padding:8px 12px}
+    padding:2vh 0;display:grid;text-align:left;align-items:center;
+    grid-template-columns:1fr auto auto;column-gap:18px;
+    grid-template-rows:auto auto auto minmax(0,1fr)}
+  #landing h1{font-size:clamp(28px,4vh,46px)}
+  #landing p{margin:4px 0;font-size:clamp(14px,1.75vh,20px)}
+  #landing .joinrow{grid-area:1/2/3/3;margin:0;align-items:center}
+  #landing .joinrow button{padding:9px 18px;font-size:20px}
+  #landing .joinrow input{padding:10px;width:12em}
+  #landing .wakebtn{grid-area:1/3/3/4}
+  #landing #err{grid-area:3/1/4/-1}
+  #picker{grid-area:4/1/5/-1;align-self:stretch;min-height:0;
+    margin:1vh -6px 0;padding:6px;gap:clamp(7px,1.15vh,16px);overflow:auto;
+    grid-template-columns:repeat(7,minmax(0,1fr));grid-auto-rows:1fr}
+  #picker button{padding:5px .65vw;font-size:clamp(14px,min(1.22vw,2.35vh),28px)}
 }
 /* Waiting-on bar (Albert, 2026-12-24): whose turn it is must be
    unmissable — big on the TV with the pending card large, and on
@@ -434,21 +419,11 @@ body.tv-lobby #roomchip{display:none}
    (8a71606, body.f7-skeuo in flip7.html) — saturated gradient
    poster with glossy blobs + grain, white sticker cards with
    thick ink borders and hard offset shadows, gloss pill
-   buttons, big heavy rounded type.  Same palette: ink
-   #1e1b4b, violet->pink->orange gradient, lime/yellow/cyan
-   accents.  Pure CSS override layer: layout rules above are
-   untouched (fit-to-screen, QR hide, phone thumb sheet).
-   Generic games keep their own board theme inside the iframe
-   (taste is per game; Yahtzee keeps felt/paper via body.yz-skeuo
-   in the frame) — only the shell chrome matches, over a deep
-   variant of the poster so the slate board stays seamless. */
+   buttons, big heavy rounded type. Other games override the
+   shell below and keep their own board inside the iframe. */
 :root{--ink:#fff;--muted:#eef2ff;--accent:#facc15;--deep:#1e1b4b;
   --panel:rgba(255,255,255,.14);--line:rgba(255,255,255,.55)}
-body{background:
-  radial-gradient(circle at 85% 8%,rgba(163,230,53,.55) 0 90px,transparent 150px),
-  radial-gradient(circle at 6% 88%,rgba(34,211,238,.5) 0 80px,transparent 140px),
-  radial-gradient(circle at 92% 78%,rgba(250,204,21,.45) 0 55px,transparent 110px),
-  linear-gradient(160deg,#4c1d95 0%,#7c3aed 30%,#db2777 68%,#f97316 100%);
+body{background:var(--table,radial-gradient(ellipse at top,#243350,#101629 80%));
   background-attachment:fixed;
   font-family:ui-rounded,'SF Pro Rounded',system-ui,-apple-system,
     'Segoe UI',Roboto,sans-serif}
@@ -589,28 +564,164 @@ body.my-turn #waitbar{color:var(--deep);border-color:var(--deep);
   box-shadow:7px 7px 0 rgba(30,27,75,.9),
     0 0 34px rgba(250,204,21,.55)}
 body.my-turn .wait-sub{color:#6b5200}
-/* Landing picker: sticker game cards on the poster */
-#landing p{color:#fff;font-weight:700;
-  text-shadow:1px 1px 0 rgba(30,27,75,.8)}
-#picker button{background:linear-gradient(180deg,#fff,#eef2ff);
-  color:var(--deep);border:3px solid var(--deep);border-radius:18px;
-  box-shadow:5px 5px 0 rgba(30,27,75,.85);
+/* The picker button and the room body share the registry key. Mirror the
+   Mini App tables with CSS textures, without loading 49 boards or images. */
+[data-game="games"]{--panel:#211b42;--ink:#fff;--accent:#ffda62;--on-accent:#231747;
+  --table:radial-gradient(circle,#ffffff0b 1px,transparent 1.5px) 0 0/14px 14px,
+    linear-gradient(155deg,#19163390,#191633eb 60%,#191633c9),
+    linear-gradient(160deg,#4c1d95 0%,#7c3aed 30%,#db2777 68%,#f97316 100%)}
+[data-game="regicide"]{--panel:#391827;--ink:#fff3db;--accent:#ffd080;--on-accent:#37131e;--edge:6px;
+  --table:repeating-linear-gradient(45deg,#d9995c10 0 1px,transparent 1px 16px),
+    repeating-linear-gradient(-45deg,#d9995c10 0 1px,transparent 1px 16px),#1c0e1a}
+[data-game="odin"]{--panel:#112b45;--ink:#eefaff;--accent:#87f2d5;--on-accent:#0c2633;
+  --table:linear-gradient(125deg,transparent 15%,#32d3bf26 32%,transparent 48%,#55b1fb22 74%,transparent),#0c1830}
+[data-game="leaves"]{--panel:#fffcf0;--ink:#203e32;--accent:#20543c;--on-accent:#fffbe6;--edge:20px 5px;
+  --table:radial-gradient(ellipse at top right,#e8ad4a44,transparent 55%),
+    repeating-linear-gradient(-32deg,#7b522513 0 1px,transparent 1px 8px),#f7efd7}
+[data-game="lsd"]{--panel:#30163f;--ink:#ffeff0;--accent:#ffa6a0;--on-accent:#360e2b;--edge:18px;
+  --table:radial-gradient(circle at 50% 10%,#b0316d55,transparent 60%),
+    radial-gradient(#ff879726 1px,transparent 1px) 0 0/10px 10px,#1b0e29}
+[data-game="spots"]{--panel:#fffbee;--ink:#32233a;--accent:#106069;--on-accent:#fffbee;--edge:20px;
+  --table:radial-gradient(circle,#d6893944 2px,transparent 2.5px) 0 0/22px 22px,#ffeab1}
+[data-game="yahtzee"]{--panel:#103321;--ink:#fff4d4;--accent:#f8d580;--on-accent:#322308;
+  --table:repeating-linear-gradient(0deg,#ffffff08 0 1px,transparent 1px 3px),
+    repeating-linear-gradient(90deg,#0001 0 1px,transparent 1px 3px),radial-gradient(ellipse at 50% 18%,#25663f,#123d24)}
+[data-game="fliptoons"]{--panel:#fffae9;--ink:#201c37;--accent:#433394;--on-accent:#ffdc42;--edge:7px;
+  --table:radial-gradient(#1869994d 1px,transparent 1.5px) 0 0/7px 7px,#65d8f2}
+[data-game="castlecombo"]{--panel:#571b32;--ink:#fff1ca;--accent:#ffdf83;--on-accent:#422110;--edge:5px;
+  --table:repeating-linear-gradient(45deg,#edbe6e14 0 1px,transparent 1px 18px),
+    repeating-linear-gradient(-45deg,#edbe6e14 0 1px,transparent 1px 18px),#42172b}
+[data-game="tornado"]{--panel:#005975;--ink:#efffff;--accent:#ffac53;--on-accent:#08253c;--edge:6px;
+  --table:repeating-linear-gradient(115deg,#58eeff10 0 8px,transparent 8px 32px),linear-gradient(#056580,#04263d)}
+[data-game="artichokes"]{--panel:#f8fbe7;--ink:#203e26;--accent:#613559;--on-accent:#d9ed89;--edge:20px;
+  --table:linear-gradient(90deg,#6493532b 50%,transparent 50%) 0 0/24px 24px,
+    linear-gradient(#6493532b 50%,transparent 50%) 0 0/24px 24px,#e0efbb}
+[data-game="fellowship"]{--panel:#19433a;--ink:#fff3d2;--accent:#ffe9a9;--on-accent:#352505;--edge:4px;
+  --table:radial-gradient(ellipse at top,#2f5748,transparent 65%),#0c211f}
+[data-game="azul"]{--panel:#144e94;--ink:#fff;--accent:#ffda74;--on-accent:#122b58;--edge:6px;
+  --table:repeating-conic-gradient(#ffffff0c 0 45deg,transparent 45deg 90deg) 0 0/30px 30px,#06377a}
+[data-game="toybattle"]{--panel:#12408c;--ink:#fff;--accent:#ffdb38;--on-accent:#152952;--edge:16px;
+  --table:radial-gradient(#ffffff1a 1.5px,transparent 2px) 0 0/12px 12px,linear-gradient(155deg,#1261ad,#122e75)}
+[data-game="tokaidoduo"]{--panel:#fffdf6;--ink:#193e42;--accent:#09685e;--on-accent:#fff;--edge:6px;
+  --table:radial-gradient(ellipse at 100% 0,#f3cbb0,transparent 65%),
+    repeating-linear-gradient(95deg,#26634c08 0 1px,transparent 1px 5px),#eef2df}
+[data-game="altay"]{--panel:#1b352f;--ink:#fff4dc;--accent:#ffd27e;--on-accent:#312211;--edge:4px;
+  --table:linear-gradient(150deg,#384937,#10251e)}
+[data-game="blackflag"]{--panel:#082e3b;--ink:#fff0cf;--accent:#f8c669;--on-accent:#2e1b08;
+  --table:repeating-radial-gradient(ellipse at top left,#7ecfc01c 0 1px,transparent 2px 16px),linear-gradient(150deg,#095665,#031822)}
+[data-game="rumblenation"]{--panel:#251e29;--ink:#fff5db;--accent:#ffda85;--on-accent:#35190d;--edge:3px;
+  --table:linear-gradient(135deg,#681e23,transparent 75%),#191620}
+[data-game="fadenfroh"]{--panel:#fffaf3;--ink:#46243e;--accent:#9b2e60;--on-accent:#fff;--edge:16px;
+  --table:repeating-linear-gradient(90deg,#da679522 0 12px,transparent 12px 24px),
+    repeating-linear-gradient(#da679522 0 12px,transparent 12px 24px),#fff2e2}
+[data-game="popcorn"]{--panel:#400f23;--ink:#fff1cf;--accent:#ffda78;--on-accent:#400f23;
+  --table:repeating-linear-gradient(90deg,#32041777,transparent 12px,#32041777 24px),radial-gradient(ellipse at top,#98213a,#340b20)}
+[data-game="fugu"]{--panel:#072950;--ink:#efffff;--accent:#93f8ed;--on-accent:#072950;--edge:18px;
+  --table:radial-gradient(circle at 12% 13%,transparent 5px,#b8ffff66 6px,transparent 7px) 0 0/95px 117px,
+    radial-gradient(circle at 85% 45%,#e1ffff77 2px,transparent 3px) 0 0/67px 83px,linear-gradient(155deg,#056080,#1d1752)}
+[data-game="lodge"]{--panel:#e4f6ff;--ink:#143951;--accent:#205774;--on-accent:#fff;
+  --table:linear-gradient(150deg,#eefbff 54%,transparent 54%),linear-gradient(35deg,#d4edf7 55%,#abd5e9 55%)}
+[data-game="cafebaras"]{--panel:#fff1d8;--ink:#582c24;--accent:#622918;--on-accent:#abebcf;
+  --table:repeating-linear-gradient(90deg,#b65036 0 18px,#ffe3af 18px 36px) bottom/100% 6px no-repeat,
+    repeating-linear-gradient(#ad51320c 0 10px,transparent 10px 20px),#f5d6ac}
+[data-game="harvest"]{--panel:#204633;--ink:#ffffe8;--accent:#ffdc84;--on-accent:#204633;
+  --table:linear-gradient(90deg,#fdffc310 50%,transparent 50%) 0 0/18px 18px,
+    linear-gradient(#fdffc310 50%,transparent 50%) 0 0/18px 18px,#335931}
+[data-game="rivervalleyglassworks"]{--panel:#063d46;--ink:#f6ffff;--accent:#acf5df;--on-accent:#063d46;
+  --table:linear-gradient(120deg,#ffffff14 25%,transparent 25% 75%,#ffffff14 75%) 0 0/60px 90px,
+    linear-gradient(60deg,#021d351a 25%,transparent 25% 75%,#021d351a 75%) 0 0/60px 90px,linear-gradient(#105868,#164569)}
+[data-game="knarr"]{--panel:#122837;--ink:#fff1d1;--accent:#f6d18c;--on-accent:#122837;--edge:5px;
+  --table:linear-gradient(45deg,transparent 40%,#bf996099 40% 60%,transparent 60%) bottom/10px 6px repeat-x,linear-gradient(#061c2e,#0b2c39)}
+[data-game="agentavenue"]{--panel:#172c2c;--ink:#f3e6c7;--accent:#ffd882;--on-accent:#172c2c;--edge:4px;
+  --table:repeating-linear-gradient(0deg,#ffffff0a 0 1px,transparent 1px 4px),radial-gradient(ellipse at top,#375851,#122821)}
+[data-game="solstis"]{--panel:#114851;--ink:#e4fff5;--accent:#ffda80;--on-accent:#163737;
+  --table:linear-gradient(#14656b,#0c3748 46%,#10283c)}
+[data-game="coffeerush"]{--panel:#fff1d6;--ink:#502919;--accent:#913c21;--on-accent:#fff6df;
+  --table:repeating-linear-gradient(90deg,#58271114 0 2px,transparent 2px 38px),linear-gradient(#fff1d6,#efc994)}
+[data-game="pointsalad"]{--panel:#fffdf0;--ink:#183e24;--accent:#15633b;--on-accent:#fff;
+  --table:repeating-linear-gradient(90deg,#77ae4629 0 12px,transparent 12px 24px),
+    repeating-linear-gradient(#77ae4629 0 12px,transparent 12px 24px),#fbf9d6}
+[data-game="forestshuffle"]{--panel:#244c38;--ink:#fffae4;--accent:#ffdc8f;--on-accent:#263e23;
+  --table:radial-gradient(ellipse at top left,#4b6038,transparent 75%),#102f25}
+[data-game="potionexplosion"]{--panel:#462264;--ink:#fff3ff;--accent:#79f4e6;--on-accent:#24103c;--edge:18px;
+  --table:radial-gradient(ellipse at top,#723095,transparent 90%),#210e3b}
+[data-game="thecrew"]{--panel:#102948;--ink:#def6ff;--accent:#6ce7ff;--on-accent:#071f39;
+  --table:linear-gradient(#6ce7ff12 1px,transparent 1px) 0 0/16px 16px,
+    linear-gradient(90deg,#6ce7ff12 1px,transparent 1px) 0 0/16px 16px,#05132a}
+[data-game="biomos"]{--panel:#123350;--ink:#e1fbff;--accent:#75f5e0;--on-accent:#092c3c;--edge:16px;
+  --table:radial-gradient(circle,#b2f8ff55 .7px,transparent 1px) 0 0/39px 43px,radial-gradient(ellipse at top,#154569,#0c1732 65%)}
+[data-game="carnuta"]{--panel:#552c43;--ink:#fff2d9;--accent:#ffd084;--on-accent:#462033;--edge:12px 4px;
+  --table:linear-gradient(120deg,#622c3f,#30192f 46%,#452840)}
+[data-game="wanderingtowers"]{--panel:#4b3777;--ink:#fff6e9;--accent:#ffda80;--on-accent:#362252;
+  --table:linear-gradient(160deg,#39275b,#624386 55%,#30224f)}
+[data-game="resarcana"]{--panel:#48182a;--ink:#fff2d7;--accent:#ffcf79;--on-accent:#470f23;--edge:4px;
+  --table:linear-gradient(#300e22,#1d091a)}
+[data-game="seasaltpaper"]{--panel:#fffdf1;--ink:#103f51;--accent:#b73726;--on-accent:#fffaf2;--edge:3px 12px;
+  --table:linear-gradient(#b3ecec,#edf8ef)}
+[data-game="reforest"]{--panel:#fff9e6;--ink:#173f33;--accent:#225b42;--on-accent:#fff8d6;--edge:16px 3px;
+  --table:linear-gradient(160deg,#edf2d6,#bddbbd)}
+[data-game="harmonies"]{--panel:#fffdf1;--ink:#193f38;--accent:#125d52;--on-accent:#fffcec;
+  --table:linear-gradient(#d5ede1,#faf5df)}
+[data-game="parks"]{--panel:#224b44;--ink:#fff6dd;--accent:#ffbc69;--on-accent:#212917;
+  --table:repeating-radial-gradient(ellipse at 95% 0,#ffffff0b 0 1px,transparent 2px 15px),#102f31}
+[data-game="citadelsduel"]{--panel:#303754;--ink:#fff4df;--accent:#ffdb95;--on-accent:#1f1734;
+  --table:repeating-linear-gradient(45deg,#ffffff08 0 2px,transparent 2px 9px),linear-gradient(#121b34,#252545)}
+[data-game="finca"]{--panel:#fff9e6;--ink:#582b1c;--accent:#a53519;--on-accent:#fff8dc;
+  --table:linear-gradient(#ffe7a7,#fff2cd)}
+[data-game="loveletter"]{--panel:#70233c;--ink:#fff1df;--accent:#ffd49b;--on-accent:#631732;
+  --table:radial-gradient(ellipse at top,#851e40,#3b1023 80%)}
+[data-game="sevenwondersduel"]{--panel:#204964;--ink:#fff4db;--accent:#ffd284;--on-accent:#122238;
+  --table:linear-gradient(#173953,#081d32)}
+[data-game="pixies"]{--panel:#243d2c;--ink:#fff6dc;--accent:#ffd56d;--on-accent:#233e28;
+  --table:radial-gradient(circle,#ffe59d38 1px,transparent 2px) 0 0/23px 27px,linear-gradient(#4a5d2c,#233d2b)}
+[data-game="shallowsea"]{--panel:#064364;--ink:#edffff;--accent:#ffbf85;--on-accent:#033552;
+  --table:linear-gradient(#02687e,#003952)}
+[data-game="everbloom"]{--panel:#38213e;--ink:#fff1f6;--accent:#ffcca1;--on-accent:#411f43;
+  --table:radial-gradient(ellipse at top right,#bb628977,transparent 75%),
+    radial-gradient(circle,#ffc38d30 1px,transparent 1.5px) 0 0/20px 20px,#301f3d}
+[data-game="rummikub"]{--panel:#233e67;--ink:#fff3d9;--accent:#ffcc66;--on-accent:#142846;
+  --table:repeating-linear-gradient(45deg,#ffffff08 0 1px,transparent 1px 4px),radial-gradient(ellipse at top,#284d75,#11213e)}
+
+:is([data-game="regicide"],[data-game="leaves"],[data-game="lsd"],[data-game="yahtzee"],
+    [data-game="castlecombo"],[data-game="fellowship"],[data-game="tokaidoduo"],[data-game="altay"],
+    [data-game="blackflag"],[data-game="rumblenation"],[data-game="loveletter"],[data-game="resarcana"]){
+  --heading:Georgia,serif}
+[data-game="lsd"] :is(.game-name,#title){font-style:italic}
+[data-game="odin"] :is(.game-name,#title){text-transform:uppercase;letter-spacing:.12em}
+
+/* Leave the table visible on hover and remote/keyboard focus. */
+#landing h1{transform:none;text-shadow:none}
+#codeinput::placeholder{letter-spacing:1px}
+#landing .joinrow :is(input,button){border-radius:12px;border:1px solid #ffffff50;box-shadow:0 2px 5px #0003}
+#landing .joinrow button{background:#ffda62;color:#1d2340}
+#landing #err:empty{display:none}
+#picker button{display:grid;grid-template-columns:auto 1fr;align-content:center;
+  column-gap:.55em;row-gap:.25em;line-height:1.12;letter-spacing:0;
+  background:var(--table,#243350);color:var(--ink);
+  border:1px solid #ffffff40;border-radius:var(--edge,12px);
+  box-shadow:0 3px 6px #0004,inset 0 1px #ffffff26;
   transition:transform .15s ease}
-#picker button:nth-child(odd){transform:rotate(-.6deg)}
-#picker button:nth-child(even){transform:rotate(.5deg)}
-#picker button:focus-visible,#picker button:hover{
-  background:linear-gradient(180deg,#fde047,#facc15);
-  color:var(--deep);outline:4px solid #a3e635;outline-offset:2px;
-  transform:scale(1.03) rotate(0deg)}
-#picker .meta{color:#6d28d9;opacity:1}
-/* Generic games: deep poster variant around the iframe so the
-   board's own theme (slate, Yahtzee felt, ...) stays seamless;
-   shell chrome above still matches. */
-body.tv-generic{background:
-  radial-gradient(circle at 85% 8%,rgba(163,230,53,.28) 0 90px,transparent 150px),
-  radial-gradient(circle at 6% 88%,rgba(34,211,238,.25) 0 80px,transparent 140px),
-  linear-gradient(160deg,#2e1065 0%,#312e81 42%,#0f172a 100%);
-  background-attachment:fixed}
+#picker .symbol{grid-row:1/3;align-self:center;font-size:1.55em}
+#picker .game-name{font-family:var(--heading,inherit);overflow-wrap:anywhere}
+#picker .meta{font-size:max(12px,.7em);font-weight:700;color:var(--accent)}
+#picker button:is(:focus-visible,:hover){outline:3px solid #fff;outline-offset:2px;
+  transform:translateY(-2px);z-index:1}
+@media(min-width:1000px) and (max-width:1249px){
+  #picker button{column-gap:.4em;font-size:1.27vw}
+  #picker .game-name{grid-column:1/3}
+  #picker .symbol{grid-row:2;font-size:1em}
+}
+@media(min-width:1000px) and (max-height:620px){
+  #picker button{padding-block:2px;row-gap:2px;font-size:13px}
+}
+@media(max-width:760px){
+  #picker{padding:6px}
+  #picker button{font-size:18px;padding:12px}
+  body.tv-generic:not(.tv-screen) header{flex-wrap:wrap;row-gap:2px}
+  body.tv-generic:not(.tv-screen) #title{flex:1}
+  body.tv-generic:not(.tv-screen) #turn{order:1;flex-basis:100%}
+  body.tv-generic:not(.tv-screen) #turn:empty{display:none}
+}
 @media (max-width:760px){
   /* Bottom sheet: hard shadow up, not offset off-screen. */
   body:not(.tv-screen) #side{
@@ -622,6 +733,28 @@ body.tv-generic{background:
 @media (prefers-reduced-motion:reduce){
   .seat.targetable{animation:none}
   .seat,#picker button{transition:none}}
+
+/* Everything outside the Mini App frame, including the QR join view. */
+body.tv-generic{--muted:var(--ink);--line:var(--accent);font-family:system-ui,sans-serif}
+body.tv-generic::before{content:none}
+body.tv-generic #title{color:var(--accent);font-family:var(--heading,inherit);
+  text-shadow:none;transform:none;flex:0 1 auto;min-width:0;
+  overflow:hidden;text-overflow:ellipsis}
+body.tv-generic :is(#turn,#events,#side h2,#joinurl,.note,.wait-sub){
+  color:var(--ink);text-shadow:none}
+body.tv-generic :is(#side,#roomchip,#soundbtn,#wakebtn,#waitbar,#joined li){
+  background:var(--panel);color:var(--ink);border:1px solid var(--accent);
+  border-radius:var(--edge,12px);box-shadow:0 3px 8px #0003}
+body.tv-generic :is(#code,#viewtoggle){color:var(--accent);text-shadow:none;border:0}
+body.tv-generic #qr{box-shadow:none;border-color:var(--panel);border-radius:8px}
+body.tv-generic #controls{background:var(--panel)}
+body.tv-generic #controls :is(input,button){border:2px solid var(--accent);
+  border-radius:var(--edge,12px);box-shadow:none}
+body.tv-generic #controls button,body.tv-generic.my-turn #waitbar{
+  background:var(--accent);color:var(--on-accent)}
+body.tv-generic.my-turn .wait-sub{color:inherit}
+body.tv-generic.my-turn::after{box-shadow:none}
+body.tv-generic :focus-visible{outline-color:var(--accent)}
 </style></head>
 <body>
 <header>
@@ -638,17 +771,14 @@ body.tv-generic{background:
 <div id="events"></div>
 <div id="landing" class="hidden">
   <h1>📺 TV mode</h1>
-  <p>Pick a game for the big screen. Everyone joins from their
-     phone with a QR code and sees their own hand there —
-     no Telegram needed.</p>
+  <p>Pick a game, then scan the QR code with your phone to join.</p>
   <div id="picker"><p class="note">⏳ caricamento…</p></div>
   <div id="err"></div>
   <div class="joinrow">
-    <input id="codeinput" type="text" maxlength="5" placeholder="CODE"
+    <input id="codeinput" type="text" maxlength="5" placeholder="Room code" aria-label="Room code"
            autocomplete="off" autocapitalize="characters">
     <button id="joinbtn" type="button">Join</button>
   </div>
-  <p class="note">Got a room code from the TV? Type it here.</p>
   <button id="wakebtn-landing" type="button" class="wakebtn hidden"
           aria-label="Keep screen awake"
           title="Keep screen awake">🌙</button>
@@ -657,5 +787,5 @@ body.tv-generic{background:
   <main id="board"><div class="banner">⏳ caricamento…</div></main>
   <aside id="side"></aside>
 </div>
-<script data-cfasync="false" src="/assets/tv/scripts/tv.js?v=15"></script>
+<script data-cfasync="false" src="/assets/tv/scripts/tv.js?v=16"></script>
 </body></html>

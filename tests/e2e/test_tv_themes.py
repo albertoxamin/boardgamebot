@@ -1,0 +1,85 @@
+"""TV picker, spectator and QR joins share a registry-keyed theme."""
+
+import pytest
+
+pytest.importorskip("playwright")
+from playwright.sync_api import expect, sync_playwright
+
+from check_guide_overlays import BOT, T
+
+
+@pytest.fixture(scope="module")
+def browser():
+    if not T.CHROME.exists():
+        pytest.skip("no local Chromium or Chrome")
+    with sync_playwright() as p:
+        chrome = p.chromium.launch(executable_path=str(T.CHROME), args=["--no-sandbox"])
+        yield chrome
+        chrome.close()
+
+
+@pytest.fixture
+def tv(browser, tmp_path, monkeypatch):
+    monkeypatch.setattr(BOT, "WEB_PORT", 0)
+    monkeypatch.setattr(BOT, "STATE_FILE", str(tmp_path / "state.json"))
+    server = BOT.start_web_server({})
+    page = browser.new_page(base_url=f"http://127.0.0.1:{server.server_port}",
+                            viewport={"width": 1280, "height": 720})
+    page.route("https://telegram.org/**", lambda route: route.fulfill(
+        body="", content_type="text/javascript"))
+    try:
+        page.goto("/tv")
+        expect(page.locator("#picker button")).to_have_count(len(BOT.TV_ENABLED_KEYS))
+        yield page
+    finally:
+        page.close()
+        server.shutdown()
+        server.server_close()
+
+
+def test_picker_themes_and_fit(tv):
+    cards = tv.locator("#picker button")
+    tables = cards.evaluate_all("cards => cards.map(c => getComputedStyle(c).backgroundImage)")
+    assert "none" not in tables
+    assert len(set(tables)) == len(BOT.TV_ENABLED_KEYS)
+    for width, height in [(1024, 576), (1280, 720), (1920, 1080), (320, 568)]:
+        tv.set_viewport_size({"width": width, "height": height})
+        picker = tv.locator("#picker")
+        assert picker.evaluate("p => p.scrollWidth <= p.clientWidth")
+        assert picker.evaluate("p => p.scrollHeight <= p.clientHeight") == (width >= 1000)
+        assert cards.evaluate_all("""cards => cards.every(c =>
+            c.scrollWidth <= c.clientWidth && c.scrollHeight <= c.clientHeight)""")
+        expect(tv.locator("#joinbtn")).to_be_in_viewport(ratio=1)
+
+
+@pytest.mark.parametrize("key", ["games", "regicide", "spots", "rivervalleyglassworks"])
+def test_picker_to_room_and_phone(tv, key):
+    tile = tv.locator(f'#picker [data-game="{key}"]')
+    table = tile.evaluate("c => getComputedStyle(c).backgroundImage")
+    tile.locator(".game-name").click()
+    expect(tv.locator("body")).to_have_attribute("data-game", key)
+    expect(tv.locator("body")).to_have_css("background-image", table)
+    expect(tv.locator("#qr")).to_be_in_viewport(ratio=1)
+    tv.set_viewport_size({"width": 360, "height": 740})
+    tv.goto(tv.url.replace("&tv=1", ""))
+    expect(tv.locator("body")).to_have_css("background-image", table)
+    expect(tv.locator("#joinroom")).to_be_in_viewport(ratio=1)
+    expect(tv.locator("#roomchip")).to_be_in_viewport(ratio=1)
+
+
+def test_illustrated_lobby_and_active_turn(tv):
+    tile = tv.locator('#picker [data-game="regicide"]')
+    accent = tile.locator(".meta").evaluate("el => getComputedStyle(el).color")
+    tile.click()
+    scene = tv.frame_locator("#gameframe").locator("#regicide .table-scene")
+    expect(scene).to_be_visible()
+    expect(tv.locator("#code")).to_have_css("color", accent)
+    room = tv.locator("#code").inner_text()
+    first = tv.request.post("/api/tv/join", data={"room": room, "name": "Ada"}).json()
+    assert tv.request.post("/api/tv/join", data={"room": room, "name": "Bea"}).ok
+    assert tv.request.post("/api/tv/move", data={
+        "room": room, "token": first["token"], "action": "start"}).ok
+    expect(tv.locator("#waitbar")).to_be_visible()
+    expect(tv.locator("#waitbar")).to_have_css("border-top-color", accent)
+    expect(scene).to_be_hidden()
+    expect(tv.locator("#side")).to_be_hidden()

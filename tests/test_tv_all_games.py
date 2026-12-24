@@ -363,6 +363,11 @@ class LobbySemanticsTests(TvAllGamesTestCase):
 
 
 class FrontendWiringTests(unittest.TestCase):
+    def test_every_enabled_game_has_a_tv_theme(self):
+        html = open(os.path.join(ROOT, "assets/tv/tv.html")).read()
+        for key in bot.TV_ENABLED_KEYS:
+            self.assertIn(f'[data-game="{key}"]{{', html)
+
     def test_tv_page_picker_and_frame(self):
         html = open(os.path.join(ROOT, "assets/tv/tv.html")).read()
         js = open(os.path.join(ROOT, "assets/tv/scripts/tv.js")).read()
@@ -378,7 +383,7 @@ class FrontendWiringTests(unittest.TestCase):
         # maximise; a TV does not scroll, whole board on screen.
         html = open(os.path.join(ROOT, "assets/tv/tv.html")).read()
         js = open(os.path.join(ROOT, "assets/tv/scripts/tv.js")).read()
-        self.assertIn("tv.js?v=15", html)
+        self.assertIn("tv.js?v=16", html)
         # Fixed one-screen TV layout, side panel gone once started
         # (returns in lobby: class is phase-driven in tv.js).
         self.assertIn("body.tv-screen{height:100dvh;overflow:hidden",
@@ -412,8 +417,7 @@ class FrontendWiringTests(unittest.TestCase):
         # hides the inner h1 in both TV views (scoped to the TV
         # body classes, so the Telegram Mini App is unchanged),
         # Harvest/RVG turn-line name <b> too; the frame loses its
-        # radius and the page background matches the Mini App
-        # slate under body.tv-generic.  Unique h1 suffixes (Knarr
+        # radius and the page uses the game's theme. Unique h1 suffixes (Knarr
         # final round, Pixies round x/y, Coffee Rush closed) move
         # to the TV header turn line.
         shared = open(os.path.join(
@@ -430,10 +434,7 @@ class FrontendWiringTests(unittest.TestCase):
         self.assertIn("#gameframe{width:100%", html)
         self.assertIn("border:0;border-radius:0;background:#0f172a",
                       html)
-        self.assertIn("body.tv-generic{background:", html)
-        # Deep poster variant (modern skeuomorphism shell,
-        # Albert 2026-12-24) still lands on the Mini App slate.
-        self.assertIn("#312e81 42%,#0f172a 100%)", html)
+        self.assertIn("body{background:var(--table,", html)
         self.assertIn("body.tv-started.tv-generic #layout{padding:0}",
                       html)
         js = open(os.path.join(ROOT, "assets/tv/scripts/tv.js")).read()

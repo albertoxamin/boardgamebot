@@ -1538,10 +1538,11 @@ async function tvLoad() {
       sessionStorage.removeItem('tv_host_' + TV.room);
       localStorage.removeItem('tv_token_' + TV.room);
       document.getElementById('board').innerHTML =
-        '<div class="banner">⛔ Room ' + tvEsc(TV.room) +
+        '<div class="banner" role="status">Room ' + tvEsc(TV.room) +
         ' was cancelled or has expired.</div>' +
-        '<button id="backbtn" type="button">📺 Create a new room</button>';
+        '<button id="backbtn" type="button">Create a new room</button>';
       document.getElementById('side').innerHTML = '';
+      document.getElementById('side').classList.add('hidden');
       document.getElementById('turn').textContent = '';
       document.getElementById('waitbar').classList.add('hidden');
       document.body.classList.remove('wait-on', 'my-turn');

@@ -315,6 +315,90 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .log{white-space:pre-wrap;font-size:14px;max-height:220px;overflow:auto}
 .small{font-size:13px;color:#94a3b8} .hidden{display:none}
 .targetbtn{display:block;width:100%;background:#475569;color:#fff}
+/* TV learnings in the Telegram Mini App (Albert, 2026-12-24):
+   thumb reach + turn clarity, ported from the TV phone view.
+   Phone width only (Telegram desktop keeps in-flow layout);
+   TV spectator excluded (fit-scaled, view-only), TV phone
+   already has the same pinning from the head shim.
+   Action bars (xxActions with buttons: Done/Draw, confirm
+   choices) pin to the bottom in thumb reach, board scrolls
+   above; body padding (only while a bar/button is actually
+   showing, via :has) keeps the board end scrollable clear.
+   Text-only hint bars stay in flow — pinned, they would cover
+   the fixed Start button and eat its taps (measured in TV
+   work).  Lobby Start/Rematch pin too; Flip 7 Hit/Stay pin
+   as a bottom pair.  Older games' loose .hit/.stay buttons
+   stick to the bottom while their board scrolls past. */
+@media (max-width:760px){
+body:not(.tv-spectator):has([id$="Actions"] button),
+body:not(.tv-spectator):has([id$="Start"]:not(.hidden)),
+body:not(.tv-spectator):has([id$="Rematch"]:not(.hidden)),
+body:not(.tv-spectator):has(#syncHit:not(.hidden))
+{padding-bottom:120px}
+body:not(.tv-spectator) [id$="Actions"]:has(button){position:fixed;
+left:0;right:0;bottom:0;z-index:45;
+background:rgba(15,23,42,.97);
+padding:8px 10px calc(8px + env(safe-area-inset-bottom));
+box-shadow:0 -6px 18px rgba(0,0,0,.45);
+max-height:45dvh;overflow-y:auto}
+body:not(.tv-spectator) [id$="Actions"]:empty{display:none}
+body:not(.tv-spectator) [id$="Start"]:not(.hidden),
+body:not(.tv-spectator) [id$="Rematch"]:not(.hidden)
+{position:fixed;left:10px;right:10px;
+bottom:calc(8px + env(safe-area-inset-bottom));z-index:44;
+width:auto;min-height:54px}
+/* Start/Rematch + a button action bar together (game end):
+   stack Start/Rematch above the bar instead of under it. */
+body:not(.tv-spectator):has([id$="Actions"] button)
+[id$="Start"]:not(.hidden),
+body:not(.tv-spectator):has([id$="Actions"] button)
+[id$="Rematch"]:not(.hidden)
+{bottom:calc(84px + env(safe-area-inset-bottom))}
+body:not(.tv-spectator) #syncHit:not(.hidden),
+body:not(.tv-spectator) #syncStay:not(.hidden)
+{position:fixed;bottom:calc(8px + env(safe-area-inset-bottom));
+z-index:45;width:calc(50% - 14px);min-height:58px;margin:0;
+box-shadow:0 6px 18px rgba(0,0,0,.45)}
+body:not(.tv-spectator) #syncHit:not(.hidden){left:10px}
+body:not(.tv-spectator) #syncStay:not(.hidden){right:10px}
+/* Stay hidden (Zero forces Hit): Hit takes the full width. */
+body:not(.tv-spectator):has(#syncStay.hidden)
+#syncHit:not(.hidden){width:calc(100% - 20px)}
+body:not(.tv-spectator) button.hit:not(#syncHit):not(.hidden),
+body:not(.tv-spectator) button.stay:not(#syncStay):not(.hidden)
+{position:sticky;bottom:calc(8px + env(safe-area-inset-bottom));
+z-index:44;box-shadow:0 6px 18px rgba(0,0,0,.45)}
+/* Floating rulebook button would sit on the action bar's
+   right end: lift it clear only while a bar is showing. */
+body:not(.tv-spectator):has([id$="Actions"] button) .rulebook-btn,
+body:not(.tv-spectator):has(#syncHit:not(.hidden)) .rulebook-btn
+{bottom:132px}
+}
+/* Turn banner (shared shell JS below fills it from board
+   payloads): sticky under the title, so it stays visible
+   while the board scrolls.  YOUR TURN pulses yellow with a
+   screen-edge glow; waiting-on is one calm line.  This is
+   the one turn display that sticks — h1 suffix and xxTurn
+   hint stay as the in-flow copies (less-redundancy rule:
+   no extra game-name/room blocks are added). */
+#turnBanner{position:sticky;top:6px;z-index:46;display:none;
+border-radius:12px;padding:8px 12px;margin:6px 0;
+font-weight:800;font-size:17px;text-align:center}
+#turnBanner.show{display:block}
+#turnBanner.mine{background:#facc15;color:#1c1005;
+box-shadow:0 6px 18px rgba(0,0,0,.45);
+animation:turnPulse 1.2s ease-in-out infinite}
+#turnBanner.waiting{background:rgba(30,41,59,.95);color:#cbd5e1;
+font-weight:600;font-size:15px;border:1px solid #334155}
+#turnBanner .turn-sub{display:block;font-size:13px;
+font-weight:600;opacity:.85}
+@keyframes turnPulse{0%,100%{scale:1}50%{scale:1.02}}
+body.my-turn::after{content:"";position:fixed;inset:0;
+pointer-events:none;z-index:43;
+box-shadow:inset 0 0 0 4px #facc15,
+inset 0 0 34px rgba(250,204,21,.55)}
+@media (prefers-reduced-motion:reduce){
+#turnBanner.mine{animation:none}}
 /* Odin cards: BGA sprite sheet 10 cols x 6 rows (cell = display size) */
 .ocard{width:58px;height:109px;border-radius:6px;background-image:url(/assets/odin/images/odin-cards.webp);background-size:580px 654px;box-shadow:1px 2px 3px #0008;flex:none;cursor:pointer;transition:transform .15s ease}
 .ocard.big{width:72px;height:135px;background-size:720px 810px}
@@ -2515,6 +2599,7 @@ h1.azmyturn{color:#4ade80}
 @media (prefers-reduced-motion:reduce){.evb-clickable{transition:none!important}.evb-pop,.evb-target{animation:none!important}}
 </style></head><body>
 <h1>🎴 Flip 7</h1>
+<div id="turnBanner" aria-live="polite"></div>
 <button id="guideBtn" class="guide-btn hidden" type="button" aria-label="How to play">?</button>
 <a id="rulebookBtn" class="rulebook-btn hidden" href="#" target="_blank" rel="noopener" aria-label="Rulebook">📖</a>
 <div id="regicide" class="hidden">
@@ -3320,6 +3405,129 @@ window.retryMs = function(state) {
  };
 })();
   </script>
+  <script data-cfasync="false">
+// Turn clarity (TV learning, Albert 2026-12-24): every board
+// payload already flows through apiJson, so the shared shell
+// derives who must act generically — pending_action chooser,
+// Flip Three target, else actor/current/current_index — and
+// drives #turnBanner: pulsing YOUR TURN + edge glow + haptic
+// on the transition into your turn, one calm waiting-on line
+// otherwise.  Lobby/finished/spectator/NPC-actor (autoplays,
+// would flicker) show nothing; h1 turn suffix + xxTurn hint
+// remain the in-flow copies.  TV views have their own bar
+// (tv.js) — inert there.
+(function(){
+ if(window.__TV)return;
+ var banner=document.getElementById('turnBanner');
+ if(!banner)return;
+ var myId=null;
+ try{myId=Telegram.WebApp.initDataUnsafe.user.id;}catch(e){}
+ var lastKey='';
+ function hide(){
+   banner.className='';banner.innerHTML='';
+   document.body.classList.remove('my-turn');lastKey='';
+ }
+ function esc(s){return String(s==null?'':s)
+   .replace(/&/g,'&amp;').replace(/</g,'&lt;');}
+ function boardOf(r,depth){
+   // Board payloads nest differently per route ({game:{...}},
+   // {board:{...}}, bare board): shallowest players+phase wins.
+   // Replay frames are skipped — the response board is final.
+   if(!r||typeof r!=='object'||depth>3)return null;
+   if(Array.isArray(r.players)&&r.phase)return r;
+   for(var k in r){
+     if(k==='npc_replay'||k==='replay'||k==='games')continue;
+     var b=boardOf(r[k],(depth||0)+1);
+     if(b)return b;
+   }
+   return null;
+ }
+ function show(b){
+   var phase=String(b.phase||'');
+   if(!b.players.length||phase==='lobby'||/_end$/.test(phase)||
+      ['won','lost','finished','over','gameover','ended']
+        .indexOf(phase)>=0)return hide();
+   var me=-1,i;
+   for(i=0;i<b.players.length;i++){
+     var p=b.players[i];
+     if(p&&(p.user_id===myId||p.you===true||p.is_you===true))me=i;
+   }
+   if(me<0&&typeof b.me==='number'&&b.is_player)me=b.me;
+   if(me<0&&typeof b.you==='number')me=b.you;
+   if(me<0)return hide();  // spectator: xxTurn already says it
+   var actor=null,kind='turn',card='',step='',label='';
+   var pa=b.pending_action;
+   if(pa&&pa.chooser_id!=null){
+     for(i=0;i<b.players.length;i++)
+       if(b.players[i].user_id===pa.chooser_id)actor=i;
+     kind='choice';card=pa.action||'';step=pa.step||'target';
+   }else if(b.flip3&&b.flip3.target_index!=null){
+     actor=b.flip3.target_index;kind='flip';
+     card=b.mode==='revenge'?'Flip Four!':'Flip Three';
+   }else{
+     var cand=[b.actor,b.current,b.current_index];
+     for(i=0;i<cand.length;i++)
+       if(typeof cand[i]==='number'){actor=cand[i];break;}
+     if(b.pending&&b.pending.prompt){
+       kind='choice';label=String(b.pending.prompt).slice(0,120);}
+   }
+   var who=(actor!=null&&actor>=0)?b.players[actor]:null;
+   if(!who)return hide();
+   var mine=actor===me&&kind!=='flip';
+   if(!mine&&who.npc)return hide();  // NPC autoplays: no flicker
+   var key=[actor,kind,card,label].join('|');
+   var headline,sub='';
+   if(kind==='flip'){
+     headline=actor===me?'🎲 You are flipping…'
+       :'🎲 '+who.name+' is flipping…';
+     sub=card;
+   }else if(mine){
+     headline='👉 YOUR TURN';
+     sub=kind==='choice'
+       ?(card?card+' — ':'')+(label||(step==='card'
+           ?'tap a card':'tap a player'))
+       :'';
+     if(lastKey!==key){
+       try{Telegram.WebApp.HapticFeedback
+         .notificationOccurred('success');}
+       catch(e){try{navigator.vibrate([90,50,90]);}catch(_){}}
+     }
+   }else{
+     headline='⏳ Waiting on '+who.name;
+     sub=kind==='choice'
+       ?(card?card+' — choosing '+(step==='card'
+           ?'a card':'who gets it'):(label||'choosing…'))
+       :'';
+   }
+   lastKey=key;
+   document.body.classList.toggle('my-turn',mine);
+   // Dedupe (less-redundancy): banner is the turn display now,
+   // so strip the h1 turn suffix games append ("— ▶️ your
+   // turn", "— ⏳ Bob's turn").  Unique suffixes (final round,
+   // round x/y, closed) don't match and stay.  Deferred: the
+   // game's own render runs after this apiJson resolution.
+   setTimeout(function(){
+     var h1=document.querySelector('h1');if(!h1)return;
+     var t=h1.textContent.replace(
+       /\s*[—–-]\s*(?:▶️|⏳|👉|⌛|🎲)?\s*(?:your|[^—–-]*?'s)\s+(?:turn|move)\b.*$/i,'');
+     if(t!==h1.textContent)h1.textContent=t;
+   },60);
+   var html=esc(headline)+(sub
+     ?'<span class="turn-sub">'+esc(sub)+'</span>':'');
+   if(banner.innerHTML!==html)banner.innerHTML=html;
+   banner.className='show '+(mine?'mine':'waiting');
+   window.__turnBanner={actor:actor,kind:kind,mine:mine,
+     headline:headline};  // proof hook
+ }
+ var orig=window.apiJson;
+ window.apiJson=function(path,opts,ms){
+   return orig(path,opts,ms).then(function(r){
+     try{var b=boardOf(r);if(b)show(b);}catch(e){}
+     return r;
+   });
+ };
+})();
+</script>
   <script data-cfasync="false" src="/assets/shared/scripts/flip7.js?v=57"></script>
   <script data-cfasync="false" src="/assets/shared/scripts/npc-replay.js?v=2"></script>
   <script data-cfasync="false">

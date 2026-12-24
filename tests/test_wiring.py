@@ -1195,6 +1195,25 @@ class NpcTests(unittest.TestCase):
                             f"{needle} in {os.path.relpath(path, ROOT)}")
         self.assertEqual(sorted(missing), [])
 
+    def test_miniapp_tv_learnings_wiring(self):
+        # Albert 2026-12-24: TV phone learnings in the Telegram
+        # Mini App — thumb-reach action bars, turn banner with
+        # haptic, h1 turn-suffix dedupe.  Shared shell only.
+        html = open(os.path.join(
+            ROOT, "assets/shared/flip7.html")).read()
+        for needle in (
+                'body:not(.tv-spectator) [id$="Actions"]'
+                ':has(button){position:fixed;',
+                'body:not(.tv-spectator) #syncHit:not(.hidden)',
+                'id="turnBanner"',
+                "#turnBanner.mine",
+                "body.my-turn::after",
+                "HapticFeedback",
+                "YOUR TURN",
+                "Waiting on ",
+                "window.__turnBanner"):
+            self.assertIn(needle, html)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

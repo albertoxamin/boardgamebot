@@ -154,6 +154,16 @@ def test_only_messenger_display_offers_actions(phone):
     assert len(game["players"][0]["tableau"]) == 2
 
 
+def test_castle_tiebreak_uses_the_same_ink_as_the_result(phone):
+    game = started(castlecombo)
+    castlecombo._end_game(game, [])
+    page = phone(castlecombo, game)
+    note = page.get_by_text("Tiebreak: leftover gold")
+    expect(note).to_be_visible()
+    result = page.locator("#ccBoard .table.lobby-note").first
+    expect(note).to_have_css("color", result.evaluate("el => getComputedStyle(el).color"))
+
+
 def test_picker_and_checkpoint(phone):
     game = started(tornado)
     game["picking_order"] = [1, 0]

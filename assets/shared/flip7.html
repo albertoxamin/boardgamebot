@@ -1602,6 +1602,178 @@ body.my-turn #toybattle .tbmyturn,body.my-turn #fadenfroh .ffturnbanner{display:
 .ffneedle{position:absolute;width:18px;height:63px;background:url(/assets/fadenfroh/images/fadenfroh-needle.webp) center/16px 54px no-repeat;opacity:.85}
 .ffstart{position:absolute;width:44px;height:63px;background-image:url(/assets/fadenfroh/images/fadenfroh-starting.webp);background-size:352px 189px;border:2px solid #fbbf24;border-radius:3px}
 .ffactions button{max-width:100%}
+/* Table themes. Only these six panels use the palette and lobby art below. */
+:is(#toybattle,#tokaidoduo,#altay,#blackflag,#rumblenation,#fadenfroh){
+ margin:-8px -12px 0;padding:12px;box-sizing:border-box;color:var(--ink);
+ min-height:calc(100dvh - var(--header-height,60px))}
+:is(#toybattle,#tokaidoduo,#altay,#blackflag,#rumblenation,#fadenfroh) .table-lobby,
+#altay .table-lobby.atlobby{
+ background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);
+ box-shadow:0 5px 12px #0002}
+:is(#toybattle,#tokaidoduo,#altay,#blackflag,#rumblenation,#fadenfroh) .table-lobby::before{
+ content:"";display:block;height:clamp(100px,18vh,190px);margin:-16px -16px 16px;
+ border-radius:var(--radius) var(--radius) 0 0;border-bottom:3px solid var(--accent);
+ background:var(--art) center/cover}
+:is(#toybattle,#tokaidoduo,#altay,#blackflag,#rumblenation,#fadenfroh) .table-title{
+ color:var(--ink);font:var(--heading,800 24px/1.2 system-ui)}
+:is(#toybattle,#tokaidoduo,#altay,#blackflag,#rumblenation,#fadenfroh) :is(.table-lobby p,.table-count,.log:not(:empty),.move-hint){
+ color:var(--muted);border-color:var(--line)}
+:is(#toybattle,#tokaidoduo,#altay,#blackflag,#rumblenation,#fadenfroh) .table-lobby li{
+ background:var(--surface);border-color:var(--line);border-radius:var(--radius)}
+:is(#toybattle,#tokaidoduo,#altay,#blackflag,#rumblenation,#fadenfroh) .table-lobby li.me{
+ color:var(--ink);border-color:var(--accent);box-shadow:inset 4px 0 var(--accent)}
+:is(#toybattle,#tokaidoduo,#altay,#blackflag,#rumblenation,#fadenfroh) .table-lobby li span:first-child{
+ background:var(--accent);color:var(--contrast)}
+:is(#toybattle,#tokaidoduo,#altay,#blackflag,#rumblenation,#fadenfroh) .table-status{color:var(--ink)}
+:is(#toybattle,#tokaidoduo,#altay,#blackflag,#rumblenation,#fadenfroh) .table-status.ready{color:var(--accent)}
+:is(#toybattle,#tokaidoduo,#altay,#blackflag,#rumblenation,#fadenfroh) >[id$=Turn]:not(:has(.table-lobby)){
+ background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);
+ margin:0;box-shadow:0 3px 6px #0002}
+:is(#toybattle,#tokaidoduo,#altay,#blackflag,#rumblenation,#fadenfroh) >[id$=Actions]:has(button){
+ background:var(--surface);border-top:2px solid var(--line)}
+:is(#toybattle,#tokaidoduo,#altay,#blackflag,#rumblenation,#fadenfroh) :is(button.primary,[id$=Actions] button){
+ background:var(--surface);color:var(--ink);border:1px solid var(--line);
+ border-radius:var(--radius);font-weight:750}
+:is(#toybattle,#tokaidoduo,#altay,#blackflag,#rumblenation,#fadenfroh) button.primary:is([id$=Start],[id$=Join],[id$=Rematch]):enabled,
+:is(#toybattle,#tokaidoduo,#altay,#blackflag,#rumblenation,#fadenfroh) >[id$=Actions]>button:enabled:not(.stay){
+ background:var(--accent);color:var(--contrast);border-color:transparent;box-shadow:0 3px 0 #0004}
+:is(#toybattle,#tokaidoduo,#altay,#blackflag,#rumblenation,#fadenfroh) button.primary:disabled{
+ background:var(--surface);color:var(--muted);border:1px dashed var(--line);box-shadow:none}
+:is(#toybattle,#tokaidoduo,#altay,#blackflag,#rumblenation,#fadenfroh) button:enabled:active{filter:brightness(.88)}
+:is(#toybattle,#tokaidoduo,#altay,#blackflag,#rumblenation,#fadenfroh) button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+
+/* Toy Battle — enamel team badges, comic dots and chunky plastic. */
+#toybattle{
+ --surface:#12408c;--ink:#fff;--muted:#d9ecff;--line:#639cff;--radius:16px;
+ --accent:#ffdb38;--contrast:#152952;--art:url(/assets/toybattle/images/toybattle-board.webp);
+ background:radial-gradient(#ffffff1a 1.5px,transparent 2px) 0 0/12px 12px,
+ linear-gradient(155deg,#1974ce,#122e75)}
+#toybattle .table-title{font-style:italic;text-transform:uppercase;text-shadow:2px 3px #051945}
+#toybattle #tbTurn:not(:has(.table-lobby)){
+ text-align:center;font-weight:900;border:2px solid white;box-shadow:0 4px #051945}
+#toybattle #tbTurn :is(.tbblue,.tbred){display:inline-block;padding:2px 7px;border-radius:20px;
+ background:#b8ebff;color:#0c397f}
+#toybattle #tbTurn .tbred{background:#ffd5ce;color:#95132a}
+#toybattle :is(.tbrecent,.tbackrow,.tbbanner){background:#0a2a64;border-color:var(--line)}
+#toybattle .tbrecent b,#toybattle .tbtoyability{color:var(--muted)}
+#toybattle .tbboard{box-sizing:border-box;border:4px solid white;border-radius:16px;box-shadow:0 5px #051945}
+#toybattle .tbemptybase{background:#092b6fc9;border-color:white;color:var(--accent)}
+#toybattle .tbhq,#toybattle .tbbasenum{background:#072259;font-weight:900}
+#toybattle .tbackrow.tbcurrent{border:2px solid var(--accent);box-shadow:0 3px #051945}
+#toybattle .tback{background:repeating-linear-gradient(45deg,#bc3447 0 6px,#e14658 6px 12px);border-color:white}
+#toybattle #tbActions button.primary:enabled{font-size:15px;font-weight:900;box-shadow:inset 0 -4px #e89b16,0 3px #061f52}
+
+/* Tokaido Duo — warm washi, jade ink and a vermilion seal. */
+#tokaidoduo{
+ --surface:#fffdf6;--ink:#193e42;--muted:#415e5b;--line:#86aaa0;--radius:6px;
+ --accent:#09685e;--contrast:white;--heading:bold 26px/1.2 Georgia,serif;
+ --art:url(/assets/tokaidoduo/images/tokaidoduo-bg.webp?v=1);
+ background:radial-gradient(ellipse at 100% 0,#f3cbb0,transparent 320px),
+ repeating-linear-gradient(95deg,#26634c08 0 1px,transparent 1px 5px),#eef2df}
+#tokaidoduo .table-lobby::before{background-color:#f9f4ea;background-size:contain;background-repeat:no-repeat}
+#tokaidoduo #tdTurn:not(:has(.table-lobby)){
+ border:0;border-left:5px solid #bc463c;font:bold 17px/1.45 Georgia,serif;text-wrap:balance}
+#tokaidoduo #tdTurn b{color:var(--accent)}
+#tokaidoduo .tdboard{box-sizing:border-box;border-color:#baa77c;box-shadow:0 3px 8px #3c594544}
+#tokaidoduo :is(.seat,.card){background:var(--surface);border-color:var(--line)}
+#tokaidoduo .seat.current{border-color:#bc463c;box-shadow:0 3px 8px #6c2b1c33}
+#tokaidoduo .small{color:var(--muted)}
+#tokaidoduo .score{color:white;background:#ae392e}
+#tokaidoduo #tdActions{align-items:stretch}
+#tokaidoduo #tdActions .hit{display:flex;align-items:center;justify-content:center;gap:5px;
+ min-width:0;flex:1 1 0;flex-direction:column;padding:6px 2px;text-transform:capitalize}
+#tokaidoduo #tdActions .tddie{width:28px;height:28px;margin:0}
+
+/* Altay — bronze fittings and dark evergreen clan tablets. */
+#altay{
+ --surface:#1b352f;--ink:#fff4dc;--muted:#ddd4ba;--line:#a08a59;--radius:4px;
+ --accent:#ffd27e;--contrast:#312211;--heading:bold 25px/1.2 Georgia,serif;
+ --art:url(/assets/altay/images/altay-board.webp);
+ background:linear-gradient(150deg,#384937,#10251e 500px)}
+#altay >div:empty{display:none}
+#altay .table-lobby::before{height:clamp(80px,13vh,160px)}
+#altay #ayActions{margin:0}
+#altay #ayTurn:not(:has(.table-lobby)){
+ text-align:center;letter-spacing:1px;font:var(--heading);color:var(--accent);
+ background:linear-gradient(110deg,#49321d,#784427,#49321d);border:3px double var(--line)}
+#altay :is(.atplayer,.atinv){background:var(--surface);border-color:var(--line);border-radius:var(--radius)}
+#altay .atplayer.atcurrent{border-color:var(--accent);box-shadow:inset 4px 0 var(--accent)}
+#altay .atplayer b,#altay .atcap strong{color:var(--accent)}
+#altay .atboard{box-sizing:border-box;border:3px double var(--accent);border-radius:var(--radius)}
+#altay .atlabel{width:100%;font:bold 17px Georgia,serif;color:var(--accent);border-bottom:1px solid var(--line);padding-bottom:4px}
+#altay #ayActions .athint,#altay .attrade{color:var(--muted)}
+#altay #ayActions .atbtn[aria-pressed=true]{background:#70331b;color:white;outline-color:var(--accent)}
+#altay #ayActions .atbtn:not([aria-pressed]){background:#314b40;color:var(--ink);border-color:var(--line)}
+
+/* Black Flag — brass portholes, deep water and a captain's ledger. */
+#blackflag{
+ --surface:#082e3b;--ink:#fff0cf;--muted:#b5dada;--line:#589498;--radius:10px;
+ --accent:#f8c669;--contrast:#2e1b08;--heading:bold 25px/1.2 Georgia,serif;
+ --art:url(/assets/blackflag/images/blackflag-board.webp);
+ background:repeating-radial-gradient(ellipse at top left,#7ecfc017 0 1px,transparent 2px 16px),
+ linear-gradient(150deg,#095665,#031822 620px)}
+#blackflag #bfTurn:not(:has(.table-lobby)){
+ background:linear-gradient(90deg,#251812,#573727,#251812);border:3px double var(--accent);
+ font:bold 17px/1.4 Georgia,serif;text-align:center}
+#blackflag .bfplayer{background:var(--surface);border-color:var(--line);border-left:5px solid var(--line)}
+#blackflag .bfplayer.bfcurrent{border-color:var(--accent);box-shadow:inset 0 0 16px #e9a3412e}
+#blackflag .bfplayer>b{font:bold 17px Georgia,serif;color:var(--accent)}
+#blackflag .bfrole{background:#135263;color:white;border-color:#61aaa7;font-weight:700}
+#blackflag .bfpill{background:var(--accent);color:var(--contrast)}
+#blackflag .bfboard{background:linear-gradient(#062832bb,#03131bea),var(--art) center/cover;border-color:var(--line)}
+#blackflag .bflabel{font:bold 18px Georgia,serif;color:var(--accent)}
+#blackflag :is(.bfcardwrap,.bfshipwrap){background:#092431;color:var(--ink)}
+#blackflag :is(.bfcardwrap,.bfshipwrap):enabled{box-shadow:inset 0 0 0 2px var(--accent)}
+#blackflag .bfcap{color:var(--muted)}
+
+/* Rumble Nation — lacquer, vermilion battle standards and gold edging. */
+#rumblenation{
+ --surface:#251e29;--ink:#fff5db;--muted:#e4d8c7;--line:#af8854;--radius:3px;
+ --accent:#ffda85;--contrast:#35190d;--heading:bold 24px/1.25 Georgia,serif;
+ --art:url(/assets/rumblenation/images/rumblenation-board.webp);
+ background:linear-gradient(135deg,#681e23,transparent 420px),#191620}
+#rumblenation .table-title{letter-spacing:1px;text-transform:uppercase}
+#rumblenation #rnTurn:not(:has(.table-lobby)){
+ background:#781f25;text-align:center;border-block:3px double var(--accent)}
+#rumblenation .rnturnbanner{background:none;border:0;box-shadow:none;margin:0;padding:0;font-family:Georgia,serif}
+#rumblenation .rnreserve{background:var(--surface);border-color:var(--line);border-radius:var(--radius)}
+#rumblenation .rnreserve.rnturn{border-color:var(--accent);box-shadow:none}
+#rumblenation .rnturnbadge{background:var(--accent);color:var(--contrast);border-radius:2px}
+#rumblenation .rnsharednote{background:none;border:none;color:var(--muted)}
+#rumblenation .rnboard{box-sizing:border-box;border:3px double var(--accent);border-radius:2px;box-shadow:0 4px 10px #0007}
+#rumblenation .rncardcap,#rumblenation .rnlegend{color:var(--muted)}
+#rumblenation .rncardcap b{font:bold 15px Georgia,serif;color:var(--accent)}
+#rumblenation #rnRoll{background:#ac2730;color:white;border-color:var(--accent);font-size:17px}
+
+/* Fadenfroh — gingham cloth and pink running stitches. */
+#fadenfroh{
+ --surface:#fffaf3;--ink:#46243e;--muted:#694961;--line:#bc7f9a;--radius:16px;
+ --accent:#9b2e60;--contrast:white;--art:url(/assets/fadenfroh/images/fadenfroh-fabric.webp);
+ background:repeating-linear-gradient(90deg,#da679522 0 12px,transparent 12px 24px),
+ repeating-linear-gradient(#da679522 0 12px,transparent 12px 24px),#fff2e2}
+#fadenfroh #ffTurn:not(:has(.table-lobby)),#fadenfroh .table-lobby,#fadenfroh .ffplayer{
+ outline:1px dashed var(--line);outline-offset:-5px}
+#fadenfroh .ffturnbanner{background:none;color:var(--accent);border:none;box-shadow:none;margin:0;padding:0}
+#fadenfroh :is(.ffplayer,.ffgoal,.ffpile,.ffoffer){
+ background:var(--surface);border-color:var(--line);color:var(--ink);border-radius:12px}
+#fadenfroh .ffplayer{padding:12px;box-sizing:border-box}
+#fadenfroh .ffplayer.ffturn{border-color:var(--accent);box-shadow:0 3px #bd7e99}
+#fadenfroh .ffgoals{justify-content:center}
+#fadenfroh .ffgoal{display:flex;align-items:center;justify-content:center;gap:8px;
+ flex:1 1 34%;max-width:160px;font-weight:900;padding:4px}
+#fadenfroh .ffgoal.fftap{box-shadow:0 0 0 2px var(--accent)}
+#fadenfroh .ffrow{border-color:var(--line)}
+#fadenfroh [data-mat=thimble] .ffic,#fadenfroh [data-ff-mat=thimble]{
+ display:inline-block;width:22px;height:28px;vertical-align:middle;color:transparent;
+ background:url(/assets/fadenfroh/images/fadenfroh-thimble.webp) center/contain no-repeat}
+#fadenfroh .ffhint,#fadenfroh .ffoffcap{color:var(--ink);font-weight:600}
+#fadenfroh .ffturnbadge,#fadenfroh .fftake,#fadenfroh .ffseg button.on{background:var(--accent);color:white}
+#fadenfroh .fftake{min-height:44px;font-size:14px}
+#fadenfroh .fftake:disabled{background:var(--surface);color:var(--muted);opacity:1;border:1px dashed var(--line)}
+#fadenfroh .ffsolo-pick.on{outline-color:var(--accent)}
+#fadenfroh #ffActions :is(.ffcardpick,.ffstitch){background:var(--surface);color:var(--ink)}
+#fadenfroh #ffActions .ffdiscard{background:#892b41;color:white}
+
 :is(#popcorn,#fugu,#harvest,#rivervalleyglassworks,#knarr,#agentavenue){overflow-wrap:anywhere}
 .seat-lobby:not(.hidden){display:flex;flex-direction:column;gap:8px}
 .seat-lobby>div:empty{display:none}

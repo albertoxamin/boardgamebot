@@ -449,10 +449,12 @@ def load_state():
     s.setdefault("tv", {})  # FB-0358 TV rooms (not a Telegram game)
     # FB-0302: legacy NPC seats (negative user_id, no "npc" flag) get
     # the flag so every engine's autoplay recognises them.
-    for games in s.values():
+    for key, games in s.items():
         if isinstance(games, dict):
             for g in games.values():
                 if isinstance(g, dict):
+                    if key == "harmonies":
+                        HM.migrate_side_c(g)
                     for p in g.get("players") or []:
                         if isinstance(p, dict) and isinstance(p.get("user_id"), int) \
                                 and p["user_id"] < 0:

@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 72">
+  <defs>
+    <path id="fir" d="M0 0l-6 14h3l-7 12h5l-9 14H14L5 26h5L3 14h3Z"/>
+  </defs>
+  <path fill="#e97646" d="M0 0h360v72H0z"/>
+  <path stroke="#f6a756" stroke-width="12" d="M0 19H360"/>
+  <path fill="#ffd47b" d="M0 25h360v37H0z"/>
+  <circle fill="#fff6c7" cx="140" cy="30" r="24"/>
+  <path fill="#ba5738" d="M0 46l67-24 46 22 29-15 36 13 83-24 99 28v26H0z"/>
+  <path fill="#35656a" d="M0 35l78 20 36-16 22 7 34-27 14 10 24-22 54 40 20-12 78 0v37H0z"/>
+  <path fill="#fff3cd" d="M148 37l22-18 14 10 24-22 36 27-24-10 3 9-16-14-8 9-2-5-15 14-12-10-3 6-4-3z"/>
+  <path fill="#24454a" d="M208 19l32 30 44-7 76-10v40H0V42L108 58l36-5 39-16-13 17 27-26-3 13Z"/>
+  <path fill="#ffbb65" d="M139 54q126 2 44 8t42 10h-87q-22-5 26-10t-25-8"/>
+  <g fill="#102f31">
+    <use href="#fir" x="24" y="8"/><use href="#fir" x="43" y="18"/><use href="#fir" x="70" y="30"/>
+    <use href="#fir" x="305" y="23"/><use href="#fir" x="328" y="4"/><use href="#fir" x="350" y="15"/>
+    <path d="M0 37 125 72H0ZM360 37 241 72H360Z"/>
+  </g>
+</svg>

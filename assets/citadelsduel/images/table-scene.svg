@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 72">
+  <defs>
+    <linearGradient id="night" x2="0" y2="1">
+      <stop stop-color="#19294c"/><stop offset=".8" stop-color="#a8738e"/><stop offset="1" stop-color="#ffc691"/>
+    </linearGradient>
+    <g id="spire">
+      <path fill="#233254" d="M-9 40V13H9V40ZM-11 14 0-6 11 14Z"/>
+      <path fill="#141b35" d="M0-6 11 14H0ZM0 14H9V40H0Z"/>
+      <path fill="#ffda86" d="M-5 24v-5l1-2 1 2v5zm8 0v-5l1-2 1 2v5z"/>
+    </g>
+    <path id="star" fill="#fff4c6" d="M0-4 1-1 4 0 1 1 0 4-1 1-4 0-1-1Z"/>
+  </defs>
+  <path fill="url(#night)" d="M0 0h360v72H0z"/>
+  <circle fill="#ffe2a5" cx="224" cy="32" r="23"/>
+  <use href="#star" x="34" y="17"/><use href="#star" x="99" y="10"/><use href="#star" x="112" y="29"/>
+  <use href="#star" x="290" y="16"/><use href="#star" x="334" y="24"/>
+  <path fill="#494671" d="M0 44l27-12 21 15 32-27 26 26 19-8 37 6 31-4 46 7 21-23 13 14 37-8 50 14v28H0Z"/>
+  <use href="#spire" x="55" y="22"/><use href="#spire" x="128" y="28"/>
+  <use href="#spire" x="180" y="15"/><use href="#spire" x="223" y="25"/><use href="#spire" x="303" y="20"/>
+  <path fill="#15223d" d="M0 53l28-15 17 18 34-20 28 23 49-20h48l27 17 46-16 26 16 27-18 30 15v19H0Z"/>
+  <path fill="#ffca6c" d="M180 9V1l16 4zM24 52h4v6h-4zm53 0h4v6h-4zm199 0h4v6h-4zm51 0h4v6h-4z"/>
+  <path fill="#0f182f" d="M144 72V34h6v5h6v-5h6v5h36v-5h6v5h6v-5h6v38Z"/>
+  <path fill="#ffcb79" d="M171 72V57q0-6 9-11 9 5 9 11v15ZM152 47h3v8h-3zm53 0h3v8h-3z"/>
+</svg>

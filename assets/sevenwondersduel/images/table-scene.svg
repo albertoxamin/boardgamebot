@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 72">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#106592"/><stop offset=".85" stop-color="#fdd793"/>
+    </linearGradient>
+    <g id="pyramid">
+      <path fill="#fac16a" d="M-63 0 0-42 55 0Z"/>
+      <path fill="#9b4f32" d="M-17 0 0-42 55 0Z"/>
+    </g>
+    <g id="column">
+      <path fill="#ffe1a0" d="M-4 0h8L6 26H-6Z"/>
+      <path fill="#c37b38" d="M1 0h3L6 26H1Z"/>
+      <path stroke="#e59b43" stroke-width="3" d="M-6 1H6M-7 25H7"/>
+    </g>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h360v72H0z"/>
+  <circle fill="#fff1bf" cx="242" cy="33" r="23"/>
+  <path fill="#7a7575" d="M0 39l38 7 45-12 59 10 60-9 44 15 60-16 54 5v33H0Z"/>
+  <use href="#pyramid" x="70" y="58"/><use href="#pyramid" x="284" y="62"/>
+  <path fill="#1b3b54" d="M0 52 180 64 360 52V72H0Z"/>
+  <path fill="#64372e" d="M139 26h82v32h-82Z"/>
+  <use href="#column" x="145" y="30"/><use href="#column" x="159" y="30"/>
+  <use href="#column" x="173" y="30"/><use href="#column" x="187" y="30"/>
+  <use href="#column" x="201" y="30"/><use href="#column" x="215" y="30"/>
+  <path fill="#ffde8c" d="M126 29l54-22 54 22Z"/>
+  <path fill="#c67836" d="M145 25l35-14 35 14Z"/>
+  <path fill="#ffdb7e" d="M180 14l6 5-6 5-6-5Z"/>
+  <path stroke="#ffc772" stroke-width="3" d="M134 57h92m-98 5h104m-110 5h116"/>
+</svg>

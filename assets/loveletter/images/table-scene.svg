@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 72">
+  <defs>
+    <radialGradient id="velvet">
+      <stop stop-color="#c84b63"/><stop offset="1" stop-color="#621733"/>
+    </radialGradient>
+    <g id="vine" stroke="#e3ac74" fill="none">
+      <path d="M0 8H115L135 28M0 64H115L135 44M0 36H123M0 12H86M0 60H86"/>
+      <path d="M31 36C61 36 73 9 87 19S77 34 80 25M31 36C61 36 73 63 87 53S77 38 80 47"/>
+      <path fill="#fcd69b" d="M22 36l9-5 9 5-9 5ZM90 36l17-5 9 5-9 5ZM48 28q-4-10-19-8 5 10 19 8ZM48 44q-4 10-19 8 5-10 19-8Z"/>
+      <circle cx="12" cy="36" r="3"/>
+    </g>
+  </defs>
+  <path fill="url(#velvet)" d="M0 0h360v72H0z"/>
+  <use href="#vine"/><use href="#vine" transform="translate(360) scale(-1 1)"/>
+  <g transform="rotate(-7 180 36)">
+    <rect x="139" y="14" width="82" height="51" rx="3" fill="#411225"/>
+    <rect x="139" y="10" width="82" height="51" rx="3" fill="#f0ca94"/>
+    <path fill="#ffedc8" stroke="#ce985d" d="M140 60l40-30 40 30Z"/>
+    <path fill="#fff5d9" stroke="#ce985d" d="M140 11l40 31 40-31Z"/>
+    <circle cx="180" cy="39" r="12" fill="#b41a39" stroke="#82132d" stroke-width="2"/>
+    <circle cx="180" cy="39" r="9" fill="none" stroke="#ed735b"/>
+    <path fill="#ffd690" d="M180 45c-13-9-3-13 0-8 3-5 13-1 0 8Z"/>
+  </g>
+</svg>

@@ -199,7 +199,7 @@ window.GAME_SCRIPTS={
    resarcana:['/assets/shared/scripts/table-panel.js?v=1','/assets/resarcana/scripts/resarcana.js?v=7'],
    seasaltpaper:['/assets/shared/scripts/table-panel.js?v=1','/assets/seasaltpaper/scripts/seasaltpaper.js?v=7'],
    reforest:['/assets/shared/scripts/table-panel.js?v=1','/assets/reforest/scripts/reforest.js?v=7'],
-   harmonies:['/assets/harmonies/scripts/harmonies.js?v=7'],
+   harmonies:['/assets/harmonies/scripts/harmonies.js?v=8'],
    parks:['/assets/parks/scripts/parks.js?v=7'],
    citadelsduel:['/assets/citadelsduel/scripts/citadelsduel.js?v=6'],
    finca:['/assets/finca/scripts/finca.js?v=8'],
@@ -2944,28 +2944,69 @@ body:not(.tv-spectator) #aaMain .aa-street{order:1}
 .rf-actbtn:disabled{opacity:.45;cursor:default}
 #rfLog{font-size:12px;opacity:.85;white-space:pre-wrap;margin-top:4px}
 /* Guided tables: prompts precede the board, button trays stay pinned. */
-.guided-board{overflow-wrap:anywhere}
+.guided-board{overflow-wrap:anywhere;padding:8px;border-radius:14px;
+ box-shadow:inset 0 0 0 1px var(--trim),0 6px 14px #0003}
+.guided-board::before{content:"";display:block;pointer-events:none;
+ height:clamp(48px,19vw,96px);margin:-7px -7px 8px;border-radius:13px 13px 0 0;
+ background:var(--scene) center/auto 100% repeat-x;border-bottom:2px solid var(--trim)}
+.guided-board button.primary,.guided-board :is(.hm-actbtn,.pk-actbtn,.cd-actbtn,.fi-actbtn,.sw-chip){
+ background:var(--surface);color:inherit;border:1px solid var(--trim);
+ box-shadow:inset 0 1px #ffffff30,0 2px 3px #0002;border-radius:8px}
+.guided-board button.primary:is([id$="Start"],[id$="Join"],[id$="Rematch"]):enabled,
+#parks .pk-on,#sevenwondersduel .sw-on{
+ background:var(--accent);color:var(--on-accent);border-color:var(--trim);
+ box-shadow:inset 0 2px #ffffff40,0 3px 0 var(--trim),0 5px 8px #0004}
+.guided-board .log:not(:empty){border-top:1px solid var(--trim);padding:8px 4px 2px;line-height:1.45}
 /* The global banner already reflects the final board during NPC replay. */
 body:has(.guided-board[aria-busy="true"]:not(.hidden)) #turnBanner,
 body.my-turn:has(.guided-board[aria-busy="true"]:not(.hidden))::after{display:none}
 .guided-board :is(button,[data-cd-act],[data-sw-act]){scroll-margin-block:112px}
 .guided-board .table-lobby{padding:8px 6px}
 .guided-board .table-status,.guided-board .table-seats{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
-.guided-board .table-status{justify-content:space-between;font-size:15px}
+.guided-board .table-status{justify-content:space-between;font-size:15px;color:var(--accent)}
 .guided-board .table-status span{font-size:13px}
 .guided-board .table-seats{margin-top:8px}
-.guided-board .table-seats span{padding:5px 10px;border-radius:9px;background:#ffffff1a;font-size:14px;font-weight:600}
-.hmboard .table-seats span{background:#fff9}
-.guided-board [id$="Actions"]>p{font:600 14px/1.4 system-ui,sans-serif;margin:0 0 6px;padding:8px 10px;border-radius:8px;background:#0003}
-.guided-board [id$="Actions"]:has(button){color:#f8fafc;background:#0f172a;border-radius:10px;padding:6px}
+.guided-board .table-seats span{padding:5px 10px;border-radius:9px;background:var(--surface);font-size:14px;font-weight:600}
+.guided-board [id$="Actions"]>p{font:600 14px/1.4 system-ui,sans-serif;margin:0 0 8px;padding:8px 10px;
+ border-radius:6px;background:var(--surface);border-left:4px solid var(--accent)}
+.guided-board :is(#hmActions,#pkActions,#cdActions,#fiActions,#llActions,#swActions):has(button){
+ background:var(--tray);border-radius:10px;padding:8px;
+ padding-bottom:calc(8px + env(safe-area-inset-bottom));box-shadow:0 -1px var(--trim),0 -4px 12px #0004}
 .guided-board [id$="Actions"] button,.guided-board :is(.pk-toggle,.pk-hikerbtn,.pk-endbtn,.sw-chip,.hm-actbtn){min-height:44px;max-width:100%;font-size:14px;touch-action:manipulation}
-.guided-board button.primary:disabled{opacity:1;color:#cbd5e1;background:#334155;border-color:#475569;box-shadow:none;font-size:15px}
+.guided-board button.primary:disabled{opacity:1;box-shadow:none;font-size:15px;filter:grayscale(.6)}
 .guided-board [id$="Npc"],.guided-board [id$="Join"]{width:calc(100% - 8px)}
+/* Harmonies: wetland field journal and wooden token trays. */
+#harmonies{
+ --scene:url(/assets/harmonies/images/table-scene.svg);
+ --accent:#125d52;--on-accent:#fffcec;--trim:#649b84;--surface:#fffdf1;--tray:#e1efe0;
+ background:linear-gradient(#d5ede1,#faf5df 580px);color:#193f38;padding:8px;gap:6px;border:0}
+#harmonies::before{margin-bottom:0}
+#harmonies .hm-label{color:var(--accent);opacity:1;font-size:13px;letter-spacing:.3px}
+#harmonies .hm-central{width:100%;justify-content:center;gap:8px}
+#harmonies .hm-space{align-items:center;min-height:32px;border-radius:24px;background:#fff9de}
+#harmonies .hm-space .hm-token{width:clamp(24px,7.4vw,34px);height:auto;aspect-ratio:1}
+#harmonies .hm-space.hm-target{border-color:var(--accent);box-shadow:inset 0 2px 3px #7e552b44,0 3px #89b098}
+#harmonies .hm-player{background:var(--surface);border-color:#b6ccb0}
+#harmonies .hm-player.hm-current{border-color:var(--accent);box-shadow:0 2px 0 var(--trim)}
+#harmonies .hm-card.hm-target,#harmonies .hm-sanc.hm-target{outline-color:var(--accent)}
+#harmonies .hm-card.hm-sel{outline-color:#d9a441}
+#harmonies .hm-pill{background:var(--tray);border-color:#b6ccb0}
 /* Parks 2nd edition (FB-0331).
    Root div parks.pkboard with pkTurn/pkMain/pkPlayers/pkActions/
    pkLog containers and pkJoin/pkNpc/pkStart/pkRematch/pkHowTo/
    pkRulebook buttons.  All classes pk* only. */
-.pkboard{background:linear-gradient(180deg,#20351f,#152416);border-radius:12px;padding:6px;color:#f2f5e9}
+#parks{
+ --scene:url(/assets/parks/images/table-scene.svg);
+ --accent:#ffbc69;--on-accent:#212917;--trim:#ae7138;--surface:#224b44;--tray:#102f31;
+ background:repeating-radial-gradient(ellipse at 95% 0,#ffffff06 0 1px,transparent 2px 15px),var(--tray);
+ color:#fff6dd}
+#parks :is(.pk-hikerbtn,.pk-endbtn,.pk-toggle):not(.pk-on){background:var(--surface);border-color:#8bb9a0}
+#parks .pk-hikerbtn{margin:2px 0 5px;border-radius:6px}
+#parks .pk-mlabel{margin:6px 0 2px;letter-spacing:1.5px;text-transform:uppercase;color:var(--accent)}
+#parks .pk-season{line-height:1.4;margin-bottom:8px}
+#parks :is(.pk-site,.pk-trailend){background:#112e2eee}
+#parks :is(.pk-player,.pk-canteen){background:var(--surface)}
+#parks .pk-card:not(.pk-empty){box-shadow:0 1px 0 1px #fff2cc,0 4px 5px #0006}
 .pk-end{background:#2e5d33;border:1px solid #a3c585;border-radius:10px;padding:8px;text-align:center;margin-bottom:6px}
 .pk-end-line{font-size:14px}
 .pk-season{font-size:13px;font-weight:700;margin:2px 2px 6px}
@@ -3027,7 +3068,19 @@ body.my-turn:has(.guided-board[aria-busy="true"]:not(.hidden))::after{display:no
    Root div citadelsduel.cdboard with cdTurn, cdMain,
    cdActions, cdLog and cdJoin/cdNpc/cdStart/cdRematch/
    cdHowTo/cdRulebook buttons.  All classes cd* only. */
-.cdboard{background:linear-gradient(180deg,#2b2440,#171226);border-radius:12px;padding:6px;color:#f3eefc}
+#citadelsduel{
+ --scene:url(/assets/citadelsduel/images/table-scene.svg);
+ --accent:#ffdb95;--on-accent:#1f1734;--trim:#947248;--surface:#303754;--tray:#171e37;
+ background:repeating-linear-gradient(45deg,#ffffff03 0 2px,transparent 2px 9px),
+ linear-gradient(#121b34,#252545);color:#fff4df}
+#citadelsduel .cd-rowlab{font:700 15px/1.4 Georgia,serif;color:var(--accent);opacity:1;
+ display:flex;align-items:center;gap:8px;margin:10px 2px 6px}
+#citadelsduel .cd-rowlab::after{content:"";height:1px;flex:1;background:linear-gradient(90deg,var(--trim),transparent)}
+#citadelsduel .cd-pill{background:#090f23;padding:5px 7px;border-radius:4px}
+#citadelsduel .cd-players{gap:6px;margin:10px 2px}
+#citadelsduel .cd-city{padding:5px;border:3px double var(--trim);background:#101228;border-radius:8px}
+#citadelsduel .cd-target{outline-color:var(--accent)}
+#citadelsduel .cd-selected{outline-color:#84ecbf}
 .cd-end{background:#4a3566;border:1px solid #b79ced;border-radius:10px;padding:8px;text-align:center;margin-bottom:6px}
 .cd-players{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px}
 .cd-pill{background:rgba(0,0,0,.35);border-radius:9px;padding:2px 8px;font-size:12.5px}
@@ -3067,7 +3120,19 @@ body.my-turn:has(.guided-board[aria-busy="true"]:not(.hidden))::after{display:no
    fiOptAction/fiOptBonus/fiHowTo/fiRulebook buttons.
    All classes fi* only.  Art: board.webp + spritesheet.webp
    under /assets/finca/images/. */
-.fiboard{background:linear-gradient(180deg,#2e5d6b,#1d3f4a);border-radius:12px;padding:6px;color:#f2f7ee}
+#finca{
+ --scene:url(/assets/finca/images/table-scene.svg);
+ --accent:#a53519;--on-accent:#fff8dc;--trim:#ca8743;--surface:#fff9e6;--tray:#ffedbd;
+ background:linear-gradient(#ffe7a7,#fff2cd 590px);color:#582b1c}
+#finca .fi-status{background:#16565b;color:#fff8dc;border:0;border-radius:6px;font-weight:700}
+#finca .fi-moves summary{color:#175253}
+#finca .fi-mill{border-radius:50%;background:repeating-conic-gradient(#edb64e55 0 15deg,#fff9e6 15deg 30deg);
+ box-shadow:0 0 0 3px #fff9e6,0 0 0 5px #e4b263,0 5px 10px #734c2f55;margin:7px auto 14px}
+#finca .fi-hub{background:var(--surface);border:2px solid var(--trim);color:#582b1c}
+#finca .fi-player{background:var(--surface)}
+#finca .fi-current{outline-color:var(--accent)}
+#finca .fi-pill{background:var(--tray)}
+#finca .fi-end{color:#fff}
 .fi-end{background:#2e5d33;border:1px solid #7fb069;border-radius:10px;padding:8px;text-align:center;margin-bottom:6px}
 .fi-end-line{font-size:14px}
 .fi-status{background:rgba(255,209,102,.18);border:1px solid #ffd166;border-radius:10px;padding:6px;text-align:center;margin-bottom:6px;font-size:13.5px}
@@ -3127,7 +3192,19 @@ body.my-turn:has(.guided-board[aria-busy="true"]:not(.hidden))::after{display:no
    Root div loveletter.llboard with llTurn, llMain, llPlayers,
    llActions, llLog and llJoin/llNpc/llStart/llRematch/
    llHowTo/llRulebook buttons.  All classes ll* only. */
-.llboard{background:linear-gradient(180deg,#4a1f2e,#2e1220);border-radius:12px;padding:6px;color:#f7ead9}
+#loveletter{
+ --scene:url(/assets/loveletter/images/table-scene.svg);
+ --accent:#ffd49b;--on-accent:#631732;--trim:#b87f5b;--surface:#70233c;--tray:#3d1125;
+ background:radial-gradient(ellipse at top,#851e40,#3b1023 80%);color:#fff1df}
+#loveletter .ll-centre{box-shadow:inset 0 0 0 2px var(--trim),0 3px 5px #24031699}
+#loveletter .ll-centre-note{background:#421127ed}
+#loveletter .ll-player{margin:10px 1px;background:#411329;padding:8px}
+#loveletter .ll-current{outline:1px solid var(--trim)}
+#loveletter .ll-phead b{font:700 16px Georgia,serif;color:var(--accent)}
+#loveletter .ll-choice{background:linear-gradient(115deg,#fff8e5,#f4debc);color:#47162b;
+ box-shadow:inset 0 0 0 2px #fff5d8,inset 0 0 0 3px #d5ac80,0 3px 5px #22071699;padding:9px}
+#loveletter .ll-choice b{font:700 17px Georgia,serif;color:#8a1839}
+#loveletter .ll-choice.ll-target{outline:2px solid var(--accent);outline-offset:1px}
 .ll-end{background:#6d2438;border:1px solid #e8b4c4;border-radius:10px;padding:8px;text-align:center;margin-bottom:6px}
 .ll-end-line{font-size:14px}
 .ll-centre{background:url(/assets/loveletter/images/loveletter-bg.webp) center/cover;border-radius:10px;padding:6px}
@@ -3176,7 +3253,18 @@ body.my-turn:has(.guided-board[aria-busy="true"]:not(.hidden))::after{display:no
    swRematch/swHowTo and swRulebook buttons.  All classes sw* only.
    Card faces are the real printed cards (FB-0341), sprite
    sheets in assets/sevenwondersduel/images/. */
-.swboard{background:linear-gradient(180deg,#3a2f22,#241c13);border-radius:12px;padding:6px;color:#f3ead8}
+#sevenwondersduel{
+ --scene:url(/assets/sevenwondersduel/images/table-scene.svg);
+ --accent:#ffd284;--on-accent:#122238;--trim:#b58146;--surface:#204964;--tray:#112d45;
+ background:linear-gradient(#173953,#081d32);color:#fff4db}
+#sevenwondersduel .sw-wonder{background:#f8e5bd;color:#492a17;border-radius:3px;border-color:#fff3ce;
+ box-shadow:0 3px 6px #0007}
+#sevenwondersduel .sw-wart{border-radius:2px}
+#sevenwondersduel .sw-wname{font:700 15px/1.15 Georgia,serif;color:#132d45}
+#sevenwondersduel .sw-progress{gap:6px;margin:10px 0}
+#sevenwondersduel .sw-token:not(.sw-badge){background:#0c1f31;border-radius:18px}
+#sevenwondersduel .sw-player{background:var(--surface);border-radius:3px;margin:8px 2px}
+#sevenwondersduel .sw-track{background:#0a1928;border-block:1px solid var(--trim);padding:5px 0}
 .sw-end{background:#5d4a26;border:1px solid #d9b45b;border-radius:10px;padding:8px;text-align:center;margin-bottom:6px}
 .sw-track{display:flex;gap:1px;justify-content:center;margin:4px 0}
 .sw-cell{width:16px;height:20px;display:inline-flex;align-items:center;justify-content:center;border-radius:3px;background:rgba(255,255,255,.08);font-size:12px}

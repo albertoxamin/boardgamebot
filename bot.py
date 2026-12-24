@@ -18719,6 +18719,21 @@ def start_web_server(state):
                 return self._send(200, open(TV_JS_PATH, "rb").read(),
                                   "text/javascript",
                                   cache=self._asset_cache(u.path, u.query))
+            if re.fullmatch(r"/assets/tv/sounds/[a-z0-9]+\.mp3",
+                            u.path):
+                # Flip 7 TV sound samples (Kenney CC0, see
+                # assets/tv/sounds/CREDITS.md); ?v= versioned.
+                sound_path = os.path.join(
+                    ASSETS_DIR, "tv", "sounds",
+                    os.path.basename(u.path))
+                if os.path.isfile(sound_path):
+                    return self._send(
+                        200, open(sound_path, "rb").read(),
+                        "audio/mpeg",
+                        cache="public, max-age=31536000, immutable"
+                        if "v=" in u.query else "no-store")
+                return self._send(404, {"ok": False,
+                                        "error": "unknown sound"})
             if u.path == "/api/tv/games":
                 return self._send(200, {"ok": True,
                                         "games": tv_games_payload()})

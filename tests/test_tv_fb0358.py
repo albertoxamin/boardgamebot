@@ -583,7 +583,7 @@ class WaitingTests(TvTestCase):
         html = open(os.path.join(ROOT, "assets/tv/tv.html")).read()
         self.assertIn('id="waitbar"', html)
         self.assertIn("body.my-turn #waitbar", html)
-        self.assertIn("tv.js?v=8", html)
+        self.assertIn("tv.js?v=10", html)
         js = open(os.path.join(
             ROOT, "assets/tv/scripts/tv.js")).read()
         for needle in ("tvRenderWaiting", "navigator.vibrate",
@@ -638,6 +638,33 @@ class WaitingTests(TvTestCase):
             ROOT, "assets/shared/scripts/flip7.js")).read()
         self.assertIn("stayed-card", app_js)
         self.assertIn("justStayed", app_js)
+
+    def test_flip7_sound_wiring(self):
+        # Albert 2026-12-24: sound effects on the TV for Flip 7,
+        # recorded Kenney CC0 samples, toggle persisted, phones
+        # silent.
+        html = open(os.path.join(ROOT, "assets/tv/tv.html")).read()
+        self.assertIn('id="soundbtn"', html)
+        self.assertIn("tv.js?v=10", html)
+        js = open(os.path.join(
+            ROOT, "assets/tv/scripts/tv.js")).read()
+        for needle in ("TV_SOUND_FILES", "tvSoundDiff",
+                       "/assets/tv/sounds/", "decodeAudioData",
+                       "tvSoundUnlock", "localStorage.getItem"
+                       "('tv_sound')",
+                       "if (!TV.tvMode || !TV_SOUND.on"):
+            self.assertIn(needle, js)
+        for fx in ("card", "bust", "stay", "action", "freeze",
+                   "save", "flip7", "round", "win", "turn"):
+            self.assertIn(fx + ":", js)
+        sounds = os.path.join(ROOT, "assets/tv/sounds")
+        for name in ("card1", "card2", "bust", "stay", "action",
+                     "freeze", "save", "flip7", "round", "win",
+                     "turn"):
+            self.assertTrue(os.path.isfile(
+                os.path.join(sounds, name + ".mp3")), name)
+        self.assertTrue(os.path.isfile(
+            os.path.join(sounds, "CREDITS.md")))
 
 
 if __name__ == "__main__":

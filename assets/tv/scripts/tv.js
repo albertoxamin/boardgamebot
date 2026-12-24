@@ -12,7 +12,7 @@ const TV = {room: null, token: null, tvMode: false, board: null,
             prevStatus: null, prevNames: null, prevBustSeq: null,
             bustFx: {},
             bustNames: [], bustHoldUntil: 0, heldBoard: null,
-            justStayed: [],
+            justStayed: [], prevSound: null,
             bustTimer: null};
 /* Bust moment (Albert, 2026-12-24): when a player busts on TV
    the seat shakes under a big BUST stamp with the duplicate
@@ -22,6 +22,190 @@ const TV = {room: null, token: null, tvMode: false, board: null,
    replace it.  Client-only: game logic is never delayed. */
 const TV_BUST_HOLD_MS = 2800;
 const TV_BUST_FX_MS = 2600;
+
+/* Sound effects (Albert, 2026-12-24): Flip 7 on the TV only —
+   the TV is the speaker, phones stay silent.  Real recorded
+   samples (Kenney CC0 packs, see assets/tv/sounds/CREDITS.md),
+   preloaded as WebAudio buffers: card place/slide, bust sting
+   (chips crash + descending pizzicato), stay chips, action
+   alert, Flip 7 / round / win jingles.  Triggered from board
+   diffs in tvRender (same diffing as the bust/stay
+   animations), never on load or an unchanged poll.  Browsers
+   block audio before a gesture, so the context unlocks on the
+   first tap/keypress on the TV screen; the 🔊/🔇 toggle in
+   the header persists in localStorage. */
+const TV_SOUND_FILES = {
+  card: ['card1', 'card2'], bust: ['bust'], stay: ['stay'],
+  action: ['action'], freeze: ['freeze'], save: ['save'],
+  flip7: ['flip7'], round: ['round'], win: ['win'],
+  turn: ['turn'],
+};
+const TV_SOUND = {ctx: null, master: null, buffers: {},
+                  raw: {}, cardFlip: 0,
+                  on: localStorage.getItem('tv_sound') !== '0'};
+window.__tvSounds = [];  // proof hook: {name, at} per effect
+window.__tvSoundState = TV_SOUND;  // proof/sample-render hooks
+
+/* Fetch the samples up front (TV only); decode needs the
+   AudioContext, which needs a gesture, so decoding waits for
+   unlock. */
+function tvSoundPreload() {
+  if (!TV.tvMode) return;
+  Object.values(TV_SOUND_FILES).flat().forEach(name => {
+    if (TV_SOUND.raw[name]) return;
+    fetch('/assets/tv/sounds/' + name + '.mp3?v=1')
+      .then(r => r.arrayBuffer())
+      .then(buf => {
+        TV_SOUND.raw[name] = buf;
+        tvSoundDecode(name);
+      }).catch(() => {});
+  });
+}
+function tvSoundDecode(name) {
+  if (!TV_SOUND.ctx || TV_SOUND.buffers[name] ||
+      !TV_SOUND.raw[name]) return;
+  TV_SOUND.ctx.decodeAudioData(TV_SOUND.raw[name].slice(0))
+    .then(buf => { TV_SOUND.buffers[name] = buf; })
+    .catch(() => {});
+}
+
+function tvSoundUnlock() {
+  if (!TV.tvMode) return;
+  if (!TV_SOUND.ctx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    TV_SOUND.ctx = new AC();
+    const comp = TV_SOUND.ctx.createDynamicsCompressor();
+    comp.threshold.value = -18;
+    comp.connect(TV_SOUND.ctx.destination);
+    TV_SOUND.master = TV_SOUND.ctx.createGain();
+    TV_SOUND.master.gain.value = 0.9;
+    TV_SOUND.master.connect(comp);
+    tvSoundPreload();
+    Object.keys(TV_SOUND.raw).forEach(tvSoundDecode);
+  }
+  if (TV_SOUND.ctx.state === 'suspended')
+    TV_SOUND.ctx.resume().catch(() => {});
+}
+document.addEventListener('pointerdown', tvSoundUnlock);
+document.addEventListener('keydown', tvSoundUnlock);
+
+function tvSoundToggleUi(b) {
+  const btn = document.getElementById('soundbtn');
+  if (!btn) return;
+  const show = TV.tvMode && b &&
+    (!b.game_key || b.game_key === 'games');
+  btn.classList.toggle('hidden', !show);
+  btn.textContent = TV_SOUND.on ? '🔊' : '🔇';
+  btn.title = TV_SOUND.on ? 'Sound on' : 'Sound off';
+  btn.setAttribute('aria-label', btn.title);
+}
+
+function tvPlaySound(name, delayMs) {
+  if (!TV.tvMode || !TV_SOUND.on || !TV_SOUND.ctx ||
+      TV_SOUND.ctx.state !== 'running') return;
+  const files = TV_SOUND_FILES[name] || [name];
+  const file = files.length > 1
+    ? files[TV_SOUND.cardFlip++ % files.length] : files[0];
+  const buf = TV_SOUND.buffers[file];
+  if (!buf) return;  // still decoding; skip rather than queue
+  const src = TV_SOUND.ctx.createBufferSource();
+  src.buffer = buf;
+  src.connect(TV_SOUND.master);
+  src.start(TV_SOUND.ctx.currentTime + (delayMs || 0) / 1000);
+  window.__tvSounds.push({name: name, file: file, at: Date.now()});
+  if (window.__tvSounds.length > 200) window.__tvSounds.shift();
+}
+
+/* Board summary for sound diffing. */
+function tvSoundSummary(b) {
+  const snap = b.round_end_snapshot;
+  return {
+    names: (b.players || []).map(p => p.name),
+    phase: b.phase, round: b.round,
+    current: b.current_index,
+    winner: b.winner_id,
+    snapRound: snap ? snap.round : null,
+    snapSeven: !!(snap && snap.players.some(
+      p => (p.numbers || []).length >= 7)),
+    pending: b.pending_action
+      ? b.pending_action.action + '|' +
+        b.pending_action.chooser_id : null,
+    players: (b.players || []).map(p => ({
+      status: p.status,
+      cards: (p.numbers || []).length +
+        (p.modifiers || []).length +
+        (p.specials || []).length + (p.second_chance ? 1 : 0),
+      numbers: (p.numbers || []).length,
+      second: !!p.second_chance,
+    })),
+  };
+}
+
+/* Diff prev -> b and play the matching effects.  Priority
+   keeps one clear sound per moment: win/flip7/bust over the
+   card snap that caused them; a batch of new cards (deal,
+   Flip Three, NPC moves landing in one poll) staggers. */
+function tvSoundDiff(prev, b) {
+  if (!prev || !TV.tvMode) return;
+  const cur = tvSoundSummary(b);
+  if (prev.names.length !== cur.names.length ||
+      prev.names.some((n, i) => n !== cur.names[i])) return;
+  const newSnap = cur.snapRound !== null &&
+    cur.snapRound !== prev.snapRound &&
+    (b.round > cur.snapRound || b.phase === 'game_end' ||
+     b.phase === 'round_end');
+  const won = b.phase === 'game_end' &&
+    prev.phase !== 'game_end';
+  const flip7 = (newSnap && cur.snapSeven) ||
+    cur.players.some((p, i) => p.numbers >= 7 &&
+                     prev.players[i].numbers < 7);
+  const bust = cur.players.some((p, i) =>
+    p.status === 'busted' && prev.players[i].status !== 'busted');
+  const stayed = cur.players.some((p, i) =>
+    p.status === 'stayed' && prev.players[i].status !== 'stayed');
+  const frozen = cur.players.some((p, i) =>
+    p.status === 'frozen' && prev.players[i].status !== 'frozen');
+  const saved = cur.players.some((p, i) =>
+    !p.second && prev.players[i].second &&
+    p.status !== 'busted' && prev.phase === 'playing' &&
+    b.phase === 'playing' && !newSnap);
+  const action = cur.pending && cur.pending !== prev.pending;
+  let added = 0;
+  cur.players.forEach((p, i) => {
+    added += Math.max(0, p.cards - prev.players[i].cards);
+  });
+  let delay = 0;
+  if (flip7) { tvPlaySound('flip7'); delay = 750; }
+  if (won) { tvPlaySound('win', delay); return; }
+  if (bust) { tvPlaySound('bust'); return; }
+  if (newSnap && !flip7) {
+    tvPlaySound('round'); delay = 550;
+  } else if (action) {
+    tvPlaySound('action'); return;
+  } else if (frozen) {
+    tvPlaySound('freeze'); return;
+  } else if (saved) {
+    tvPlaySound('save'); return;
+  } else if (stayed && !newSnap) {
+    tvPlaySound('stay'); return;
+  }
+  /* After a bust hold the new round is already dealt (piles
+     shrank vs the snapshot) — still snap the deal. */
+  if (prev.phase === 'bust_hold' &&
+      (b.phase === 'playing' || b.phase === 'dealing'))
+    added = Math.max(added, cur.players.length);
+  if (added > 0) {
+    const n = Math.min(added, 5);
+    for (let i = 0; i < n; i++)
+      tvPlaySound('card', delay + i * 170);
+    return;
+  }
+  if (!delay && b.phase === 'playing' && !cur.pending &&
+      cur.current !== prev.current &&
+      prev.phase === 'playing')
+    tvPlaySound('turn');
+}
 
 function tvEsc(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, c =>
@@ -810,10 +994,12 @@ function tvClearBustFx() {
 
 function tvRender(b) {
   const flip7 = !b.game_key || b.game_key === 'games';
+  tvSoundToggleUi(b);
   if (!flip7) {
     TV.prevStatus = null;
     TV.prevNames = null;
     TV.justStayed = [];
+    TV.prevSound = null;
     tvRenderNow(b);
     return;
   }
@@ -846,6 +1032,15 @@ function tvRender(b) {
           snap.players[i].status === 'busted');
     TV.prevStatus = snap.players.map(p => p.status);
     TV.prevNames = names;
+    /* Bust sound with the stamp; prevSound becomes the held
+       snapshot so the post-hold board diffs against it (win
+       fanfare / next-round deal, no duplicate bust). */
+    if (TV.prevSound) tvPlaySound('bust');
+    TV.prevSound = tvSoundSummary({
+      players: snap.players, phase: 'bust_hold',
+      round: snap.round, current_index: b.current_index,
+      winner_id: null, pending_action: null,
+      round_end_snapshot: snap});
     TV.bustNames = stamp.map(i => names[i]);
     window.__tvBust = {seats: stamp, names: TV.bustNames,
                        held: false, all: !!snap.all_busted};
@@ -921,6 +1116,8 @@ function tvRender(b) {
     }
     setTimeout(tvClearBustFx, TV_BUST_FX_MS + 60);
   }
+  tvSoundDiff(TV.prevSound, b);
+  TV.prevSound = tvSoundSummary(b);
   tvRenderNow(b);
 }
 
@@ -1079,6 +1276,13 @@ function tvInitLanding() {
   });
 }
 
+document.getElementById('soundbtn').addEventListener('click', () => {
+  TV_SOUND.on = !TV_SOUND.on;
+  localStorage.setItem('tv_sound', TV_SOUND.on ? '1' : '0');
+  tvSoundUnlock();
+  tvSoundToggleUi(TV.board);
+  if (TV_SOUND.on) tvPlaySound('stay');  // audible confirmation
+});
 document.getElementById('side').addEventListener('click', e => {
   const id = e.target.id;
   if (id === 'startbtn') tvMove('start');
@@ -1109,6 +1313,7 @@ window.addEventListener('resize', tvScheduleFit);
   const q = new URLSearchParams(location.search);
   const room = (q.get('room') || '').trim().toUpperCase();
   TV.tvMode = q.get('tv') === '1';
+  tvSoundPreload();
   if (/^[A-Z2-9]{5}$/.test(room)) {
     TV.room = room;
     TV.token = localStorage.getItem('tv_token_' + room);

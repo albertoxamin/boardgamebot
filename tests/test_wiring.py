@@ -199,6 +199,26 @@ class RegistryTests(unittest.TestCase):
             if ".retry" in js and "setTimeout" in js:
                 self.assertIn("window.retryMs(", js, route)
 
+    def test_every_script_tag_opts_out_of_rocket_loader(self):
+        # 2026-12-24: the FX / PXSCROLL / apiJson+retryMs inline
+        # scripts lacked data-cfasync="false", so Cloudflare Rocket
+        # Loader rewrote their type and deferred them live -- while
+        # the cfasync=false external/lazy scripts ran immediately.
+        # window.apiJson/retryMs were undefined, every loader's first
+        # call threw, and soSchedule threw on retryMs so no retry was
+        # even scheduled: demo stuck on caricamento forever, and
+        # Albert's ~6 s every-open in Telegram (board only once RL
+        # finally executed the inline scripts).  Local tests never
+        # saw it -- no Rocket Loader locally.  Every script tag in
+        # the shared page must opt out.
+        with open(os.path.join(web_assets.ASSETS_DIR, "shared",
+                               "flip7.html"), encoding="utf-8") as fh:
+            html = fh.read()
+        tags = re.findall(r"<script[^>]*>", html)
+        self.assertTrue(tags)
+        for tag in tags:
+            self.assertIn('data-cfasync="false"', tag, tag)
+
     def test_solstis_demo_route_is_isolated_dummy_only(self):
         # 2026-12-24 (Albert): a Solstis board reachable without a
         # Telegram signature, to measure live load time in a plain

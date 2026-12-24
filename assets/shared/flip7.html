@@ -2898,7 +2898,7 @@ h1.azmyturn{color:#4ade80}
     <div id="guideBody" class="guide-content"></div>
    </div>
   </div>
-  <script>
+  <script data-cfasync="false">
 
 const FX={capture(sel,attr){let m={};document.querySelectorAll(sel).forEach(el=>{let k=el.getAttribute(attr);if(k!==null)m[k]=el.getBoundingClientRect();});return m;},
  // Hand->board flight (2026-12-22): snap() captures rect+html of
@@ -2955,7 +2955,7 @@ const FX={capture(sel,attr){let m={};document.querySelectorAll(sel).forEach(el=>
   clearTimeout(FX._timer);FX._timer=setTimeout(()=>p.classList.add('hidden'),ms||2800);}};
 
 </script>
-<script>
+<script data-cfasync="false">
 window.PXSCROLL={
  save(selectors){
   let root=document.scrollingElement||document.documentElement;
@@ -2973,7 +2973,7 @@ window.PXSCROLL={
  }
 };
 </script>
-<script>
+<script data-cfasync="false">
 // Shared Mini App API fetch (2026-12-23, pattern from FB-0340
 // Forest Shuffle / FB-0353 Shallow Sea): a request opened during
 // a deploy/tunnel restart can pend forever, so the loader's retry

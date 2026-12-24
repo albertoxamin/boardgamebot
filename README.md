@@ -147,7 +147,7 @@ static-file server for local testing of the page — it does not serve the
 via `/newgame`), and the bot still answers `game_short_name` callbacks with
 the game URL — but nothing sends a game message any more (there is no
 `/play` command), so this path is currently unused.
-## TV mode (all 48 games, FB-0358)
+## TV mode (all 49 games, FB-0358)
 
 A plain URL, **not tied to Telegram**: open `/tv` on the TV (e.g.
 `https://flip7.xamin.it/tv`), pick a game, and the screen shows the
@@ -163,7 +163,7 @@ live in `state["tv"]`, expire after 24 h, and never send Telegram
 messages (synthetic chat ids in a reserved range are guarded in
 `api()`/`send()`/`send_board()` and friends).
 
-All 48 games are enabled: 🎴 Flip 7, ⚔️ Regicide, 🛡️ Odin,
+All 49 games are enabled: 🎴 Flip 7, ⚔️ Regicide, 🛡️ Odin,
 🍃 13 Leaves, 😈 Let's Summon Demons, 🐶 Spots, 🎲 Yahtzee,
 🦋 Fliptoons, 🏰 Castle Combo, 🛥️ Tornado Splash,
 🥬 Abandon All Artichokes, 💍 Fellowship of the Ring, 🔷 Azul,
@@ -175,7 +175,7 @@ All 48 games are enabled: 🎴 Flip 7, ⚔️ Regicide, 🛡️ Odin,
 🧙 Carnuta, 🏰 Wandering Towers, 🔮 Res Arcana,
 🐚 Sea Salt and Paper, 🌳 Reforest, 🦁 Harmonies, 🏞️ Parks,
 🏰 Citadels Duel, 🫏 Finca, 💌 Love Letter, 🏛️ 7 Wonders Duel,
-🧚 Pixies, 🐠 Shallow Sea, 🌸 Everbloom. Player caps come from the registry
+🧚 Pixies, 🐠 Shallow Sea, 🌸 Everbloom, 🧱 Rummikub. Player caps come from the registry
 (Spots needs 2 in TV: its engine minimum, despite a 1-player
 catalog entry).
 
@@ -1245,6 +1245,38 @@ board button = `?startapp=everbloom<chat>` (private chats use
 `?app=everbloom`). Engine: `everbloom.py`; tests in
 `tests/everbloom/test_everbloom.py`.
 
+
+## Rummikub (2-4 players)
+
+BGG: https://boardgamegeek.com/boardgame/811/rummikub
+
+Tile rummy with the standard Sabra rules (official Lemada
+rulebook at `assets/rummikub/rulebook.pdf`; BGA has no
+Rummikub — its Machiavelli is the card version without
+jokers or the 30-point meld — so tiles are CSS-drawn and the
+cover is at `assets/shared/images/covers/rummikub.jpg`).
+106 tiles, racks of 14, initial meld 30+ from the rack alone,
+then free table manipulation: in the Mini App your turn is a
+staging area — tap tiles to select, tap a set or the ghost to
+place them, Done commits the whole table (server-validated),
+Draw passes with a tile. Jokers are wild (30 if left on the
+rack); a replaced joker must be re-used the same turn. Round
+winner gains the losers' remaining tile values; pool-empty
+stalemate goes to the lowest rack. Lobby option
+`/rummikub_rounds` cycles 1/3/5 rounds, cumulative score.
+The NPC solves melds/manipulation with an exact-cover search.
+The lobby's 🎥 How to play button links "HOW TO PLAY
+RUMMIKUB" by Tabletop Duo.
+
+Text commands: `/rummikub`, `/rummikub_join`,
+`/rummikub_join_npc`, `/rummikub_rounds` (lobby toggle),
+`/rummikub_start`, `/rummikub_act draw` (playing tiles needs
+the Mini App staging board), `/rummikub_rules`,
+`/rummikub_cancel` (creator) and `/rummikub_rematch`. Mini
+App: board button = `?startapp=rummikub<chat>` (private chats
+use `?app=rummikub`). Engine: `rummikub.py`; tests in
+`tests/rummikub/test_rummikub.py`.
+
 ## The Crew (2-5 players)
 
 BGG: https://boardgamegeek.com/boardgame/284083/the-crew-the-quest-for-planet-nine
@@ -1557,6 +1589,7 @@ use `?app=parks`). Engine: `parks.py`; tests in
 - `pixies.py` – pure engine: 70-card draft into a 3x3 grid, validated/spiral/zone scoring, Flower Power + Little Giants.
 - `shallowsea.py` – pure engine: paired Tile + Fish drafting, 22-space Ocean, Coral/Sealife completion, Normal/Family modes.
 - `everbloom.py` – pure engine: habitat building, landmark chips, Bloom cards, wildlife, Rival/Habitat/Theme options.
+- `rummikub.py` – pure engine: tile sets, initial meld, table manipulation, exact-cover NPC solver.
 - `thecrew.py` – pure engine: co-op trick-taking, missions 1-15, tasks/order tokens, communication, JARVIS.
 - `biomos.py` – pure engine: terrain-token draft, sliding ring, Planetary Events, biome claims, scoring.
 - `carnuta.py` – pure engine: 72-card Day/Night decks, Sun/Moon runes, Padlock/bonus track, ingredient scoring.
@@ -1618,6 +1651,7 @@ use `?app=parks`). Engine: `parks.py`; tests in
 - `tests/pixies/test_pixies.py` – Pixies engine tests: `python3 -m unittest discover -s tests/pixies`
 - `tests/shallowsea/test_shallowsea.py` – Shallow Sea engine tests: `python3 -m unittest discover -s tests/shallowsea`
 - `tests/everbloom/test_everbloom.py` – Everbloom engine tests: `python3 -m unittest discover -s tests/everbloom`
+- `tests/rummikub/test_rummikub.py` – Rummikub engine tests: meld/manipulation/jokers/scoring/NPC/privacy.
 - `tests/thecrew/test_thecrew.py` – The Crew engine tests: `python3 -m pytest tests/thecrew/test_thecrew.py`
 - `tests/biomos/test_biomos.py` – Biomos engine tests: `python3 -m pytest tests/biomos/test_biomos.py`
 - `tests/carnuta/test_carnuta.py` – Carnuta engine tests: `python3 -m unittest discover -s tests/carnuta`
@@ -1630,6 +1664,7 @@ use `?app=parks`). Engine: `parks.py`; tests in
 - `assets/shared/flip7.html` – Mini App shell for all games (synced; one page, per-game view scripts)
 - `assets/shallowsea/scripts/shallowsea.js` – Shallow Sea Mini App view (synced)
 - `assets/everbloom/scripts/everbloom.js` – Everbloom Mini App view (synced)
+- `assets/rummikub/scripts/rummikub.js` – Rummikub Mini App view (synced, staging board)
 - `assets/yahtzee/scripts/yahtzee.js` – Yahtzee Mini App view (synced)
 - `assets/regicide/scripts/regicide.js` – Regicide Mini App view (synced, viewer-filtered hands)
 - `assets/odin/scripts/odin.js` – Odin Mini App view (synced)

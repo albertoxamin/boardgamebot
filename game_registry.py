@@ -702,6 +702,21 @@ GAME_SPECS = (
         module="everbloom", web_module="everbloom",
         static_assets=("everbloom.js",),
     ),
+    GameSpec(
+        key="rummikub", name="🧱 Rummikub", command="/rummikub",
+        join_command="/rummikub_join",
+        description="tile rummy: meld 30+, rearrange the table, empty your rack",
+        help_commands=("/rummikub_join", "/rummikub_join_npc",
+                       "/rummikub_rounds", "/rummikub_start",
+                       "/rummikub_act", "/rummikub_cancel",
+                       "/rummikub_rules", "/rummikub_rematch"),
+        web_label="🎮 Play Rummikub (HTML)", callback_prefix="rk",
+        min_players=2, max_players=4,
+        npc_full="⛔ Rummikub is 2-4 players (full).",
+        rematch_phases=("game_end",), cover="rummikub.jpg",
+        module="rummikub", web_module="rummikub",
+        static_assets=("rummikub.js",),
+    ),
 )
 
 

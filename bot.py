@@ -56,6 +56,7 @@ import sevenwondersduel as SW
 import pixies as PX
 import shallowsea as SH
 import everbloom as EV
+import rummikub as RK
 import game_registry as GR
 import qr as QR
 import web_assets
@@ -72,7 +73,7 @@ STATE_FILE = os.environ.get("FLIP7_STATE") or os.path.join(
 #                     -> legacy Telegram HTML5 Game; currently unused (no
 #                     /play command sends a game message)
 WEB_URL = os.environ.get("FLIP7_WEB_URL", "")
-WEB_VER = 232
+WEB_VER = 233
 GAME_URL = os.environ.get("FLIP7_GAME_URL", "")
 GAME_SHORT_NAME = os.environ.get("FLIP7_GAME_SHORT_NAME", "")
 # Mini App assets: per-game scripts in assets/<game>/scripts/, per-game
@@ -616,6 +617,7 @@ NPC_PLAYERS = {
     "pixies": lambda uid=NPC_ID, name="🤖 NPC": {**PX.new_player(uid, name), **_npc_player(uid, name)},
     "shallowsea": lambda uid=NPC_ID, name="🤖 NPC": {**SH.new_player(uid, name), **_npc_player(uid, name)},
     "everbloom": lambda uid=NPC_ID, name="🤖 NPC": {**EV.new_player(uid, name), **_npc_player(uid, name)},
+    "rummikub": lambda uid=NPC_ID, name="🤖 NPC": {**RK.new_player(uid, name), **_npc_player(uid, name)},
 }
 
 
@@ -13698,6 +13700,252 @@ def everbloom_api_move(state, chat_id, user_id, body, replay=None):
         return [], "unknown action"
     everbloom_render(g, ev, replay=replay, viewer_id=user_id); return ev, None
 
+# ============================================================ Rummikub
+RUMMIKUB_RULES = RK.RULES
+RK_HOW_TO_PLAY_URL = "https://www.youtube.com/watch?v=v3_bbIA-W0U"
+RK_RULEBOOK_URL = \
+    "https://github.com/albertoxamin/boardgamebot/blob/main/assets/rummikub/rulebook.pdf"
+
+def rummikub_get(state, chat_id):
+    return state.setdefault("rummikub", {}).get(str(chat_id))
+
+def rummikub_actor_idx(g, uid):
+    idx = RK.actor_index(g)
+    if not isinstance(idx, int) or not 0 <= idx < len(g["players"]):
+        return None
+    cur = g["players"][idx]
+    return idx if cur["user_id"] == uid or _is_npc(cur) else None
+
+def rummikub_rounds_label(g):
+    return f"🔁 Rounds: {g.get('rounds_total', 3)}"
+
+def rummikub_keyboard(g):
+    chat_id = g["chat_id"]
+    ct = g.get("chat_type") or ("supergroup" if int(chat_id) < 0 else "private")
+    wk = web_keyboard(ct, chat_id, game="rummikub") or []
+    rulebook = [[{"text": "📖 Rulebook", "url": RK_RULEBOOK_URL}]]
+    if g["phase"] == "lobby":
+        kb = [[{"text": "🙋 Join Rummikub",
+                "callback_data": f"rk:join:{chat_id}"}]]
+        if can_add_npc("rummikub", g) \
+                and len(g["players"]) < RK.MAX_PLAYERS:
+            kb.append([{"text": "🤖 Add NPC",
+                        "callback_data": f"rk:npc:{chat_id}"}])
+        if can_remove_player(g):
+            kb.extend(remove_player_rows("rk", g))
+        kb.append([{"text": rummikub_rounds_label(g),
+                    "callback_data": f"rk:rounds:{chat_id}"}])
+        kb.append([{"text": "▶️ Start game",
+                    "callback_data": f"rk:start:{chat_id}"}])
+        kb.append([{"text": "🎥 How to play",
+                    "url": RK_HOW_TO_PLAY_URL}])
+        return kb + rulebook + wk
+    if g["phase"] == "game_end":
+        return [[{"text": "🔄 Rematch!",
+                  "callback_data": f"rk:rematch:{chat_id}"}]] \
+            + rulebook + wk
+    # Telegram fallback: draw only (playing tiles needs the
+    # staged table, which is a Mini App / TV interaction).
+    kb = [[{"text": "🎴 Draw a tile (or play in the Mini App)",
+            "callback_data": f"rk:act:{chat_id}:draw"}]]
+    return kb + rulebook + wk
+
+def rummikub_render(g, events=None, replay=None, viewer_id=None):
+    ev = events if events is not None else []
+    if replay is None:
+        RK.autoplay_npcs(g)
+    else:
+        RK.autoplay_npcs(g, on_step=_replay_snapshotter(
+            replay, _rummikub_board_json, viewer_id))
+    lines = [html.escape(e) for e in ev[-8:] if e]
+    idx = RK.actor_index(g)
+    actor = g["players"][idx] if isinstance(idx, int) \
+        and 0 <= idx < len(g["players"]) else RK.current_player(g)
+    lines += _turn_ping_lines(g, actor)
+    text = "\n".join(lines + [RK.render_text(g)])
+    _send_game_board(g, "rummikub", text, rummikub_keyboard(g))
+
+def rummikub_board_json(g, viewer_id=None):
+    idx = RK.actor_index(g)
+    if isinstance(idx, int) and 0 <= idx < len(g["players"]) \
+            and _is_npc(g["players"][idx]):
+        rummikub_render(g, [])
+    return _rummikub_board_json(g, viewer_id)
+
+
+def rummikub_mygames(state, uid):
+    games = []
+    for g in state.get("rummikub", {}).values():
+        try:
+            if any(p["user_id"] == uid for p in g["players"]):
+                games.append(rummikub_board_json(g, uid))
+        except Exception:
+            continue
+    return games
+
+
+def _rummikub_board_json(g, viewer_id=None):
+    """Pure board snapshot, no NPC unstick (replay frames)."""
+    me = next((i for i, p in enumerate(g["players"])
+               if p["user_id"] == viewer_id), None)
+    idx = RK.actor_index(g)
+    actor = idx if isinstance(idx, int) \
+        and 0 <= idx < len(g["players"]) else None
+    npc_turn = actor is not None and _is_npc(g["players"][actor])
+    view = me if me is not None else 10**9  # spectator: no rack
+    if g["players"]:
+        board = RK.state_for_player(g, view)
+    else:
+        board = {"phase": g.get("phase"), "players": []}
+    can_act = (board.get("phase") not in ("lobby", "game_end")
+               and actor is not None
+               and (me == actor or npc_turn))
+    # pending_options only for the actor's own view (TV strips
+    # them for spectators too, belt and braces).
+    board["pending_options"] = RK.pending_options(g) \
+        if can_act and me == actor else []
+    board.update({"chat_id": g.get("chat_id"), "actor": actor,
+                  "can_act": can_act, "is_player": me is not None,
+                  "me": me if me is not None else 0,
+                  "max_players": RK.MAX_PLAYERS,
+                  "rules": RK.RULES,
+                  "log": board.get("events", [])})
+    return board
+
+def handle_rummikub(state, msg, cmd, text, uid, name):
+    chat_id = msg["chat"]["id"]
+    games = state.setdefault("rummikub", {})
+    g = games.get(str(chat_id))
+    parts = text.split()
+    if cmd == "/rummikub_rules":
+        send(chat_id, RK.RULES); return True
+    if cmd == "/rummikub":
+        if not g:
+            g = RK.new_game(chat_id, uid, name)
+            g["chat_type"] = msg.get("chat", {}).get("type", "private")
+            games[str(chat_id)] = g
+            rummikub_render(g, [f"🧱 Rummikub game created by {name}!"])
+        else:
+            g["chat_type"] = g.get("chat_type") or msg.get("chat", {}).get("type", "private")
+            rummikub_render(g)
+        return True
+    if not g:
+        send(chat_id, "No Rummikub game here yet - send /rummikub to create one.")
+        return True
+    g["chat_type"] = g.get("chat_type") or msg.get("chat", {}).get("type", "private")
+    if cmd == "/rummikub_join":
+        if g["phase"] != "lobby":
+            send(chat_id, "⛔ Game already started.")
+        elif any(p["user_id"] == uid for p in g["players"]):
+            send(chat_id, "You're already in!")
+        elif len(g["players"]) >= RK.MAX_PLAYERS:
+            send(chat_id, "⛔ Rummikub is 2-4 players (full).")
+        else:
+            g["players"].append(RK.new_player(uid, name))
+            send(chat_id, f"🙋 <b>{name}</b> joined Rummikub.")
+            rummikub_render(g)
+        return True
+    if cmd == "/rummikub_join_npc":
+        err = None if len(g["players"]) < RK.MAX_PLAYERS \
+            else "⛔ Rummikub is 2-4 players (full)."
+        err = err or add_npc("rummikub", g)
+        send(chat_id, err or "🤖 NPC joined - it plays by itself!")
+        if not err:
+            rummikub_render(g)
+        return True
+    if cmd == "/rummikub_rounds":
+        err = RK.toggle_option(g, "rounds")
+        send(chat_id, f"⛔ {err}" if err else rummikub_rounds_label(g))
+        if not err:
+            rummikub_render(g)
+        return True
+    if cmd == "/rummikub_start":
+        if g["phase"] != "lobby":
+            send(chat_id, "Already started.")
+        else:
+            err = RK.start_game(g)
+            send(chat_id, f"⛔ {err}" if err else "🧱 Rummikub started!")
+            if not err:
+                rummikub_render(g)
+        return True
+    if cmd == "/rummikub_rematch":
+        ev, err = rematch_game(state, "rummikub", chat_id, uid)
+        send(chat_id, f"⛔ {err}" if err else "🔄 Rematch!")
+        return True
+    if cmd == "/rummikub_cancel":
+        if uid != g.get("created_by"):
+            send(chat_id, creator_cancel_message(g))
+        else:
+            games.pop(str(chat_id), None)
+            send(chat_id, "🗑 Rummikub game cancelled.")
+        return True
+    if cmd == "/rummikub_act":
+        actor = rummikub_actor_idx(g, uid)
+        if actor is None:
+            send(chat_id, "⛔ Not your turn."); return True
+        if len(parts) < 2:
+            send(chat_id, "Usage: /rummikub_act draw (play tiles in the Mini App)")
+            return True
+        err = RK.apply_action(g, actor, parts[1])
+        if err:
+            send(chat_id, f"⛔ {err}"); return True
+        rummikub_render(g); return True
+    return False
+
+def rummikub_api_move(state, chat_id, user_id, body, replay=None):
+    g = rummikub_get(state, chat_id)
+    if not g:
+        return [], "no Rummikub game in that chat"
+    action = body.get("action"); ev = []
+    if action == "join":
+        if g["phase"] != "lobby":
+            return [], "already started"
+        if any(p["user_id"] == user_id for p in g["players"]):
+            return ev, None
+        if len(g["players"]) >= RK.MAX_PLAYERS:
+            return [], "Rummikub is 2-4 players (full)"
+        iu_name = (init_user(body.get("init_data", "")) or (None, "Player"))[1]
+        g["players"].append(RK.new_player(user_id, iu_name)); ev.append("joined")
+    elif action in ("npc", "join_npc"):
+        if g["phase"] != "lobby":
+            return [], "already started"
+        if len(g["players"]) >= RK.MAX_PLAYERS:
+            return [], "Rummikub is 2-4 players (full)"
+        err = add_npc("rummikub", g)
+        if err:
+            return [], err
+        ev.append("npc joined")
+    elif action in ("rounds", "toggle_rounds"):
+        err = RK.toggle_option(g, "rounds")
+        if err:
+            return [], err
+        ev.append("rounds toggled")
+    elif action == "start":
+        if g["phase"] != "lobby":
+            return [], "already started"
+        err = RK.start_game(g)
+        if err:
+            return [], err
+        ev.append("started")
+    elif action in ("act", "move"):
+        actor = rummikub_actor_idx(g, user_id)
+        if actor is None:
+            return [], "not your turn"
+        choice = str(body.get("choice") or body.get("action_id") or "")
+        if choice == "play":
+            err = RK.apply_action(g, actor,
+                                  {"type": "play",
+                                   "table": body.get("table")})
+        else:
+            err = RK.apply_action(g, actor, choice)
+        if err:
+            return [], err
+    elif action == "rematch":
+        return rematch_game(state, "rummikub", chat_id, user_id)
+    else:
+        return [], "unknown action"
+    rummikub_render(g, ev, replay=replay, viewer_id=user_id); return ev, None
+
 
 RENDERERS = {"games": render, "regicide": rg_render, "odin": odin_render,
              "leaves": leaves_render, "lsd": lsd_render, "spots": spots_render, "yahtzee": yahtzee_render,
@@ -13735,7 +13983,8 @@ RENDERERS = {"games": render, "regicide": rg_render, "odin": odin_render,
                    "sevenwondersduel": sevenwondersduel_render,
                    "pixies": pixies_render,
                    "shallowsea": shallowsea_render,
-                   "everbloom": everbloom_render}
+                   "everbloom": everbloom_render,
+                   "rummikub": rummikub_render}
 
 RULES_BY_KEY = {"games": RULES + "\n\n" + REVENGE_RULES, "regicide": REGICIDE_RULES, "odin": ODIN_RULES,
                 "leaves": LEAVES_MODULE.rules(), "lsd": LSD_RULES, "spots": SPOTS_RULES,
@@ -13772,7 +14021,8 @@ RULES_BY_KEY = {"games": RULES + "\n\n" + REVENGE_RULES, "regicide": REGICIDE_RU
                     "sevenwondersduel": SEVENWONDERSDUEL_RULES,
                     "pixies": PIXIES_RULES,
                     "shallowsea": SHALLOWSEA_RULES,
-                    "everbloom": EVERBLOOM_RULES}
+                    "everbloom": EVERBLOOM_RULES,
+                    "rummikub": RUMMIKUB_RULES}
 
 
 def guide_payload(key):
@@ -13834,6 +14084,7 @@ PLAYER_MAKERS = {
     "pixies": lambda u, n: PX.new_player(u, n),
     "shallowsea": lambda u, n: SH.new_player(u, n),
     "everbloom": lambda u, n: EV.new_player(u, n),
+    "rummikub": lambda u, n: RK.new_player(u, n),
 }
 
 GAME_MAKERS = {"games": G.new_game, "regicide": R.new_game, "odin": O.new_game,
@@ -13872,7 +14123,8 @@ GAME_MAKERS = {"games": G.new_game, "regicide": R.new_game, "odin": O.new_game,
                  "sevenwondersduel": SW.new_game,
                  "pixies": PX.new_game,
                  "shallowsea": SH.new_game,
-                 "everbloom": EV.new_game}
+                 "everbloom": EV.new_game,
+                 "rummikub": RK.new_game}
 
 
 def rematch_game(state, key, chat_id, uid, game=None, render=True):
@@ -13993,6 +14245,7 @@ TURN_BOARD_FNS = {
     "pixies": _pixies_board_json,
     "shallowsea": _shallowsea_board_json,
     "everbloom": _everbloom_board_json,
+    "rummikub": _rummikub_board_json,
 }
 
 
@@ -14317,6 +14570,10 @@ def handle_command(state, msg):
         return
     if cmd.startswith("/everbloom"):
         if handle_everbloom(state, msg, cmd, text, uid, name):
+            return
+        return
+    if cmd.startswith("/rummikub"):
+        if handle_rummikub(state, msg, cmd, text, uid, name):
             return
         return
     if cmd.startswith("/lodge"):
@@ -16234,6 +16491,53 @@ def handle_callback(state, cb):
         answer_cb(cb["id"], err or "Done")
         if not err:
             everbloom_render(g)
+        return
+    if data.startswith("rk:"):
+        g = rummikub_get(state, chat_id)
+        if not g:
+            return answer_cb(cb["id"], "No Rummikub game here.")
+        parts = data.split(":", 3)
+        action = parts[1] if len(parts) > 1 else ""
+        if action == "join":
+            if g["phase"] != "lobby": return answer_cb(cb["id"], "Already started.")
+            if any(p["user_id"] == uid for p in g["players"]): return answer_cb(cb["id"], "Already in.")
+            if len(g["players"]) >= RK.MAX_PLAYERS: return answer_cb(cb["id"], "Full.")
+            g["players"].append(RK.new_player(uid, cb["from"].get("first_name") or "Player"))
+            answer_cb(cb["id"], "Joined!"); rummikub_render(g); return
+        if action == "npc":
+            if len(g["players"]) >= RK.MAX_PLAYERS:
+                return answer_cb(cb["id"], "Full.")
+            err = add_npc("rummikub", g)
+            answer_cb(cb["id"], err or "🤖 NPC joined")
+            if not err: rummikub_render(g)
+            return
+        if action == "rounds":
+            err = RK.toggle_option(g, "rounds")
+            answer_cb(cb["id"], err or rummikub_rounds_label(g))
+            if not err: rummikub_render(g)
+            return
+        if action == "rm":
+            if handle_remove_player(cb, g, "rk", rummikub_render):
+                return
+        if action == "start":
+            if g["phase"] != "lobby": return answer_cb(cb["id"], "Already started.")
+            err = RK.start_game(g)
+            if err: return answer_cb(cb["id"], err)
+            answer_cb(cb["id"], "Started!"); rummikub_render(g); return
+        if action == "rematch":
+            ev, err = rematch_game(state, "rummikub", chat_id, uid)
+            answer_cb(cb["id"], err or "Rematch!")
+            if not err: save_state(state)
+            return
+        actor = rummikub_actor_idx(g, uid)
+        if actor is None: return answer_cb(cb["id"], "Not your turn.")
+        if action == "act":
+            err = RK.apply_action(g, actor, parts[3] if len(parts) > 3 else "")
+        else:
+            return answer_cb(cb["id"], "Unknown button.")
+        answer_cb(cb["id"], err or "Done")
+        if not err:
+            rummikub_render(g)
         return
     if data.startswith("fg:"):
         g = fugu_get(state, chat_id)
@@ -19323,6 +19627,24 @@ def start_web_server(state):
                     g = everbloom_get(state, chat_id)
                     board = everbloom_board_json(g, uid) if g else None
                 return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+            if u.path == "/api/rummikub/mygames":
+                q = urllib.parse.parse_qs(u.query)
+                uid = verify_init_data(q.get("init_data", [""])[0])
+                if uid is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                with STATE_LOCK:
+                    games = rummikub_mygames(state, uid)
+                return self._send(200, {"ok": True, "games": games})
+            if u.path == "/api/rummikub/game":
+                q = urllib.parse.parse_qs(u.query)
+                uid = verify_init_data(q.get("init_data", [""])[0])
+                if uid is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                chat_id = q.get("chat_id", [""])[0]
+                with STATE_LOCK:
+                    g = rummikub_get(state, chat_id)
+                    board = rummikub_board_json(g, uid) if g else None
+                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
             if u.path == "/api/potionexplosion/mygames":
                 q = urllib.parse.parse_qs(u.query)
                 uid = verify_init_data(q.get("init_data", [""])[0])
@@ -21312,6 +21634,57 @@ def start_web_server(state):
                                                      replay=replay)
                     g = everbloom_get(state, chat_id)
                     board = everbloom_board_json(g, uid) if g else None
+                    save_state(state)
+                return self._send(200 if not err else 400,
+                                  _attach_replay({"ok": not err, "error": err,
+                                                  "events": events, "game": board},
+                                                 replay, board))
+
+            if path in ("/api/rummikub/create", "/api/rummikub/move"):
+                try:
+                    body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+                except Exception:
+                    return self._send(400, {"ok": False, "error": "bad json"})
+                iu = init_user(body.get("init_data", ""))
+                if iu is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                uid, name, start_param, chat_instance = iu
+                if path == "/api/rummikub/create":
+                    chat_id = None
+                    for cand in (start_param, str(body.get("chat_id") or ""), chat_instance):
+                        cand = str(cand)
+                        if cand.startswith("rummikub"):
+                            cand = cand[len("rummikub"):]
+                        try:
+                            chat_id = int(cand)
+                            break
+                        except (TypeError, ValueError):
+                            continue
+                    if not chat_id:
+                        return self._send(400, {"ok": False, "error": "open the Mini App from a chat (startapp link)"})
+                    with STATE_LOCK:
+                        g = rummikub_get(state, chat_id)
+                        if g and g["phase"] != "game_end":
+                            return self._send(200, {"ok": True, "game": rummikub_board_json(g, uid), "created": False})
+                        g = RK.new_game(chat_id, uid, name)
+                        g["chat_type"] = "supergroup" if chat_id < 0 else "private"
+                        state.setdefault("rummikub", {})[str(chat_id)] = g
+                        rummikub_render(g, [f"🧱 Rummikub game created by {html.escape(name)} via Mini App!"])
+                        save_state(state)
+                        board = rummikub_board_json(g, uid)
+                    return self._send(200, {"ok": True, "game": board, "created": True})
+                chat_id = body.get("chat_id")
+                if not chat_id and str(start_param).startswith("rummikub"):
+                    try:
+                        chat_id = int(str(start_param)[len("rummikub"):])
+                    except ValueError:
+                        pass
+                replay = []
+                with STATE_LOCK:
+                    events, err = rummikub_api_move(state, chat_id, uid, body,
+                                                     replay=replay)
+                    g = rummikub_get(state, chat_id)
+                    board = rummikub_board_json(g, uid) if g else None
                     save_state(state)
                 return self._send(200 if not err else 400,
                                   _attach_replay({"ok": not err, "error": err,

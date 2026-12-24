@@ -70,6 +70,7 @@ RENDER_AUTOPLAY = {
     "pixies": "PX.autoplay_npcs(g)",
     "shallowsea": "SH.autoplay_npcs(g)",
     "everbloom": "EV.autoplay_npcs(g)",
+    "rummikub": "RK.autoplay_npcs(g)",
 }
 
 

@@ -8,6 +8,10 @@ import pytest
 import test_miniapp_fugu as T
 
 BOT = T.BOT
+TABLES = [
+    (BOT.PC, "pc"), (BOT.FG, "fg"), (BOT.HV, "hv"),
+    (BOT.RV, "rv"), (BOT.KN, "kn"), (BOT.AA, "aa"),
+]
 
 
 @pytest.fixture(scope="module")
@@ -66,10 +70,27 @@ def test_agent_avenue_npc_lobby(table):
     assert page.locator("#aaNpc").is_hidden()
 
 
-@pytest.mark.parametrize("engine,prefix", [
-    (BOT.PC, "pc"), (BOT.FG, "fg"), (BOT.HV, "hv"),
-    (BOT.RV, "rv"), (BOT.KN, "kn"), (BOT.AA, "aa"),
-])
+def test_seat_table_themes(table):
+    palettes = set()
+    for engine, prefix in TABLES:
+        game = engine.new_game(T.CHAT_ID, T.USER_ID, "Ada")
+        game["players"].append(engine.new_player(43, "Lin"))
+        page = table(engine, game, T.USER_ID)
+        page.set_viewport_size({"width": 320, "height": 568})
+        start = page.locator(f"#{prefix}Start")
+        start.wait_for()
+        # Each game's lobby and pinned action share an accent, not Flip 7's.
+        heading = page.locator(f"#{prefix}Turn .seat-summary strong")
+        accent = start.evaluate("el => getComputedStyle(el).backgroundColor")
+        assert heading.evaluate("el => getComputedStyle(el).color") == accent
+        assert page.locator("#syncStart").evaluate("el => getComputedStyle(el).backgroundColor") != accent
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        palettes.add(accent)
+        page.close()
+    assert len(palettes) == len(TABLES)
+
+
+@pytest.mark.parametrize("engine,prefix", TABLES)
 def test_mobile_turn(table, engine, prefix):
     game = engine.__name__
     g = engine.new_game(T.CHAT_ID, T.USER_ID, "Ada")

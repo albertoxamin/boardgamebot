@@ -125,8 +125,12 @@ function yzRender(){
  if(b.phase==='playing')sheets.unshift(...sheets.splice(b.current_index,1));
  let cards=sheets.join('');
  let specBar=spect?'<div class="lobby-note">👁 Spectating — view only (join in Telegram to play)</div>':'';
+ const focused=document.activeElement;
+ const focusTarget=focused?.matches('#yzDice button.ydie')?'#yzDice button[data-i="'+focused.dataset.i+'"]':
+  focused?.matches('#yzBoard button.yscore')?'#yzBoard button[data-cat="'+focused.dataset.cat+'"]':null;
  document.getElementById('yzDice').innerHTML=diceHtml;
  document.getElementById('yzBoard').innerHTML='<div class="table">'+specBar+cards+'</div>';
+ if(focusTarget)document.querySelector(focusTarget)?.focus({preventScroll:true});
  // Action buttons
  let roll=document.getElementById('yzRoll'), rem=document.getElementById('yzRematch');
  roll.classList.toggle('hidden',!(myTurn&&t&&t.rolls<3));

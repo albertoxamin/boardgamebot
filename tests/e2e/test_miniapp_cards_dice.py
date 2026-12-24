@@ -176,7 +176,10 @@ def test_yahtzee_current_sheet_only(table):
     dice = page.locator("#yzDice .ydie")
     expect(dice).to_have_count(5)
     assert len(set(dice.evaluate_all("els=>els.map(el=>el.offsetTop)"))) == 1
-    dice.last.tap()
+    dice.last.press("Space")
+    expect(dice.last).to_be_focused()
+    page.evaluate("yzRefresh()")
+    expect(dice.last).to_be_focused()
     expect(page.locator("#yzRoll")).to_contain_text("Reroll 1 · Keep 4")
     expect(page.locator(".yscard").first.locator("button.yscore")).to_have_count(13)
     expect(page.locator(".yscard").last.locator("button.yscore")).to_have_count(0)

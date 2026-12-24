@@ -101,6 +101,7 @@ function rgReplay(frames,finalBoard,events){
   onDone:()=>{RG.replaying=false;RG.selected=[];
    (events||[]).forEach(e=>rgLog(e));}});}
 function rgRender(){let b=RG.board; if(!b)return;
+ if(tableLobby('rg',RG,2,4,rgMove))return;
  let old=RG.prevAll,oldCounts=old&&old.counts||{};
  RG.spectating=b.is_player===false&&(RG.replaying||!((b.players[b.current_index]||{}).npc));
  let e=b.enemy, atk=e?(e.rank==='K'?20:e.rank==='Q'?15:10):0, hp=e?(e.rank==='K'?40:e.rank==='Q'?30:20):0;
@@ -114,20 +115,21 @@ function rgRender(){let b=RG.board; if(!b)return;
    let grew=p.hand_count>(RG.prevCounts[p.name]||0); let backs='<div class="handbacks">'+Array.from({length:Math.min(p.hand_count,10)},(_,bi)=>'<div class="rcimg'+(grew&&bi===Math.min(p.hand_count,10)-1?' card-in':'')+'" title="hand" style="background-position:0 -67px"></div>').join('')+'</div>';
    return '<div class="seat'+(isTurn?' current':'')+'"><div class="seat-head"><span><span class="avatar">'+escapeHtml(p.name.slice(0,1).toUpperCase())+'</span>'+escapeHtml(p.name)+'</span><span class="score"><span data-fx-count="r:'+i+':hand">'+p.hand_count+'</span></span></div>'+backs+(isTurn?'<div class="small"><b>▶ Turn</b></div>':'')+'</div>';}).join('')+'</div>';
  let playedKeys=(b.played||[]).map(c=>c.rank+c.suit), newPlayed=rgNew(RG.prevPlayed,playedKeys);
- document.getElementById('rgBoard').innerHTML='<div class="table" style="position:relative">'+(RG.spectating?'<div class="lobby-note">👁 Spectating — view only (join in Telegram to play)</div>':'')+head
-  +castleBack
+ document.getElementById('rgBoard').innerHTML='<div class="table" style="position:relative">'+(RG.spectating?'<div class="lobby-note">👁 Spectating — view only (join in Telegram to play)</div>':'')+'<div class="rg-battle">'+head
+  +castleBack+'</div>'
   +((b.played||[]).length?'<div class="small">Played:</div><div class="pile">'+b.played.map((c,i)=>rgSprite(c,false,newPlayed.has(i)?'card-in':'')).join('')+'</div>':'')+seats+'</div>';
  RG.prevPlayed=playedKeys; RG.prevEnemyKey=enemyKey; RG.prevDamage=b.enemy_damage||0; RG.prevCounts=Object.fromEntries(b.players.map(p=>[p.name,p.hand_count]));
  // Hand (only mine, private)
  let hand=b.my_hand||[];
  let mh=document.getElementById('rgHand');
- let handKeys=hand.map(c=>c.rank+c.suit), newHand=rgNew(RG.prevHand,handKeys); RG.prevHand=handKeys;
+ let handKeys=hand.map(c=>c.rank+c.suit), newHand=rgNew(RG.prevHand,handKeys);
+ if(RG.selected.some(i=>RG.prevHand[i]!==handKeys[i])||RG.prevPhase!==b.phase)RG.selected=[];
+ RG.prevHand=handKeys; RG.prevPhase=b.phase;
  mh.innerHTML=RG.spectating?'<div class="small">👁 Spectating — hands are private</div>'
   : '<b>My hand ('+hand.length+'/'+b.hand_limit+')</b><div class="pile">'
   + hand.map((c,i)=>rgCard(c, RG.selected.includes(i), newHand.has(i)?'card-in':'')).join('') + '</div>';
- mh.querySelectorAll('.rcimg').forEach(el=>el.addEventListener('click',()=>{
-   if(RG.replaying)return;
-   let i=hand.findIndex(c=>c.suit===el.dataset.suit&&c.rank===el.dataset.rank);
+ mh.querySelectorAll('.rcimg').forEach((el,i)=>el.addEventListener('click',()=>{
+   if(RG.replaying||!['playing','discard'].includes(b.phase))return;
    if(RG.selected.includes(i)) RG.selected=RG.selected.filter(x=>x!==i); else RG.selected.push(i); rgRenderHandOnly();}));
  rgPreview();
  let cur=b.players[b.current_index];
@@ -140,23 +142,26 @@ function rgRender(){let b=RG.board; if(!b)return;
  document.getElementById('rgPlay').classList.toggle('hidden',!myTurn);
  document.getElementById('rgYield').classList.toggle('hidden',!myTurn);
  document.getElementById('rgDiscard').classList.toggle('hidden',!myDiscard);
- document.getElementById('rgStart').classList.toggle('hidden',!(b.phase==='lobby'&&b.players.some(p=>p.user_id===RG.user_id)));
- document.getElementById('rgHowTo').classList.toggle('hidden', b.phase !== 'lobby');
  document.getElementById('rgRematch').classList.toggle('hidden',!((b.phase==='won'||b.phase==='lost')&&!RG.replaying));
  let t=document.getElementById('rgTurn'),ab=document.getElementById('rgActions'); ab.innerHTML='';
  if(RG.replaying){let actor=b.players[b.phase==='jester_next'?b.jester_player:b.current_index];
   t.textContent=((actor&&actor.npc)?actor.name:'🤖 NPC')+' is playing… tap to skip';}
  else if(b.phase==='playing') t.textContent=myTurn?'👉 Your turn - select card(s) and Play, or Yield':'👉 '+b.players[b.current_index].name+"'s turn";
  else if(b.phase==='discard') t.textContent=emptyDiscard?'💀 No cards left to cover the attack - concede the loss':(myDiscard? '💥 Discard ≥'+b.discard_needed+' (done '+b.discard_total+') - select card(s), then Discard' : '💥 '+b.players[b.current_index].name+' is discarding');
- else if(b.phase==='jester_next'){t.textContent='🎯 Pick who goes next:';
-   b.players.forEach((p,i)=>{let btn=document.createElement('button');btn.className='targetbtn';btn.textContent='➡️ '+p.name;btn.addEventListener('click',()=>rgMove('jester_next',{target_index:i}));ab.appendChild(btn);});}
-  else if(b.phase==='lobby') t.textContent='🪑 Lobby - anyone taps Start';
+ else if(b.phase==='jester_next'){
+   const picker=b.players[b.jester_player], canPick=picker.user_id===RG.user_id||picker.npc;
+   t.textContent=canPick?'🎯 Pick who goes next':picker.name+' is choosing the next player';
+   if(canPick)b.players.forEach((p,i)=>{let btn=document.createElement('button');btn.className='targetbtn';btn.textContent='➡️ '+p.name;btn.addEventListener('click',()=>rgMove('jester_next',{target_index:i}));ab.appendChild(btn);});}
+ else if(b.phase==='lost') t.textContent='Team defeated · '+b.kills+'/12 enemies beaten';
   else t.textContent='';
   if(old)FX.bump(document.getElementById('rgBoard'),'data-fx-count',oldCounts,rgCounts(b));
   RG.prevAll={counts:rgCounts(b)};
 }
 function rgPreview(){
  let b=RG.board, pv=document.getElementById('rgPreview');
+ const play=document.getElementById('rgPlay');
+ play.disabled=!RG.selected.length;
+ document.getElementById('rgDiscard').disabled=!!b.my_hand.length&&!RG.selected.length;
  if(!b||!RG.selected.length){pv.style.display='none';pv.innerHTML='';return;}
  let cards=RG.selected.map(i=>b.my_hand[i]).filter(Boolean);
  let val=c=>c.rank==='Jester'?0:(['J','Q','K'].includes(c.rank)?({J:10,Q:15,K:20}[c.rank]):(c.rank==='A'?1:parseInt(c.rank)));
@@ -165,6 +170,13 @@ function rgPreview(){
   let done=(b.discard_total||0)+total, need=b.discard_needed||0;
   pv.innerHTML='<b>Discard preview:</b><div class="vstack"><span>🗑 '+cards.map(c=>c.rank+c.suit).join(', ')+' = '+total+'</span><span>Total after: '+done+'/'+need+(done>=need?' ✅ covers the attack':' (still need '+(need-done)+' more)')+'</span></div>';
   pv.style.display='block'; return;}
+ const aces=cards.filter(c=>c.rank==='A').length;
+ if(cards.length>1 && (cards.some(c=>c.rank==='Jester') ||
+    (aces ? aces!==1||cards.length!==2 : total>10||cards.some(c=>c.rank!==cards[0].rank)))){
+   play.disabled=true;
+   pv.textContent='Play one card, an Ace with one non-Ace, or equal ranks totalling up to 10. Play a Jester alone.';
+   pv.style.display='block';return;
+ }
  let e=b.enemy, immuneOff=b.immune_off||false;
  let suits=[...new Set(cards.filter(c=>c.rank!=='Jester').map(c=>c.suit))];
  let lines=[], blocked=[];

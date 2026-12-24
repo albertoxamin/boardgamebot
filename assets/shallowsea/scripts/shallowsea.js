@@ -182,8 +182,8 @@ function shPools(b) {
   const refreshBtn = pool => {
     if (!can || b.step !== 'select') return '<span></span>';
     const cost = (b.refresh_costs || {})[pool];
-    const blocked = pool === 'sealife' && (b.pools.sealife || [])
-      .some(t => t && t.kind === 'coral');
+    const blocked = !(b.pending_options || []).some(o =>
+      o.id === 'refresh_' + pool && o.enabled !== false);
     return `<button class="sh-refresh" data-sh-act="refresh_${pool}"` +
       (blocked ? ' disabled' : '') +
       ` title="Refresh ${pool} pool">🔄${cost === 0 ? ' free'
@@ -231,7 +231,8 @@ function shPools(b) {
      desc: 'Pay Seashell costs with Fish instead; -2 VP per Fish '
        + 'past the first two.'}]);
   if (cards.length) {
-    html += '<div class="sh-eco">' + cards.map(([which, card]) => {
+    html += '<details class="sh-rules"><summary>Scoring &amp; special rules</summary>' +
+      '<div class="sh-eco">' + cards.map(([which, card]) => {
       const idx = which === 'orange' ? card.num - 1
         : which === 'blue' ? 7 + card.num - 1 : 14;
       const col = idx % 5, rowI = Math.floor(idx / 5);
@@ -242,7 +243,7 @@ function shPools(b) {
         `</div><div class="sh-ecotext"><b>${which === 'orange'
           ? '🟠' : which === 'blue' ? '🔵' : '🦁'} ${escapeHtml(
           card.name)}</b><br>${escapeHtml(card.desc)}</div>`;
-    }).join('') + '</div>';
+    }).join('') + '</div></details>';
   }
   return html;
 }
@@ -361,7 +362,6 @@ function shPlayer(b, p, i) {
 
 function shHint(b) {
   if (!shCanAct(b)) return '';
-  const me = b.players[b.me] || {};
   if (b.phase === 'draft')
     return SH_.selTile
       ? '🐠 Tap a ghost space for your starting Sealife (🔄 rotates).'
@@ -373,14 +373,15 @@ function shHint(b) {
       return '🐟 Now tap the Fish to take with it.';
     if (!SH_.selTile && SH_.selFish !== null)
       return '🪸 Now tap the Coral or Sealife Tile to take with it.';
-    return '🪸 Tap a paired Tile + Fish (1🐚: refresh a pool or '
-      + 'free-pick any pair; tap your Fish to move it for 2🐚).';
+    if (SH_.selTile && SH_.selFish !== null)
+      return 'Different columns cost 1🐚. Tap either pick to change it.';
+    return 'Tap a tile and fish in the same column, or spend 1🐚 to mix columns.';
   }
   if (b.step === 'place') {
     const what = [];
     if (!b.placed_tile) what.push('the Tile on a ghost space');
     if (!b.placed_fish) what.push('the Fish on a bubble 🫧');
-    return '👉 Place ' + what.join(' and ') + ' (🔄 rotates Tile).';
+    return '👉 Place ' + what.join(' and ') + '.';
   }
   if (b.step === 'complete')
     return SH_.selComplete !== null
@@ -424,32 +425,24 @@ function shRender() {
               ? ' · 🦁 ' + bd.lionfish : ''})</div>`;
         }).join('') + '</div>'
       : '';
-  document.getElementById('shMain').innerHTML = shPools(b);
+  const main = document.getElementById('shMain');
+  const rulesOpen = document.body.classList.contains('tv-spectator') ||
+    main.querySelector('.sh-rules[open]');
+  main.innerHTML = shPools(b);
+  const rules = main.querySelector('.sh-rules');
+  if (rulesOpen && rules) rules.open = true;
   const order = (b.players || []).map((p, i) => i)
     .sort((x, y) => (x === b.me ? -1 : y === b.me ? 1 : x - y));
   document.getElementById('shPlayers').innerHTML =
-    order.map(i => shPlayer(b, b.players[i], i)).join('');
+    b.phase === 'lobby' ? '' : order.map(i => shPlayer(b, b.players[i], i)).join('');
   let html = '';
   if (b.phase === 'lobby') {
-    html = '<p>Join and start when ready (' +
-      (b.players || []).length + '/' + (b.max_players || 4) +
-      ' players, 1-' + (b.max_players || 4) + ').<br>' +
-      (b.mode === 'normal'
-        ? '🎮 <b>Normal</b>: the full game, with Ecosystem Cards '
-          + 'and all scoring categories.'
-        : '🎮 <b>Family</b>: no Ecosystem Cards; only Tile VP '
-          + 'are scored (no differing-Sealife or Incomplete Fish '
-          + 'VP).') + '<br>' +
-      (b.setup === 'random'
-        ? '🗺️ <b>Random Game Setup</b>: 10 random Sealife types '
-          + '(Setup Guide) with a random Orange and Blue Ecosystem '
-          + 'Card.'
-        : '🗺️ <b>First Game Setup</b>: ' +
-          (b.mode === 'family'
-            ? 'Sealife A1, A3, C1, C3, C4, D1, D3, E1, E3, F1.'
-            : 'Sealife A1, A4, B1, C2, C4, D1, D4, E1, E4, F2 '
-              + 'with Cryptic Coloration (Orange #01) and '
-              + 'Bountiful Caves (Blue #02).')) + '</p>';
+    document.getElementById('shTurn').innerHTML = seatLobby('sh', b, 1);
+    html = '<p>' + (b.mode === 'normal'
+      ? 'Normal: score tiles, fish, Sealife variety and Ecosystem Cards.'
+      : 'Family: only tile points count.') + '<br>' +
+      (b.setup === 'random' ? 'Random: a new mix of 10 Sealife types.'
+        : 'First game: a recommended set of Sealife.') + '</p>';
   } else if (b.phase === 'game_end') {
     html = '';
   } else if (SH_.replaying) {
@@ -459,20 +452,30 @@ function shRender() {
     html = '<p class="lobby-note">👁 Spectating — view only ' +
       '(join in Telegram to play)</p>';
   } else if (!shCanAct(b)) {
-    html = '<p>Waiting for the active player.</p>';
+    html = '<p>Waiting for ' + escapeHtml(cur) + '.</p>';
   } else {
     html = '<p class="sh-hint">' + escapeHtml(shHint(b)) + '</p>';
+    if ((b.phase === 'draft' && SH_.selTile) ||
+        (b.step === 'place' && !b.placed_tile))
+      html += '<button class="sh-chip" id="shRotate" data-sh-act="rotate">' +
+        '🔄 Rotate tile · ' + SH_.rot * 90 + '°</button>';
+    if (b.step === 'done')
+      html += '<button class="sh-chip" id="shEnd" data-sh-act="end">End turn</button>';
     if (b.step === 'select' && SH_.selTile && SH_.selFish !== null
         && SH_.selTile.idx !== SH_.selFish) {
-      html += '<button class="sh-chip" data-sh-act="freepick">' +
-        '🐚 Free pick this pair (1🐚)</button>';
+      const id = 'freepick_' + SH_.selTile.pool + '_' + SH_.selTile.idx + '_' + SH_.selFish;
+      if ((b.pending_options || []).some(o => o.id === id && o.enabled !== false))
+        html += '<button class="sh-chip" data-sh-act="freepick">Take pair · 1🐚</button>';
     }
     if (b.solo && (b.step === 'select' || b.step === 'done')) {
       html += `<button class="sh-chip" data-sh-act="lion">` +
         `🦁 Lionfish payment: ${SH_.lion} Fish</button>`;
     }
   }
+  const rotateFocused = document.activeElement?.id === 'shRotate';
   document.getElementById('shActions').innerHTML = html;
+  if (rotateFocused)
+    document.getElementById('shRotate')?.focus({preventScroll: true});
   const log = document.getElementById('shLog');
   if (log) log.innerHTML = (b.log || b.events || [])
     .map(x => escapeHtml(x)).join('<br>');
@@ -487,22 +490,13 @@ function shRender() {
   if (lobby && b.is_player) {
     show('shMode'); show('shSetup');
     const m = document.getElementById('shMode');
-    if (m) m.textContent = b.mode === 'normal'
-      ? '🎮 Game mode: Normal (full game + Ecosystem Cards)'
-      : '🎮 Game mode: Family (no Ecosystem, Tile VP only)';
+    m.textContent = '🎮 Mode: ' + (b.mode === 'normal' ? 'Normal' : 'Family');
     const s = document.getElementById('shSetup');
-    if (s) s.textContent = b.setup === 'random'
-      ? '🗺️ Setup: Random (10 random Sealife + Ecosystem)'
-      : '🗺️ Setup: First Game (recommended Sealife set)';
+    s.textContent = '🗺️ Setup: ' + (b.setup === 'random' ? 'Random' : 'First game');
   } else { hide('shMode'); hide('shSetup'); }
   if (b.phase === 'game_end' && !SH_.replaying && b.is_player)
     show('shRematch');
   else hide('shRematch');
-  const canRotate = shCanAct(b) && (b.phase === 'draft'
-    || (b.step === 'place' && !b.placed_tile));
-  if (canRotate) show('shRotate'); else hide('shRotate');
-  if (shCanAct(b) && b.step === 'done') show('shEnd');
-  else hide('shEnd');
   show('shHowTo');
   show('shRulebook');
   SH_.sig = sig;
@@ -646,7 +640,12 @@ function shHandle(act) {
   const b = SH_.board;
   if (!b) return;
   const parts = act.split('_');
-  if (parts[0] === 'seltile') {
+  if (act === 'rotate') {
+    SH_.rot = (SH_.rot + 1) % 4;
+  } else if (act === 'end') {
+    shAct('end');
+    return;
+  } else if (parts[0] === 'seltile') {
     const sel = {pool: parts[1], idx: Number(parts[2])};
     SH_.selTile = SH_.selTile && SH_.selTile.pool === sel.pool
       && SH_.selTile.idx === sel.idx ? null : sel;
@@ -723,12 +722,6 @@ function shWire() {
   on('shRematch', () => shMove('rematch'));
   on('shMode', () => shMove('toggle_mode'));
   on('shSetup', () => shMove('toggle_setup'));
-  on('shRotate', () => {
-    SH_.rot = (SH_.rot + 1) % 4;
-    SH_.sig = '';
-    shRender();
-  });
-  on('shEnd', () => shAct('end'));
   on('shHowTo', () => shOpen(SH_HOW_TO_PLAY_URL));
   on('shRulebook', () => shOpen(SH_RULEBOOK_URL));
   ['shMain', 'shPlayers', 'shActions'].forEach(id => {

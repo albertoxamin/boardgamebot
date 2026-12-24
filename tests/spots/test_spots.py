@@ -297,7 +297,7 @@ def test_trick_tiles_enlarge_on_hover_and_show_description():
     assert ".tiley:hover{transform:scale(2)" in html
     assert ".tilewrap{" in html
     assert ".tiledesc{" in html
-    assert "spots.js?v=22" in html
+    assert "spots.js?v=23" in html
     import bot as BOT
     assert BOT.WEB_VER >= 200
 
@@ -525,7 +525,7 @@ def test_npc_replay_pacing_wired():
     assert "maxTotalMs:SP_REPLAY_MAX_MS" in js
     assert "is playing… tap to skip" in js
     html = open(os.path.join(ROOT, "assets", "shared", "flip7.html")).read()
-    assert "spots.js?v=22" in html
+    assert "spots.js?v=23" in html
 
 
 if __name__ == "__main__":

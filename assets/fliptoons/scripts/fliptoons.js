@@ -226,7 +226,8 @@ function ftArt(c){
    if(act.opt&&act.opt[String(c.id)]){let o=act.opt[String(c.id)];delete act.opt[String(c.id)];
     out+='<button class="ftdismiss" data-choose="'+escapeHtml(String(o.v))+'">🗑 '+escapeHtml(o.label)+'</button>';}
    else if(act.dis&&c.dismissable){
-    out+='<button class="ftdismiss" data-dismiss="'+c.id+'">🗑 '+((st.length>1)?escapeHtml(c.name)+' ':'')+'('+c.dismiss_cost+')</button>';}
+    out+='<button class="ftdismiss" data-dismiss="'+c.id+'"'+(c.dismiss_cost>act.budget?' disabled':'')+
+     '>Dismiss '+(st.length>1?escapeHtml(c.name)+' ':'')+'('+c.dismiss_cost+')</button>';}
   }
   return out;
  }
@@ -261,7 +262,8 @@ function ftArt(c){
   if(zslot!=null&&g&&g.can_act&&!FLP.replaying&&g.stage==='market'&&!g.pending){
    let m=(g.market||[]).find(x=>x.slot===parseInt(zslot));
    if(m&&m.card)z.insertAdjacentHTML('beforeend',
-    '<button class="hit" data-zhire="'+m.slot+'">Hire ('+m.price+'💰)</button>');
+    '<button class="hit" data-zhire="'+m.slot+'"'+(m.price>g.players[g.actor].budget?' disabled':'')+
+    '>Hire for '+m.price+' fame</button>');
   }
   z.classList.add('open');
   ftFit(z);
@@ -381,18 +383,19 @@ function ftRender(){
  // Frames say the NPC is to act (a human may play its seat); the
  // replay locks input until it settles.
  let myMarket=b.can_act&&!FLP.replaying&&b.stage==='market'&&!b.pending;
+ t.classList.toggle('can-act',b.can_act&&!FLP.replaying);
  let parts=[];
  if(b.phase==='lobby'){
   t.textContent='🪑 Lobby - '+b.players.length+'/4 players';
   parts.push('<div class="table"><div class="small">Players</div>'+b.players.map(p=>'<div>'+escapeHtml(p.name)+(p.npc?' 🤖':'')+(p.user_id===FLP.user_id?' (you)':'')+'</div>').join('')+
-   '<div class="lobby-note">Friends join in Telegram, then anyone taps Start.</div></div>');
+   '<div class="lobby-note">'+(b.players.length<2?'Invite one more player in Telegram to start.':'Ready to start')+'</div></div>');
  } else if(b.phase==='game_end'){
   t.textContent='🏆 Game over!';
   if(b.winner!=null){let w=b.players[b.winner]; parts.push('<div class="table lobby-note">Winner: <b>'+escapeHtml(w.name)+'</b> with '+w.fame+' fame!</div>');}
   else parts.push('<div class="table lobby-note">It\'s a draw!</div>');
  } else {
   t.textContent=FLP.replaying?((cur&&cur.npc?cur.name:'🤖 NPC')+' is playing… tap to skip')
-   :isActor?(b.pending?'👉 Your choice':(b.stage==='market'?'👉 Your market turn':'⏳ Resolving flips…')):(cur?'👉 '+escapeHtml(cur.name)+'\'s turn':'⏳ Resolving flips…');
+   :isActor?(b.pending?'Your choice':(myMarket?'Your market turn · '+cur.budget+' fame to spend':'⏳ Resolving flips…')):(cur?'Waiting for '+cur.name:'⏳ Resolving flips…');
    if(b.pending){
     let pp=b.pending.player!=null?b.players[b.pending.player]:null;
     let mine=pp&&(pp.user_id===FLP.user_id||pp.npc);
@@ -401,11 +404,13 @@ function ftRender(){
      (pp?' <i>(waiting for '+escapeHtml(pp.name)+')</i>':'')+'</div></div>');
     // mine: prompt + buttons move into that player's seat, below their cards
    }
-  parts.push('<div class="table"><div class="small">🛒 Market (cost = slot) · round '+b.round+' · target '+b.target+' fame</div><div class="ftmarket">'+
+  parts.push('<div class="table"><b>Market · Round '+b.round+'</b> · Goal: '+b.target+' fame'+
+   '<div class="small">Tap a card to inspect it. Prices are in fame.</div><div class="ftmarket">'+
    b.market.map(m=>{
-    return '<div class="ftmcard"><div class="price">'+m.price+'💰</div>'+
+    return '<div class="ftmcard"><div class="price">'+m.price+'</div>'+
     (m.card?'<div class="ftmart" style="'+ftArt(m.card)+'" data-ft-mid="'+m.card.id+'" data-zoom="'+escapeHtml(m.card.name)+'" data-zslot="'+m.slot+'" title="'+escapeHtml(m.card.name)+'">'+ftFace(m.card)+'</div>':'<div class="ftmart empty">—</div>')+
-    (m.card&&myMarket?'<button class="hit" data-hire="'+m.slot+'">Hire</button>':'')+'</div>';}).join('')+'</div></div>');
+    (m.card&&myMarket?'<button class="hit" data-hire="'+m.slot+'" aria-label="Hire '+escapeHtml(m.card.name)+
+     ' for '+m.price+' fame"'+(m.price>cur.budget?' disabled':'')+'>Hire</button>':'')+'</div>';}).join('')+'</div></div>');
   let ph='<div class="table"><div class="ftplayers">';
   b.players.forEach((p,i)=>{
    let badges=(i===b.first?'<img class="ftbadge" src="/assets/fliptoons/images/fliptoons/fl-first-player.webp" title="First player" alt="first player">':'')+
@@ -414,7 +419,10 @@ function ftRender(){
    // under the matching card (skunk/butterfly), leftovers stay below the grid.
    let minePend=b.pending&&b.pending.player===i&&(p.user_id===FLP.user_id||p.npc)&&!FLP.replaying;
    let act=null;
-   if(i===b.actor&&myMarket)act={dis:true};
+   if(i===b.actor&&myMarket){
+    let count=p.deck+p.grid.flat().length+p.extra.reduce((n,e)=>n+e.cards.length,0);
+    act={dis:count>=4,budget:p.budget};
+   }
    if(minePend){act=act||{};act.opt={};b.pending.options.forEach(o=>{act.opt[String(o.v)]=o;});}
    let grid=ftGrid(p,act);
    let unmatched=minePend?b.pending.options.filter(o=>act.opt[String(o.v)]!==undefined):[];
@@ -428,11 +436,15 @@ function ftRender(){
  }
  if(FLP.err)parts.unshift('<div class="table lobby-note">⛔ '+escapeHtml(FLP.err)+'</div>');
  board.innerHTML=parts.join('');
+ if(myMarket){
+  board.querySelector('.ftmarket').insertAdjacentHTML('afterend','<button class="stay" id="ftSkip">End market turn</button>');
+  document.getElementById('ftSkip').addEventListener('click',()=>ftMove('skip'));
+ }
  ftFit(board);
  document.getElementById('ftJoin').classList.toggle('hidden',!(b.phase==='lobby'&&!b.is_player&&!FLP.replaying));
  document.getElementById('ftStart').classList.toggle('hidden',!(b.phase==='lobby'&&b.is_player&&!FLP.replaying));
+ document.getElementById('ftStart').disabled=b.players.length<2;
  document.getElementById('ftHowTo').classList.toggle('hidden', b.phase !== 'lobby');
- document.getElementById('ftSkip').classList.toggle('hidden',!myMarket);
  document.getElementById('ftRematch').classList.toggle('hidden',!(b.phase==='game_end'&&!FLP.replaying));
  board.querySelectorAll('[data-hire]').forEach(el=>el.addEventListener('click',()=>ftMove('hire',{slot:parseInt(el.dataset.hire)})));
  board.querySelectorAll('[data-zoom]').forEach(el=>el.addEventListener('click',()=>ftZoom(el.dataset.zoom,el.dataset.zslot)));
@@ -452,7 +464,6 @@ document.getElementById('ftHowTo').addEventListener('click', () => {
     else window.open(FT_HOW_TO_PLAY_URL, '_blank');
   } catch (e) { window.open(FT_HOW_TO_PLAY_URL, '_blank'); }
 });
-document.getElementById('ftSkip').addEventListener('click',()=>ftMove('skip'));
 document.getElementById('ftZoom').addEventListener('click',ftZoomClose);
 document.getElementById('ftRefIcons').addEventListener('click',ftRefIcons);
 document.getElementById('ftRefHowTo').addEventListener('click',ftRefHowTo);

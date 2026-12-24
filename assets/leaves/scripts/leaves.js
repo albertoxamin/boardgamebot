@@ -18,7 +18,7 @@ function lvCardBg(val, big){
     else { row=1; col=6; }
   }
   let px=-(col*LV_TILE_W*scaleX), py=-(row*LV_TILE_H*scaleY);
-  return {style:`width:${w}px;height:${h}px;background-image:url(13leaves.png);background-size:${bgW}px ${bgH}px;background-position:${px}px ${py}px;border-radius:6px;box-shadow:1px 2px 3px #0008;flex:none;cursor:pointer`};
+  return {style:`width:${w}px;height:${h}px;background-image:url(/assets/leaves/images/13leaves.png);background-size:${bgW}px ${bgH}px;background-position:${px}px ${py}px;border-radius:6px;box-shadow:1px 2px 3px #0008;flex:none;cursor:pointer`};
 }
 function lvCardEl(val, selected, big, disabled, top, attr){
   let b=lvCardBg(val,big);
@@ -26,13 +26,13 @@ function lvCardEl(val, selected, big, disabled, top, attr){
   let stack=top==null?'':`position:absolute;left:0;top:${top}px;z-index:${top+1};`;
   return `<div class="${cls}" title="${val}"${attr?' '+attr:''} style="${stack}${b.style}"></div>`;
 }
-function lvRowStack(s,i){
+function lvRowStack(s,i,canPass){
   let count=Math.max(1,Math.min(3,parseInt(s.count,10)||1));
   let extra=(parseInt(s.count,10)||1)-count;
   let offset=22, height=88+(count-1)*offset, cards='';
   for(let k=0;k<count;k++) cards+=lvCardEl(s.value,false,false,false,k*offset,
     k===count-1?`data-lv-rowcard="${i}"`:'');
-  return `<div class="lvrow-item"${LV.replaying?'':` onclick="lvPassFrom(${i})"`} title="Tap to pass taking from this stack (pos ${i+1})">`+
+  return `<div class="lvrow-item${LV.take===i?' sel':''}"${canPass?` onclick="lvPassFrom(${i})"`:''} title="${s.count} × ${s.value}">`+
     `<div class="lvstack" style="width:56px;height:${height}px">${cards}</div>`+
     `<div class="small">×${s.count}<br>#${i+1}${extra>0?'<br>+'+extra:''}</div></div>`;
 }
@@ -78,13 +78,16 @@ async function lvLoad(){
     let r=await lvApi('/api/leaves/mygames?init_data='+encodeURIComponent(tg.init));
     mine=r.games||[];
   }catch(e){mine=[];}
-  let pick=mine.find(g=>g.chat_id===pref)||mine.find(g=>g.phase!=='game_end')||mine[0];
+  let pick=mine.find(g=>g.chat_id===pref);
   try{
-  if(pick) await lvSelect(pick.chat_id);
-  else if(pref){
+  if(!pick&&pref){
     // FB-0192: spectate the chat's game first (Castle Combo / Regicide pattern) — without this a spectator falls through to create, which after game_end spawns a brand-new game instead of showing the finished one with its Rematch button.
     let spec=await lvApi('/api/leaves/game?chat_id='+encodeURIComponent(pref)+'&init_data='+encodeURIComponent(tg.init));
-    if(spec.ok&&spec.game){await lvSelect(pref);return;}
+    if(spec.ok&&spec.game)pick={chat_id:pref};
+  }
+  if(!pick)pick=mine.find(g=>g.phase!=='game_end')||mine[0];
+  if(pick) await lvSelect(pick.chat_id);
+  else if(pref){
     let cr=await lvApi('/api/leaves/create',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({init_data:tg.init,chat_id:pref})});
     if(cr.game) await lvSelect(cr.game.chat_id);
     else{lvLog('⛔ '+(cr.error||'create failed'));lvLoadError();}}
@@ -177,6 +180,7 @@ function lvFlights(b, snaps){
 }
 function lvRender(){
   let b=LV.board; if(!b)return;
+  if(tableLobby('lv',LV,3,6,lvMove))return;
   // Capture flight sources from the outgoing DOM.
   const flightSnaps={hand:FX.snap('[data-lv-hand]','data-lv-hand'),
     row:FX.snap('[data-lv-rowcard]','data-lv-rowcard'),
@@ -185,41 +189,50 @@ function lvRender(){
   // replay locks input until it settles.
   let isMyTurn = b.phase==='playing' && b.current_index>=0 && b.players[b.current_index] && (b.players[b.current_index].user_id===LV.user_id || b.players[b.current_index].npc) && !LV.replaying;
   // row
-  let rowHtml = (b.row&&b.row.length) ? '<div class="lvrow">'+b.row.map(lvRowStack).join('')+'</div>' : '<div class="small">Row empty — lead any set</div>';
+  const left=b.row[0], right=b.row[b.row.length-1];
+  if(!isMyTurn||LV.prevBoard?.row[LV.take]?.value!==b.row[LV.take]?.value)LV.take=null;
+  if(LV.sel.some(i=>LV.prevBoard?.my_hand[i]!==b.my_hand[i]))LV.sel=[];
+  const ends=left?`Left: ${left.count}+ cards ≤ ${left.value} · Right: ${right.count}+ cards ≥ ${right.value}`:'Lead any set of equal cards';
+  let rowHtml='<b>'+ends+'</b><div class="lvrow">'+b.row.map((s,i)=>lvRowStack(s,i,isMyTurn)).join('')+'</div>';
   // players
   let seats = '<div class="seats reg-row">'+(b.players||[]).map((p,i)=>{
     let turn=(b.phase==='playing'&&i===b.current_index)?' current':'';
     let passed=(b.passed_ids||[]).includes(p.user_id)?' (passed)':'';
     return `<div class="seat${turn}" data-lv-seat="${i}"><div class="seat-head"><span>${escapeHtml(p.name)}${passed}</span><span class="score" data-lv-seatcount="${i}">${p.hand_count}</span></div></div>`;
   }).join('')+'</div>';
-  document.getElementById('lvBoard').innerHTML = '<div class="table"><div class="small">Row (tap a stack to pass taking from it)</div>'+rowHtml+seats+'</div>';
+  document.getElementById('lvBoard').innerHTML = '<div class="table">'+rowHtml+seats+'</div>';
   // my hand
   let hand=b.my_hand||[];
   let picked=LV.sel.length?hand[LV.sel[0]]:null;
   let mh=document.getElementById('lvHand');
   if(!b.is_player){ mh.innerHTML='<div class="small">👁 Spectating</div>'; }
   else {
-    let hint=picked===null?'tap cards to select':'only '+picked+' can be selected — deselect to choose another value';
+    let hint=picked===null?'select equal cards':'tap again to deselect';
     mh.innerHTML='<b>My hand ('+hand.length+') — '+hint+'</b><div class="pile">'+hand.map((v,i)=>{
       let selected=LV.sel.includes(i);
       let disabled=LV.replaying||(picked!==null&&v!==picked&&!selected);
       return `<div onclick="${disabled?'':'lvPick('+i+')'}">${lvCardEl(v,selected,false,disabled,null,`data-lv-hand="${v}"`)}</div>`;
     }).join('')+'</div>';
   }
-  let selText=LV.sel.length?(LV.sel.map(i=>hand[i]).join(',')+' selected'):'none';
+  const size=LV.sel.length;
+  const legal=size&&(!left||(picked<=left.value&&size>=left.count)||(picked>=right.value&&size>=right.count));
+  const play=document.getElementById('lvPlay'), pass=document.getElementById('lvPass');
+  play.disabled=!legal;
+  play.textContent=size?`Play ${size} × ${picked}`:'Play cards';
+  pass.disabled=!b.row[LV.take];
+  pass.textContent=pass.disabled?'Pass · pick stack':'Pass · take a '+b.row[LV.take].value;
   let t=document.getElementById('lvTurn');
   if(LV.replaying){let actor=b.players[b.current_index];
     t.textContent=((actor&&actor.npc)?actor.name:'🤖 NPC')+' is playing… tap to skip';}
-  else if(b.phase==='lobby') t.textContent='🪑 Lobby — tap Start';
-  else if(b.phase==='playing') t.textContent=isMyTurn?('👉 Your turn (tap the cards you want to play, then Play). Tap a row stack to Pass. Sel: '+selText):('👉 '+(b.players[b.current_index]?b.players[b.current_index].name:'?')+"'s turn");
-  else if(b.phase==='game_end') t.textContent='🏆 Winner: '+(b.winner_name||'?');
+  else if(b.phase==='playing') t.textContent=!isMyTurn?b.players[b.current_index].name+"'s turn":
+    !left?'Select cards to lead':!pass.disabled?'Pass to take one card and sit out this round':
+    size&&!legal?'Match the count and value limits at either end':'Play at either end or select a stack to pass';
+  else if(b.phase==='game_end') t.textContent='🏆 Winner: '+b.players.find(p=>p.user_id===b.winner_id)?.name;
   else t.textContent='';
-  document.getElementById('lvStart').classList.toggle('hidden',!(b.phase==='lobby'&&b.is_player&&!LV.replaying));
   // FB-0192: anyone may start a new game once this one is over.
   document.getElementById('lvRematch').classList.toggle('hidden', b.phase!=='game_end'||LV.replaying);
- document.getElementById('lvHowTo').classList.toggle('hidden', b.phase !== 'lobby');
-  document.getElementById('lvPlay').classList.toggle('hidden',!(isMyTurn&&b.phase==='playing'));
-  document.getElementById('lvPass').classList.toggle('hidden',!(isMyTurn&&b.phase==='playing'&&b.row&&b.row.length>0));
+  play.classList.toggle('hidden',!isMyTurn);
+  pass.classList.toggle('hidden',!isMyTurn||!left);
   lvFlights(b,flightSnaps);
   LV.prevBoard=b;
 }
@@ -227,13 +240,18 @@ window.lvPick=function(i){
   if(LV.replaying)return;
   let hand=(LV.board&&LV.board.my_hand)||[];
   if(i<0||i>=hand.length)return;
+  LV.take=null;
   let at=LV.sel.indexOf(i);
   if(at>=0){LV.sel.splice(at,1);lvRender();return;}
   if(LV.sel.length&&hand[LV.sel[0]]!==hand[i]){lvLog('one card value at a time — deselect first');return;}
   LV.sel.push(i);
   lvRender();
 };
-window.lvPassFrom=function(i){ lvMove('pass',{take_index:i}); };
+window.lvPassFrom=function(i){
+  LV.take=LV.take===i?null:i;
+  LV.sel=[];
+  lvRender();
+};
 document.getElementById('lvPlay').addEventListener('click',()=>{
   let hand=(LV.board&&LV.board.my_hand)||[];
   if(!LV.sel.length){lvLog('tap the cards you want to play first');return;}
@@ -243,7 +261,7 @@ document.getElementById('lvPlay').addEventListener('click',()=>{
   if(values.some(v=>v!==value)){lvLog('select cards of the same value only');return;}
   lvMove('play',{value:value,count:values.length});
 });
-document.getElementById('lvPass').addEventListener('click',()=>{ if(!confirm('Pass and take from leftmost stack (pos 1)?')) return; lvMove('pass',{take_index:0}); });
+document.getElementById('lvPass').addEventListener('click',()=>lvMove('pass',{take_index:LV.take}));
 document.getElementById('lvStart').addEventListener('click',()=>lvMove('start'));
 document.getElementById('lvRematch').addEventListener('click',()=>lvMove('rematch'));
 document.getElementById('lvHowTo').addEventListener('click', () => {

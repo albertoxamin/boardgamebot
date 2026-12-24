@@ -6,11 +6,8 @@ const LDG={chat_id:null,init:'',board:null,timer:null,sel:null,why:null,whyGuest
 const LDG_REPLAY_MAX_MS=5600;
 // FB-0194: Lodge tutorial (same URL as the README link).
 const LDG_HOW_TO_PLAY_URL='https://youtu.be/JrKc1YeEUyk?si=O-chYk1qCfnjd_LN';
-// FB-0207: tiles are 64px (was 34px, then 50px) and guest sprites 45x33 (was
-// 30x22) — the sprite offsets below must match .ldtile/.ldgsprite in
-// flip7.html, or the wrong cell of the sheet shows. The sheet cells are
-// 192px native, so 64px is a clean 3x downscale and stays sharp.
-const LD_TILE=64,LD_GUEST_W=45,LD_GUEST_H=33;
+// The 5x6 room sheet uses percentage offsets to fit narrow phones.
+const LD_GUEST_W=45,LD_GUEST_H=33;
 // FB-0208: blue/green were swapped — the sheet's [4,0] cell is a BLUE
 // room and [0,1] is a GREEN room (verified cell by cell against
 // lodge-rooms.webp; purple [2,0], yellow [3,0], red [1,1] were right).
@@ -156,7 +153,7 @@ function ldTile(tile,floor,opts){
  // FB-0207: amenities get the wider .ldamen wrap (name · VP + effect
  // text need the room), rooms keep the narrow wrap.
  const amenCls=(num>=900)?' ldamen':'';
- return '<span class="ldtilewrap'+amenCls+(opts&&opts.cls?' '+opts.cls:'')+'"'+(opts&&opts.attrs?' '+opts.attrs:'')+'><span class="ldtile" title="'+escapeHtml(name)+'" style="background-position:-'+(pos[0]*LD_TILE)+'px -'+(pos[1]*LD_TILE)+'px"></span><span class="ldtiledesc">'+desc+'</span></span>';
+ return '<span class="ldtilewrap'+amenCls+(opts&&opts.cls?' '+opts.cls:'')+'"'+(opts&&opts.attrs?' '+opts.attrs:'')+'><span class="ldtile" title="'+escapeHtml(name)+'" style="background-position:'+(pos[0]*25)+'% '+(pos[1]*20)+'%"></span><span class="ldtiledesc">'+desc+'</span></span>';
 }
 function ldGuest(info,opts){
  if(!info)return '';
@@ -365,7 +362,7 @@ function ldRender(){
  const names=g.players.map((p,i)=>escapeHtml(p.name)+' <b>'+p.guest_total+'🚶</b> '+(p.score||0)+'🏆'+(i===g.actor?' · <b>turn</b>':'')).join(' · ');
  if(LDG.replaying){const actor=g.players[g.actor];
   turn.innerHTML=escapeHtml((actor&&actor.npc)?actor.name:'🤖 NPC')+' is playing… tap to skip';}
- else if(g.phase==='lobby')turn.innerHTML='🏔️ Lodge lobby — '+g.players.length+'/4 · '+names;
+ else if(g.phase==='lobby')turn.innerHTML=seatLobby('ld',g,1);
  else if(g.phase==='game_end')turn.innerHTML='🏆 '+escapeHtml((g.players[g.winner]||{}).name||'Winner')+' wins! · '+names;
  else turn.innerHTML='🏔️ Round '+g.round+(g.final?' (FINAL)':'')+(g.can_act?' · <b>your move</b>':'')+' · '+names;
  if(g.phase==='lobby'){display.innerHTML='';players.innerHTML='';}
@@ -465,7 +462,7 @@ function ldRender(){
  if(g.phase==='lobby'){
   if(!LDG.replaying){
    if(!g.is_player)join.classList.remove('hidden');
-   npc.classList.remove('hidden');start.classList.remove('hidden');
+   else {npc.classList.remove('hidden');start.classList.remove('hidden');}
    howto.classList.remove('hidden');}
   ldFinish(g,animate,flightSrc);
   return;
@@ -484,7 +481,7 @@ function ldRender(){
   const selg=(wg.source==='valet'?(g.players[g.actor]||{}).valet:(g.display.guests||[]).find(gu=>gu&&gu.id===wg.guest));
   hint.textContent=selg?('👆 This guest '+selg.colors_text+' needs two empty rooms side by side, one of each of its colours — your lodge doesn\'t have that pair yet.'):'👆 This guest has nowhere to go right now.';
  }
- else if(LDG.sel&&LDG.sel.kind==='build')hint.textContent='👆 Tap a glowing slot in your lodge to build there — tap the room again to cancel.';
+ else if(LDG.sel&&LDG.sel.kind==='build')hint.textContent='👆 Tap a glowing slot in your lodge to build there.';
  else if(LDG.sel&&LDG.sel.kind==='guest'){
   // FB-0212: state the preference out loud — the guest prefers its
   // floor (+N there) but any matching room works (rulebook p.8).
@@ -496,7 +493,29 @@ function ldRender(){
  else if(Object.keys(groups.guests).length)hint.textContent='👆 Tap a guest above (or your valet), then tap a room it can visit.';
  else if(g.turn&&g.turn.built)hint.textContent='No guest fits your rooms right now — a guest needs two empty adjacent rooms of its colours.';
  if(hint.textContent)actions.appendChild(hint);
- groups.other.forEach(o=>actions.appendChild(ldButton(o.label,()=>ldMove('move',{code:o.code}))));
+ if(LDG.sel){
+  const targets=players.querySelectorAll('.ldghost');
+  if(targets.length)actions.appendChild(ldButton('Show spots ('+targets.length+')',
+   ()=>targets[0].scrollIntoView({block:'center',inline:'nearest'})));
+  actions.appendChild(ldButton('Cancel selection',()=>{
+   LDG.sel=null;LDG.why=null;LDG.whyGuest=null;ldRender();
+  }));
+ }else{
+  const refresh=groups.other.filter(o=>o.action==='refresh_rooms');
+  if(refresh.length){
+   const row=document.createElement('div');
+   row.className='ldrefresh';
+   row.textContent='Refresh rooms ('+g.players[g.actor].refresh_tokens+' left)';
+   refresh.forEach(o=>{
+    const button=ldButton('F'+o.params.floor,()=>ldMove('move',{code:o.code}));
+    button.setAttribute('aria-label',o.label);
+    row.appendChild(button);
+   });
+   actions.appendChild(row);
+  }
+  groups.other.filter(o=>o.action!=='refresh_rooms').forEach(o=>
+   actions.appendChild(ldButton(o.label,()=>ldMove('move',{code:o.code}))));
+ }
  ldFinish(g,animate,flightSrc);
 }
 document.getElementById('ldJoin').addEventListener('click',()=>ldMove('join'));

@@ -42,17 +42,14 @@ const EVB_FACTIONS = ['Bats', 'Bees', 'Butterflies',
   'Hummingbirds', 'Lemurs', 'Lizards'];
 const EVB_SEAT_COLORS = ['#3a3a44', '#d9a441', '#4a4ad8',
   '#d64550', '#8a8a8a', '#7ab648', '#e07bb0', '#4ab8c9'];
-// Wilderness board art geometry (% centres, derived from the
-// printed boardA spaces): 6 portrait card spaces in top/bottom
-// rows, 6 landscape landmark spaces (N, W..E mid row, S); the W/E
-// mid landmarks are the wildlife ends.
-const EVB_SPACE_XY = [[25.9, 32.3], [49.6, 32.3], [73.7, 32.3],
-  [25.9, 67.2], [49.6, 67.2], [73.7, 67.2]];
-const EVB_LANDMARK_XY = [[49.6, 14.2], [13.4, 49.7], [37.6, 49.7],
-  [61.3, 49.7], [85.8, 49.7], [49.6, 85.6]];
-const EVB_SPACE_IDX = {N1: 0, N2: 1, N3: 2, N4: 2, S1: 3, S2: 4,
-  S3: 5, S4: 5};
-const EVB_LM_IDX = {T: 0, W: 1, ML: 2, C: 2, MR: 3, E: 4, B: 5};
+// Centres as percentages of the printed board. Board B adds a
+// fourth card column and a central landmark.
+const EVB_COLUMNS = [25.9, 49.6, 73.7];
+const EVB_COLUMNS_4P = [25.5, 41.6, 57.8, 73.7];
+const EVB_LANDMARKS = {T: [49.6, 14.2], W: [13.4, 49.7],
+  ML: [37.6, 49.7], MR: [61.3, 49.7], E: [85.8, 49.7], B: [49.6, 85.6]};
+const EVB_LANDMARKS_4P = {...EVB_LANDMARKS, ML: [33.8, 49.7],
+  C: [49.6, 49.7], MR: [66.2, 49.7]};
 const EVB_PHASE_LABEL = {setup: '🌱 Setup',
   wilderness: '🌿 Wilderness', migration: '🦋 Migration',
   pollination: '🐝 Pollination', game_end: '🏆 Final scores'};
@@ -247,13 +244,16 @@ function evbBoard(b, opts) {
         placeTargets.add(String(m[2]));
     });
   }
-  const boardImg = (b.players || []).length >= 4
-    ? EVB_IMG.boardB : EVB_IMG.boardA;
+  const four = b.players.length >= 4;
+  const boardImg = four ? EVB_IMG.boardB : EVB_IMG.boardA;
+  const columns = four ? EVB_COLUMNS_4P : EVB_COLUMNS;
+  const landmarks = four ? EVB_LANDMARKS_4P : EVB_LANDMARKS;
   let html = `<div class="evb-wild" style="background-image:` +
     `url(${boardImg})">`;
   (b.spaces || []).forEach((sp, i) => {
     const pos = sp.pos !== undefined ? sp.pos : i;
-    const [x, y] = EVB_SPACE_XY[EVB_SPACE_IDX[pos] ?? i % 6] || [50, 50];
+    const x = columns[Number(pos[1]) - 1];
+    const y = pos[0] === 'N' ? 32.3 : 67.2;
     const addId = 'add:' + pos;
     const tappable = can && !!opts[addId];
     html += `<div class="evb-space${tappable
@@ -284,7 +284,7 @@ function evbBoard(b, opts) {
   });
   (b.landmarks || []).forEach((lm, i) => {
     const pos = lm.pos !== undefined ? lm.pos : i;
-    const [x, y] = EVB_LANDMARK_XY[EVB_LM_IDX[pos] ?? i % 6] || [50, 50];
+    const [x, y] = landmarks[pos];
     const isTarget = placeTargets.has(String(pos));
     const placeId = 'place:' + EVB_.selChip + ':' + pos;
     const idNum = Number(lm.id) || 1;
@@ -379,7 +379,7 @@ function evbPlayer(b, p, i, opts) {
       }).join('') + '</div>';
   }
   // Groves + habitat columns per biome (tap targets when the
-  // server offers grove:/biome:/tile:/pollinate: for them).
+  // server offers grove:/biome:/pollinate: for them).
   const biomes = [...new Set([...Object.keys(p.groves || {}),
     ...Object.keys(p.habitat || {}),
     ...Object.keys(p.tiles || {})])];
@@ -393,7 +393,6 @@ function evbPlayer(b, p, i, opts) {
           : can && opts[biomeId] ? biomeId : '';
         const n = (p.groves || {})[biome] || 0;
         const letter = (p.tiles || {})[biome];
-        const tileId = letter ? 'tile:' + letter : '';
         let col = '<div class="evb-biome">';
         col += `<div class="evb-biome-head${headAct
             ? ' evb-target evb-clickable' : ''}"` +
@@ -404,10 +403,7 @@ function evbPlayer(b, p, i, opts) {
           `"></span><span>${evbBiomeEmoji(biome)}` +
           `${n ? ' ×' + n : ''}</span>` +
           (letter
-            ? `<span class="evb-tile${can && opts[tileId]
-                ? ' evb-target evb-clickable' : ''}"` +
-              (can && opts[tileId]
-                ? ` data-evb-act="opt:${tileId}"` : '') +
+            ? `<span class="evb-tile"` +
               ` title="Tile ${escapeHtml(letter)}">` +
               `${escapeHtml(letter)}</span>` : '') +
           '</div>';
@@ -445,8 +441,12 @@ function evbHint(b, opts) {
     return '🌸 Tap a glowing habitat card to pollinate it.';
   if (ids.some(id => id.startsWith('grove:')))
     return '🌳 Tap a glowing grove.';
+  if (ids.some(id => id.startsWith('biome:')))
+    return 'Tap a highlighted biome in your habitat.';
+  if (ids.some(id => id.startsWith('tile:')))
+    return 'Choose an unused tile for your habitat.';
   if (ids.some(id => id.startsWith('discard:')))
-    return '🃏 Choose a card to discard.';
+    return 'Discard one card to send 3 pollinators to its grove. Keep the rest.';
   return '👉 Your move.';
 }
 // Options already reachable by tapping the board / tray / habitat
@@ -456,9 +456,9 @@ function evbFallbackOpts(b, opts) {
   if (!evbCanAct(b)) return [];
   return Object.values(opts).filter(o => {
     const id = o.id;
+    // tile: choices are unused tiles, not the ones on the board.
     if (id.startsWith('add:') || id.startsWith('pollinate:')
-        || id.startsWith('grove:') || id.startsWith('biome:')
-        || id.startsWith('tile:')) return false;
+        || id.startsWith('grove:') || id.startsWith('biome:')) return false;
     if (id.startsWith('place:')) {
       // Reachable once its chip is selected; if that chip is not
       // in my tray (shouldn't happen) keep the button as rescue.
@@ -500,9 +500,8 @@ function evbRender() {
   document.getElementById('evbTurn').innerHTML =
     b.phase === 'game_end'
       ? '<div class="evb-end"><b>🏆 ' +
-        escapeHtml(((b.players || []).find(p =>
-          p.user_id === b.winner_id) || {}).name
-          || 'Game over') + ' wins!</b>' +
+        escapeHtml((b.players[b.winner_seat] || {}).name || 'Winner') +
+        ' wins!</b>' +
         [...(b.players || [])]
           .sort((x, y) => (y.score || 0) - (x.score || 0))
           .map(p => `<div class="evb-end-line">` +
@@ -519,17 +518,12 @@ function evbRender() {
   const order = (b.players || []).map((p, i) => i)
     .sort((x, y) => (x === b.me ? -1 : y === b.me ? 1 : x - y));
   document.getElementById('evbPlayers').innerHTML =
-    order.map(i => evbPlayer(b, b.players[i], i, opts)).join('');
+    b.phase === 'lobby' ? '' : order.map(i => evbPlayer(b, b.players[i], i, opts)).join('');
   let html = '';
   if (b.phase === 'lobby') {
-    html = '<p>Join and start when ready (' +
-      (b.players || []).length + '/' + (b.max_players || 4) +
-      ' players).<br>' +
-      '👹 <b>Rival</b>: ' + escapeHtml(b.rival || 'off') + '.<br>' +
-      '🏡 <b>Habitat tiles</b>: ' + escapeHtml(b.habitat || 'day') +
-      '.<br>' +
-      '🎨 <b>Landmarks</b>: ' + escapeHtml(b.theme || 'first') + '.'
-      + '</p>';
+    document.getElementById('evbTurn').innerHTML = seatLobby('evb', b, 1);
+    if (b.players.length === 1)
+      html = '<p>Solo always includes the Rival.</p>';
   } else if (b.phase === 'game_end') {
     html = '';
   } else if (EVB_.replaying) {
@@ -539,7 +533,7 @@ function evbRender() {
     html = '<p class="lobby-note">👁 Spectating — view only ' +
       '(join in Telegram to play)</p>';
   } else if (!evbCanAct(b)) {
-    html = '<p>Waiting for the active player.</p>';
+    html = '<p>Waiting for ' + escapeHtml(cur) + '.</p>';
   } else {
     html = '<p class="evb-hint">' +
       escapeHtml(evbHint(b, opts)) + '</p>' +

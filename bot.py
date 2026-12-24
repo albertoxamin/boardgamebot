@@ -18338,7 +18338,9 @@ def _spots_board_json(g, viewer_id=None):
     trick = None
     if g.get("trick"):
         t = g["trick"]
-        trick = {"tile": t["tile"], "dice": t.get("dice", [])}
+        trick = {"tile": t["tile"], "dice": t.get("dice", []),
+                 "placed_roll": t.get("placed_roll", 0),
+                 "placed_sum": (pend or {}).get("placed_sum", 0)}
     return {
         "chat_id": g["chat_id"], "phase": g["phase"],
         "current_index": g["current_index"], "created_by": g["created_by"],

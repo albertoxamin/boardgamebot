@@ -146,10 +146,15 @@ async function cbRefresh(){
  else cbLoadError();
 }
 async function cbMove(action,extra){
- if(CBG.replaying)return; // input locked while the NPC turn ticks through
+ if(CBG.replaying||CBG.pending)return;
+ CBG.pending=true;
  const body=Object.assign({chat_id:CBG.chat_id,action:action,init_data:CBG.init},extra||{});
- const r=await cbApi('/api/cafebaras/move',{method:'POST',headers:{'Content-Type':'application/json'},
-  body:JSON.stringify(body)});
+ let r;
+ try{
+  r=await cbApi('/api/cafebaras/move',{method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify(body)});
+ }catch(e){cbLog('Move failed. Try again.');return;}
+ finally{CBG.pending=false;}
  if(r.error)cbLog('⛔ '+r.error);
  if(r.game&&r.npc_replay&&r.npc_replay.length>2){
   // Events log after the replay: the log would spoil the very
@@ -168,11 +173,16 @@ function cbReplay(frames,finalBoard,events){
   onStart:()=>{CBG.replaying=true;CBG.picks=[];},
   onDone:()=>{CBG.replaying=false;CBG.picks=[];
    events.forEach(e=>cbLog(e));}});}
+function cbRefillCount(g){
+ const need=g.legal.needed ?? Math.max(0,4-g.players[g.actor].hand_count);
+ return Math.min(need,g.display.length);
+}
 function cbTogglePick(i){
- const g=CBG.board;if(!g||CBG.replaying||g.turn_stage!=='refill')return;
- const need=Math.max(0,4-((g.players[g.actor]||{}).hand_count||0));
+ const g=CBG.board;if(!g||!g.can_act||CBG.replaying||CBG.pending||g.turn_stage!=='refill')return;
+ const need=cbRefillCount(g);
  const at=CBG.picks.indexOf(i);
  if(at>=0)CBG.picks.splice(at,1);
+ else if(need===1)CBG.picks=[i];
  else if(CBG.picks.length<need)CBG.picks.push(i);
  cbRender();
 }
@@ -180,8 +190,8 @@ function cbDisplayCard(c,i,selectable){
  const picked=CBG.picks.indexOf(i)>=0;
  const score=(c.score&&c.score.kind==='fixed')?c.score.value:undefined;
  const note=(c.ability&&c.ability.kind!=='none')?('Action: '+c.ability.kind.replace(/_/g,' ')):'';
- return cbCard(c,{cost:c.cost,score:score,cls:picked?'pick':'',note:note}).replace(
-  'data-card="'+c.id+'"','data-card="'+c.id+'" data-slot="'+i+'"'+(selectable?' style="cursor:pointer"':''));
+ const card=cbCard(c,{cost:c.cost,score:score,cls:picked?'pick':'',note:note});
+ return selectable?'<button class="cbpick" data-slot="'+i+'" aria-pressed="'+picked+'">'+card+'</button>':card;
 }
 // Display/hand->café flights: an Added card flies hand->gallery
 // (NPC hand unrendered: from their seat), a served guest flies
@@ -247,12 +257,15 @@ function cbRender(){
   (i===g.actor?' · <b>turn</b>':'')).join(' · ');
  if(CBG.replaying){const actor=g.players[g.actor];
   turn.textContent=((actor&&actor.npc)?actor.name:'🤖 NPC')+' is playing… tap to skip';}
- else if(g.phase==='lobby')turn.innerHTML='☕ Café Baras lobby — '+g.players.length+'/4 · '+names;
+ else if(g.phase==='lobby')turn.innerHTML=seatLobby('cb',g,2);
  else if(g.phase==='game_end')turn.innerHTML='🏆 Final scores · '+names;
- else turn.innerHTML='☕ '+(canAct?'<b>Your move</b>':'Waiting')+' · '+names;
+ else if(!canAct)turn.textContent='Waiting for '+g.players[g.actor].name;
+ else turn.textContent=g.turn_stage==='refill'?'Choose cards to refill':
+  g.turn_stage==='extra_add'?'Add another card or skip':'Add to your café or serve a customer';
  if(g.phase==='lobby'){disp.innerHTML='';guests.innerHTML='';players.innerHTML='';
   if(!g.is_player)join.classList.remove('hidden');
-  npc.classList.remove('hidden');start.classList.remove('hidden');howto.classList.remove('hidden');CBG.prevBoard=g;return;}
+  else {npc.classList.remove('hidden');start.classList.remove('hidden');}
+  howto.classList.remove('hidden');CBG.prevBoard=g;return;}
  if(g.phase==='game_end'){
   let h='<div class="cbsec">Final scores</div><div class="cbscore">';
   const rows=g.players.map((p,i)=>({p,i,s:(g.scores||{})[p.user_id]||{total:0}})).sort((a,b)=>b.s.total-a.s.total);
@@ -261,7 +274,7 @@ function cbRender(){
     ' + regulars '+s.regulars+' + guests '+s.guests+' + coins '+s.coins+'</div>';});
   h+='</div>';disp.innerHTML=h;guests.innerHTML='';players.innerHTML='';
   if(!CBG.replaying)rematch.classList.remove('hidden');CBG.prevBoard=g;return;}
- let dh='<div class="cbsec">🃏 Display — tap cards to refill</div><div class="cbrow">';
+ let dh='<div class="cbsec">🃏 Display</div><div class="cbrow">';
  (g.display||[]).forEach((c,i)=>{dh+=cbDisplayCard(c,i,canAct&&g.turn_stage==='refill');});
  dh+='</div>';disp.innerHTML=dh;
  let gh='<div class="cbsec">⭐ Special Guests — 6 points each at game end</div><div class="cbrow">';
@@ -285,8 +298,8 @@ function cbRender(){
     const score=(c.score&&c.score.kind==='fixed')?c.score.value:undefined;
     h+='<div class="cbhand">'+cbCard(c,{cost:addCost,score:score})+
      '<div class="cbactions"><button class="primary" data-add="'+c.id+'"'+
-     (addCost>p.coins?' disabled':'')+'>➕ '+addCost+'\u{1F4B0}</button>'+
-     (g.turn_stage==='action'?'<button class="primary" data-serve="'+c.id+'">🍽️ +'+coins+'\u{1F4B0}</button>':'')+
+     (addCost>p.coins?' disabled':'')+'>Add · −'+addCost+'\u{1F4B0}</button>'+
+     (g.turn_stage==='action'?'<button class="primary" data-serve="'+c.id+'">Serve · +'+coins+'\u{1F4B0}</button>':'')+
      '</div></div>';
    });
    h+='</div>';
@@ -294,10 +307,12 @@ function cbRender(){
   h+='</div>';return h;
  }).join('');
  if(canAct&&g.turn_stage==='refill'){
-  const need=Math.max(0,4-((g.players[g.actor]||{}).hand_count||0));
-  actions.appendChild(cbButton('✅ Confirm refill ('+CBG.picks.length+'/'+need+')',
-   ()=>cbMove('refill',{display:CBG.picks.slice()})));
-  actions.appendChild(cbButton('🖐️ Auto take '+need,()=>cbMove('refill',{})));
+  const need=cbRefillCount(g);
+  const confirm=cbButton('Confirm refill ('+CBG.picks.length+'/'+need+')',
+   ()=>cbMove('refill',{display:CBG.picks.slice()}));
+  confirm.disabled=CBG.picks.length!==need;
+  actions.appendChild(confirm);
+  if(need)actions.appendChild(cbButton('Auto take '+need,()=>cbMove('refill',{})));
  } else if(canAct&&g.turn_stage==='extra_add'){
   actions.appendChild(cbButton('🖐️ Skip extra Add',()=>cbMove('refill',{})));
  }
@@ -321,7 +336,7 @@ document.addEventListener('click',e=>{
  if(addEl){cbMove('add',{card:parseInt(addEl.getAttribute('data-add'),10)});return;}
  const serveEl=e.target.closest('[data-serve]');
  if(serveEl){cbMove('serve',{card:parseInt(serveEl.getAttribute('data-serve'),10)});return;}
- const slot=e.target.closest('[data-slot]');
+ const slot=e.target.closest('#cbDisplay [data-slot]');
  if(slot&&CBG.board&&CBG.board.turn_stage==='refill'){cbTogglePick(parseInt(slot.getAttribute('data-slot'),10));}
 });
 cbLoad();

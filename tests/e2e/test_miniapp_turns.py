@@ -87,7 +87,9 @@ def test_mobile_turn(table, engine, prefix):
     assert guest.locator(f"#{prefix}Start").is_hidden()
     guest.close()
     args = [[]] if engine is BOT.FG else []
-    assert engine.start_game(g, *args, rng=random.Random(1)) is None
+    # Popcorn: The World After costs $2 and refunds $1 in a one-seat theater.
+    seed = 16 if engine is BOT.PC else 1
+    assert engine.start_game(g, *args, rng=random.Random(seed)) is None
     actor = engine.current_index(g) if engine is BOT.PC else g["players"].index(engine.current_player(g))
     page = table(engine, g, g["players"][actor]["user_id"])
     actions = page.locator(f"#{prefix}Actions")
@@ -97,11 +99,12 @@ def test_mobile_turn(table, engine, prefix):
     if engine is BOT.PC:
         assert not actions.get_by_text("→ T").count()
         page.locator(".pc-offer:enabled").first.tap()
-        assert "left" in page.locator(".pc-destinations").inner_text()
+        assert "+$1 bonus · $4 left" in page.locator(".pc-destinations").inner_text()
         page.screenshot(path=T.SHOTS / f"{game}-select.png")
         page.locator(".pc-destinations button").first.tap()
         page.locator(".pc-destinations").wait_for(state="detached")
         assert g["players"][actor]["bought_movie"]
+        assert g["players"][actor]["money"] == 4
     elif engine is BOT.FG:
         page.locator("button.fgcentrewrap").first.tap()
         assert page.locator("button.fgslot").count() == 18

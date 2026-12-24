@@ -171,12 +171,15 @@ function pcMarket(g,market,actions){
    const panel=document.createElement('div');
    panel.className='pc-destinations';
    const title=document.createElement('strong');
-   title.textContent=(movie?item.title:item.size+'-seat theater')+' · $'+cost+' → $'+(actor.money-cost)+' left';
+   title.textContent=(movie?item.title:item.size+'-seat theater')+' · $'+cost;
    panel.appendChild(title);
    choices.forEach(o=>{
     const slot=o.params.slot,old=actor.theaters[slot];
     const label='T'+(slot+1)+' · '+(!old?.size?'Build here':movie?'Replace '+old.movie:'Replace '+old.size+'-seat');
-    panel.appendChild(pcButton(label,()=>pcMove('move',{code:o.code})));
+    const bonus=movie&&old.size===item.seats&&item.bonus?.k==='money'
+     ? Math.max(1,item.bonus.n||1):0;
+    const balance=(bonus?' · +$'+bonus+' bonus':'')+' · $'+(actor.money-cost+bonus)+' left';
+    panel.appendChild(pcButton(label+balance,()=>pcMove('move',{code:o.code})));
    });
    panel.appendChild(pcButton('Cancel',()=>{button.click();button.focus();}));
    // Keep the other offers in place when opening a row's choices.

@@ -1055,6 +1055,144 @@ h1.azmyturn{color:#4ade80}
 #azBoard .azscore{flex:none;align-self:flex-start}
 @media(prefers-reduced-motion:reduce){#azBoard .azzone{animation:none}}
 .azturn{font-size:17px;font-weight:800;background:linear-gradient(#0f172aee,#0f172aee),url(/assets/azul/images/azul_assets/img/bag.webp) 8px center/30px no-repeat;border-radius:10px;padding:8px 10px 8px 46px;margin-bottom:8px}
+/* Turn-control panel themes. TV sizes its iframe from the panel's intrinsic height. */
+body:not(.tv-spectator)>:is(#fliptoons,#castlecombo,#tornado,#artichokes,#fellowship,#azul){
+ margin:-8px -12px -12px;padding:12px;min-height:calc(100dvh - var(--header-height,0px));box-sizing:border-box}
+:is(#fliptoons,#castlecombo,#tornado,#artichokes,#fellowship,#azul) button:is(.primary,.stay,.hit){
+ background:var(--secondary);border:1px solid var(--rim);color:white;font-weight:700;
+ border-radius:var(--corner,10px);box-shadow:inset 0 1px #ffffff38,0 2px 0 #0006}
+:is(#fliptoons,#castlecombo,#tornado,#artichokes,#fellowship,#azul) button:is(.hit,.primary:is([id$="Start"],[id$="Join"],[id$="Rematch"])){
+ background:var(--accent);color:var(--ink)}
+:is(#fliptoons,#castlecombo,#tornado,#artichokes,#fellowship,#azul) .log:not(:empty){
+ margin-top:12px;padding:10px;border-top:1px solid var(--rim);line-height:1.5}
+
+/* Fliptoons — halftone newsprint, ink outlines and a strip of film. */
+#fliptoons{--accent:#ffdc42;--ink:#201c37;--secondary:#433394;--rim:#201c37;--corner:7px;
+ color:var(--ink);background:radial-gradient(#1869994d 1px,transparent 1.5px) 0 0/7px 7px,#65d8f2}
+#fliptoons :is(#ftTurn,.table){background:#fffae9;color:var(--ink);border:2px solid var(--ink);
+ border-radius:13px;box-shadow:3px 4px var(--ink);margin-bottom:12px}
+#fliptoons #ftTurn.can-act{background:repeating-conic-gradient(from 10deg at 95% 100%,#fff4 0 9deg,transparent 9deg 18deg),var(--accent);
+ font-style:italic;font-weight:900}
+#fliptoons .table>b{font-size:19px;font-style:italic;letter-spacing:-.5px}
+#fliptoons .table .small,#fliptoons .ftrow-extra{color:#514767}
+#fliptoons .ftmarket{background:repeating-linear-gradient(90deg,#fffbe8 0 5px,transparent 5px 11px) left 4px top 4px/100% 4px no-repeat,
+ repeating-linear-gradient(90deg,#fffbe8 0 5px,transparent 5px 11px) left 4px bottom 4px/100% 4px no-repeat,var(--ink);
+ padding:11px 4px;border-radius:5px}
+#fliptoons .ftmcard{background:none;border:0}
+#fliptoons .price{color:var(--accent)}
+#fliptoons .ftpc{background:#ebe6ff;border-color:var(--ink)}
+#fliptoons .ftpc.current{background:#fff0c4;box-shadow:inset 0 0 0 3px var(--accent)}
+#fliptoons .score{background:var(--accent);border:2px solid var(--ink)}
+#fliptoons .ftdismiss{background:#a82a54;border:1px solid var(--ink);font-weight:bold}
+#fliptoons .ftprompt{color:#98224a}
+#fliptoons .ftzoom{color:white}
+
+/* Castle Combo — illuminated vellum on a burgundy court cloth. */
+#castlecombo{--accent:linear-gradient(#ffea99,#e8a836);--ink:#422110;--secondary:linear-gradient(#823249,#571b32);
+ --rim:#d8ae62;--corner:5px;color:#fff1ca;background:
+ repeating-linear-gradient(45deg,#edbe6e0e 0 1px,transparent 1px 18px),
+ repeating-linear-gradient(-45deg,#edbe6e0e 0 1px,transparent 1px 18px),#42172b}
+#castlecombo #ccTurn{background:#311422;color:#ffe1a1;border:3px double var(--rim);border-radius:6px;text-align:center}
+#castlecombo #ccTurn.can-act{background:var(--accent);color:var(--ink);border-color:#764124}
+#castlecombo #ccBoard>b,#castlecombo .table>.small{font:19px Vinque,Georgia,serif}
+#castlecombo #ccBoard>.small{color:#f9dfcd}
+#castlecombo .table{background:radial-gradient(ellipse,#fff7df,#edd2a3);border:2px solid var(--rim);
+ color:var(--ink);border-radius:7px;box-shadow:inset 0 0 0 2px #a66936,0 3px 5px #17051399}
+#castlecombo .table .small{color:#62233b}
+#castlecombo .ccrowflex{margin-top:8px}
+#castlecombo .ccdecknum{background:#391525;border-color:#eed18d}
+#castlecombo .ftpc{background:#fffae8;border-color:#c3a17c}
+#castlecombo .ftpc.current{border-color:#882b44;box-shadow:0 0 0 2px #c59239}
+#castlecombo .score{background:var(--accent);color:var(--ink)}
+#castlecombo .ccspot{background:#fff9e1;border-color:#8e3453;color:#72203e}
+
+/* Tornado Splash — buoy orange, speed stripes and a chequered finish. */
+#tornado{--accent:#ffac53;--ink:#08253c;--secondary:#005975;--rim:#52dfed;--corner:6px;
+ color:#efffff;background:repeating-linear-gradient(115deg,#58eeff0a 0 8px,transparent 8px 32px),
+ linear-gradient(#037e9d,#053754 55%,#04263d)}
+#tornado #tsTurn{background:var(--ink);border-color:var(--rim);font-style:italic}
+#tornado #tsTurn.can-act{background:var(--accent);color:var(--ink);border-color:#ffe1a5}
+#tornado .tsbar{border:0;border-radius:5px;padding-right:54px;font-style:italic;
+ background:repeating-conic-gradient(#efffff 0 25%,var(--ink) 0 50%) right top/18px 18px repeat-y,
+ repeating-conic-gradient(#efffff 0 25%,var(--ink) 0 50%) right 18px top/18px 18px repeat-y,var(--ink)}
+#tornado :is(.table,.tsboat,.tsracer),#tornado #tsHand .tsselection{background:#07334d;border-color:#257894}
+#tornado .tsracer.me{border-color:var(--rim)}
+#tornado .tsracer.current{border-color:var(--accent)}
+#tornado .tsrhead{font-size:16px}
+#tornado .tstrack{background:#021d31;border-color:#206583;height:18px}
+#tornado .tsfill{background:repeating-linear-gradient(115deg,transparent 0 9px,#fff5 9px 11px),linear-gradient(90deg,#029bd0,#58ffde)}
+#tornado .tsboatmark{font-size:15px}
+#tornado .tscp{background:var(--accent);width:3px}
+#tornado :is(.small,.tscarddesc){color:#cff9ff}
+#tornado .tshand{gap:9px;padding:6px 0}
+#tornado #tsHand .tscardwrap{background:#03273c;border-radius:8px;padding:5px 0}
+#tornado .tscardwrap[aria-pressed=true] .tscarddesc{color:#ffcf87}
+#tornado .turn-options:has(button:not(.hidden)){background:var(--ink);border-radius:8px;padding:6px}
+#tornado #tsActions:has(button){background:var(--ink)}
+#tornado #tsBoost[aria-pressed=true]{color:var(--ink);background:var(--rim)}
+
+/* Abandon All Artichokes — garden gingham and plum seed packets. */
+#artichokes{--accent:#d9ed89;--ink:#203e26;--secondary:#613559;--rim:#9abd63;--corner:20px;color:var(--ink);
+ background:linear-gradient(90deg,#6493532b 50%,transparent 50%) 0 0/24px 24px,
+ linear-gradient(#6493532b 50%,transparent 50%) 0 0/24px 24px,#e0efbb}
+#artichokes #atTurn{background:#345638;color:#fffbe4;border-color:#9abd63;border-radius:18px 5px}
+#artichokes #atTurn.can-act{background:var(--secondary);border-color:#efadca}
+#artichokes .table{background:#fffbeb;border:1px solid #819956;border-radius:20px;
+ box-shadow:0 3px #547d4566,inset 0 0 0 4px #fff5cd;margin-bottom:12px}
+#artichokes .small{color:#405b37}
+#artichokes .table b{display:block;margin:4px 0;font: bold 20px Georgia,serif;color:#613559}
+#artichokes .atcard{border-color:#779153;box-shadow:0 2px 4px #3c501e55}
+#artichokes .atcard.clickable{outline-color:#468345}
+#artichokes .atcard.atsel{outline-color:#a53e77}
+#artichokes .atcard.atsel::after,#artichokes .atdesc{background:#422437f2;color:white}
+#artichokes .atseat{background:#edf3d5;border-color:#adc48a;border-radius:14px}
+#artichokes .atseat.atcurrent{background:#e0efaa;border-color:#507332}
+#artichokes .atseatname{color:var(--secondary)}
+#artichokes .atseat .small{font-size:12px;word-spacing:-1px;text-wrap:balance}
+#artichokes :is(.atchoice,.atpopup,#atActions:has(button)){background:var(--secondary);color:white}
+
+/* Fellowship — forest green, gilt edges and an engraved ring. */
+#fellowship{--accent:linear-gradient(#ffe9a9,#d3aa55);--ink:#352505;--secondary:#19433a;--rim:#b59a60;
+ --corner:4px;color:#fff3d2;background:radial-gradient(ellipse at top,#2f5748,transparent 65%),#0c211f}
+#fellowship #ftrTurn{padding-left:52px;color:#f9e8bd;background:#112b26;border:1px solid var(--rim);
+ border-radius:24px 4px 4px 24px;position:relative;font: bold 18px Georgia,serif}
+#fellowship #ftrTurn::before{content:"";position:absolute;top:50%;left:12px;transform:translateY(-50%);
+ width:20px;height:20px;border:3px double #ffdf89;border-radius:50%;box-shadow:0 0 9px #efb84b99,inset 0 0 6px #eab240aa}
+#fellowship #ftrTurn.can-act{background:#523719;border-color:#f1cb74}
+#fellowship :is(.card,.table,#ftrHand:not(:empty)){background:#0f2a25;border:3px double #987d44;border-radius:6px}
+#fellowship #ftrHand:not(:empty){padding:10px}
+#fellowship b{color:#ffdf97;font: bold 19px Georgia,serif}
+#fellowship :is(.small,.ftr-carddesc,.ftr-chardesc){color:#e1e5cd}
+#fellowship .ftr-seats{margin-top:10px;gap:6px}
+#fellowship .ftr-seats .ftr-seat-body .small{white-space:normal}
+#fellowship .seat{background:#14201c;border-color:#486456;border-radius:8px}
+#fellowship .seat.current{background:#263d2f;border-color:#e6c474;box-shadow:inset 0 0 12px #d8b86722}
+#fellowship .score{background:var(--accent);color:var(--ink)}
+#fellowship .pile{display:grid;grid-template-columns:repeat(auto-fill,minmax(54px,1fr));gap:8px 2px;margin-top:12px}
+#fellowship .ftr-cardwrap{width:auto}
+#fellowship .ftr-carddesc{font-family:Arial,sans-serif}
+#fellowship #ftrHand .ftr-card:not(.dim){outline-color:#efd484}
+#fellowship .turn-options,#fellowship #ftrActions:has(button){background:#0c211f}
+
+/* Azul — glazed porcelain, cobalt notation and brass trim. */
+#azul{--accent:#ffda74;--ink:#122b58;--secondary:#144e94;--rim:#e8b859;--corner:6px;color:white;
+ background:linear-gradient(#06377aca,#062c65e6),url(/assets/azul/images/azul_assets/img/background.webp) center top/460px}
+#azul #azTurn{background:#0b316a;border:1px solid #73c2e7;padding:10px;border-radius:6px;font-size:16px}
+#azul #azOpts:not(:empty){background:#effcff;color:var(--ink);border-color:var(--rim);border-radius:6px}
+#azul #azOpts .small,#azul .aztable>.small{color:#275381}
+#azul .azopt{background:var(--secondary);border-color:#083970;color:white}
+#azul .azopt:hover{background:#073774}
+#azul :is(.aztable,.azplayer){background:linear-gradient(140deg,#fff,#dfedf6);color:var(--ink);
+ border:2px solid #75b4cf;box-shadow:inset 0 0 0 2px #fff,0 3px 0 #09295b;border-radius:8px}
+#azul .aztable{background:linear-gradient(#f4fbffe6,#ebf7ffcc),url(/assets/azul/images/azul_assets/img/background.webp) center/cover}
+#azul .aztable>.small{font-weight:800;letter-spacing:1.6px;font-size:12px;margin-bottom:4px}
+#azul .azfac{margin:4px;border-color:#2f648a;background-color:#134680;box-shadow:0 2px 3px #08285555}
+#azul .azfac.azpick{box-shadow:0 0 0 2px #148aaa,0 3px 4px #002f6744}
+#azul .azplayer.azcurrent{border-color:var(--rim);box-shadow:inset 0 0 0 2px #fff,0 0 0 2px #b47627}
+#azul .azscore{background:var(--secondary);color:white}
+#azul .azturnbadge{background:var(--accent);color:var(--ink)}
+#azul .azlobby{border-color:var(--rim)}
+/* End turn-control panel themes. */
 .table-panel{overflow-wrap:break-word}
 .table-panel .table-lobby,.table-panel>[id$=Turn]{overflow-wrap:anywhere}
 .table-panel>[id$=Turn]{padding:10px 12px;margin:6px 0;background:#19273d;border-radius:14px;

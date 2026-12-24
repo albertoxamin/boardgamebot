@@ -65,6 +65,39 @@ def lobby(module):
     return game
 
 
+def test_panel_themes_are_distinct_and_scoped(phone):
+    page = phone(fliptoons, lobby(fliptoons))
+    expect(page.locator("#ftStart")).to_be_visible()
+    backgrounds = page.evaluate("""() => {
+        const panels = ['fliptoons', 'castlecombo', 'tornado', 'artichokes', 'fellowship', 'azul'];
+        return panels.map(id => getComputedStyle(document.getElementById(id)).background);
+    }""")
+    assert len(set(backgrounds)) == 6
+
+    # Shared class names must still get their original styles outside these panels.
+    before, after = page.evaluate("""() => {
+        const probe = document.createElement('div');
+        probe.innerHTML = '<div class="table"><span class="small"></span>' +
+                          '<button class="primary"></button><button class="hit"></button></div>';
+        document.getElementById('synced').append(probe);
+        const styles = () => Array.from(probe.querySelectorAll('*'), el => {
+            const s = getComputedStyle(el);
+            return [s.background, s.color, s.border, s.boxShadow];
+        });
+        const before = styles();
+        const sheet = [...document.querySelectorAll('style')].find(s =>
+            s.textContent.includes('/* Turn-control panel themes.'));
+        const original = sheet.textContent;
+        sheet.textContent = original.split('/* Turn-control panel themes.')[0] +
+                            original.split('/* End turn-control panel themes. */')[1];
+        const after = styles();
+        sheet.textContent = original;
+        probe.remove();
+        return [before, after];
+    }""")
+    assert before == after
+
+
 @pytest.mark.parametrize("module,prefix", [
     (fliptoons, "ft"), (castlecombo, "cc"), (tornado, "ts"),
     (artichokes, "at"), (fellowship, "ftr"), (azul, "az"),

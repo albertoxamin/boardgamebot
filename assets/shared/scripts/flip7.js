@@ -331,6 +331,7 @@ function seatHtml(p,i,b){
  let f3pool=[...f3cards];
  let pa=b.pending_action, iAmChooser=!SYNC.replaying&&pa&&(pa.chooser_id===SYNC.user_id||((b.players.find(q=>q.user_id===pa.chooser_id)||{}).npc));
  let options=(pa&&pa.step==='card'&&iAmChooser)?(pa.options||[]):[];
+ let targetable=!!(pa&&pa.step!=='card'&&iAmChooser&&(pa.targets||[]).includes(i));
  let pile=cards.map((c,ci)=>{let cls=[]; if(newCards.has(ci))cls.push('card-in');
    let j=f3pool.indexOf(c.token); if(j<0)j=f3pool.indexOf(String(c.v));
    if(j>=0){cls.push('f3card'); f3pool.splice(j,1);}
@@ -340,7 +341,7 @@ function seatHtml(p,i,b){
    return cardImg('n',c.v,cls.join(' '),b.mode,clickable?choice:null);}).join('')
   ||'<span class="small">'+(b.phase==='lobby'?'waiting…':'no cards')+'</span>';
  let statusBadge=p.status==='active'?'': '<span class="badge">'+p.status+'</span>';
- return '<div class="seat '+(isFlip3?'flip3 ':'')+(isTurn?'current ':'')+p.status+'">'
+ return '<div class="seat '+(isFlip3?'flip3 ':'')+(isTurn?'current ':'')+(targetable?'targetable ':'')+p.status+'"'+(targetable?' data-target="'+i+'" title="Tap to give them the card"':'')+'>'
   +'<div class="seat-head"><span><span class="avatar">'+escapeHtml(p.name.slice(0,1).toUpperCase())+'</span>'+escapeHtml(p.name)
   +(isDealer?'<span class="badge dealer">🎩 Dealer</span>':'')+(isTurn?'<span class="badge turn">▶ Turn</span>':'')
   +(isFlip3?'<span class="badge flip3">🎲 '+(isFlipping?'Flipping '+b.flip3.remaining+'…':(b.mode==='revenge'?'Flip Four':'Flip Three'))+'</span>':'')+statusBadge+'</span>'
@@ -366,6 +367,8 @@ function renderSync(){let b=SYNC.board; if(!b)return;
  }
  document.querySelectorAll('#syncBoard .fcard.clickable').forEach(el=>{
   el.addEventListener('click',()=>move('action',el.dataset.choice));});
+ document.querySelectorAll('#syncBoard .seat.targetable').forEach(el=>{
+  el.addEventListener('click',()=>move('action',+el.dataset.target));});
  let me=b.players.find(p=>p.user_id===SYNC.user_id); let cur=b.players[b.current_index]; let myTurn=!SYNC.replaying&&b.phase==='playing'&&!b.pending_action&&cur&&(cur.user_id===SYNC.user_id||cur.npc);
  document.getElementById('syncHit').classList.toggle('hidden',!myTurn);
  let zeroForced=cur&&(cur.specials||[]).includes('zero');
@@ -384,10 +387,10 @@ function renderSync(){let b=SYNC.board; if(!b)return;
  else if(b.pending_action){let iAmChooser=!SYNC.replaying&&(b.pending_action.chooser_id===SYNC.user_id||(_ch&&_ch.npc));
   let act=b.pending_action.action;
   if(b.pending_action.step==='card'){
-   t.textContent=iAmChooser? '❓ '+act+': tap a card on the board'+(b.pending_action.first?' to swap with the selected one':'') : '⏳ Waiting for '+act+' card choice';
+   let verb=act==='Steal'?'tap a card on the board to steal it':act==='Discard'?'tap a card on the board to discard it':b.pending_action.first?'tap a card from another player to swap with the selected one':'tap a card on the board to swap';
+   t.textContent=iAmChooser? '❓ '+act+': '+verb : '⏳ Waiting for '+act+' card choice';
   }else{
-   t.textContent=iAmChooser? '❓ You choose who gets '+act : '⏳ Waiting for action choice ('+act+')';
-   if(iAmChooser) b.pending_action.targets.forEach(i=>{let btn=document.createElement('button');btn.className='targetbtn';btn.textContent=((act==='Flip Three'||act==='Flip Four!')?'🎲 ':'➡️ ')+b.players[i].name;btn.addEventListener('click',()=>move('action',i));ab.appendChild(btn);});
+   t.textContent=iAmChooser? '❓ '+act+': tap a player on the board' : '⏳ Waiting for action choice ('+act+')';
   }}
  else if(b.phase==='playing') t.textContent=myTurn? '👉 Your turn - Hit or Stay?' : '👉 '+b.players[b.current_index].name+"'s turn";
  else if(b.phase==='lobby') t.textContent='🪑 Lobby - tap Start';

@@ -379,7 +379,8 @@ function tvRenderHeader(b) {
     t.textContent = (!TV.tvMode && b.me !== null && ci === b.me)
       ? '❓ ' + pa.action + ': tap ' +
         (pa.step === 'card' ? 'a card' : 'a player')
-      : '❓ ' + who + ' chooses who gets ' + pa.action;
+      : '❓ ' + who + ' is resolving ' + pa.action + ' — choosing ' +
+        (pa.step === 'card' ? 'a card' : 'a player');
   } else if (b.phase === 'playing') {
     const cur = b.players[b.current_index];
     t.textContent = !TV.tvMode && b.me === b.current_index

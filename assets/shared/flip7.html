@@ -166,7 +166,7 @@ window.GAME_SCRIPTS={
  function preload(src){var l=document.createElement('link');
    l.rel='preload';l.as='script';l.href=src;
    document.head.appendChild(l);}
- preload('/assets/shared/scripts/flip7.js?v=54');
+ preload('/assets/shared/scripts/flip7.js?v=55');
  preload('/assets/shared/scripts/npc-replay.js?v=2');
  var start='';
  try{start=new URLSearchParams(location.search).get('app')||'';}catch(e){}
@@ -519,6 +519,8 @@ body.f7-skeuo .pile .fcard:nth-child(even){transform:rotate(1.8deg) translateY(1
 body.f7-skeuo .pile .fcard:hover{transform:scale(2.2) rotate(0deg);z-index:20;
  box-shadow:8px 10px 0 rgba(30,27,75,.9)}
 body.f7-skeuo .pile .fcard.clickable{outline:4px solid #facc15;outline-offset:1px;cursor:pointer}
+body.f7-skeuo #syncBoard .seat.targetable{cursor:pointer;outline:4px solid #facc15;outline-offset:2px;animation:f7targetpulse 1s ease-in-out infinite}
+@keyframes f7targetpulse{50%{outline-color:#fb923c}}
 body.f7-skeuo .pile .fcard.selected{outline:4px solid #a3e635;outline-offset:1px;transform:translateY(-7px) rotate(0deg) scale(1.06)}
 body.f7-skeuo .pile .fcard.f3card{outline:4px dashed #c084fc;outline-offset:1px}
 /* Turn line + chunky gloss pill Hit/Stay */
@@ -3229,7 +3231,7 @@ window.retryMs = function(state) {
  };
 })();
   </script>
-  <script data-cfasync="false" src="/assets/shared/scripts/flip7.js?v=54"></script>
+  <script data-cfasync="false" src="/assets/shared/scripts/flip7.js?v=55"></script>
   <script data-cfasync="false" src="/assets/shared/scripts/npc-replay.js?v=2"></script>
   <script data-cfasync="false">
 // Lazy game scripts (2026-12-24): the shared page used to eager-load

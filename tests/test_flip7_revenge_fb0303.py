@@ -109,14 +109,16 @@ def test_modifier_assigned_to_stayed_player():
     assert G.score_player(g["players"][1]) == 2
 
 
-def test_steal_assignee_takes_card_and_can_flip7_or_bust():
+def test_steal_goes_straight_to_card_choice_and_can_flip7_or_bust():
+    # Albert, 2026-12-24: no "choose who to give it to" step -- the
+    # drawer taps the card to steal straight away (like Swap/Discard).
     g = mk()
     g["players"][0]["numbers"] = [1, 2, 3, 4, 5, 6]
     g["players"][1]["numbers"] = [12]
     ev = []
     assert G.apply_card(g, 0, {"kind": "action", "value": "Steal"}, ev) == "action"
-    assert G.resolve_pending(g, 0, ev) == "pending"  # assign to self
     assert g["pending_action"]["step"] == "card"
+    assert g["pending_action"]["assignee_index"] == 0
     assert G.resolve_pending(g, "1:n12", ev) == "flip7"
     assert g["players"][1]["numbers"] == []
     # Stealing a duplicate busts the thief.
@@ -124,9 +126,16 @@ def test_steal_assignee_takes_card_and_can_flip7_or_bust():
     g["players"][0]["numbers"] = [13]
     g["players"][1]["numbers"] = [13]
     G.apply_card(g, 0, {"kind": "action", "value": "Steal"}, ev)
-    G.resolve_pending(g, 0, ev)
+    assert g["pending_action"]["step"] == "card"
     assert G.resolve_pending(g, "1:n13", ev) == "ok"
     assert g["players"][0]["status"] == "busted"
+    # Swap/Discard likewise open at the card step.
+    for action in ("Swap", "Discard"):
+        g = mk()
+        g["players"][1]["numbers"] = [12]
+        g["players"][2]["numbers"] = [11]
+        G.apply_card(g, 0, {"kind": "action", "value": action}, ev)
+        assert g["pending_action"]["step"] == "card"
 
 
 def test_swap_can_bust_both_sides():

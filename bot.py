@@ -126,7 +126,7 @@ REVENGE_RULES = """😈 <b>Flip 7 Revenge rules</b> (With a Vengeance; deck 108:
 • Hit or Stay as usual, but <b>stayed players are not safe</b>: actions and modifiers can still target anyone who hasn't busted.
 • <b>The Zero</b>: score 0 unless you Flip 7; you must keep hitting. <b>Unlucky 7</b>: discard all your other cards when you get it (never busts you itself). <b>Lucky 13</b>: you may hold a second 13 (both count toward Flip 7); a third busts.
 • <b>Just One More!</b>: chosen player flips 1 card, then must stay. <b>Flip Four!</b>: chosen player flips 4 (stops on bust/Flip 7; actions/modifiers among them resolve afterwards, in order, if they survive).
-• <b>Steal</b>: give it to a player (usually yourself) - they take any face-up card. <b>Swap</b>: exchange any two face-up cards from different players. <b>Discard</b>: choose a face-up card to discard. Swap/Steal can bust you (a Swap can bust both sides); stealing a 7th number is a Flip 7.
+• <b>Steal</b>: tap any face-up card on the board to take it. <b>Swap</b>: exchange any two face-up cards from different players. <b>Discard</b>: choose a face-up card to discard. Swap/Steal can bust you (a Swap can bust both sides); stealing a 7th number is a Flip 7.
 • <b>Modifiers</b> are played on any non-busted player: score = sum numbers → ÷2 halves (round down) → subtract -2…-10 (never below 0) → +15 Flip 7.
 • First to <b>200</b> (unique highest; tie = extra rounds) wins. Start one with /flip7revenge or toggle 😈 in a Flip 7 lobby."""
 
@@ -1132,8 +1132,9 @@ def turn_ping(g):
                 return f"❓ 🤖 NPC resolves <b>{act}</b> - it plays by itself!"
             return f"❓ {mention(g, uid)} - <b>{act}</b>: {what} (on the board, or buttons below)"
         if cp and cp.get("npc"):
-            return f"❓ 🤖 NPC chooses who gets <b>{act}</b> - it plays by itself!"
-        return f"❓ {mention(g, uid)} - choose who gets <b>{act}</b>"
+            return f"❓ 🤖 NPC resolves <b>{act}</b> - it plays by itself!"
+        return (f"❓ {mention(g, uid)} - <b>{act}</b>: tap a player "
+                f"on the board (or buttons below)")
     if g["phase"] == "playing":
         p = g["players"][g["current_index"]]
         if p.get("npc"):

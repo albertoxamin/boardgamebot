@@ -23,9 +23,10 @@ flipsevenwithavengeance): deck 108 = numbers 1x1..13x13 with The Zero
 (92); modifiers -2,-4,-6,-8,-10,÷2 (6); actions 2x(Just One More!,
 Flip Four!, Steal, Swap, Discard) (10). Stayed players are still
 targetable by actions/modifiers. The drawer assigns Just One More /
-Flip Four / Steal / a modifier to any non-busted player (themselves
-included); a Steal assignee chooses the card they take. Swap/Discard
-cards are chosen by the drawer. Swap/Steal can bust (both sides of a
+Flip Four / a modifier to any non-busted player (themselves
+included), tapping their seat on the board. Steal/Swap/Discard go
+straight into the action: the drawer taps the card on the board
+(Albert, 2026-12-24: no "choose who to give it to" step for Steal). Swap/Steal can bust (both sides of a
 Swap). The Zero scores 0 unless Flip 7 and forces its active holder to
 Hit. Unlucky 7 discards all your other number/modifier cards when you
 receive it (never busts you itself). Lucky 13 lets you hold a second
@@ -423,25 +424,28 @@ def _start_pending(g, action, kind, chooser_idx, events):
     """Open the choice for a revenge action/modifier, or discard it if
     it has no legal use (Swap/Steal/Discard with nothing to target)."""
     chooser = g["players"][chooser_idx]
-    if action in ("Swap", "Discard"):
+    if action in ("Swap", "Discard", "Steal"):
+        # Straight into the action: tap the card on the board.  No
+        # "choose who to give it to" step (Albert, 2026-12-24) --
+        # the drawer is the thief for Steal.
         options = card_options(g, action)
         if not options:
             events.append(f"🗑 {action} discarded - no card to target.")
             g["pending_action"] = None
             return None
-        events.append(f"❓ {chooser['name']}, tap a card to "
-                      f"{'swap' if action == 'Swap' else 'discard'}:")
-        return _pending(g, action, chooser_idx, step="card", kind=kind)
-    if action == "Steal" and not card_options(g, action):
-        events.append("🗑 Steal discarded - no card to steal.")
-        g["pending_action"] = None
-        return None
-    # Just One More / Flip Four / Steal / modifier: assign to a player.
+        verb = {"Swap": "swap", "Discard": "discard",
+                "Steal": "steal"}[action]
+        events.append(f"❓ {chooser['name']}, tap a card to {verb}:")
+        extra = {"assignee_index": chooser_idx} if action == "Steal" else {}
+        return _pending(g, action, chooser_idx, step="card", kind=kind,
+                        **extra)
+    # Just One More / Flip Four / modifier: assign to a player by
+    # tapping their seat on the board.
     what = {"Just One More!": "who must flip one more",
-            "Flip Four!": "who must Flip Four",
-            "Steal": "who gets to Steal"}.get(
+            "Flip Four!": "who must Flip Four"}.get(
                 action, f"who gets the {action} modifier")
-    events.append(f"❓ {chooser['name']}, choose {what}:")
+    events.append(f"❓ {chooser['name']}, choose {what} "
+                  f"(tap a player on the board):")
     return _pending(g, action, chooser_idx, step="target", kind=kind)
 
 
@@ -511,6 +515,8 @@ def resolve_pending(g, choice, events):
             events.append(f"➖ {action} modifier goes to {target['name']}.")
             return "ok"
         if action == "Steal":
+            # Legacy saved games only: new Steals open at the card
+            # step directly (drawer steals, no assignee choice).
             if not card_options(g, action):
                 events.append("🗑 Steal discarded - no card to steal.")
                 return "ok"

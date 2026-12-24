@@ -696,6 +696,17 @@ async function soSelect(chat_id) {
   SO_.timer = setInterval(soRefresh, 3000);
   await soRefresh();
 }
+// 2026-12-24: mygames/game/create already return the full board, so
+// rendering it directly saves the second sequential round trip
+// soSelect used to make on every open (~130 ms at 100 ms latency).
+function soSelectBoard(board) {
+  if (!board) { soLoadError(); return; }
+  SO_.chat_id = board.chat_id;
+  if (SO_.timer) clearInterval(SO_.timer);
+  SO_.timer = setInterval(soRefresh, 3000);
+  SO_.board = board;
+  try { soRender(); } catch (e) { soLoadError(); }
+}
 async function soLoad() {
   const tg = tgInit();
   const route = String(tg.start ||
@@ -736,17 +747,17 @@ async function soLoad() {
   const pick = mine.find(g => g.chat_id === pref) ||
     mine.find(g => g.phase !== 'game_end') || mine[0];
   try {
-    if (pick) await soSelect(pick.chat_id || pref);
+    if (pick) soSelectBoard(pick);
     else if (pref) {
       const spec = await soApi('/api/solstis/game?chat_id=' +
         encodeURIComponent(pref) + '&init_data=' +
         encodeURIComponent(tg.init));
-      if (spec.ok) await soSelect(pref);
+      if (spec.ok && spec.game) soSelectBoard(spec.game);
       else {
         const cr = await soApi('/api/solstis/create', {method: 'POST',
           headers: {'Content-Type': 'application/json'},
           body: JSON.stringify({init_data: tg.init, chat_id: pref})});
-        if (cr.game) await soSelect(cr.game.chat_id || pref);
+        if (cr.game) soSelectBoard(cr.game);
         else soLoadError();
       }
     } else document.getElementById('soTurn').textContent =

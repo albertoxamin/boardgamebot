@@ -82,8 +82,15 @@ class RegistryTests(unittest.TestCase):
         self.assertEqual(
             [s for s in eager if not s.startswith("/assets/shared/")],
             [], "game scripts must lazy-load, not eager-load")
-        m = re.search(r"var GAME_SCRIPTS=\{(.*?)\};", html, re.S)
+        m = re.search(r"window\.GAME_SCRIPTS=\{(.*?)\};", html, re.S)
         self.assertIsNotNone(m, "GAME_SCRIPTS lazy map missing")
+        # 2026-12-24 (load time): the map lives in <head> so preload
+        # hints for the shared + routed game scripts fire while the
+        # 242 KB HTML is still streaming, not after it lands.
+        self.assertLess(html.index("window.GAME_SCRIPTS="),
+                        html.index("</head>"),
+                        "GAME_SCRIPTS map must stay in <head>")
+        self.assertIn("rel='preload'", html)
         lazy = {}
         for key, urls in re.findall(r"(\w+):\[([^\]]*)\]", m.group(1)):
             lazy[key] = re.findall(r"'([^']+)'", urls)
@@ -109,6 +116,39 @@ class RegistryTests(unittest.TestCase):
         # Never-blank: caricamento note + retry while it loads.
         self.assertIn("lazyLoadNote", html)
         self.assertIn("riprovo tra pochi secondi", html)
+
+    def test_miniapp_assets_gzip_and_immutable_when_versioned(self):
+        # 2026-12-24 (load time): cold Solstis was 2.7 s at
+        # 1.6 Mbps -- the 242 KB HTML went out raw and every JS
+        # file was no-store despite ?v= stamps, so warm opens
+        # re-downloaded everything.  Guard: HTML gzips but stays
+        # no-store (version manifest), versioned JS is immutable,
+        # unversioned JS and API JSON are never immutable.
+        import gzip as gzmod
+        import urllib.request
+        srv = bot.start_web_server({"games": {}})
+        try:
+            base = f"http://127.0.0.1:{srv.server_address[1]}"
+
+            def get(path):
+                req = urllib.request.Request(
+                    base + path, headers={"Accept-Encoding": "gzip"})
+                with urllib.request.urlopen(req, timeout=10) as r:
+                    return r.headers, r.read()
+
+            h, body = get("/flip7.html")
+            self.assertEqual(h.get("Content-Encoding"), "gzip")
+            self.assertEqual(h.get("Cache-Control"), "no-store")
+            self.assertIn(b"GAME_SCRIPTS", gzmod.decompress(body))
+            h, body = get("/assets/solstis/scripts/solstis.js?v=15")
+            self.assertIn("immutable", h.get("Cache-Control", ""))
+            self.assertEqual(h.get("Content-Encoding"), "gzip")
+            h, _ = get("/assets/solstis/scripts/solstis.js")
+            self.assertNotIn("immutable", h.get("Cache-Control", ""))
+            h, _ = get("/assets/shared/scripts/npc-replay.js?v=2")
+            self.assertIn("immutable", h.get("Cache-Control", ""))
+        finally:
+            srv.shutdown()
 
     def test_miniapp_api_calls_go_through_shared_timeout_fetch(self):
         # FB-0340/FB-0353: a request opened during a deploy/tunnel

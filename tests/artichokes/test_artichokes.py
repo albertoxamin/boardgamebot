@@ -676,9 +676,14 @@ def test_npc_replay_shared_stepper_wired():
     # before every game script; Yahtzee/Popcorn/Artichokes/Altay all
     # drive it through window.NPC_REPLAY with per-game hooks.
     html = open(os.path.join(ROOT, "assets", "shared", "flip7.html")).read()
-    shared = html.index("shared/scripts/npc-replay.js")
+    # Eager <script> tag (the GAME_SCRIPTS map + preload hints in
+    # <head> mention game scripts earlier; execution order is what
+    # matters: shared stepper tag runs before the lazy loader).
+    shared = html.index('src="/assets/shared/scripts/npc-replay.js')
+    loader = html.index("lazyLoadNote")
+    assert shared < loader
     for game in ("yahtzee", "artichokes", "popcorn", "altay"):
-        assert shared < html.index(f"{game}/scripts/{game}.js"), game
+        assert f"{game}/scripts/{game}.js" in html, game
         js = open(os.path.join(ROOT, "assets", game, "scripts",
                                f"{game}.js")).read()
         assert "window.NPC_REPLAY.play" in js, game

@@ -6,7 +6,7 @@ Add the bot to a group, make it admin (or disable privacy via @BotFather
 /setprivacy) so it reads commands, then: /games.
 State file: state.json next to this script (override with FLIP7_STATE).
 """
-import copy, hashlib, hmac, html, json, os, re, sys, threading, time, urllib.parse, urllib.request, urllib.error
+import copy, gzip, hashlib, hmac, html, json, os, re, sys, threading, time, urllib.parse, urllib.request, urllib.error
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import game as G
@@ -70,7 +70,7 @@ STATE_FILE = os.environ.get("FLIP7_STATE") or os.path.join(
 #                     -> legacy Telegram HTML5 Game; currently unused (no
 #                     /play command sends a game message)
 WEB_URL = os.environ.get("FLIP7_WEB_URL", "")
-WEB_VER = 223
+WEB_VER = 224
 GAME_URL = os.environ.get("FLIP7_GAME_URL", "")
 GAME_SHORT_NAME = os.environ.get("FLIP7_GAME_SHORT_NAME", "")
 # Mini App assets: per-game scripts in assets/<game>/scripts/, per-game
@@ -17281,15 +17281,43 @@ def start_web_server(state):
 
         def _send(self, code, body, ctype="application/json", cache="no-store"):
             b = body if isinstance(body, bytes) else json.dumps(body).encode()
+            # 2026-12-24: the shared HTML is 242 KB (198 KB inline CSS
+            # for 47 games) and was served raw -- at 1.6 Mbps that alone
+            # is ~1.2 s of the cold open.  Gzip text bodies when the
+            # client accepts it (Cloudflare may already compress at the
+            # edge; doing it here guarantees it and CF passes it on).
+            gz = (len(b) > 512
+                  and ctype.split(";")[0] in (
+                      "text/html", "text/javascript", "text/css",
+                      "application/json", "image/svg+xml")
+                  and "gzip" in self.headers.get("Accept-Encoding", ""))
+            if gz:
+                b = gzip.compress(b, compresslevel=6)
             self.send_response(code)
             self.send_header("Content-Type", ctype)
             self.send_header("Access-Control-Allow-Origin", "*")
-            # Telegram WebView / browsers cache Mini App resources - force
-            # revalidation so HTML/JS updates show without a hard refresh.
+            # HTML stays no-store (it is the version manifest); JS/CSS
+            # URLs carry ?v= stamps, so callers pass immutable cache
+            # for those and a new version is simply a new URL.
             self.send_header("Cache-Control", cache)
+            if gz:
+                self.send_header("Content-Encoding", "gzip")
+                self.send_header("Vary", "Accept-Encoding")
             self.send_header("Content-Length", str(len(b)))
             self.end_headers()
             self.wfile.write(b)
+
+        def _asset_cache(self, path, query):
+            """Cache policy for a static asset URL.  Versioned JS/CSS
+            (?v=N) never changes under that URL -> immutable for a
+            year.  Images/fonts get a week (same as the explicit
+            image routes).  Anything else stays no-store."""
+            if path.endswith((".js", ".css")) and "v=" in query:
+                return "public, max-age=31536000, immutable"
+            if path.endswith((".png", ".jpg", ".jpeg", ".webp",
+                              ".svg", ".woff", ".woff2")):
+                return "public, max-age=604800"
+            return "no-store"
 
         def do_OPTIONS(self):
             self._send(204, b"")
@@ -17308,13 +17336,15 @@ def start_web_server(state):
                 return self._send(200, open(HTML_PATH, "rb").read(), "text/html")
             if u.path in GAME_JS_FILES:
                 return self._send(200, open(GAME_JS_FILES[u.path], "rb").read(),
-                                  "text/javascript")
+                                  "text/javascript",
+                                  cache=self._asset_cache(u.path, u.query))
             if u.path == "/assets/castlecombo/scripts/castlecombo-faces.js":
                 p = os.path.join(ASSETS_DIR, "castlecombo", "scripts", "castlecombo-faces.js")
-                return self._send(200, open(p, "rb").read(), "text/javascript")
+                return self._send(200, open(p, "rb").read(), "text/javascript",
+                                  cache=self._asset_cache(u.path, u.query))
             if u.path == "/assets/castlecombo/images/castlecombo-messenger.png":
                 p = os.path.join(ASSETS_DIR, "castlecombo", "images", "castlecombo-messenger.png")
-                return self._send(200, open(p, "rb").read(), "image/png", cache="public, max-age=86400")
+                return self._send(200, open(p, "rb").read(), "image/png", cache="public, max-age=604800")
             if u.path.startswith("/assets/castlecombo/images/cc-icons/") and u.path.endswith((".png", ".woff", ".jpg")):
                 p = os.path.join(ASSETS_DIR, "castlecombo", "images", "cc-icons",
                                  os.path.basename(u.path))
@@ -17322,26 +17352,26 @@ def start_web_server(state):
                     ctype = ("font/woff" if u.path.endswith(".woff")
                              else "image/jpeg" if u.path.endswith(".jpg")
                              else "image/png")
-                    return self._send(200, open(p, "rb").read(), ctype, cache="public, max-age=86400")
+                    return self._send(200, open(p, "rb").read(), ctype, cache="public, max-age=604800")
                 return self._send(404, {"ok": False})
             if u.path in ("/assets/spots/images/spots-dogs.webp",
                           "/assets/spots/images/spots-dogs-scored.webp"):
                 p = os.path.join(ASSETS_DIR, "spots", "images", os.path.basename(u.path))
-                return self._send(200, open(p, "rb").read(), "image/webp", cache="public, max-age=86400")
+                return self._send(200, open(p, "rb").read(), "image/webp", cache="public, max-age=604800")
             if u.path == "/assets/spots/images/treat.png":
                 p = os.path.join(ASSETS_DIR, "spots", "images", "treat.png")
-                return self._send(200, open(p, "rb").read(), "image/png", cache="public, max-age=86400")
+                return self._send(200, open(p, "rb").read(), "image/png", cache="public, max-age=604800")
             if u.path == "/assets/spots/images/spots-dice.png":
                 p = os.path.join(ASSETS_DIR, "spots", "images", "spots-dice.png")
-                return self._send(200, open(p, "rb").read(), "image/png", cache="public, max-age=86400")
+                return self._send(200, open(p, "rb").read(), "image/png", cache="public, max-age=604800")
             if u.path.startswith("/assets/spots/images/spots_dice/") and u.path.endswith(".png"):
                 p = os.path.join(ASSETS_DIR, "spots", "images", "spots_dice", os.path.basename(u.path))
                 if os.path.exists(p):
-                    return self._send(200, open(p, "rb").read(), "image/png", cache="public, max-age=86400")
+                    return self._send(200, open(p, "rb").read(), "image/png", cache="public, max-age=604800")
                 return self._send(404, {"ok": False})
             if u.path == "/assets/spots/images/spots-yards.webp":
                 p = os.path.join(ASSETS_DIR, "spots", "images", "spots-yards.webp")
-                return self._send(200, open(p, "rb").read(), "image/webp", cache="public, max-age=86400")
+                return self._send(200, open(p, "rb").read(), "image/webp", cache="public, max-age=604800")
             if u.path.startswith("/assets/spots/images/spots_tiles/") and u.path.endswith(".jpg"):
                 p = os.path.join(ASSETS_DIR, "spots", "images", "spots_tiles", os.path.basename(u.path))
                 if os.path.exists(p):
@@ -17350,32 +17380,32 @@ def start_web_server(state):
             if u.path.startswith("/assets/lsd/images/lsd_cards/") and u.path.endswith(".jpg"):
                 p = os.path.join(ASSETS_DIR, "lsd", "images", "lsd_cards", os.path.basename(u.path))
                 if os.path.exists(p):
-                    return self._send(200, open(p, "rb").read(), "image/jpeg", cache="public, max-age=86400")
+                    return self._send(200, open(p, "rb").read(), "image/jpeg", cache="public, max-age=604800")
                 return self._send(404, {"ok": False})
             if u.path == "/assets/flip7/images/flip7-revenge-cards.webp":
                 p = os.path.join(ASSETS_DIR, "flip7", "images",
                                  "flip7-revenge-cards.webp")
-                return self._send(200, open(p, "rb").read(), "image/webp", cache="public, max-age=86400")
+                return self._send(200, open(p, "rb").read(), "image/webp", cache="public, max-age=604800")
             if u.path == "/assets/flip7/images/flip7-cards.webp":
                 p = os.path.join(ASSETS_DIR, "flip7", "images", "flip7-cards.webp")
-                return self._send(200, open(p, "rb").read(), "image/webp", cache="public, max-age=86400")
+                return self._send(200, open(p, "rb").read(), "image/webp", cache="public, max-age=604800")
             if u.path == "/assets/regicide/images/regicide-cards.webp":
                 p = os.path.join(ASSETS_DIR, "regicide", "images", "regicide-cards.webp")
-                return self._send(200, open(p, "rb").read(), "image/webp", cache="public, max-age=86400")
+                return self._send(200, open(p, "rb").read(), "image/webp", cache="public, max-age=604800")
             if u.path == "/assets/odin/images/odin-cards.webp":
                 p = os.path.join(ASSETS_DIR, "odin", "images", "odin-cards.webp")
-                return self._send(200, open(p, "rb").read(), "image/webp", cache="public, max-age=86400")
+                return self._send(200, open(p, "rb").read(), "image/webp", cache="public, max-age=604800")
             if u.path == "/assets/leaves/images/13leaves.png":
                 p = os.path.join(ASSETS_DIR, "leaves", "images", "13leaves.png")
-                return self._send(200, open(p, "rb").read(), "image/png", cache="public, max-age=86400")
+                return self._send(200, open(p, "rb").read(), "image/png", cache="public, max-age=604800")
             if u.path.startswith("/assets/fliptoons/images/fliptoons/") and u.path.endswith(".webp"):
                 p = os.path.join(ASSETS_DIR, "fliptoons", "images", "fliptoons", os.path.basename(u.path))
                 if os.path.exists(p):
-                    return self._send(200, open(p, "rb").read(), "image/webp", cache="public, max-age=86400")
+                    return self._send(200, open(p, "rb").read(), "image/webp", cache="public, max-age=604800")
                 return self._send(404, {"ok": False})
             if u.path == "/assets/castlecombo/images/castlecombo-cards.webp":
                 p = os.path.join(ASSETS_DIR, "castlecombo", "images", "castlecombo-cards.webp")
-                return self._send(200, open(p, "rb").read(), "image/webp", cache="public, max-age=86400")
+                return self._send(200, open(p, "rb").read(), "image/webp", cache="public, max-age=604800")
             if u.path in ("/assets/toybattle/images/toybattle-board.webp", "/assets/toybattle/images/toybattle-tiles.webp", "/assets/toybattle/images/toybattle-medals.webp",
                   "/assets/tokaidoduo/images/tokaidoduo-board.webp", "/assets/tokaidoduo/images/tokaidoduo-icons.webp",
                   "/assets/tokaidoduo/images/tokaidoduo-meeples.webp", "/assets/tokaidoduo/images/tokaidoduo-dice.webp",
@@ -17411,7 +17441,7 @@ def start_web_server(state):
 
                 if os.path.exists(p):
                     return self._send(200, open(p, "rb").read(), "image/webp",
-                                      cache="public, max-age=86400")
+                                      cache="public, max-age=604800")
                 return self._send(404, {"ok": False})
             if u.path.startswith("/assets/tornado/images/tornado_cards/") and u.path.endswith((".png", ".jpg", ".jpeg")):
                 _name = os.path.basename(u.path)
@@ -17419,7 +17449,7 @@ def start_web_server(state):
                 _ctype = "image/jpeg" if _ext in (".jpg", ".jpeg") else "image/png"
                 p = os.path.join(ASSETS_DIR, "tornado", "images", "tornado_cards", _name)
                 if os.path.exists(p):
-                    return self._send(200, open(p, "rb").read(), _ctype, cache="public, max-age=86400")
+                    return self._send(200, open(p, "rb").read(), _ctype, cache="public, max-age=604800")
                 return self._send(404, {"ok": False})
             if u.path.startswith("/assets/artichokes/images/artichokes_cards/") and u.path.endswith((".jpg", ".jpeg")):
                 _name = os.path.basename(u.path)
@@ -17428,13 +17458,13 @@ def start_web_server(state):
                     p = os.path.join(ASSETS_DIR, "artichokes", "images", "artichokes_cards", _name)
                     if os.path.exists(p):
                         return self._send(200, open(p, "rb").read(), "image/jpeg",
-                                          cache="public, max-age=86400")
+                                          cache="public, max-age=604800")
                 return self._send(404, {"ok": False})
             if u.path.startswith("/assets/shared/images/cards/") and u.path.endswith(".svg"):
                 p = os.path.join(ASSETS_DIR, u.path.lstrip("/").removeprefix("assets/"))
                 if os.path.exists(p):
                     return self._send(200, open(p, "rb").read(), "image/svg+xml",
-                                      cache="public, max-age=86400")
+                                      cache="public, max-age=604800")
                 return self._send(404, {"ok": False})
             if u.path == "/api/mygames":
                 # No user_id entry: identity comes only from verified
@@ -18357,7 +18387,8 @@ def start_web_server(state):
             asset = web_assets.resolve(u.path)
             if asset:
                 return self._send(200, open(asset, "rb").read(),
-                                  web_assets.content_type(asset))
+                                  web_assets.content_type(asset),
+                                  cache=self._asset_cache(u.path, u.query))
             return self._send(404, {"ok": False, "error": "not found"})
 
         def do_POST(self):

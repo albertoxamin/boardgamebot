@@ -181,6 +181,18 @@ def test_lodge_find_targets(open_game):
     expect(page.locator(".ldghost")).to_have_count(0)
 
 
+def test_lodge_hint_without_refresh_buttons(open_game):
+    game = two_players(BOT.LG)
+    game["players"][0]["refresh_tokens"] = 0
+    page = open_game("lodge", game)
+    hint = page.locator("#ldActions .ldhint")
+    expect(hint).to_contain_text("Tap a room")
+    expect(page.locator("#ldActions button")).to_have_count(0)
+    # Without a pinned dock the hint sits on the light board.
+    expect(hint).to_have_css("color", page.locator("#lodge").evaluate(
+        "el => getComputedStyle(el).color"))
+
+
 def test_cafebaras_refill(open_game):
     game = BOT.CB.new_game(T.CHAT_ID, T.USER_ID, T.USER_NAME)
     game["players"].append(BOT.CB.new_player(43, "Bea"))

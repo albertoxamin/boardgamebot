@@ -2927,52 +2927,106 @@ window.apiJson = function(path, opts, ms) {
 </script>
   <script data-cfasync="false" src="/assets/shared/scripts/flip7.js?v=52"></script>
   <script data-cfasync="false" src="/assets/shared/scripts/npc-replay.js?v=2"></script>
-  <script data-cfasync="false" src="/assets/regicide/scripts/regicide.js?v=23"></script>
-
-  <script data-cfasync="false" src="/assets/odin/scripts/odin.js?v=14"></script>
-  <script data-cfasync="false" src="/assets/leaves/scripts/leaves.js?v=11"></script>
-  <script data-cfasync="false" src="/assets/lsd/scripts/lsd.js?v=9"></script>
-  <script data-cfasync="false" src="/assets/spots/scripts/spots.js?v=21"></script>
-  <script data-cfasync="false" src="/assets/yahtzee/scripts/yahtzee.js?v=11"></script>
-  <script data-cfasync="false" src="/assets/fliptoons/scripts/fliptoons.js?v=18"></script>
-<script data-cfasync="false" src="/assets/castlecombo/scripts/castlecombo-faces.js?v=2"></script>
-<script data-cfasync="false" src="/assets/castlecombo/scripts/castlecombo.js?v=11"></script>
-<script data-cfasync="false" src="/assets/tornado/scripts/tornado.js?v=10"></script>
-<script data-cfasync="false" src="/assets/artichokes/scripts/artichokes.js?v=17"></script>
-<script data-cfasync="false" src="/assets/fellowship/scripts/fellowship.js?v=13"></script>
-<script data-cfasync="false" src="/assets/azul/scripts/azul.js?v=12"></script>
-<script data-cfasync="false" src="/assets/toybattle/scripts/toybattle.js?v=9"></script>
-<script data-cfasync="false" src="/assets/tokaidoduo/scripts/tokaidoduo.js?v=12"></script>
-<script data-cfasync="false" src="/assets/altay/scripts/altay.js?v=14"></script>
-<script data-cfasync="false" src="/assets/blackflag/scripts/blackflag.js?v=8"></script>
-<script data-cfasync="false" src="/assets/rumblenation/scripts/rumblenation.js?v=8"></script>
-<script data-cfasync="false" src="/assets/fadenfroh/scripts/fadenfroh.js?v=12"></script>
-<script data-cfasync="false" src="/assets/popcorn/scripts/popcorn.js?v=9"></script>
-<script data-cfasync="false" src="/assets/fugu/scripts/fugu.js?v=10"></script>
-<script data-cfasync="false" src="/assets/lodge/scripts/lodge.js?v=15"></script>
-<script data-cfasync="false" src="/assets/cafebaras/scripts/cafebaras.js?v=6"></script>
-<script data-cfasync="false" src="/assets/harvest/scripts/harvest.js?v=26"></script>
-<script data-cfasync="false" src="/assets/rivervalleyglassworks/scripts/rivervalleyglassworks.js?v=13"></script>
-<script data-cfasync="false" src="/assets/knarr/scripts/knarr.js?v=8"></script>
-<script data-cfasync="false" src="/assets/agentavenue/scripts/agentavenue.js?v=7"></script>
-<script data-cfasync="false" src="/assets/solstis/scripts/solstis.js?v=14"></script>
-<script data-cfasync="false" src="/assets/coffeerush/scripts/coffeerush.js?v=5"></script>
-<script data-cfasync="false" src="/assets/pointsalad/scripts/pointsalad.js?v=6"></script>
-<script data-cfasync="false" src="/assets/forestshuffle/scripts/forestshuffle.js?v=6"></script>
-<script data-cfasync="false" src="/assets/potionexplosion/scripts/potionexplosion.js?v=6"></script>
-<script data-cfasync="false" src="/assets/thecrew/scripts/thecrew.js?v=5"></script>
-<script data-cfasync="false" src="/assets/biomos/scripts/biomos.js?v=5"></script>
-<script data-cfasync="false" src="/assets/carnuta/scripts/carnuta.js?v=5"></script>
-<script data-cfasync="false" src="/assets/wanderingtowers/scripts/wanderingtowers.js?v=5"></script>
-<script data-cfasync="false" src="/assets/resarcana/scripts/resarcana.js?v=5"></script>
-<script data-cfasync="false" src="/assets/seasaltpaper/scripts/seasaltpaper.js?v=5"></script>
-<script data-cfasync="false" src="/assets/reforest/scripts/reforest.js?v=5"></script>
-<script data-cfasync="false" src="/assets/harmonies/scripts/harmonies.js?v=5"></script>
-<script data-cfasync="false" src="/assets/parks/scripts/parks.js?v=5"></script>
-<script data-cfasync="false" src="/assets/citadelsduel/scripts/citadelsduel.js?v=4"></script>
-<script data-cfasync="false" src="/assets/finca/scripts/finca.js?v=6"></script>
-<script data-cfasync="false" src="/assets/loveletter/scripts/loveletter.js?v=5"></script>
-<script data-cfasync="false" src="/assets/sevenwondersduel/scripts/sevenwondersduel.js?v=5"></script>
-<script data-cfasync="false" src="/assets/pixies/scripts/pixies.js?v=5"></script>
-<script data-cfasync="false" src="/assets/shallowsea/scripts/shallowsea.js?v=5"></script>
+  <script data-cfasync="false">
+// Lazy game scripts (2026-12-24): the shared page used to eager-load
+// every game's JS (47 files, ~1.1 MB) before the opened game could
+// start, so opening Solstis waited on 46 other games downloading --
+// and WEB_VER bumps bust the cache on nearly every deploy.  Only the
+// shared scripts above stay eager; the routed game's script(s) load
+// here, in order (castlecombo-faces before castlecombo).  Game
+// scripts self-start on parse and route-guard inside xxLoad(), so
+// injection after the router has run is safe.  Never blank: a
+// caricamento note shows until the script lands, and a failed load
+// (deploy/tunnel restart) retries every 5s like the loaders do.
+// New game? Add its entry here -- test_wiring guards the map.
+(function(){
+ var GAME_SCRIPTS={
+   regicide:['/assets/regicide/scripts/regicide.js?v=23'],
+   odin:['/assets/odin/scripts/odin.js?v=14'],
+   leaves:['/assets/leaves/scripts/leaves.js?v=11'],
+   lsd:['/assets/lsd/scripts/lsd.js?v=9'],
+   spots:['/assets/spots/scripts/spots.js?v=21'],
+   yahtzee:['/assets/yahtzee/scripts/yahtzee.js?v=11'],
+   fliptoons:['/assets/fliptoons/scripts/fliptoons.js?v=18'],
+   castlecombo:['/assets/castlecombo/scripts/castlecombo-faces.js?v=2','/assets/castlecombo/scripts/castlecombo.js?v=11'],
+   tornado:['/assets/tornado/scripts/tornado.js?v=10'],
+   artichokes:['/assets/artichokes/scripts/artichokes.js?v=17'],
+   fellowship:['/assets/fellowship/scripts/fellowship.js?v=13'],
+   azul:['/assets/azul/scripts/azul.js?v=12'],
+   toybattle:['/assets/toybattle/scripts/toybattle.js?v=9'],
+   tokaidoduo:['/assets/tokaidoduo/scripts/tokaidoduo.js?v=12'],
+   altay:['/assets/altay/scripts/altay.js?v=14'],
+   blackflag:['/assets/blackflag/scripts/blackflag.js?v=8'],
+   rumblenation:['/assets/rumblenation/scripts/rumblenation.js?v=8'],
+   fadenfroh:['/assets/fadenfroh/scripts/fadenfroh.js?v=12'],
+   popcorn:['/assets/popcorn/scripts/popcorn.js?v=9'],
+   fugu:['/assets/fugu/scripts/fugu.js?v=10'],
+   lodge:['/assets/lodge/scripts/lodge.js?v=15'],
+   cafebaras:['/assets/cafebaras/scripts/cafebaras.js?v=6'],
+   harvest:['/assets/harvest/scripts/harvest.js?v=26'],
+   rivervalleyglassworks:['/assets/rivervalleyglassworks/scripts/rivervalleyglassworks.js?v=13'],
+   knarr:['/assets/knarr/scripts/knarr.js?v=8'],
+   agentavenue:['/assets/agentavenue/scripts/agentavenue.js?v=7'],
+   solstis:['/assets/solstis/scripts/solstis.js?v=14'],
+   coffeerush:['/assets/coffeerush/scripts/coffeerush.js?v=5'],
+   pointsalad:['/assets/pointsalad/scripts/pointsalad.js?v=6'],
+   forestshuffle:['/assets/forestshuffle/scripts/forestshuffle.js?v=6'],
+   potionexplosion:['/assets/potionexplosion/scripts/potionexplosion.js?v=6'],
+   thecrew:['/assets/thecrew/scripts/thecrew.js?v=5'],
+   biomos:['/assets/biomos/scripts/biomos.js?v=5'],
+   carnuta:['/assets/carnuta/scripts/carnuta.js?v=5'],
+   wanderingtowers:['/assets/wanderingtowers/scripts/wanderingtowers.js?v=5'],
+   resarcana:['/assets/resarcana/scripts/resarcana.js?v=5'],
+   seasaltpaper:['/assets/seasaltpaper/scripts/seasaltpaper.js?v=5'],
+   reforest:['/assets/reforest/scripts/reforest.js?v=5'],
+   harmonies:['/assets/harmonies/scripts/harmonies.js?v=5'],
+   parks:['/assets/parks/scripts/parks.js?v=5'],
+   citadelsduel:['/assets/citadelsduel/scripts/citadelsduel.js?v=4'],
+   finca:['/assets/finca/scripts/finca.js?v=6'],
+   loveletter:['/assets/loveletter/scripts/loveletter.js?v=5'],
+   sevenwondersduel:['/assets/sevenwondersduel/scripts/sevenwondersduel.js?v=5'],
+   pixies:['/assets/pixies/scripts/pixies.js?v=5'],
+   shallowsea:['/assets/shallowsea/scripts/shallowsea.js?v=5']};
+ var start='';
+ try{start=new URLSearchParams(location.search).get('app')||'';}catch(e){}
+ try{var p=new URLSearchParams(Telegram.WebApp.initData||'');
+     start=start||p.get('start_param')||'';}catch(e){}
+ start=String(start);
+ var key=null;
+ for(var k in GAME_SCRIPTS)
+   if(start.startsWith(k)&&(!key||k.length>key.length))key=k;
+ if(!key&&start.startsWith('rvg'))key='rivervalleyglassworks';
+ if(!key)return; // Flip 7: flip7.js is already eager above
+ var panel=document.getElementById(key);
+ var synced=document.getElementById('synced');
+ if(synced)synced.classList.add('hidden');
+ var note=document.createElement('div');
+ note.id='lazyLoadNote';
+ note.textContent='\u23f3 caricamento\u2026';
+ note.style.cssText='padding:12px;text-align:center;opacity:.8';
+ if(panel){panel.classList.remove('hidden');
+   panel.insertBefore(note,panel.firstChild);}
+ var loaded={},attempt=0;
+ function load(){
+  attempt++;
+  var todo=GAME_SCRIPTS[key].filter(function(src){return !loaded[src];});
+  var pending=todo.length,failed=false;
+  todo.forEach(function(src){
+   var s=document.createElement('script');
+   s.async=false; // insertion order = execution order
+   s.src=src+(attempt>1?'&r='+attempt:'');
+   s.onload=function(){loaded[src]=true;
+     if(--pending===0&&!failed)note.remove();};
+   s.onerror=function(){
+     if(failed)return;failed=true;
+     note.textContent='\u23f3 caricamento\u2026 riprovo tra pochi secondi.';
+     if(panel&&!note.isConnected)
+       panel.insertBefore(note,panel.firstChild);
+     setTimeout(load,5000);};
+   document.body.appendChild(s);
+  });
+ }
+ load();
+})();
+</script>
 </body></html>

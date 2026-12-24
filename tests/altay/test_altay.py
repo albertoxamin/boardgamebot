@@ -671,7 +671,7 @@ class AltayEngineTests(unittest.TestCase):
         base = ROOT
         with open(os.path.join(ROOT, "assets", "shared", "flip7.html"), encoding="utf-8") as f:
             html = f.read()
-        self.assertIn('src="/assets/altay/scripts/altay.js?v=14"', html)
+        self.assertIn("altay:['/assets/altay/scripts/altay.js?v=14']", html)
         self.assertIn("url(/assets/altay/images/altay-markers.webp?v=", html)
         with open(os.path.join(ROOT, "assets", "altay", "scripts", "altay.js"), encoding="utf-8") as f:
             js = f.read()

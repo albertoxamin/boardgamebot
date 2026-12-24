@@ -65,6 +65,51 @@ class RegistryTests(unittest.TestCase):
             self.assertIn(f"scripts/{spec.web_module}.js", html,
                           spec.key)
 
+    def test_game_scripts_are_lazy_loaded_not_eager(self):
+        # 2026-12-24: the shared page eager-loaded all 47 game
+        # scripts (~1.1 MB) before the opened game could start, so
+        # opening Solstis sat on caricamento while 46 other games
+        # downloaded.  Only shared scripts stay eager; each routed
+        # game's script(s) load from the GAME_SCRIPTS lazy map in
+        # flip7.html.  Guard both halves: no eager game <script>
+        # tag creeps back, and every routed game is in the map
+        # with files that exist (a missing entry = that Mini App
+        # never loads, the FB-0342 class).
+        with open(os.path.join(web_assets.ASSETS_DIR, "shared",
+                               "flip7.html"), encoding="utf-8") as fh:
+            html = fh.read()
+        eager = re.findall(r'<script[^>]+src="(/assets/[^"]+)"', html)
+        self.assertEqual(
+            [s for s in eager if not s.startswith("/assets/shared/")],
+            [], "game scripts must lazy-load, not eager-load")
+        m = re.search(r"var GAME_SCRIPTS=\{(.*?)\};", html, re.S)
+        self.assertIsNotNone(m, "GAME_SCRIPTS lazy map missing")
+        lazy = {}
+        for key, urls in re.findall(r"(\w+):\[([^\]]*)\]", m.group(1)):
+            lazy[key] = re.findall(r"'([^']+)'", urls)
+        for spec in GR.GAME_SPECS:
+            if spec.key == "games":
+                continue
+            self.assertIn(spec.key, lazy, spec.key)
+            want = (f"/assets/{spec.key}/scripts/"
+                    f"{spec.web_module}.js")
+            paths = [u.split("?")[0] for u in lazy[spec.key]]
+            self.assertIn(want, paths, spec.key)
+            for url in lazy[spec.key]:
+                self.assertRegex(url, r"\?v=\d+$", url)
+                self.assertTrue(os.path.isfile(os.path.join(
+                    web_assets.ASSETS_DIR,
+                    *url.split("?")[0].split("/")[2:])), url)
+        # Extra data script must load before the game script that
+        # reads it (async=false keeps insertion order).
+        self.assertEqual(
+            [u.split("?")[0] for u in lazy["castlecombo"]],
+            ["/assets/castlecombo/scripts/castlecombo-faces.js",
+             "/assets/castlecombo/scripts/castlecombo.js"])
+        # Never-blank: caricamento note + retry while it loads.
+        self.assertIn("lazyLoadNote", html)
+        self.assertIn("riprovo tra pochi secondi", html)
+
     def test_miniapp_api_calls_go_through_shared_timeout_fetch(self):
         # FB-0340/FB-0353: a request opened during a deploy/tunnel
         # restart can pend forever; without a timeout the loader

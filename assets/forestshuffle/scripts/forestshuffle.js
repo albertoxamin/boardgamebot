@@ -107,7 +107,7 @@ function foCard(b, cid, act, cls, badge, zones) {
     (badge ? `<span class="fo-badge">${escapeHtml(badge)}</span>` : '') +
     '</div>';
 }
-function foZones(b, cid, actForHalf) {
+function foHalfTargets(b, cid, actForHalf) {
   const card = (b.cards || {})[String(cid)] || {};
   if (card.type !== 'vCard' && card.type !== 'hCard') return '';
   const kind = card.type === 'vCard' ? 'v' : 'h';
@@ -115,9 +115,9 @@ function foZones(b, cid, actForHalf) {
     const act = actForHalf(half);
     if (!act) return '';
     const name = (card.species || [])[half] || '';
-    return `<div class="fo-zone fo-zone-${kind}${half} fo-clickable" ` +
+    return `<button class="fo-zone fo-zone-${kind}${half} fo-clickable" ` +
       `data-fo-act="${escapeHtml(act)}" ` +
-      `title="Play ${escapeHtml(name)}"></div>`;
+      `aria-label="Play ${escapeHtml(name)}" title="Play ${escapeHtml(name)}"></button>`;
   }).join('');
 }
 
@@ -185,11 +185,15 @@ function foHand(b, p) {
   let html = '<div class="fo-hand">';
   (p.hand || []).forEach(cid => {
     const card = (b.cards || {})[String(cid)] || {};
-    let act = '', zones = '', cls = 'fo-sz-hand', sapling = '';
+    let act = '', zones = '', cls = 'fo-sz-hand', sapling = '', badge = '';
     if (foCanAct(b) && step === 'pay') {
       if (cid === ctx.cid) cls += ' fo-dim';
       else {
-        act = foCan(b, 'pay_' + cid) ? 'pay_' + cid : '';
+        const option = foOption(b, 'pay_' + cid);
+        if (option) {
+          act = option.id;
+          if (option.label.includes('⭐')) badge = '⭐';
+        }
         if ((ctx.payment || []).includes(cid)) cls += ' fo-selected';
       }
     } else if (foCanAct(b) && step === 'raccoon') {
@@ -204,20 +208,19 @@ function foHand(b, p) {
         const id = prefix + cid + '_0';
         act = foCan(b, id) ? id : '';
       } else {
-        zones = foZones(b, cid, half => {
+        zones = foHalfTargets(b, cid, half => {
           const id = prefix + cid + '_' + half;
           return foCan(b, id) ? id : '';
         });
-        if (zones) cls += ' fo-target';
       }
       const sapId = (step === 'mole' ? 'mole_sapling_' : 'sapling_') + cid;
       if (foCan(b, sapId))
         sapling = `<button class="fo-sapbtn" data-fo-act="${sapId}" ` +
-          'title="Play face down as a sapling (free)">🌱</button>';
+          'title="Play face down as a sapling (free)">🌱 Sapling</button>';
     }
     if (act) cls += ' fo-target';
     html += '<div class="fo-handcard">' +
-      foCard(b, cid, act, cls, '', zones) +
+      foCard(b, cid, act, cls, badge, zones) +
       `<div class="fo-handname">${escapeHtml(foCardName(b, cid))}` +
       `${sapling}</div></div>`;
   });
@@ -236,11 +239,12 @@ function foPlayer(b, p, i) {
     `<span class="fo-pill">🕳️ ${p.cave_count}</span></div>`;
   if (b.phase === 'lobby') return html + '</div>';
   const interactive = me && foCanAct(b) && b.step === 'place';
+  if (me && (p.hand || []).length && !interactive) html += foHand(b, p);
   html += '<div class="fo-forest">' +
     ((p.forest || []).length
       ? p.forest.map((tree, ti) => foTree(b, tree, ti, interactive)).join('')
       : '<span class="fo-none">no trees yet</span>') + '</div>';
-  if (me && (p.hand || []).length) html += foHand(b, p);
+  if (interactive && (p.hand || []).length) html += foHand(b, p);
   return html + '</div>';
 }
 
@@ -261,7 +265,7 @@ function foHint(b) {
     case 'pay':
       return `Pay ${(ctx.cost || 0) - (ctx.payment || []).length} ` +
         `more card(s) for ${ctxName} — tap hand cards ` +
-        '(⭐ in the list = matching symbol for the bonus).';
+        '(⭐ marks a matching symbol for the bonus).';
     case 'place':
       return `Tap the ghost slot where ${ctxName} lands.`;
     case 'free':
@@ -356,15 +360,10 @@ function foRender() {
         '</div>'
       : '';
   document.getElementById('foMain').innerHTML = foBoard(b);
-  // Viewer's seat first so their forest/hand need no scrolling.
-  const order = (b.players || []).map((p, i) => i)
-    .sort((x, y) => (x === b.me ? -1 : y === b.me ? 1 : x - y));
-  document.getElementById('foPlayers').innerHTML =
-    order.map(i => foPlayer(b, b.players[i], i)).join('');
+  renderTableSeats('fo', b, foPlayer);
   let html = '';
   if (b.phase === 'lobby') {
-    html = '<p>Join and start when ready (' + (b.players || []).length +
-      '/' + (b.max_players || 5) + ' players, 2-5).</p>';
+    html = '<p>Plant trees and add animals, plants and fungi before the third winter.</p>';
   } else if (b.phase === 'game_end') {
     html = '';
   } else if (FO_.replaying) {
@@ -396,10 +395,6 @@ function foRender() {
     .map(x => escapeHtml(x)).join('<br>');
   const show = id => { const e = document.getElementById(id); if (e) e.classList.remove('hidden'); };
   const hide = id => { const e = document.getElementById(id); if (e) e.classList.add('hidden'); };
-  const lobby = b.phase === 'lobby';
-  if (lobby && !b.is_player) show('foJoin'); else hide('foJoin');
-  if (lobby && b.is_player) show('foNpc'); else hide('foNpc');
-  if (lobby && b.is_player) show('foStart'); else hide('foStart');
   if (b.phase === 'game_end' && !FO_.replaying) show('foRematch');
   else hide('foRematch');
   show('foHowTo');

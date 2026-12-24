@@ -140,7 +140,7 @@ function psBoard(b) {
       const act = psCan(b, id) ? id : '';
       const sel = picked.includes(`${col}_${row}`);
       html += psCard(b, cid, 'veggie', act,
-        (act ? 'ps-target' : '') + (sel ? ' ps-selected' : ''), '',
+        (act ? 'ps-target' : '') + (sel ? ' ps-selected' : ''), sel ? '1/2' : '',
         `data-ps-cid="${cid}"`);
     }
     html += '</div>';
@@ -179,10 +179,11 @@ function psPlayer(b, p, i) {
       const id = 'flip' + cid;
       const act = actor && b.step === 'flip' && psCan(b, id) ? id : '';
       const pts = (p.card_scores || {})[String(cid)];
+      const face = act ? PS_VEG_LABEL[b.cards[cid].veggie] : '';
       return psCard(b, cid, 'point', act,
         'ps-card-sm' + (act ? ' ps-target' : ''),
         pts === undefined ? '' : String(pts),
-        `data-ps-cid="${cid}"`);
+        `data-ps-cid="${cid}"` + (face ? ` data-flip-to="${face}"` : ''));
     }).join('') + '</div>';
   }
   html += '</div>';
@@ -280,12 +281,10 @@ function psRender() {
           `⭐ ${pl.score}</div>`).join('') + '</div>'
       : '';
   document.getElementById('psMain').innerHTML = psBoard(b);
-  document.getElementById('psPlayers').innerHTML =
-    (b.players || []).map((p, i) => psPlayer(b, p, i)).join('');
+  renderTableSeats('ps', b, psPlayer);
   let html = '';
   if (b.phase === 'lobby') {
-    html = '<p>Join and start when ready (' + (b.players || []).length +
-      '/' + (b.max_players || 6) + ' players, 2-6).</p>';
+    html = '<p>Collect veggies and point cards that score your mix.</p>';
   } else if (b.phase === 'game_end') {
     html = '';  // result banner is at the top (psTurn)
   } else if (PS_.replaying) {
@@ -297,12 +296,12 @@ function psRender() {
     html = '<p>Waiting for the active player.</p>';
   } else if (b.step === 'draft') {
     html = '<p class="ps-hint">' + ((b.picked || []).length
-      ? 'Tap a second veggie — or tap the picked one to put it back.'
-      : 'Tap a point card, or tap two veggies in the market.') +
+      ? '1 of 2 picked. Choose another veggie or tap the first to undo.'
+      : 'Take one point card (top row) or two veggies (below).') +
       ` <span class="ps-left">${b.remaining} cards left</span></p>`;
   } else if (b.step === 'flip') {
-    html = '<p class="ps-hint">You may flip one of your point ' +
-      'cards into its veggie — tap it — or keep them all.</p>';
+    html = '<p class="ps-hint">Tap one of your point cards to flip it ' +
+      'into the veggie shown below it, or keep them all.</p>';
     if (psCan(b, 'endturn'))
       html += '<button class="ps-actbtn" data-ps-act="endturn">' +
         '✅ Keep point cards — end turn</button>';
@@ -312,10 +311,6 @@ function psRender() {
   if (log) log.innerHTML = (b.log || []).map(x => escapeHtml(x)).join('<br>');
   const show = id => { const e = document.getElementById(id); if (e) e.classList.remove('hidden'); };
   const hide = id => { const e = document.getElementById(id); if (e) e.classList.add('hidden'); };
-  const lobby = b.phase === 'lobby';
-  if (lobby && !b.is_player) show('psJoin'); else hide('psJoin');
-  if (lobby && b.is_player) show('psNpc'); else hide('psNpc');
-  if (lobby && b.is_player) show('psStart'); else hide('psStart');
   if (b.phase === 'game_end' && !PS_.replaying)
     show('psRematch');
   else hide('psRematch');

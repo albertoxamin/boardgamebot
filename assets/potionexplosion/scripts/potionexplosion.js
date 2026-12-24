@@ -133,8 +133,12 @@ function peBoard(b) {
     return '<div class="pe-draft">' + (b.draft_row || []).map(uid => {
       const id = 'draft_' + uid;
       const act = peCan(b, id) ? id : '';
-      return pePotion(b, uid, {act, cls: act ? 'pe-target' : '',
-        data: `data-pe-draft="${uid}"`});
+      const tile = b.potions[uid];
+      return '<div class="pe-choice">' +
+        pePotion(b, uid, {act, cls: act ? 'pe-target' : '',
+          data: `data-pe-draft="${uid}"`}) +
+        `<b>${escapeHtml(tile.name)} · ${tile.vp} VP</b>` +
+        `<span>${escapeHtml(tile.power)}</span></div>`;
     }).join('') + '</div>';
   }
   let html = peDispenser(b);
@@ -160,21 +164,21 @@ function pePlayer(b, p, i) {
     (b.starter === i ? '<span class="pe-pill">🏁 starter</span>' : '') +
     '</div>';
   if (b.phase === 'lobby') return html + '</div>';
-  // Burners: tap a brewing potion to allocate a hand marble onto
-  // it (first matching alloc option), or a pool marble onto it
-  // during Prismatic Joy.
+  // Never silently pick a colour. A single choice is a direct tap;
+  // multiple choices stay in the action bar, labelled by burner.
   html += '<div class="pe-burners">' + (p.brewing || []).map((brew, burner) => {
     if (!brew) return '<div class="pe-potion pe-empty"></div>';
     let act = '';
     if (actor && peCanAct(b)) {
-      const opt = (b.pending_options || []).find(o =>
+      const options = (b.pending_options || []).filter(o =>
         o.enabled !== false &&
         (o.id.endsWith('_' + burner) &&
          (o.id.startsWith('alloc_') || o.id.startsWith('prism_'))));
-      if (opt) act = opt.id;
+      if (options.length === 1) act = options[0].id;
     }
     return pePotion(b, brew.uid,
       {filled: brew.filled, act, cls: act ? 'pe-target' : '',
+       badge: act ? 'Add ' + act.split('_')[1] : 'Pot ' + (burner + 1),
        holeKey: i + ':' + burner,
        data: `data-pe-brew="${i}:${brew.uid}"`});
   }).join('') +
@@ -208,8 +212,7 @@ function peHint(b) {
       return 'Little Help (-2 VP): tap one marble to take it ' +
         '(no explosion), then you still pick as normal.';
     case 'allocate':
-      return 'Tap a brewing potion to place a marble on it, ' +
-        'or use the buttons for pool / tank.';
+      return 'Tap a highlighted potion or choose a colour and destination.';
     case 'power': {
       const tile = b.power
         ? (b.potions || {})[String(b.power.uid)] : null;
@@ -364,13 +367,13 @@ function peRender() {
           `<div class="pe-end-line">${escapeHtml(pl.name)}: ` +
           `⭐ ${pl.score}</div>`).join('') + '</div>'
       : '';
-  document.getElementById('peMain').innerHTML = peBoard(b);
-  document.getElementById('pePlayers').innerHTML =
-    (b.players || []).map((p, i) => pePlayer(b, p, i)).join('');
+  const main = document.getElementById('peMain');
+  main.classList.toggle('pe-allocating', b.step === 'allocate' && peCanAct(b));
+  main.innerHTML = peBoard(b);
+  renderTableSeats('pe', b, pePlayer);
   let html = '';
   if (b.phase === 'lobby') {
-    html = '<p>Join and start when ready (' + (b.players || []).length +
-      '/' + (b.max_players || 4) + ' players, 2-4).</p>';
+    html = '<p>Match marbles to brew potions. Drink finished potions for special moves.</p>';
   } else if (b.phase === 'game_end') {
     html = '';
   } else if (PE_.replaying) {
@@ -392,9 +395,17 @@ function peRender() {
       o.enabled !== false && !boardIds.has(o.id) &&
       !o.id.startsWith('marble_') && !o.id.startsWith('draft_') &&
       !o.id.startsWith('drink_'));
-    html += buttons.map(o =>
-      `<button class="pe-actbtn" data-pe-act="${escapeHtml(o.id)}">` +
-      `${escapeHtml(o.label)}</button>`).join('');
+    html += buttons.map(o => {
+      const target = o.id.match(/^(?:alloc|prism)_(\w+)_(0|1|pool|tank)$/);
+      let label = o.label;
+      if (target) {
+        const [, colour, dest] = target;
+        label = colour + ' → ' + (dest === '0' || dest === '1'
+          ? 'Pot ' + (Number(dest) + 1) : dest);
+      }
+      return `<button class="pe-actbtn" data-pe-act="${escapeHtml(o.id)}">` +
+        `${escapeHtml(label)}</button>`;
+    }).join('');
   }
   document.getElementById('peActions').innerHTML = html;
   const log = document.getElementById('peLog');
@@ -402,10 +413,6 @@ function peRender() {
     .map(x => escapeHtml(x)).join('<br>');
   const show = id => { const e = document.getElementById(id); if (e) e.classList.remove('hidden'); };
   const hide = id => { const e = document.getElementById(id); if (e) e.classList.add('hidden'); };
-  const lobby = b.phase === 'lobby';
-  if (lobby && !b.is_player) show('peJoin'); else hide('peJoin');
-  if (lobby && b.is_player) show('peNpc'); else hide('peNpc');
-  if (lobby && b.is_player) show('peStart'); else hide('peStart');
   if (b.phase === 'game_end' && !PE_.replaying)
     show('peRematch');
   else hide('peRematch');

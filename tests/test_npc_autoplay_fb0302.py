@@ -69,6 +69,7 @@ RENDER_AUTOPLAY = {
     "sevenwondersduel": "SW.autoplay_npcs(g)",
     "pixies": "PX.autoplay_npcs(g)",
     "shallowsea": "SH.autoplay_npcs(g)",
+    "everbloom": "EV.autoplay_npcs(g)",
 }
 
 

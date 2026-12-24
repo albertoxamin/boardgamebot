@@ -55,6 +55,7 @@ import loveletter as LL
 import sevenwondersduel as SW
 import pixies as PX
 import shallowsea as SH
+import everbloom as EV
 import game_registry as GR
 import qr as QR
 import web_assets
@@ -71,7 +72,7 @@ STATE_FILE = os.environ.get("FLIP7_STATE") or os.path.join(
 #                     -> legacy Telegram HTML5 Game; currently unused (no
 #                     /play command sends a game message)
 WEB_URL = os.environ.get("FLIP7_WEB_URL", "")
-WEB_VER = 231
+WEB_VER = 232
 GAME_URL = os.environ.get("FLIP7_GAME_URL", "")
 GAME_SHORT_NAME = os.environ.get("FLIP7_GAME_SHORT_NAME", "")
 # Mini App assets: per-game scripts in assets/<game>/scripts/, per-game
@@ -614,6 +615,7 @@ NPC_PLAYERS = {
     "sevenwondersduel": lambda uid=NPC_ID, name="🤖 NPC": {**SW.new_player(uid, name), **_npc_player(uid, name)},
     "pixies": lambda uid=NPC_ID, name="🤖 NPC": {**PX.new_player(uid, name), **_npc_player(uid, name)},
     "shallowsea": lambda uid=NPC_ID, name="🤖 NPC": {**SH.new_player(uid, name), **_npc_player(uid, name)},
+    "everbloom": lambda uid=NPC_ID, name="🤖 NPC": {**EV.new_player(uid, name), **_npc_player(uid, name)},
 }
 
 
@@ -13426,6 +13428,276 @@ def shallowsea_api_move(state, chat_id, user_id, body, replay=None):
     shallowsea_render(g, ev, replay=replay, viewer_id=user_id); return ev, None
 
 
+# ============================================================ Everbloom
+EVERBLOOM_RULES = EV.RULES
+# "Everbloom Live Playthrough" (Nerdvana Games), linked for the
+# 🎥 How to play button (title verified via YouTube oEmbed).
+EV_HOW_TO_PLAY_URL = "https://www.youtube.com/watch?v=rMU70ML8RHw"
+EV_RULEBOOK_URL = \
+    "https://github.com/albertoxamin/boardgamebot/blob/main/assets/everbloom/rulebook.pdf"
+
+def everbloom_get(state, chat_id):
+    return state.setdefault("everbloom", {}).get(str(chat_id))
+
+def everbloom_actor_idx(g, uid):
+    idx = EV.actor_index(g)
+    if not isinstance(idx, int) or not 0 <= idx < len(g["players"]):
+        return None
+    cur = g["players"][idx]
+    return idx if cur["user_id"] == uid or _is_npc(cur) else None
+
+def everbloom_rival_label(g):
+    return {"off": "🤖 Rival: Off",
+            "normal": "🤖 Rival: Normal",
+            "hard": "🤖 Rival: Hard"}.get(
+                g.get("rival"), f"🤖 Rival: {g.get('rival')}")
+
+def everbloom_habitat_label(g):
+    return {"day": "☀️ Habitat: Day",
+            "night": "🌙 Habitat: Night"}.get(
+                g.get("habitat"), f"🌿 Habitat: {g.get('habitat')}")
+
+def everbloom_theme_label(g):
+    return {"first": "🎨 Theme: First Game",
+            "natural": "🎨 Theme: Natural",
+            "duel": "🎨 Theme: Duel"}.get(
+                g.get("theme"), f"🎨 Theme: {g.get('theme')}")
+
+def everbloom_keyboard(g):
+    chat_id = g["chat_id"]
+    ct = g.get("chat_type") or ("supergroup" if int(chat_id) < 0 else "private")
+    wk = web_keyboard(ct, chat_id, game="everbloom") or []
+    rulebook = [[{"text": "📖 Rulebook", "url": EV_RULEBOOK_URL}]]
+    if g["phase"] == "lobby":
+        kb = [[{"text": "🙋 Join Everbloom",
+                "callback_data": f"evb:join:{chat_id}"}]]
+        if can_add_npc("everbloom", g) \
+                and len(g["players"]) < EV.MAX_PLAYERS:
+            kb.append([{"text": "🤖 Add NPC",
+                        "callback_data": f"evb:npc:{chat_id}"}])
+        if can_remove_player(g):
+            kb.extend(remove_player_rows("evb", g))
+        kb.append([{"text": everbloom_rival_label(g),
+                    "callback_data": f"evb:toggle_rival:{chat_id}"}])
+        kb.append([{"text": everbloom_habitat_label(g),
+                    "callback_data": f"evb:toggle_habitat:{chat_id}"}])
+        kb.append([{"text": everbloom_theme_label(g),
+                    "callback_data": f"evb:toggle_theme:{chat_id}"}])
+        kb.append([{"text": "▶️ Start game",
+                    "callback_data": f"evb:start:{chat_id}"}])
+        kb.append([{"text": "🎥 How to play",
+                    "url": EV_HOW_TO_PLAY_URL}])
+        return kb + rulebook + wk
+    if g["phase"] == "game_end":
+        return [[{"text": "🔄 Rematch!",
+                  "callback_data": f"evb:rematch:{chat_id}"}]] \
+            + rulebook + wk
+    opts = [o for o in EV.pending_options(g)
+            if o.get("enabled", True)]
+    # Telegram fallback: sub-choices / end first so the
+    # 24-button cap never hides the action that unblocks the turn.
+    opts.sort(key=lambda o: 0 if o["id"].startswith(
+        ("done", "wildlife:", "tile:", "biome:")) else 1)
+    kb = [[{"text": o["label"][:56],
+            "callback_data": f"evb:act:{chat_id}:{o['id']}"}]
+          for o in opts[:24]]
+    return kb + rulebook + wk
+
+def everbloom_render(g, events=None, replay=None, viewer_id=None):
+    ev = events if events is not None else []
+    if replay is None:
+        EV.autoplay_npcs(g)
+    else:
+        EV.autoplay_npcs(g, on_step=_replay_snapshotter(
+            replay, _everbloom_board_json, viewer_id))
+    lines = [html.escape(e) for e in ev[-8:] if e]
+    idx = EV.actor_index(g)
+    actor = g["players"][idx] if isinstance(idx, int) \
+        and 0 <= idx < len(g["players"]) else EV.current_player(g)
+    lines += _turn_ping_lines(g, actor)
+    text = "\n".join(lines + [EV.render_text(g)])
+    _send_game_board(g, "everbloom", text, everbloom_keyboard(g))
+
+def everbloom_board_json(g, viewer_id=None):
+    idx = EV.actor_index(g)
+    if isinstance(idx, int) and 0 <= idx < len(g["players"]) \
+            and _is_npc(g["players"][idx]):
+        everbloom_render(g, [])
+    return _everbloom_board_json(g, viewer_id)
+
+
+def everbloom_mygames(state, uid):
+    # One broken saved game must not break mygames (and
+    # blank the Mini App) for every other Everbloom game.
+    games = []
+    for g in state.get("everbloom", {}).values():
+        try:
+            if any(p["user_id"] == uid for p in g["players"]):
+                games.append(everbloom_board_json(g, uid))
+        except Exception:
+            continue
+    return games
+
+
+def _everbloom_board_json(g, viewer_id=None):
+    """Pure board snapshot, no NPC unstick (replay frames)."""
+    me = next((i for i, p in enumerate(g["players"])
+               if p["user_id"] == viewer_id), None)
+    idx = EV.actor_index(g)
+    actor = idx if isinstance(idx, int) \
+        and 0 <= idx < len(g["players"]) else None
+    npc_turn = actor is not None and _is_npc(g["players"][actor])
+    view = me if me is not None else 10**9  # spectator: no seat (never -1 = last player)
+    if g["players"]:
+        board = EV.state_for_player(g, view)
+    else:
+        board = {"phase": g.get("phase"), "players": []}
+    can_act = (board.get("phase") not in ("lobby", "game_end")
+               and actor is not None
+               and (me == actor or npc_turn))
+    board.update({"chat_id": g.get("chat_id"), "actor": actor,
+                  "can_act": can_act, "is_player": me is not None,
+                  "me": me if me is not None else 0,
+                  "rival": g.get("rival"),
+                  "habitat": g.get("habitat"),
+                  "theme": g.get("theme"),
+                  "rules": EV.RULES,
+                  "log": board.get("events", [])})
+    return board
+
+def handle_everbloom(state, msg, cmd, text, uid, name):
+    chat_id = msg["chat"]["id"]
+    games = state.setdefault("everbloom", {})
+    g = games.get(str(chat_id))
+    parts = text.split()
+    if cmd == "/everbloom_rules":
+        send(chat_id, EV.RULES); return True
+    if cmd == "/everbloom":
+        if not g:
+            g = EV.new_game(chat_id, uid, name)
+            g["chat_type"] = msg.get("chat", {}).get("type", "private")
+            games[str(chat_id)] = g
+            everbloom_render(g, [f"🌸 Everbloom game created by {name}!"])
+        else:
+            g["chat_type"] = g.get("chat_type") or msg.get("chat", {}).get("type", "private")
+            everbloom_render(g)
+        return True
+    if not g:
+        send(chat_id, "No Everbloom game here yet - send /everbloom to create one.")
+        return True
+    g["chat_type"] = g.get("chat_type") or msg.get("chat", {}).get("type", "private")
+    if cmd == "/everbloom_join":
+        if g["phase"] != "lobby":
+            send(chat_id, "⛔ Game already started.")
+        elif any(p["user_id"] == uid for p in g["players"]):
+            send(chat_id, "You're already in!")
+        elif len(g["players"]) >= EV.MAX_PLAYERS:
+            send(chat_id, "⛔ Everbloom is 1-4 players (full).")
+        else:
+            g["players"].append(EV.new_player(uid, name))
+            send(chat_id, f"🙋 <b>{name}</b> joined Everbloom.")
+            everbloom_render(g)
+        return True
+    if cmd == "/everbloom_join_npc":
+        err = None if len(g["players"]) < EV.MAX_PLAYERS \
+            else "⛔ Everbloom is 1-4 players (full)."
+        err = err or add_npc("everbloom", g)
+        send(chat_id, err or "🤖 NPC joined - it plays by itself!")
+        if not err:
+            everbloom_render(g)
+        return True
+    if cmd in ("/everbloom_rival", "/everbloom_habitat",
+               "/everbloom_theme"):
+        err = EV.toggle_option(g, cmd[len("/everbloom_"):])
+        send(chat_id, f"⛔ {err}" if err else
+             f"{everbloom_rival_label(g)}\n"
+             f"{everbloom_habitat_label(g)}\n"
+             f"{everbloom_theme_label(g)}")
+        if not err:
+            everbloom_render(g)
+        return True
+    if cmd == "/everbloom_start":
+        if g["phase"] != "lobby":
+            send(chat_id, "Already started.")
+        else:
+            err = EV.start_game(g)
+            send(chat_id, f"⛔ {err}" if err else "🌸 Everbloom started!")
+            if not err:
+                everbloom_render(g)
+        return True
+    if cmd == "/everbloom_rematch":
+        ev, err = rematch_game(state, "everbloom", chat_id, uid)
+        send(chat_id, f"⛔ {err}" if err else "🔄 Rematch!")
+        return True
+    if cmd == "/everbloom_cancel":
+        if uid != g.get("created_by"):
+            send(chat_id, creator_cancel_message(g))
+        else:
+            games.pop(str(chat_id), None)
+            send(chat_id, "🗑 Everbloom game cancelled.")
+        return True
+    if cmd == "/everbloom_act":
+        actor = everbloom_actor_idx(g, uid)
+        if actor is None:
+            send(chat_id, "⛔ Not your turn."); return True
+        if len(parts) < 2:
+            send(chat_id, "Usage: /everbloom_act <action_id>"); return True
+        err = EV.apply_action(g, actor, parts[1])
+        if err:
+            send(chat_id, f"⛔ {err}"); return True
+        everbloom_render(g); return True
+    return False
+
+def everbloom_api_move(state, chat_id, user_id, body, replay=None):
+    g = everbloom_get(state, chat_id)
+    if not g:
+        return [], "no Everbloom game in that chat"
+    action = body.get("action"); ev = []
+    if action == "join":
+        if g["phase"] != "lobby":
+            return [], "already started"
+        if any(p["user_id"] == user_id for p in g["players"]):
+            return ev, None
+        if len(g["players"]) >= EV.MAX_PLAYERS:
+            return [], "Everbloom is 1-4 players (full)"
+        iu_name = (init_user(body.get("init_data", "")) or (None, "Player"))[1]
+        g["players"].append(EV.new_player(user_id, iu_name)); ev.append("joined")
+    elif action in ("npc", "join_npc"):
+        if g["phase"] != "lobby":
+            return [], "already started"
+        if len(g["players"]) >= EV.MAX_PLAYERS:
+            return [], "Everbloom is 1-4 players (full)"
+        err = add_npc("everbloom", g)
+        if err:
+            return [], err
+        ev.append("npc joined")
+    elif action in ("toggle_rival", "toggle_habitat", "toggle_theme"):
+        err = EV.toggle_option(g, action[len("toggle_"):])
+        if err:
+            return [], err
+        ev.append("lobby option toggled")
+    elif action == "start":
+        if g["phase"] != "lobby":
+            return [], "already started"
+        err = EV.start_game(g)
+        if err:
+            return [], err
+        ev.append("started")
+    elif action in ("act", "move"):
+        actor = everbloom_actor_idx(g, user_id)
+        if actor is None:
+            return [], "not your turn"
+        choice = str(body.get("choice") or body.get("action_id") or "")
+        err = EV.apply_action(g, actor, choice)
+        if err:
+            return [], err
+    elif action == "rematch":
+        return rematch_game(state, "everbloom", chat_id, user_id)
+    else:
+        return [], "unknown action"
+    everbloom_render(g, ev, replay=replay, viewer_id=user_id); return ev, None
+
+
 RENDERERS = {"games": render, "regicide": rg_render, "odin": odin_render,
              "leaves": leaves_render, "lsd": lsd_render, "spots": spots_render, "yahtzee": yahtzee_render,
              "fliptoons": fliptoons_render, "tornado": tornado_render,
@@ -13461,7 +13733,8 @@ RENDERERS = {"games": render, "regicide": rg_render, "odin": odin_render,
                    "loveletter": loveletter_render,
                    "sevenwondersduel": sevenwondersduel_render,
                    "pixies": pixies_render,
-                   "shallowsea": shallowsea_render}
+                   "shallowsea": shallowsea_render,
+                   "everbloom": everbloom_render}
 
 RULES_BY_KEY = {"games": RULES + "\n\n" + REVENGE_RULES, "regicide": REGICIDE_RULES, "odin": ODIN_RULES,
                 "leaves": LEAVES_MODULE.rules(), "lsd": LSD_RULES, "spots": SPOTS_RULES,
@@ -13497,7 +13770,8 @@ RULES_BY_KEY = {"games": RULES + "\n\n" + REVENGE_RULES, "regicide": REGICIDE_RU
                     "loveletter": LOVELETTER_RULES,
                     "sevenwondersduel": SEVENWONDERSDUEL_RULES,
                     "pixies": PIXIES_RULES,
-                    "shallowsea": SHALLOWSEA_RULES}
+                    "shallowsea": SHALLOWSEA_RULES,
+                    "everbloom": EVERBLOOM_RULES}
 
 
 def guide_payload(key):
@@ -13558,6 +13832,7 @@ PLAYER_MAKERS = {
     "sevenwondersduel": lambda u, n: SW.new_player(u, n),
     "pixies": lambda u, n: PX.new_player(u, n),
     "shallowsea": lambda u, n: SH.new_player(u, n),
+    "everbloom": lambda u, n: EV.new_player(u, n),
 }
 
 GAME_MAKERS = {"games": G.new_game, "regicide": R.new_game, "odin": O.new_game,
@@ -13595,7 +13870,8 @@ GAME_MAKERS = {"games": G.new_game, "regicide": R.new_game, "odin": O.new_game,
                  "loveletter": LL.new_game,
                  "sevenwondersduel": SW.new_game,
                  "pixies": PX.new_game,
-                 "shallowsea": SH.new_game}
+                 "shallowsea": SH.new_game,
+                 "everbloom": EV.new_game}
 
 
 def rematch_game(state, key, chat_id, uid, game=None, render=True):
@@ -13615,6 +13891,14 @@ def rematch_game(state, key, chat_id, uid, game=None, render=True):
     keep = [(p["user_id"], p["name"], _is_npc(p)) for p in g["players"]]
     # The Crew 2p: JARVIS is an engine seat, not a player (FB-0310).
     keep = [k for k in keep if k[0] != TC.JARVIS_ID]
+    if key == "everbloom":
+        # The Rival is an engine seat added by start_game (solo /
+        # rival option), not a lobby player - it is re-added on
+        # the next start, so it must not be kept as a seat.
+        keep = [k for k, p in zip(keep, g["players"])
+                if not p.get("rival")
+                and not (_is_npc(p)
+                         and "rival" in str(p.get("name", "")).lower())]
     creator = next((k for k in keep if not k[2]), keep[0])
     makers = PLAYER_MAKERS
     news = GAME_MAKERS
@@ -13633,6 +13917,8 @@ def rematch_game(state, key, chat_id, uid, game=None, render=True):
         if key == "pixies" else {}
     sh_opts = {k: g.get(k) for k in ("mode", "setup")} \
         if key == "shallowsea" else {}
+    ev_opts = {k: g.get(k) for k in ("rival", "habitat", "theme")} \
+        if key == "everbloom" else {}
     sw_opts = {"options": dict(g.get("options", {}))} \
         if key == "sevenwondersduel" else {}
     f7_mode = g.get("mode", "classic") if key == "games" else None
@@ -13644,6 +13930,7 @@ def rematch_game(state, key, chat_id, uid, game=None, render=True):
     g.update(hm_opts)
     g.update(px_opts)
     g.update(sh_opts)
+    g.update(ev_opts)
     g.update(sw_opts)
     if pk_opts:
         g["options"].update(pk_opts)
@@ -13704,6 +13991,7 @@ TURN_BOARD_FNS = {
     "sevenwondersduel": _sevenwondersduel_board_json,
     "pixies": _pixies_board_json,
     "shallowsea": _shallowsea_board_json,
+    "everbloom": _everbloom_board_json,
 }
 
 
@@ -14024,6 +14312,10 @@ def handle_command(state, msg):
         return
     if cmd.startswith("/shallowsea"):
         if handle_shallowsea(state, msg, cmd, text, uid, name):
+            return
+        return
+    if cmd.startswith("/everbloom"):
+        if handle_everbloom(state, msg, cmd, text, uid, name):
             return
         return
     if cmd.startswith("/lodge"):
@@ -15894,6 +16186,53 @@ def handle_callback(state, cb):
         answer_cb(cb["id"], err or "Done")
         if not err:
             shallowsea_render(g)
+        return
+    if data.startswith("evb:"):
+        g = everbloom_get(state, chat_id)
+        if not g:
+            return answer_cb(cb["id"], "No Everbloom game here.")
+        parts = data.split(":", 3)
+        action = parts[1] if len(parts) > 1 else ""
+        if action == "join":
+            if g["phase"] != "lobby": return answer_cb(cb["id"], "Already started.")
+            if any(p["user_id"] == uid for p in g["players"]): return answer_cb(cb["id"], "Already in.")
+            if len(g["players"]) >= EV.MAX_PLAYERS: return answer_cb(cb["id"], "Full.")
+            g["players"].append(EV.new_player(uid, cb["from"].get("first_name") or "Player"))
+            answer_cb(cb["id"], "Joined!"); everbloom_render(g); return
+        if action == "npc":
+            if len(g["players"]) >= EV.MAX_PLAYERS:
+                return answer_cb(cb["id"], "Full.")
+            err = add_npc("everbloom", g)
+            answer_cb(cb["id"], err or "🤖 NPC joined")
+            if not err: everbloom_render(g)
+            return
+        if action in ("toggle_rival", "toggle_habitat", "toggle_theme"):
+            err = EV.toggle_option(g, action[len("toggle_"):])
+            answer_cb(cb["id"], err or "Toggled!")
+            if not err: everbloom_render(g)
+            return
+        if action == "rm":
+            if handle_remove_player(cb, g, "evb", everbloom_render):
+                return
+        if action == "start":
+            if g["phase"] != "lobby": return answer_cb(cb["id"], "Already started.")
+            err = EV.start_game(g)
+            if err: return answer_cb(cb["id"], err)
+            answer_cb(cb["id"], "Started!"); everbloom_render(g); return
+        if action == "rematch":
+            ev, err = rematch_game(state, "everbloom", chat_id, uid)
+            answer_cb(cb["id"], err or "Rematch!")
+            if not err: save_state(state)
+            return
+        actor = everbloom_actor_idx(g, uid)
+        if actor is None: return answer_cb(cb["id"], "Not your turn.")
+        if action == "act":
+            err = EV.apply_action(g, actor, parts[3] if len(parts) > 3 else "")
+        else:
+            return answer_cb(cb["id"], "Unknown button.")
+        answer_cb(cb["id"], err or "Done")
+        if not err:
+            everbloom_render(g)
         return
     if data.startswith("fg:"):
         g = fugu_get(state, chat_id)
@@ -18965,6 +19304,24 @@ def start_web_server(state):
                     g = shallowsea_get(state, chat_id)
                     board = shallowsea_board_json(g, uid) if g else None
                 return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+            if u.path == "/api/everbloom/mygames":
+                q = urllib.parse.parse_qs(u.query)
+                uid = verify_init_data(q.get("init_data", [""])[0])
+                if uid is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                with STATE_LOCK:
+                    games = everbloom_mygames(state, uid)
+                return self._send(200, {"ok": True, "games": games})
+            if u.path == "/api/everbloom/game":
+                q = urllib.parse.parse_qs(u.query)
+                uid = verify_init_data(q.get("init_data", [""])[0])
+                if uid is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                chat_id = q.get("chat_id", [""])[0]
+                with STATE_LOCK:
+                    g = everbloom_get(state, chat_id)
+                    board = everbloom_board_json(g, uid) if g else None
+                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
             if u.path == "/api/potionexplosion/mygames":
                 q = urllib.parse.parse_qs(u.query)
                 uid = verify_init_data(q.get("init_data", [""])[0])
@@ -20903,6 +21260,57 @@ def start_web_server(state):
                                                   replay=replay)
                     g = shallowsea_get(state, chat_id)
                     board = shallowsea_board_json(g, uid) if g else None
+                    save_state(state)
+                return self._send(200 if not err else 400,
+                                  _attach_replay({"ok": not err, "error": err,
+                                                  "events": events, "game": board},
+                                                 replay, board))
+
+            if path in ("/api/everbloom/create", "/api/everbloom/move"):
+                try:
+                    body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+                except Exception:
+                    return self._send(400, {"ok": False, "error": "bad json"})
+                iu = init_user(body.get("init_data", ""))
+                if iu is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                uid, name, start_param, chat_instance = iu
+                if path == "/api/everbloom/create":
+                    chat_id = None
+                    for cand in (start_param, str(body.get("chat_id") or ""), chat_instance):
+                        cand = str(cand)
+                        if cand.startswith("everbloom"):
+                            cand = cand[len("everbloom"):]
+                        try:
+                            chat_id = int(cand)
+                            break
+                        except (TypeError, ValueError):
+                            continue
+                    if not chat_id:
+                        return self._send(400, {"ok": False, "error": "open the Mini App from a chat (startapp link)"})
+                    with STATE_LOCK:
+                        g = everbloom_get(state, chat_id)
+                        if g and g["phase"] != "game_end":
+                            return self._send(200, {"ok": True, "game": everbloom_board_json(g, uid), "created": False})
+                        g = EV.new_game(chat_id, uid, name)
+                        g["chat_type"] = "supergroup" if chat_id < 0 else "private"
+                        state.setdefault("everbloom", {})[str(chat_id)] = g
+                        everbloom_render(g, [f"🌸 Everbloom game created by {html.escape(name)} via Mini App!"])
+                        save_state(state)
+                        board = everbloom_board_json(g, uid)
+                    return self._send(200, {"ok": True, "game": board, "created": True})
+                chat_id = body.get("chat_id")
+                if not chat_id and str(start_param).startswith("everbloom"):
+                    try:
+                        chat_id = int(str(start_param)[len("everbloom"):])
+                    except ValueError:
+                        pass
+                replay = []
+                with STATE_LOCK:
+                    events, err = everbloom_api_move(state, chat_id, uid, body,
+                                                     replay=replay)
+                    g = everbloom_get(state, chat_id)
+                    board = everbloom_board_json(g, uid) if g else None
                     save_state(state)
                 return self._send(200 if not err else 400,
                                   _attach_replay({"ok": not err, "error": err,

@@ -686,6 +686,22 @@ GAME_SPECS = (
         module="shallowsea", web_module="shallowsea",
         static_assets=("shallowsea.js",),
     ),
+    GameSpec(
+        key="everbloom", name="🌸 Everbloom", command="/everbloom",
+        join_command="/everbloom_join",
+        description="grow a habitat: place chips, bloom cards, attract wildlife; Rival/Habitat/Theme lobby options",
+        help_commands=("/everbloom_join", "/everbloom_join_npc",
+                       "/everbloom_rival", "/everbloom_habitat",
+                       "/everbloom_theme", "/everbloom_start",
+                       "/everbloom_act", "/everbloom_cancel",
+                       "/everbloom_rules", "/everbloom_rematch"),
+        web_label="🎮 Play Everbloom (HTML)", callback_prefix="evb",
+        min_players=1, max_players=4,
+        npc_full="⛔ Everbloom is 1-4 players (full).",
+        rematch_phases=("game_end",), cover="everbloom.jpg",
+        module="everbloom", web_module="everbloom",
+        static_assets=("everbloom.js",),
+    ),
 )
 
 

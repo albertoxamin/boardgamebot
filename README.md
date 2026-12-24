@@ -147,7 +147,7 @@ static-file server for local testing of the page — it does not serve the
 via `/newgame`), and the bot still answers `game_short_name` callbacks with
 the game URL — but nothing sends a game message any more (there is no
 `/play` command), so this path is currently unused.
-## TV mode (all 47 games, FB-0358)
+## TV mode (all 48 games, FB-0358)
 
 A plain URL, **not tied to Telegram**: open `/tv` on the TV (e.g.
 `https://flip7.xamin.it/tv`), pick a game, and the screen shows the
@@ -163,7 +163,7 @@ live in `state["tv"]`, expire after 24 h, and never send Telegram
 messages (synthetic chat ids in a reserved range are guarded in
 `api()`/`send()`/`send_board()` and friends).
 
-All 47 games are enabled: 🎴 Flip 7, ⚔️ Regicide, 🛡️ Odin,
+All 48 games are enabled: 🎴 Flip 7, ⚔️ Regicide, 🛡️ Odin,
 🍃 13 Leaves, 😈 Let's Summon Demons, 🐶 Spots, 🎲 Yahtzee,
 🦋 Fliptoons, 🏰 Castle Combo, 🛥️ Tornado Splash,
 🥬 Abandon All Artichokes, 💍 Fellowship of the Ring, 🔷 Azul,
@@ -175,7 +175,7 @@ All 47 games are enabled: 🎴 Flip 7, ⚔️ Regicide, 🛡️ Odin,
 🧙 Carnuta, 🏰 Wandering Towers, 🔮 Res Arcana,
 🐚 Sea Salt and Paper, 🌳 Reforest, 🦁 Harmonies, 🏞️ Parks,
 🏰 Citadels Duel, 🫏 Finca, 💌 Love Letter, 🏛️ 7 Wonders Duel,
-🧚 Pixies, 🐠 Shallow Sea. Player caps come from the registry
+🧚 Pixies, 🐠 Shallow Sea, 🌸 Everbloom. Player caps come from the registry
 (Spots needs 2 in TV: its engine minimum, despite a 1-player
 catalog entry).
 
@@ -1220,6 +1220,31 @@ Text commands: `/shallowsea`, `/shallowsea_join`,
 Engine: `shallowsea.py`; tests in
 `tests/shallowsea/test_shallowsea.py`.
 
+## Everbloom (1-4 players)
+
+BGG: https://boardgamegeek.com/boardgame/369897/everbloom
+
+A digital adaptation of *Everbloom* — grow your habitat over the
+rounds: discard and place chips on landmarks, add to spaces, form
+groves by biome, pollinate Bloom cards and attract wildlife.
+Lobby buttons choose the Rival (Off / Normal / Hard — a solo start
+auto-adds the Rival seat), the Habitat (Day / Night) and the Theme
+(First Game / Natural / Duel). Tile/card art is in
+`assets/everbloom/`, the cover at
+`assets/shared/images/covers/everbloom.jpg`, and the rulebook is
+saved at `assets/everbloom/rulebook.pdf`. The lobby's 🎥 How to
+play button links the "Everbloom Live Playthrough" video
+(Nerdvana Games).
+
+Text commands: `/everbloom`, `/everbloom_join`,
+`/everbloom_join_npc`, `/everbloom_rival`, `/everbloom_habitat`,
+`/everbloom_theme` (lobby toggles), `/everbloom_start`,
+`/everbloom_act <action_id>`, `/everbloom_rules`,
+`/everbloom_cancel` (creator) and `/everbloom_rematch`. Mini App:
+board button = `?startapp=everbloom<chat>` (private chats use
+`?app=everbloom`). Engine: `everbloom.py`; tests in
+`tests/everbloom/test_everbloom.py`.
+
 ## The Crew (2-5 players)
 
 BGG: https://boardgamegeek.com/boardgame/284083/the-crew-the-quest-for-planet-nine
@@ -1530,6 +1555,8 @@ use `?app=parks`). Engine: `parks.py`; tests in
 - `loveletter.py` – pure engine: 21-card 2019 deck, favour tokens, private hands/peeks.
 - `sevenwondersduel.py` – pure engine: Wonder draft, Age structures, trading/chains, Pantheon Divinities, Agora Senate/Conspiracies.
 - `pixies.py` – pure engine: 70-card draft into a 3x3 grid, validated/spiral/zone scoring, Flower Power + Little Giants.
+- `shallowsea.py` – pure engine: paired Tile + Fish drafting, 22-space Ocean, Coral/Sealife completion, Normal/Family modes.
+- `everbloom.py` – pure engine: habitat building, landmark chips, Bloom cards, wildlife, Rival/Habitat/Theme options.
 - `thecrew.py` – pure engine: co-op trick-taking, missions 1-15, tasks/order tokens, communication, JARVIS.
 - `biomos.py` – pure engine: terrain-token draft, sliding ring, Planetary Events, biome claims, scoring.
 - `carnuta.py` – pure engine: 72-card Day/Night decks, Sun/Moon runes, Padlock/bonus track, ingredient scoring.
@@ -1589,6 +1616,8 @@ use `?app=parks`). Engine: `parks.py`; tests in
 - `tests/loveletter/test_loveletter.py` – Love Letter engine tests.
 - `tests/sevenwondersduel/test_sevenwondersduel.py` – 7 Wonders Duel engine tests: `python3 -m unittest discover -s tests/sevenwondersduel`
 - `tests/pixies/test_pixies.py` – Pixies engine tests: `python3 -m unittest discover -s tests/pixies`
+- `tests/shallowsea/test_shallowsea.py` – Shallow Sea engine tests: `python3 -m unittest discover -s tests/shallowsea`
+- `tests/everbloom/test_everbloom.py` – Everbloom engine tests: `python3 -m unittest discover -s tests/everbloom`
 - `tests/thecrew/test_thecrew.py` – The Crew engine tests: `python3 -m pytest tests/thecrew/test_thecrew.py`
 - `tests/biomos/test_biomos.py` – Biomos engine tests: `python3 -m pytest tests/biomos/test_biomos.py`
 - `tests/carnuta/test_carnuta.py` – Carnuta engine tests: `python3 -m unittest discover -s tests/carnuta`
@@ -1599,6 +1628,8 @@ use `?app=parks`). Engine: `parks.py`; tests in
 - `tests/harmonies/test_harmonies.py` – Harmonies engine tests.
 - `tests/parks/test_parks.py` – Parks engine tests.
 - `assets/shared/flip7.html` – Mini App shell for all games (synced; one page, per-game view scripts)
+- `assets/shallowsea/scripts/shallowsea.js` – Shallow Sea Mini App view (synced)
+- `assets/everbloom/scripts/everbloom.js` – Everbloom Mini App view (synced)
 - `assets/yahtzee/scripts/yahtzee.js` – Yahtzee Mini App view (synced)
 - `assets/regicide/scripts/regicide.js` – Regicide Mini App view (synced, viewer-filtered hands)
 - `assets/odin/scripts/odin.js` – Odin Mini App view (synced)

@@ -1,6 +1,7 @@
 """Phone-sized seat and action regressions against the local Mini App."""
 
 import random
+import re
 import shutil
 
 import pytest
@@ -82,12 +83,18 @@ def test_lobby_seat_limits(table, engine, prefix):
     expect(start).to_be_disabled()
     expect(start).to_have_css("opacity", "1")
     expect(npc).to_be_visible()
+    # The Crew illustrates its mission instead of its action bar.
+    prompt = page.locator(".tc-mission" if engine is thecrew else f"#{prefix}Actions")
+    expect(prompt).to_have_css("background-image", re.compile(
+        rf"/assets/{engine.__name__}/images/[^/]+\.svg"))
+    disabled_bg = start.evaluate("el => getComputedStyle(el).backgroundColor")
     game["players"].extend(engine.new_player(100 + i, "LongName" * 5)
                            for i in range(1, engine.MAX_PLAYERS))
     page.reload()
     expect(page.locator(".seat-list")).to_contain_text("Table full")
     expect(npc).to_be_hidden()
     expect(start).to_be_enabled()
+    expect(start).not_to_have_css("background-color", disabled_bg)
     expect(start).to_be_in_viewport(ratio=1)
 
 
@@ -165,7 +172,9 @@ def test_crew_communication_cannot_play_cards(table):
     play = page.locator('[data-tc-act^="play"]')
     expect(play.first).to_be_visible()
     toggle = page.locator("[data-tc-comm]")
+    idle_bg = toggle.evaluate("el => getComputedStyle(el).backgroundColor")
     toggle.tap()
+    expect(toggle).not_to_have_css("background-color", idle_bg)
     expect(page.locator('[data-tc-act^="comm"]').first).to_be_visible()
     expect(play).to_have_count(0)
     toggle.tap()

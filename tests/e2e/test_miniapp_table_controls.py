@@ -52,6 +52,10 @@ def test_table_controls(browser, tmp_path, monkeypatch, key, prefix, minimum, ma
         start = panel.locator(f"#{prefix}Start")
         join = panel.locator(f"#{prefix}Join")
         expect(panel.locator(".table-count")).to_contain_text(f"1 / {maximum}")
+        art = panel.locator(".table-lobby").evaluate(
+            "el => getComputedStyle(el, '::before').backgroundImage")
+        assert f"/assets/{key}/images/" in art
+        assert panel.evaluate("el => getComputedStyle(el).backgroundImage !== 'none'")
         expect(panel.locator(".me")).to_contain_text(f"{T.USER_NAME} · You")
         expect(join).to_be_hidden()
         expect(start).to_be_in_viewport(ratio=1)
@@ -71,6 +75,7 @@ def test_table_controls(browser, tmp_path, monkeypatch, key, prefix, minimum, ma
         else:
             expect(start).to_have_text("Start solo game")
         expect(start).to_be_enabled()
+        expect(start).to_be_in_viewport(ratio=1)
         assert page.evaluate("document.body.scrollWidth <= innerWidth")
 
         # Spectators cannot close a ready NPC-only lobby to new players.
@@ -92,6 +97,8 @@ def test_table_controls(browser, tmp_path, monkeypatch, key, prefix, minimum, ma
         page.evaluate(refresh)
         expect(start).to_be_hidden()
         actions = panel.locator(f"#{prefix}Actions")
+        expect(panel.locator(f"#{prefix}Turn")).to_be_visible()
+        assert panel.evaluate("el => getComputedStyle(el).backgroundImage !== 'none'")
         if key == "toybattle":
             draw = actions.locator("#tbDraw")
             expect(draw).to_have_text("Draw 2 troops")

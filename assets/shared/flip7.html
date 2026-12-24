@@ -1567,6 +1567,8 @@ h1.azmyturn{color:#4ade80}
 /* Seat tables: keep the prompt above the board unless the phone
    action bar pins it. The bar must fit including its safe-area padding. */
 .seat-table{overflow-wrap:anywhere}
+.seat-table button.primary[id$="Start"]:disabled{
+ opacity:1;background:#334155;color:#cbd5e1;border-color:#64748b;box-shadow:none}
 .seat-table > :is([id$="Main"],[id$="Actions"],[id$="Turn"]):empty{display:none}
 .seat-table > [id$="Actions"]:not(:empty),#solstis .so-hint{
  display:flex;flex-wrap:wrap;gap:6px;align-items:center;box-sizing:border-box;

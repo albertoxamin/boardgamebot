@@ -80,6 +80,7 @@ def test_lobby_seat_limits(table, engine, prefix):
     npc = page.locator(f"#{prefix}Npc")
     expect(start).to_be_visible()
     expect(start).to_be_disabled()
+    expect(start).to_have_css("opacity", "1")
     expect(npc).to_be_visible()
     game["players"].extend(engine.new_player(100 + i, "LongName" * 5)
                            for i in range(1, engine.MAX_PLAYERS))

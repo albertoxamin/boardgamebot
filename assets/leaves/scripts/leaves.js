@@ -78,13 +78,16 @@ async function lvLoad(){
     let r=await lvApi('/api/leaves/mygames?init_data='+encodeURIComponent(tg.init));
     mine=r.games||[];
   }catch(e){mine=[];}
-  let pick=mine.find(g=>g.chat_id===pref)||mine.find(g=>g.phase!=='game_end')||mine[0];
+  let pick=mine.find(g=>g.chat_id===pref);
   try{
-  if(pick) await lvSelect(pick.chat_id);
-  else if(pref){
+  if(!pick&&pref){
     // FB-0192: spectate the chat's game first (Castle Combo / Regicide pattern) — without this a spectator falls through to create, which after game_end spawns a brand-new game instead of showing the finished one with its Rematch button.
     let spec=await lvApi('/api/leaves/game?chat_id='+encodeURIComponent(pref)+'&init_data='+encodeURIComponent(tg.init));
-    if(spec.ok&&spec.game){await lvSelect(pref);return;}
+    if(spec.ok&&spec.game)pick={chat_id:pref};
+  }
+  if(!pick)pick=mine.find(g=>g.phase!=='game_end')||mine[0];
+  if(pick) await lvSelect(pick.chat_id);
+  else if(pref){
     let cr=await lvApi('/api/leaves/create',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({init_data:tg.init,chat_id:pref})});
     if(cr.game) await lvSelect(cr.game.chat_id);
     else{lvLog('⛔ '+(cr.error||'create failed'));lvLoadError();}}

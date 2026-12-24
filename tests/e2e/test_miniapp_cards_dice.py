@@ -35,8 +35,11 @@ def table(browser, tmp_path, monkeypatch):
                             is_mobile=True, has_touch=True)
     wire(page, errors, errors)
 
-    def open_table(key, game):
+    def open_table(key, game, other_table=False):
         state[key] = {str(T.CHAT_ID): game}
+        if other_table:
+            other = T.CHAT_ID + 1
+            state[key][str(other)] = BOT.GAME_MAKERS[key](other, T.USER_ID, T.USER_NAME)
         route = f"{key}{T.CHAT_ID}"
         page.add_init_script(init_script(route))
         page.goto(f"http://127.0.0.1:{server.server_address[1]}/flip7.html?app={route}")
@@ -65,7 +68,7 @@ def started(key):
 @pytest.mark.parametrize("key", ["regicide", "odin", "leaves", "lsd", "spots", "yahtzee"])
 def test_join_and_readiness(table, key):
     game = BOT.GAME_MAKERS[key](T.CHAT_ID, 1, "A" * 40)
-    page = table(key, game)
+    page = table(key, game, other_table=True)
     panel = page.locator("#" + key)
     start = panel.locator('[id$="Start"]')
     expect(start).to_be_hidden()

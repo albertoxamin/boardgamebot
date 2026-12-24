@@ -185,6 +185,20 @@ def test_picker_and_checkpoint(phone):
     expect(page.locator("#tsPlay")).to_be_enabled()
 
 
+def test_artichokes_descriptions_use_the_printed_card_bands(phone):
+    game = started(artichokes)
+    game["current_index"] = 0
+    game["garden_row"][0]["v"] = "carrot"
+    game["garden_row"][1]["v"] = "beet"
+    page = phone(artichokes, game)
+    for index, ink in enumerate(("rgb(0, 0, 0)", "rgb(255, 255, 255)")):
+        desc = page.locator("[data-at-h] .atdesc").nth(index)
+        expect(desc).to_have_css("background-color", "rgba(0, 0, 0, 0)")
+        expect(desc).to_have_css("color", ink)
+        expect(desc).to_have_css("bottom", "0px")
+        expect(desc).to_have_css("height", "42px")
+
+
 def test_harvest_then_switch_selection(phone):
     game = started(artichokes)
     game["current_index"] = 0

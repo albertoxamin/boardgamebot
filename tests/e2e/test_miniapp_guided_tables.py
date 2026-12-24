@@ -99,6 +99,13 @@ def test_table(browser, monkeypatch, tmp_path, key, prefix):
             page.locator(".fi-moves summary").tap()
             submit(page, '.fi-moves [data-fi-act^="place:"]')
         elif key == "loveletter":
+            # The API returns the final turn before replay frames have finished.
+            banner = page.locator("#turnBanner")
+            expect(banner).to_be_visible()
+            page.evaluate("llReplay([LL_.board, LL_.board, LL_.board], LL_.board)")
+            expect(banner).to_be_hidden()
+            page.locator("#llActions").tap()  # skip the replay
+            expect(banner).to_be_visible()
             assert page.locator(".ll-choice b").count() == 2
             submit(page, 'button.ll-choice:has-text("Guard")')
             submit(page, '[data-ll-act^="target_"]')

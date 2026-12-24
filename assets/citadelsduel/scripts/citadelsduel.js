@@ -364,7 +364,7 @@ function cdRender() {
                      : ` — ⏳ ${cur} to move`)
       : '');
   const lobby = b.phase === 'lobby';
-  const seats = tableLobby('cd', b);
+  const seats = renderTableControls('cd', b, CD_.replaying);
   document.getElementById('cdTurn').innerHTML =
     b.phase === 'game_end'
       ? '<div class="cd-end"><b>🏆 ' +

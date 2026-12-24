@@ -390,7 +390,7 @@ function pkRender() {
       ? (pkCanAct(b) ? ' — ▶️ your move' : ` — ⏳ ${cur} to move`)
       : '');
   const lobby = b.phase === 'lobby';
-  const seats = tableLobby('pk', b);
+  const seats = renderTableControls('pk', b, PK_.replaying);
   document.getElementById('pkTurn').innerHTML =
     b.phase === 'game_end'
       ? '<div class="pk-end"><b>🏆 ' +

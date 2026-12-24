@@ -360,7 +360,7 @@ function fiRender() {
       ? (fiCanAct(b) ? ' — ▶️ your move' : ` — ⏳ ${cur} to move`)
       : '');
   const lobby = b.phase === 'lobby';
-  const seats = tableLobby('fi', b);
+  const seats = renderTableControls('fi', b, FI_.replaying);
   document.getElementById('fiTurn').innerHTML =
     b.phase === 'game_end'
       ? '<div class="fi-end"><b>🏆 ' +

@@ -2293,6 +2293,9 @@ h1.azmyturn{color:#4ade80}
 #rfLog{font-size:12px;opacity:.85;white-space:pre-wrap;margin-top:4px}
 /* Guided tables: prompts precede the board, button trays stay pinned. */
 .guided-board{overflow-wrap:anywhere}
+/* The global banner already reflects the final board during NPC replay. */
+body:has(.guided-board[aria-busy="true"]:not(.hidden)) #turnBanner,
+body.my-turn:has(.guided-board[aria-busy="true"]:not(.hidden))::after{display:none}
 .guided-board :is(button,[data-cd-act],[data-sw-act]){scroll-margin-block:112px}
 .guided-board .table-lobby{padding:8px 6px}
 .guided-board .table-status,.guided-board .table-seats{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
@@ -3349,12 +3352,13 @@ function tableLobby(prefix,state,min,max,move){
 <script data-cfasync="false">
 // These panels share Join / NPC / Start controls. Keep game-specific
 // options in Main, not in the fixed in-game action tray.
-function tableLobby(prefix, board, minimum = 2) {
+function renderTableControls(prefix, board, replaying, minimum = 2) {
   const lobby = board.phase === 'lobby';
   const count = board.players.length;
   const full = count >= board.max_players;
   const seated = board.is_player;
   const control = suffix => document.getElementById(prefix + suffix);
+  control('Turn').parentElement.setAttribute('aria-busy', String(replaying));
   control('Join').classList.toggle('hidden', !lobby || seated || full);
   control('Npc').classList.toggle('hidden', !lobby || !seated || full);
   const start = control('Start');

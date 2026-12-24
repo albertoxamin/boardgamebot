@@ -438,7 +438,7 @@ function hmRender() {
       ? (hmCanAct(b) ? ' — ▶️ your move' : ` — ⏳ ${cur} to move`)
       : '');
   const lobby = b.phase === 'lobby';
-  const seats = tableLobby('hm', b, 1);
+  const seats = renderTableControls('hm', b, HM_.replaying, 1);
   document.getElementById('hmTurn').innerHTML =
     b.phase === 'game_end'
       ? '<div class="hm-end"><b>🏆 ' +

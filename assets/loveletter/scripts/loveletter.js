@@ -269,7 +269,7 @@ function llRender() {
       ? (llCanAct(b) ? ' — ▶️ your move' : ` — ⏳ ${cur} to move`)
       : '');
   const lobby = b.phase === 'lobby';
-  const seats = tableLobby('ll', b);
+  const seats = renderTableControls('ll', b, LL_.replaying);
   document.getElementById('llTurn').innerHTML =
     b.phase === 'game_end'
       ? '<div class="ll-end"><b>🏆 ' +

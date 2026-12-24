@@ -421,7 +421,7 @@ function swRender() {
       ? (swCanAct(b) ? ' — ▶️ your move' : ` — ⏳ ${cur} to move`)
       : '');
   const lobby = b.phase === 'lobby';
-  const seats = tableLobby('sw', b);
+  const seats = renderTableControls('sw', b, SW_.replaying);
   document.getElementById('swTurn').innerHTML =
     b.phase === 'game_end'
       ? '<div class="sw-end"><b>🏆 ' +

@@ -529,5 +529,67 @@ class StatePersistenceTests(unittest.TestCase):
         self.assertEqual(state["tv"], {})
 
 
+class WaitingTests(TvTestCase):
+    """Albert 2026-12-24: whose turn / which card is being waited
+    on, normalised as tv_waiting for the phone banner + TV bar."""
+
+    def test_lobby_waits_on_nobody(self):
+        code, _joins = self.room()
+        board = bot.tv_board(self.state, code)
+        self.assertIsNone(board["tv_waiting"])
+
+    def test_turn_waiting_names_current_player(self):
+        code, joins = self.room()
+        self.rig_deck(code, [{"kind": "number", "value": v}
+                             for v in (3, 4, 5, 6, 7, 8)])
+        bot.tv_move(self.state, code, joins[0]["token"], "start")
+        board = bot.tv_board(self.state, code)
+        self.assertEqual(board["tv_waiting"],
+                         {"actor": 0, "kind": "turn"})
+        self.assertEqual(board["tv_actor"], 0)
+
+    def test_pending_choice_waits_on_chooser_with_card(self):
+        code, joins = self.room()
+        self.rig_deck(code, [{"kind": "action", "value": "Freeze"},
+                             {"kind": "number", "value": 5},
+                             {"kind": "number", "value": 6}])
+        bot.tv_move(self.state, code, joins[0]["token"], "start")
+        board = bot.tv_board(self.state, code)
+        self.assertEqual(board["tv_waiting"]["kind"], "choice")
+        self.assertEqual(board["tv_waiting"]["card"], "Freeze")
+        self.assertEqual(board["tv_waiting"]["actor"], 0)
+        self.assertEqual(board["tv_actor"], 0)
+
+    def test_flip3_waiting_shows_card_and_target(self):
+        board = {"phase": "playing", "mode": "revenge",
+                 "pending_action": None,
+                 "flip3": {"target_index": 2, "remaining": 3}}
+        g = {"players": [{}, {}, {}]}
+        self.assertEqual(bot._tv_waiting("games", g, board, 0),
+                         {"actor": 2, "kind": "flip",
+                          "card": "Flip Four!", "remaining": 3})
+
+    def test_generic_pending_prompt_and_end_phase(self):
+        g = {"players": [{}, {}]}
+        board = {"phase": "playing",
+                 "pending": {"prompt": "Pick a tile"}}
+        self.assertEqual(bot._tv_waiting("azul", g, board, 1),
+                         {"actor": 1, "kind": "choice",
+                          "label": "Pick a tile"})
+        board = {"phase": "game_end", "pending": None}
+        self.assertIsNone(bot._tv_waiting("azul", g, board, 1))
+
+    def test_waitbar_wiring(self):
+        html = open(os.path.join(ROOT, "assets/tv/tv.html")).read()
+        self.assertIn('id="waitbar"', html)
+        self.assertIn("body.my-turn #waitbar", html)
+        self.assertIn("tv.js?v=5", html)
+        js = open(os.path.join(
+            ROOT, "assets/tv/scripts/tv.js")).read()
+        for needle in ("tvRenderWaiting", "navigator.vibrate",
+                       "YOUR TURN", "Waiting on", "tv_waiting"):
+            self.assertIn(needle, js)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

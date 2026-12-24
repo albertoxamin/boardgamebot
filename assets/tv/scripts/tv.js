@@ -7,7 +7,8 @@
 const TV = {room: null, token: null, tvMode: false, board: null,
             prevPiles: null, lastJson: '', sideSig: '', busy: false,
             connErr: false, timer: null, frameSrc: '',
-            fitTimer: null, fitInfo: null, frameObserver: null};
+            fitTimer: null, fitInfo: null, frameObserver: null,
+            waitKey: '', turnExtra: ''};
 
 function tvEsc(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, c =>
@@ -532,7 +533,10 @@ function tvRenderGeneric(b) {
     if (b.rounds && b.round)
       extra.push('round ' + b.round + '/' + b.rounds);
     if (b.closed) extra.push('closed — finish the round');
-    if (extra.length) t.textContent += ' · ' + extra.join(' · ');
+    if (extra.length) {
+      TV.turnExtra = extra.join(' · ');  // waitbar sub-line
+      t.textContent += ' · ' + TV.turnExtra;
+    }
   }
   const ev = (b.events || []).slice(TV.tvMode ? -1 : -3);
   document.getElementById('events').innerHTML =
@@ -632,16 +636,110 @@ function tvRenderSideGeneric(b) {
   }
 }
 
+/* Waiting-on bar (Albert, 2026-12-24).  Server normalises who
+   must act (tv_waiting: actor + kind + pending card/label);
+   derive locally as fallback for older payloads.  Phone: YOUR
+   TURN is unmissable (pulsing banner, edge glow, title, vibrate
+   on the transition into your turn); otherwise calm "waiting on
+   X".  TV: big waiting-on + the pending Flip 7 card large. */
+function tvWaitingOf(b) {
+  if (b.tv_waiting) return b.tv_waiting;
+  if (!b.players || !b.players.length || b.phase === 'lobby')
+    return null;
+  if (b.game_key === 'games' || !b.game_key) {
+    if (b.pending_action)
+      return {actor: tvChooserIndex(b), kind: 'choice',
+              card: b.pending_action.action,
+              step: b.pending_action.step || 'target'};
+    if (b.flip3)
+      return {actor: b.flip3.target_index, kind: 'flip',
+              card: b.mode === 'revenge' ? 'Flip Four!' : 'Flip Three',
+              remaining: b.flip3.remaining};
+    if (b.phase !== 'playing') return null;
+    return {actor: b.current_index, kind: 'turn'};
+  }
+  const idx = (b.actor !== null && b.actor !== undefined)
+    ? b.actor : b.tv_actor;
+  return (idx === null || idx === undefined)
+    ? null : {actor: idx, kind: 'turn'};
+}
+
+function tvRenderWaiting(b) {
+  const bar = document.getElementById('waitbar');
+  const w = tvWaitingOf(b);
+  const who = w && w.actor !== null && w.actor !== undefined
+    ? b.players[w.actor] : null;
+  if (!w || !who) {
+    bar.classList.add('hidden');
+    bar.innerHTML = '';
+    document.body.classList.remove('wait-on', 'my-turn');
+    TV.waitKey = '';
+    return;
+  }
+  const mine = !TV.tvMode && b.me !== null && w.actor === b.me &&
+               w.kind !== 'flip';
+  const key = [w.actor, w.kind, w.card || w.label || ''].join('|');
+  if (mine && TV.waitKey !== key && navigator.vibrate) {
+    try { navigator.vibrate([90, 50, 90]); } catch (e) { /* no-op */ }
+  }
+  TV.waitKey = key;
+  document.body.classList.add('wait-on');
+  document.body.classList.toggle('my-turn', mine);
+  let headline, sub = '';
+  if (w.kind === 'flip') {
+    headline = mine || (!TV.tvMode && b.me === w.actor)
+      ? '🎲 You are flipping…' : '🎲 ' + who.name + ' is flipping…';
+    sub = (w.card || '') +
+      (w.remaining ? ' · ' + w.remaining + ' to go' : '');
+  } else if (mine) {
+    headline = '👉 YOUR TURN';
+    sub = w.kind === 'choice'
+      ? (w.card ? w.card + ' — ' : '') +
+        (w.step === 'card' ? 'tap a card' : 'tap a player')
+      : (b.game_key === 'games' || !b.game_key
+          ? 'Hit or Stay?' : 'Play from your phone');
+  } else {
+    headline = '⏳ Waiting on ' + who.name;
+    sub = w.kind === 'choice'
+      ? (w.card
+          ? w.card + ' — choosing ' +
+            (w.step === 'card' ? 'a card' : 'who gets it')
+          : (w.label || 'choosing…'))
+      : '';
+  }
+  if (TV.turnExtra)
+    sub = sub ? sub + ' · ' + TV.turnExtra : TV.turnExtra;
+  const cardHtml = (w.card && (b.game_key === 'games' || !b.game_key))
+    ? '<div class="waitcard">' +
+      tvCardHtml(w.card, b.mode, 'card-in') + '</div>' : '';
+  const html = cardHtml + '<div><div class="wait-who">' +
+    tvEsc(headline) + '</div>' +
+    (sub ? '<div class="wait-sub">' + tvEsc(sub) + '</div>' : '') +
+    '</div>';
+  if (bar.innerHTML !== html) bar.innerHTML = html;
+  bar.classList.remove('hidden');
+  const base = 'TV mode — ' + (b.game_name || 'Flip 7') +
+               ' · Room ' + TV.room;
+  const title = mine ? '👉 Your turn · Room ' + TV.room : base;
+  if (document.title !== title) document.title = title;
+  window.__tvWaiting = {actor: w.actor, kind: w.kind,
+                        card: w.card || null, mine: mine,
+                        headline: headline};  // proof hook
+}
+
 function tvRender(b) {
   TV.board = b;
+  TV.turnExtra = '';
   tvApplyScreenClass(b);
   if (b.game_key && b.game_key !== 'games') {
     tvRenderGeneric(b);
-    return;
+  } else {
+    tvRenderHeader(b);
+    tvRenderBoard(b);
+    tvRenderSide(b);
   }
-  tvRenderHeader(b);
-  tvRenderBoard(b);
-  tvRenderSide(b);
+  tvRenderWaiting(b);
+  tvScheduleFit();
 }
 
 function tvSideError(msg) {
@@ -662,6 +760,8 @@ async function tvLoad() {
         '<button id="backbtn" type="button">📺 Create a new room</button>';
       document.getElementById('side').innerHTML = '';
       document.getElementById('turn').textContent = '';
+      document.getElementById('waitbar').classList.add('hidden');
+      document.body.classList.remove('wait-on', 'my-turn');
       return;
     }
     if (!r.ok || !r.board) throw new Error(r.error || 'load failed');
@@ -733,7 +833,8 @@ function tvInitRoom() {
 
 function tvInitLanding() {
   document.body.classList.remove('tv-screen', 'tv-started',
-                                 'tv-lobby');
+                                 'tv-lobby', 'wait-on', 'my-turn');
+  document.getElementById('waitbar').classList.add('hidden');
   document.getElementById('layout').classList.add('hidden');
   document.querySelector('header').classList.add('hidden');
   const ev = document.getElementById('events');

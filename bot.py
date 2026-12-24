@@ -17037,6 +17037,42 @@ def _tv_me_index(room, token):
                  if p["user_id"] == pid), None)
 
 
+def _tv_waiting(key, g, board, actor):
+    """Who the room is waiting on, normalised for the TV/phone
+    shell (Albert, 2026-12-24: unmissable on the phone, big on
+    the TV, pending card large).  None in lobby/finished.  Flip 7
+    exposes the card being waited on: a pending action choice
+    (Freeze/Flip Three/Steal/...) or a forced Flip Three/Four run.
+    Generic games expose their public pending prompt when the
+    board carries one; otherwise just the actor.  Everything here
+    is already public in the spectator board -- no private info."""
+    players = g.get("players") or []
+    phase = str(board.get("phase") or "")
+    if not players or phase == "lobby" or phase.endswith("_end") \
+            or phase in ("won", "lost", "finished", "over"):
+        return None
+    if key == "games":
+        pa = board.get("pending_action")
+        if pa:
+            return {"actor": actor, "kind": "choice",
+                    "card": pa.get("action"),
+                    "step": pa.get("step") or "target"}
+        flip3 = board.get("flip3")
+        if flip3:
+            revenge = board.get("mode") == "revenge"
+            return {"actor": flip3.get("target_index"),
+                    "kind": "flip",
+                    "card": "Flip Four!" if revenge else "Flip Three",
+                    "remaining": flip3.get("remaining")}
+    if actor is None:
+        return None
+    pend = board.get("pending")
+    if isinstance(pend, dict) and pend.get("prompt"):
+        return {"actor": actor, "kind": "choice",
+                "label": str(pend["prompt"])[:120]}
+    return {"actor": actor, "kind": "turn"}
+
+
 def tv_board(state, code, token=None):
     """Board for a TV room, or None if the room is unknown.
     Spectator (no/bad token) gets board_json(g, None) — public
@@ -17083,13 +17119,20 @@ def tv_board(state, code, token=None):
     # Reforest/Parks/7 Wonders Duel pending_options name the actor's
     # hand/pack/choices; Black Flag legal.defend narrows a hand).
     # Outside the lobby only the actor's own phone keeps them.
-    _actor = next((board.get(k) for k in ("actor", "current",
-                                          "current_index")
-                   if isinstance(board.get(k), int)), None)
+    # True actor first (turn_actor_idx: Flip 7 action chooser,
+    # pending-choice overrides — current_index alone names the
+    # wrong player during a Freeze/Steal choice), board fields as
+    # fallback for phases it calls auto-resolving.
+    _actor = turn_actor_idx(key, g) if g.get("players") else None
+    if _actor is None:
+        _actor = next((board.get(k) for k in ("actor", "current",
+                                              "current_index")
+                       if isinstance(board.get(k), int)), None)
     # Normalised actor for the TV header turn line (some boards
     # only carry current/current_index — Yahtzee's turn lived in
     # the inner h1, hidden in TV views for one-title-only).
     board["tv_actor"] = _actor
+    board["tv_waiting"] = _tv_waiting(key, g, board, _actor)
     if board.get("phase") != "lobby" and (me is None or me != _actor):
         for _k in ("pending_options", "options"):
             if isinstance(board.get(_k), list):

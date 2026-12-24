@@ -173,3 +173,17 @@ def test_draft_quantity_and_floor_spill(phone):
     line.tap()
     expect(line).to_have_count(0)
     assert game["players"][0]["floor"] == ["blue"]
+
+
+def test_marker_takes_last_floor_slot_before_overflow(phone):
+    game = started(azul)
+    game["players"][0]["floor"] = ["red"] * 6
+    game["center"] = ["blue", "blue"]
+    page = phone(azul, game)
+    page.locator(".azfac.azcenter").tap()
+    page.locator('#azOpts [data-az-color="blue"]').tap()
+    line = page.locator('[data-az-row="0"]')
+    expect(line).to_contain_text("1 to lid")
+    line.tap()
+    expect(line).to_have_count(0)
+    assert game["lid"] == ["blue"]

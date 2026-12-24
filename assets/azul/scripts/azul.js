@@ -228,6 +228,7 @@ function azPlayer(p, b, idx) {
   if (placing) {
     const pend = b.pending;
     const rows = pend.rows || [];
+    const floorSpace = Math.max(0, AZ_FLOOR_X.length - 1 - p.floor.length - (pend.marker ? 1 : 0));
     rows.forEach(r => {
       const line = p.pattern[r];
       const free = (r + 1) - line.length;
@@ -238,8 +239,12 @@ function azPlayer(p, b, idx) {
                        pend.color, 'azghost');
       }
       const spill = pend.tiles.length - ghosts;
+      const floor = Math.min(spill, floorSpace);
+      const lid = spill - floor;
+      const overflow = floor && lid ? floor + ' floor, ' + lid + ' lid' :
+                       floor ? floor + ' to floor' : lid + ' to lid';
       tiles += azZone(AZ_COLS[0], AZ_ROWS[r], AZ_COLS[5], AZ_ROWS[r + 1], r,
-                      'Line ' + (r + 1) + (spill ? ' · ' + spill + ' to floor' : ''));
+                      'Line ' + (r + 1) + (spill ? ' · ' + overflow : ''));
     });
     tiles += azZone(AZ_FLOOR_X[0], AZ_FLOOR_Y[0],
                     AZ_FLOOR_X[AZ_FLOOR_X.length - 1] + 53, AZ_FLOOR_Y[1], -1,

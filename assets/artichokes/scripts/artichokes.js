@@ -1,4 +1,4 @@
-const ATAPP={user_id:0,chat_id:null,board:null,timer:null,init:'',err:'',sel:[],pass:new Set(),popupTimer:null,sig:'',replaying:false,retry:null};
+const ATAPP={user_id:0,chat_id:null,board:null,timer:null,init:'',err:'',sel:null,pass:new Set(),popupTimer:null,sig:'',replaying:false,retry:null};
 const AT_HOW_TO_PLAY_URL = 'https://youtu.be/WP1hqBnqAiY';
 const AT_VER=4;
 const AT_SPRITE={beet:0,broccoli:1,carrot:2,corn:3,eggplant:4,leek:5,onion:6,peas:7,
@@ -108,7 +108,7 @@ async function atLoad(){
  board.innerHTML='<div class="table lobby-note">No Abandon All Artichokes game for you yet — send /artichokes in a chat, then open its Mini App link.</div>';
  }catch(e){atLoadFail();}
 }
-async function atSelect(chat_id){ATAPP.chat_id=chat_id;ATAPP.err='';ATAPP.sel=[];ATAPP.pass.clear();ATAPP.sig='';await atRefresh();
+async function atSelect(chat_id){ATAPP.chat_id=chat_id;ATAPP.err='';ATAPP.sel=null;ATAPP.pass.clear();ATAPP.sig='';await atRefresh();
  if(ATAPP.timer)clearInterval(ATAPP.timer);ATAPP.timer=setInterval(atRefresh,3000);}
 async function atRefresh(){if(!ATAPP.chat_id||ATAPP.replaying)return; // poll must not stomp a replay
  let r;
@@ -128,7 +128,7 @@ async function atMove(action,extra){
  let body=Object.assign({chat_id:ATAPP.chat_id,action:action,init_data:ATAPP.init},extra||{});
  let r=await atApi('/api/artichokes/move',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   ATAPP.err=r.error||'';if(r.error)atLog('⛔ '+r.error);
-  if(!r.error){ATAPP.sel=[];ATAPP.pass.clear();}
+  if(!r.error){ATAPP.sel=null;ATAPP.pass.clear();}
   if(r.game&&r.npc_replay&&r.npc_replay.length>2){
    // Events log after the replay: a reveal popup mid-tick would
    // cover the very actions the ticks are showing.
@@ -154,10 +154,11 @@ function atCard(c,cls,extra){
  let name=atCardName(c.v||'').toUpperCase(),desc=atCardDesc(c);
  let light=['beet','broccoli','eggplant','artichoke'].indexOf(c.v)>=0;
  let art=c.v==='artichoke'?' artichoke':'';
- return '<div class="atcard '+cls+'" data-at-card-id="'+escapeHtml(String(c.id))+'" data-at-v="'+escapeHtml(String(c.v))+'"'+(extra||'')+'>'+
+ let tag=extra?'button':'div';
+ return '<'+tag+' class="atcard '+cls+'" data-at-card-id="'+escapeHtml(String(c.id))+'" data-at-v="'+escapeHtml(String(c.v))+'"'+(extra||'')+'>'+
   '<img class="atart" src="/assets/artichokes/images/artichokes_cards/'+num+'.jpg?v='+AT_VER+'" alt="'+escapeHtml(name)+'">'+
   '<div class="atname'+art+'" style="color:'+(AT_COLOR[c.v]||'#fff')+'">'+escapeHtml(name)+'</div>'+
-  '<div class="atdesc'+(light?' light-text':'')+'"><span>'+escapeHtml(desc)+'</span></div></div>';}
+  '<div class="atdesc'+(light?' light-text':'')+'"><span>'+escapeHtml(desc)+'</span></div></'+tag+'>';}
 function atFan(p,i,b){
  // Opponent hand as a fan of card backs, like a held hand.
  // Own hand renders face-up below; spectators see every fan.
@@ -192,7 +193,6 @@ function atPlayer(p,i,b){
   '✋ <span class="atcount" data-at-count="'+i+':hand">'+p.hand_count+'</span> · '+
   '🎴 <span class="atcount" data-at-count="'+i+':deck">'+p.deck+'</span> · '+
   '♻️ <span class="atcount" data-at-count="'+i+':discard">'+p.discard+'</span></div></div>';}
-function atToggle(list,v){let i=list.indexOf(v);if(i<0)list.push(v);else list.splice(i,1);}
 function atCounts(b){
  let out={};
  (b.players||[]).forEach((p,i)=>{
@@ -241,37 +241,43 @@ function atRender(){
   choice=document.getElementById('atChoice');
  let winner=b.players.find(p=>p.user_id===b.winner_id);
  let canAct=b.can_act&&!ATAPP.replaying; // frames say can_act (NPC actor); replay locks input
+ turn.classList.toggle('can-act',canAct);
  if(ATAPP.replaying){let cur=b.players[b.actor];
   turn.textContent=((cur&&cur.npc)?cur.name:'🤖 NPC')+' is playing… tap to skip';}
- else if(b.phase==='lobby')turn.textContent='🥬 Lobby — '+b.players.length+'/4 players';
- else if(b.phase==='game_end')turn.textContent='🏆 '+(winner?escapeHtml(winner.name):'Someone')+' abandoned all artichokes!';
- else if(b.phase==='harvest')turn.textContent='🌱 '+(b.can_act?'Your turn':'Waiting for '+escapeHtml((b.players[b.actor]||{}).name||'player'))+' — harvest one card';
- else if(b.pending)turn.textContent='⚡ '+(b.can_act?'Choose':'Waiting for '+escapeHtml((b.players[b.pending.by]||{}).name||'player'))+' — '+b.pending.prompt;
-  else turn.textContent='🎴 '+(b.can_act?'Your turn':'Waiting for '+escapeHtml((b.players[b.actor]||{}).name||'player'))+' — play vegetables (auto-skips when none remain)';
+ else if(b.phase==='lobby')turn.textContent='Lobby · '+b.players.length+'/4 players'+
+  (b.players.length<2?' — invite one more player in Telegram':' — ready to start');
+ else if(b.phase==='game_end')turn.textContent='🏆 '+(winner?winner.name:'Someone')+' abandoned all artichokes!';
+ else if(!canAct)turn.textContent='Waiting for '+(b.players[b.actor]?.name||'player');
+ else if(b.phase==='harvest')turn.textContent=b.garden_row.length?'Your turn · Harvest one garden card':'Garden empty · Skip harvest';
+ else if(b.pending)turn.textContent=b.pending.prompt;
+ else turn.textContent=b.playable.length?'Your turn · Select one vegetable to play':'No playable vegetables · End your turn';
  let h='<div class="table"><div class="small">Round '+b.round+' · 🌳 Stack '+b.garden_stack+' · ♻️ Compost '+b.compost+'</div>'+
-  '<div class="atrow"><b>Garden Row</b><div class="atrowcards">';
+  '<div class="atrow"><b>Garden Row · '+b.garden_row.length+'</b><div class="atrowcards">';
  b.garden_row.forEach(c=>{
   let click=canAct&&b.phase==='harvest'&&!b.pending;
-  h+=atCard(c,'atrowcard clickable',click?' data-at-h="'+c.pos+'"':'');
+  h+=atCard(c,'atrowcard'+(click?' clickable':''),click?' data-at-h="'+c.pos+'"':'');
  });
  h+='</div></div><div class="atseats">'+b.players.map((p,i)=>atPlayer(p,i,b)).join('')+'</div></div>';
- board.innerHTML=h;
+ board.innerHTML=b.phase==='lobby'?'<div class="table">'+b.players.map(p=>
+  '<div>'+escapeHtml(p.name)+(p.npc?' 🤖':'')+(p.user_id===ATAPP.user_id?' (you)':'')+'</div>').join('')+'</div>':h;
  hand.innerHTML='';
  let me=b.players.find(p=>p.my_hand);
+ if(!canAct||!b.playable.includes(ATAPP.sel))ATAPP.sel=null;
+ let selected=me&&me.my_hand.find(c=>c.id===ATAPP.sel);
  if(me&&me.my_hand.length){
-  hand.innerHTML='<div class="table"><b>Your hand</b><div class="athand">'+
+  hand.innerHTML='<div class="table"><b>Your hand · '+me.my_hand.length+'</b><div class="athand">'+
    me.my_hand.map(c=>{
     let playable=b.playable.indexOf(c.id)>=0;
-    let sel=ATAPP.sel.indexOf(c.id)>=0;
+    let sel=ATAPP.sel===c.id;
     return atCard(c,'athandcard'+(sel?' atsel':'')+(playable&&canAct&&!b.pending?' clickable':''),
-     playable&&canAct&&!b.pending?' data-at-p="'+c.id+'"':'');
+     playable&&canAct&&!b.pending?' data-at-p="'+c.id+'" aria-pressed="'+sel+'"':'');
    }).join('')+'</div></div>';
  }
  choice.innerHTML='';
- if(b.pending&&ATAPP.replaying){
+ if(b.pending&&!canAct){
   // The NPC is answering its own choice; show the prompt, no buttons.
   choice.innerHTML='<div class="table"><b>'+escapeHtml(b.pending.prompt)+'</b>'+
-   '<div class="small">🤖 NPC is playing… tap to skip</div></div>';
+   (ATAPP.replaying?'<div class="small">🤖 NPC is playing… tap to skip</div>':'')+'</div>';
  }else if(b.pending){
   let pend=b.pending,opts=pend.options||[];
   if(pend.kind==='eggplant'){
@@ -303,13 +309,14 @@ function atRender(){
   let a='';
   if(b.phase==='lobby'){
   if(!b.is_player)a+='<button class="primary" id="atJoin">🙋 Join</button>';
-  if(b.players.length>=2)a+='<button class="primary" id="atStart">🎮 Start game</button>';
+  if(b.is_player)a+='<button class="primary" id="atStart"'+(b.players.length<2?' disabled':'')+'>🎮 Start game</button>';
   a+='<button class="primary" id="atHowTo">🎥 How to play</button>';
  }else if(b.phase==='game_end'){
   if(!ATAPP.replaying)a+='<button class="primary" id="atRematch">🔄 Rematch!</button>';
  }else if(canAct&&!b.pending){
-  if(b.phase==='harvest')a+='<button class="stay" id="atSkip">⏭ Skip harvest</button>';
-  else{a+='<button class="hit" id="atPlay">🃏 Play selected ('+ATAPP.sel.length+')</button>'+
+  if(b.phase==='harvest'){
+   if(!b.garden_row.length)a+='<button class="stay" id="atSkip">⏭ Skip harvest</button>';
+  }else{a+='<button class="hit" id="atPlay"'+(selected?'':' disabled')+'>Play '+(selected?escapeHtml(atCardName(selected.v)):'card')+'</button>'+
         '<button class="stay" id="atEnd">🏁 End turn</button>';}
  }
   actions.innerHTML=a;
@@ -332,7 +339,10 @@ function atRender(){
   let t=e.target.closest('[data-at-h],[data-at-p],[data-at-ch],[data-at-pass]');
   if(!t)return;
   if(t.hasAttribute('data-at-h'))return atMove('harvest',{pos:parseInt(t.dataset.atH,10)});
-  if(t.hasAttribute('data-at-p')){atToggle(ATAPP.sel,parseInt(t.dataset.atP,10));atRender();return;}
+  if(t.hasAttribute('data-at-p')){
+   let id=parseInt(t.dataset.atP,10);
+   ATAPP.sel=ATAPP.sel===id?null:id;
+   atRender();return;}
   if(t.hasAttribute('data-at-ch'))return atMove('choose',{choice:/^-?\d+$/.test(t.dataset.atCh)?parseInt(t.dataset.atCh,10):t.dataset.atCh});
   if(t.hasAttribute('data-at-pass')){
    let v=t.dataset.atPass,opts=(ATAPP.board&&ATAPP.board.pending&&ATAPP.board.pending.options)||[];
@@ -357,8 +367,7 @@ function atRender(){
   }
   if(id==='atRematch')return atMove('rematch');
   if(id==='atSkip')return atMove('skip');
-  if(id==='atPlay'){if(!ATAPP.sel.length){ATAPP.err='Select a card first.';atRender();return;}
-   return atMove('play',{iid:ATAPP.sel[0]});}
+  if(id==='atPlay'&&ATAPP.sel!=null)return atMove('play',{iid:ATAPP.sel});
   if(id==='atEnd')return atMove('end');
   if(id==='atPassGo'){
    let opts=(ATAPP.board&&ATAPP.board.pending&&ATAPP.board.pending.options)||[];

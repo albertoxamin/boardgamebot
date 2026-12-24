@@ -27,7 +27,6 @@ function tsCardDesc(c){
  let n=c.spaces===1?'1 space':c.spaces+' spaces';
  return c.kind==='c' ? 'Curve · '+n+' — turns at checkpoints' : 'Straight · '+n;
 }
-function tsBoatStars(n){let s='';for(let i=0;i<n;i++)s+='⭐';return s;}
 // Never-blank loader (FB-0355 Solstis pattern): any load
 // failure shows caricamento/riprovo and retries instead of
 // leaving a blank panel.
@@ -69,7 +68,10 @@ async function tsSelect(chat_id){TSV.chat_id=chat_id; await tsRefresh();
  if(TSV.timer)clearInterval(TSV.timer); TSV.timer=setInterval(tsRefresh,3000);}
 async function tsRefresh(){ if(!TSV.chat_id||TSV.replaying)return; // poll must not stomp a replay
  let r; try{r=await tsApi('/api/tornado/game?chat_id='+encodeURIComponent(TSV.chat_id)+'&init_data='+encodeURIComponent(TSV.init));}catch(e){tsLoadError();return;}
- if(r.ok){TSV.board=r.game; tsCleanSel(); try{tsRender();}catch(e){tsLoadError();}} else tsLoadError();}
+ if(r.ok){
+  if(JSON.stringify(r.game)===JSON.stringify(TSV.prevBoard))return;
+  TSV.board=r.game; tsCleanSel(); try{tsRender();}catch(e){tsLoadError();}
+ } else tsLoadError();}
 async function tsMove(action,extra){
  if(TSV.replaying)return; // input locked while the NPC turn ticks through
  let body=Object.assign({chat_id:TSV.chat_id,action:action,init_data:TSV.init},extra||{});
@@ -96,7 +98,8 @@ function tsCleanSel(){
  let b=TSV.board; if(!b)return;
  let n=(b.my_hand||[]).length;
  [...TSV.sel].forEach(i=>{if(i<0||i>=n)TSV.sel.delete(i);});
- if(!b.my_boost_available)TSV.boost=false;
+ if(!tsMyTurn(b))TSV.sel.clear();
+ if(!b.my_boost_available||!tsMyTurn(b))TSV.boost=false;
 }
 function tsMyTurn(b){
  let cur=b.current_index!=null?b.players[b.current_index]:null;
@@ -150,20 +153,29 @@ function tsRender(){
  let me=b.my_index!=null?b.players[b.my_index]:null;
  let cur=b.current_index!=null?b.players[b.current_index]:null;
  let myTurn=tsMyTurn(b);
+ let picker=b.picker_index!=null?b.players[b.picker_index]:null;
+ let canPick=me&&picker&&picker.user_id===TSV.user_id&&!TSV.replaying;
  let sel=[...TSV.sel];
  let total=sel.reduce((a,i)=>a+((b.my_hand[i]||{}).spaces||0),0);
  let cap=(b.my_max_move||3)+(TSV.boost?1:0);
+ let crossing=me&&b.course.checkpoints.find(cp=>me.pos<=cp.space&&cp.space<me.pos+total);
+ let warning='';
+ if(total>cap)warning='Over the limit by '+(total-cap)+'. Remove a card'+
+  (b.my_boost_available&&!TSV.boost&&total===cap+1?' or use Boost.':'.');
+ else if(crossing&&!sel.some(i=>b.my_hand[i].kind==='c'))
+  warning='Include a curve to pass checkpoint '+crossing.space+', or discard and wait.';
  let spect=b.is_player===false;
  let specBar=spect?'<div class="lobby-note">👁 Spectating — view only (join in Telegram to play)</div>':'';
  // ---- turn line ----
  let turn=document.getElementById('tsTurn');
+ turn.classList.toggle('can-act',!!(canPick||myTurn));
  if(TSV.replaying){
   let actor=b.phase==='picking'&&b.picker_index!=null?b.players[b.picker_index]:cur;
   turn.textContent='🤖 '+((actor&&actor.npc)?actor.name:'NPC')+' is playing… tap to skip';
- } else if(b.phase==='lobby') turn.textContent='🪑 Lobby — '+b.players.length+'/'+b.max_players+' racers';
+ } else if(b.phase==='lobby') turn.textContent='Lobby · '+b.players.length+'/'+b.max_players+' racers'+
+  (b.players.length<2?' — invite a friend'+(b.can_add_npc?' or add an NPC':''):' — ready to race');
  else if(b.phase==='picking'){
-  let picker=b.picker_index!=null?b.players[b.picking_order[b.picker_index]]:null;
-  turn.textContent='🛥️ '+(picker?picker.name+' is picking a boat':'Boat selection');
+  turn.textContent=canPick?'Your pick · Choose a boat':(picker?picker.name+' is picking a boat':'Boat selection');
  } else if(b.phase==='playing'){
   turn.textContent=(myTurn?'👉 Your turn':'👉 '+(cur?cur.name:'?')+"'s turn")
    +' · round '+b.round+(b.gp?' · race '+b.race_number+'/'+b.total_races:'');
@@ -192,22 +204,23 @@ function tsRender(){
  let handHtml='';
  if(b.phase==='playing'&&me){
   handHtml='<div class="tshand">'+(b.my_hand.length?b.my_hand.map((c,i)=>
-   '<div class="tscardwrap"><div class="tscard'+(TSV.sel.has(i)?' sel':'')+'" data-i="'+i+'" data-ts-card="'+c.kind+':'+c.spaces+'">'+tsCard(c)+'</div><span class="tscarddesc">'+tsCardDesc(c)+'</span></div>').join(''):'<span class="small">Empty hand</span>')+'</div>'
-   +'<div class="small" style="text-align:center">Selected '+total+' / max '+cap+' spaces'+(TSV.boost?' · ⚡ boost':'')+' · tap cards to choose</div>';
+   '<button class="tscardwrap" data-i="'+i+'" aria-pressed="'+TSV.sel.has(i)+'"'+(myTurn?'':' disabled')+'>'+
+   '<span class="tscard'+(TSV.sel.has(i)?' sel':'')+'" data-ts-card="'+c.kind+':'+c.spaces+'">'+tsCard(c)+'</span>'+
+   '<span class="tscarddesc">'+tsCardDesc(c)+'</span></button>').join(''):'<span class="small">Empty hand</span>')+'</div>'
+   +(myTurn?'<div class="tsselection" role="status">'+total+' / '+cap+' spaces · '+
+    (warning?'<strong>'+warning+'</strong>':total?'Move to space '+Math.min(me.pos+total,b.course.length):'Select cards or wait')+'</div>':'');
  }
  document.getElementById('tsHand').innerHTML=handHtml;
  // ---- boat picker ----
  let pickHtml='';
  if(b.phase==='picking'){
   let taken=new Set(b.players.filter(p=>p.boat!=null).map(p=>p.boat));
-  let picker=b.picker_index!=null?b.players[b.picking_order[b.picker_index]]:null;
-  let canPick=me&&picker&&(picker.user_id===TSV.user_id||picker.npc)&&!TSV.replaying;
   pickHtml='<div class="tsboats">'+b.boats.map(x=>{
    let dis=taken.has(x.index)||!canPick;
    return '<button class="tsboat'+(taken.has(x.index)?' taken':'')+'" data-boat="'+x.index+'"'+(dis?' disabled':'')+'>'
     +'<img class="tsboatimg" src="/assets/tornado/images/tornado_cards/number_'+(x.index+1)+'.png" alt="">'
     +x.name
-    +'<span class="small">'+tsBoatStars(x.speed)+'/'+tsBoatStars(x.handling)+'</span><span class="small">weight '+x.weight+'</span></button>';
+    +'<span class="small">Speed '+x.speed+' · Handling '+x.handling+'</span><span class="small">Weight '+x.weight+'</span></button>';
   }).join('')+'</div>';
  }
  document.getElementById('tsActions').innerHTML=pickHtml;
@@ -216,15 +229,17 @@ function tsRender(){
  $('tsJoin').classList.toggle('hidden',!(b.phase==='lobby'&&!b.is_player));
  // FB-0168: add an NPC from the Mini App lobby, like the chat lobby does.
  $('tsNpc').classList.toggle('hidden',!(b.phase==='lobby'&&b.is_player&&b.can_add_npc));
- $('tsStart').classList.toggle('hidden',!(b.phase==='lobby'&&b.is_player&&b.players.length>=2));
+ $('tsStart').classList.toggle('hidden',!(b.phase==='lobby'&&b.is_player));
+ $('tsStart').disabled=b.players.length<2;
  $('tsHowTo').classList.toggle('hidden', b.phase !== 'lobby');
  $('tsGp').classList.toggle('hidden',!(b.phase==='lobby'&&b.is_player&&b.players.length>=2));
  $('tsAuto').classList.toggle('hidden',!(b.phase==='picking'&&b.is_player&&!TSV.replaying));
  $('tsPlay').classList.toggle('hidden',!(myTurn&&b.is_player));
- $('tsPlay').disabled=!(sel.length>0&&sel.length<=cap&&total>0&&total<=cap);
+ $('tsPlay').disabled=!total||sel.length>cap||!!warning;
  $('tsPlay').textContent='🛥️ Play '+sel.length+' card'+(sel.length===1?'':'s')+' ('+total+')';
  $('tsBoost').classList.toggle('hidden',!(myTurn&&b.is_player&&b.my_boost_available));
- $('tsBoost').textContent=TSV.boost?'⚡ Boost ON':'⚡ Boost';
+ $('tsBoost').textContent=TSV.boost?'⚡ Boost on':'⚡ Boost +1';
+ $('tsBoost').setAttribute('aria-pressed',String(TSV.boost));
  $('tsWait').classList.toggle('hidden',!(myTurn&&b.is_player));
  $('tsDiscard').classList.toggle('hidden',!(myTurn&&b.is_player&&sel.length>0));
  $('tsDiscard').textContent='🗑 Discard '+sel.length+' & wait';
@@ -232,7 +247,7 @@ function tsRender(){
  $('tsRematch').classList.toggle('hidden',!((b.phase==='game_end'||(b.phase==='race_end'&&!b.gp))&&!TSV.replaying));
  // ---- taps ----
  if(myTurn&&me){
-  document.querySelectorAll('#tsHand .tscard').forEach(el=>el.addEventListener('click',()=>{
+  document.querySelectorAll('#tsHand .tscardwrap').forEach(el=>el.addEventListener('click',()=>{
    let i=parseInt(el.dataset.i); if(TSV.sel.has(i))TSV.sel.delete(i); else TSV.sel.add(i); tsRender();}));
  }
   if(b.phase==='picking'){

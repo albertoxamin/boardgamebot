@@ -96,7 +96,8 @@ function ftrCard(code, dim, click, attr) {
   let label = ftrCardName(code);
   let style = info ? ftrSpriteStyle(FTR_CARD_SHEET, 8, 5, info.row * 8 + parseInt(text.slice(1), 10) - 1) : '';
   let cls = 'ftr-card' + (dim ? ' dim' : '') + (click ? ' click' : '');
-  return `<span class="${cls}" style="${style}" title="${ftrEsc(label)}" aria-label="${ftrEsc(label)}" ${attr || ''} ${click || ''}></span>`;
+  let tag = click ? 'button' : 'span';
+  return `<${tag} class="${cls}" style="${style}" title="${ftrEsc(label)}" aria-label="${ftrEsc(label)}" ${attr || ''} ${click || ''}></${tag}>`;
 }
 function ftrCharArt(key) {
   return FTR_CHAR_ART[key] || {name: key ? String(key) : '?'};
@@ -357,29 +358,39 @@ function ftrRender() {
     trick: FX.snap('[data-ftr-trick]', 'data-ftr-trick'),
     seats: FX.snap('[data-ftr-seat]', 'data-ftr-seat'),
     choices: FX.snap('[data-ftr-choice]', 'data-ftr-choice')};
-  let me = (b.players || []).find(p => p.user_id === FTR.user_id);
   let myIdx = b.viewer_index;
   let pendingActor = b.pending && b.players[b.pending.actor];
   // Frames say the NPC is to act (a human may play its seat); the
   // replay locks input until it settles.
   let isPendingMine = !FTR.replaying && !!pendingActor && (pendingActor.npc || pendingActor.user_id === FTR.user_id);
-  let isTurnMine = !FTR.replaying && b.phase === 'playing' && b.current != null && b.players[b.current] &&
-    (b.players[b.current].npc || b.players[b.current].user_id === FTR.user_id);
+  let myChoice = !FTR.replaying && b.phase === 'choosing' && b.current != null &&
+    (b.current === myIdx || b.players[b.current].npc);
+  let canPlay = !FTR.replaying && b.phase === 'playing' && !b.pending && myIdx != null && b.current === myIdx;
+  let exchangeOut = isPendingMine && b.pending.kind === 'exchange_out';
+  if (!exchangeOut || !b.pending.targets.includes(FTR.target)) FTR.target = null;
   let turnText = '';
-  if (b.phase === 'lobby') turnText = '🪑 Lobby — join, then start';
+  if (b.phase === 'lobby') turnText = 'Lobby · ' + b.players.length + '/4 players' +
+    (b.players.length < 2 ? ' — invite one more player in Telegram' : ' — ready to start');
+  else if (myChoice) turnText = 'Your choice · Pick a character';
   else if (b.phase === 'choosing') turnText = b.current != null && b.players[b.current] ?
     '🎭 ' + (b.players[b.current].npc ? '🤖 NPC' : ftrEsc(b.players[b.current].name)) + ' chooses a character' : '🎭 Choosing';
-  else if (b.phase === 'setup') turnText = pendingActor ? '🔨 Setup: ' + (pendingActor.npc ? '🤖 NPC' : ftrEsc(pendingActor.name)) : '🔨 Setup';
+  else if (pendingActor && !isPendingMine) turnText = 'Waiting for ' + ftrEsc(pendingActor.name);
+  else if (exchangeOut) turnText = FTR.target == null ? 'Exchange · Choose a player first' :
+    'Tap a card to give to ' + ftrEsc(b.players[FTR.target].name);
+  else if (b.phase === 'setup') turnText = isPendingMine ? 'Exchange · Tap a card to pass back' : 'Setting up';
+  else if (isPendingMine && b.pending.kind === 'ring_choice') turnText = 'Claim this trick with the One Ring?';
+  else if (canPlay) turnText = 'Your turn · ' + (b.trick?.suit ? 'Follow ' + ftrEsc(b.trick.suit) + ' if possible' : 'Lead a card');
   else if (b.phase === 'playing') turnText = b.current != null && b.players[b.current] ?
     '👉 ' + (b.players[b.current].npc ? '🤖 NPC' : ftrEsc(b.players[b.current].name)) + "'s turn" : '🃏 Playing';
   else turnText = '🏁 ' + ftrEsc(b.result || b.phase);
   if (FTR.replaying) turnText = '🤖 NPC is playing… tap to skip';
   document.getElementById('ftrTurn').innerHTML = turnText;
+  document.getElementById('ftrTurn').classList.toggle('can-act', myChoice || canPlay || isPendingMine);
 
   let head = `<b>Chapter ${b.chapter}: ${ftrEsc(b.chapter_title)}</b> · round ${b.round} · ${ftrEsc(b.victory)}` +
     `<div class="small">Lost: ${ftrEsc(b.lost || 'taken')} · Rings: ${b.ring_broken ? 'BROKEN' : 'sealed'}</div>`;
   let seats = '<div class="seats ftr-seats">' + (b.players || []).map((p, i) => {
-    let cls = 'seat' + (b.current === i || (b.pending && b.pending.actor === i) ? ' current' : '');
+    let cls = 'seat' + ((b.pending ? b.pending.actor : b.current) === i ? ' current' : '');
     let g = (b.goals || []).find(x => x.player === i);
     let goal = g ? (g.ok ? '✅' : '❌') : '';
     let portrait = p.character ? `<span data-ftr-char="${i}">` +
@@ -397,24 +408,13 @@ function ftrRender() {
   document.getElementById('ftrBoard').innerHTML = '<div class="card">' + head + seats + trickHtml + '</div>';
 
   let actions = '';
-  if (!FTR.replaying && b.phase === 'choosing' && b.current != null && (b.current === myIdx || b.players[b.current].npc)) {
-    actions += '<div class="small">Choose a character:</div><div class="ftr-choices">' + (b.available || []).map(c =>
-      `<button class="primary ftr-choice" onclick="ftrMove('choose',{character:'${c}'})">${ftrChar(c, 'small', '', `data-ftr-choice="${c}"`)}</button>`).join('') + '</div>';
+  if (myChoice) {
+    actions += '<div class="ftr-choices">' + (b.available || []).map(c =>
+      `<button class="primary ftr-choice" onclick="ftrMove('choose',{character:'${c}'})">${ftrChar(c, 'small', '', `data-ftr-choice="${c}"`)}${ftrEsc(ftrCharName(c))}</button>`).join('') + '</div>';
   }
-  if (b.phase === 'setup' && isPendingMine && b.pending) {
-    if (b.pending.kind === 'exchange_out') {
-      actions += '<div class="small">Exchange target: ' + (b.pending.targets || []).map(t =>
-        `<button class="${FTR.target === t ? 'hit' : 'stay'}" onclick="ftrTarget(${t})">${ftrEsc((b.players[t] || {}).name || t)}</button>`).join('') + '</div>';
-    } else if (b.pending.kind === 'exchange_in') {
-      actions += '<div class="small">Tap a card to pass back.</div>';
-    }
-  }
-  if (b.phase === 'playing' && b.pending && b.pending.kind === 'ring_choice' && isPendingMine) {
-    actions += '<button class="hit" onclick="ftrMove(\'ring\',{use:true})">💍 Claim with R1</button>' +
-      '<button class="stay" onclick="ftrMove(\'ring\',{use:false})">⏭ Let it lose</button>';
-  }
-  if (b.phase === 'lobby' || b.phase === 'round_end' || b.phase === 'chapter_end' || b.phase === 'game_end') {
-    actions += '<button class="primary hidden" id="ftrJoinBtn">🙋 Join</button>';
+  if (exchangeOut) {
+    actions += b.pending.targets.map(t =>
+      `<button class="${FTR.target === t ? 'hit' : 'stay'}" aria-pressed="${FTR.target === t}" onclick="ftrTarget(${t})">${ftrEsc(b.players[t].name)}</button>`).join('');
   }
   document.getElementById('ftrActions').innerHTML = actions;
 
@@ -422,11 +422,10 @@ function ftrRender() {
   if (myIdx != null && (b.players[myIdx] || {}).hand && b.players[myIdx].hand.length) {
     let hand = b.players[myIdx].hand;
     let legal = b.my_legal || [];
-    let canPlay = isTurnMine && !(b.pending && b.pending.kind === 'ring_choice');
-    let canExchangeOut = b.phase === 'setup' && b.pending && b.pending.kind === 'exchange_out' && isPendingMine && FTR.target != null;
-    let canExchangeBack = b.phase === 'setup' && b.pending && b.pending.kind === 'exchange_in' && isPendingMine;
-    handHtml = '<b>My hand (' + hand.length + ')</b><div class="pile">' + hand.map(c => {
-      let clickable = (canPlay && legal.includes(c)) || canExchangeOut || canExchangeBack;
+    let canExchange = isPendingMine && b.pending.actor === myIdx &&
+      ((exchangeOut && FTR.target != null) || b.pending.kind === 'exchange_in');
+    handHtml = '<b>My hand (' + hand.length + ')</b>' + (canPlay ? ' · ' + legal.length + ' playable' : '') + '<div class="pile">' + hand.map(c => {
+      let clickable = (canPlay && legal.includes(c)) || (canExchange && !(myIdx === b.ring_holder && c === 'R1'));
       let attr = clickable ? `onclick="ftrCardClick('${c}')"` : `onclick="ftrShowCard('${c}')"`;
       return ftrCardWithDesc(c, !clickable, attr, `data-ftr-hand="${c}"`);
     }).join('') + '</div>';
@@ -442,6 +441,7 @@ function ftrRender() {
   let show = (id, on) => { let e = document.getElementById(id); if (e) e.classList.toggle('hidden', !on); };
   show('ftrJoin', b.phase === 'lobby' && b.is_player === false);
   show('ftrStart', b.phase === 'lobby' && b.is_player);
+  document.getElementById('ftrStart').disabled = b.players.length < 2;
   show('ftrHowTo', b.phase === 'lobby');
   show('ftrRingYes', b.phase === 'playing' && b.pending && b.pending.kind === 'ring_choice' && isPendingMine);
   show('ftrRingNo', b.phase === 'playing' && b.pending && b.pending.kind === 'ring_choice' && isPendingMine);

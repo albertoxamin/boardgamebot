@@ -226,9 +226,10 @@ function ccRowDisplay(b,locName,loc,myTurn){
   cards.forEach(c=>{
    h+='<div class="ccslot">'+ccTileData(c)+
     '<div class="cccbtns">';
-   if(myTurn&&!b.pending){
-    h+='<button class="hit ccbuy" data-buy="'+c.iid+'">🛒 '+c.cost+'g</button>'+
-       '<button class="stay ccflip" data-flip="'+c.iid+'">🔄</button>';
+   if(myTurn&&!inactive){
+    h+='<button class="hit ccbuy" data-buy="'+c.iid+'" aria-label="Buy '+escapeHtml(c.name)+' for '+c.cost+' gold"'+
+       (c.cost>b.players[b.actor].gold?' disabled':'')+'>Buy '+c.cost+'g</button>'+
+       '<button class="stay ccflip" data-flip="'+c.iid+'" aria-label="Flip '+escapeHtml(c.name)+'">Flip</button>';
    }
    h+='</div></div>';
    });
@@ -292,7 +293,7 @@ function ccPlaceGrid(b){
   let c=p.tableau.find(c=>c.x===x&&c.y===y);
   if(c){h+='<div class="ccwrap">'+ccTileData(c)+'</div>';continue;}
   let o=opts.find(o=>o.x===x&&o.y===y);
-  h+=o?'<div class="ccspot" data-choose="'+escapeHtml(o.v)+'" title="place here"></div>'
+  h+=o?'<button class="ccspot" data-choose="'+escapeHtml(o.v)+'" aria-label="Place at row '+(y-y0+1)+', column '+(x-x0+1)+'">+</button>'
      :'<div class="cctile ccempty ccghost"></div>';
  }
  return h+'</div></div>';
@@ -306,11 +307,12 @@ function ccRender(){
  // Frames say the NPC is to act (a human may play its seat, so
  // can_act is true); the replay locks input until it settles.
  let myTurn=b.can_act&&!b.pending&&!CCAPP.replaying;
+ t.classList.toggle('can-act',b.can_act&&!CCAPP.replaying);
  let parts=[];
  if(b.phase==='lobby'){
   t.textContent='🪑 Lobby - '+b.players.length+'/'+b.max_players+' players';
   parts.push('<div class="table"><div class="small">Players</div>'+b.players.map(p=>'<div>'+escapeHtml(p.name)+(p.npc?' 🤖':'')+(p.user_id===CCAPP.user_id?' (you)':'')+'</div>').join('')+
-   '<div class="lobby-note">Friends join in Telegram, then anyone taps Start.</div></div>');
+   '<div class="lobby-note">'+(b.players.length<2?'Invite one more player in Telegram to start.':'Ready to start')+'</div></div>');
  } else if(b.phase==='game_end'){
   t.textContent='🏆 Game over!';
   if(b.winner!=null){let w=b.players[b.winner]; parts.push('<div class="table lobby-note">Winner: <b>'+escapeHtml(w.name)+'</b>!</div>');}
@@ -321,7 +323,7 @@ function ccRender(){
   if(b.results&&b.results.length>1)parts.push('<div class="table lobby-note small">Tiebreak: leftover gold</div>');
  } else {
   let mloc=b.messenger===1?'🏰 Castle':'🏘️ Village';
-  t.textContent=isActor?(b.pending?'👉 Your choice':'👉 Your turn — take from '+mloc):(cur?'👉 '+escapeHtml(cur.name)+'\'s turn':'…');
+  t.textContent=isActor?(b.pending?'Your choice':'Your turn · '+cur.gold+' gold · '+cur.keys+' keys'):(cur?'Waiting for '+cur.name:'…');
   if(b.pending){
    let pp=b.pending.player!=null?b.players[b.pending.player]:null;
    let mine=pp&&(pp.user_id===CCAPP.user_id||pp.npc);
@@ -337,11 +339,12 @@ function ccRender(){
    else parts.push('<div class="table"><div class="small">'+escapeHtml(b.pending.prompt)+'</div><div class="ccopts">'+
     b.pending.options.map(o=>'<button class="hit" data-choose="'+escapeHtml(String(o.v))+'">'+escapeHtml(o.label)+'</button>').join('')+'</div></div>');
   }
+  if(myTurn)parts.push('<b>Take from '+mloc+'</b><div class="small">Tap to inspect. Buy a card or flip it for 6 gold and 2 keys.</div>');
   parts.push(ccRowDisplay(b,'🏰 Castle display',1,myTurn));
   parts.push(ccRowDisplay(b,'🏘️ Village display',2,myTurn));
   if(myTurn&&(b.players[b.actor].keys>0))parts.push('<div class="table"><div class="ccopts">'+
-   '<button class="stay" data-move="1">🔑 Move messenger</button>'+
-   '<button class="stay" data-renew="1">🔑 Renew display</button></div></div>');
+   (b.mm_live[b.messenger===1?2:1]?'<button class="stay" data-move="1">Move messenger · 1 key</button>':'')+
+   '<button class="stay" data-renew="1">Renew display · 1 key</button></div></div>');
   let ph='<div class="table"><div class="small">Players · round '+b.round+'/9</div><div class="ftplayers">';
   b.players.forEach((p,i)=>{
    ph+='<div class="ftpc'+(p.is_current?' current':'')+'"><div style="display:flex;justify-content:space-between"><b>'+escapeHtml(p.name)+(p.npc?' 🤖':'')+'</b><span class="score"><span data-fx-count="c:'+i+':gold">'+p.gold+'</span>💰 <span data-fx-count="c:'+i+':keys">'+p.keys+'</span>🔑 · <span data-fx-count="c:'+i+':cards">'+p.cards+'</span>/9</span></div>'+ccGrid(p)+'</div>';
@@ -355,6 +358,7 @@ function ccRender(){
  ccFit(board);
  document.getElementById('ccJoin').classList.toggle('hidden',!(b.phase==='lobby'&&!b.is_player));
  document.getElementById('ccStart').classList.toggle('hidden',!(b.phase==='lobby'&&b.is_player));
+ document.getElementById('ccStart').disabled=b.players.length<2;
  document.getElementById('ccHowTo').classList.toggle('hidden', b.phase !== 'lobby');
  document.getElementById('ccRematch').classList.toggle('hidden',!(b.phase==='game_end'&&!CCAPP.replaying));
  board.querySelectorAll('[data-buy]').forEach(el=>el.addEventListener('click',ev=>{ev.stopPropagation();ccMove('buy',{iid:parseInt(el.dataset.buy)});}));

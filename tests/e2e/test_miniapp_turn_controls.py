@@ -58,12 +58,19 @@ def phone(browser, tmp_path, monkeypatch):
         server.server_close()
 
 
+def lobby(module):
+    game = module.new_game(T.CHAT_ID, T.USER_ID, T.USER_NAME)
+    if module is castlecombo:
+        game["players"].append(module.new_player(T.USER_ID, T.USER_NAME))
+    return game
+
+
 @pytest.mark.parametrize("module,prefix", [
     (fliptoons, "ft"), (castlecombo, "cc"), (tornado, "ts"),
     (artichokes, "at"), (fellowship, "ftr"), (azul, "az"),
 ])
 def test_lobby_needs_two(phone, module, prefix):
-    game = module.new_game(T.CHAT_ID, T.USER_ID, T.USER_NAME)
+    game = lobby(module)
     page = phone(module, game)
     start = page.locator(f"#{prefix}Start")
     expect(start).to_be_visible()
@@ -75,7 +82,7 @@ def test_lobby_needs_two(phone, module, prefix):
 
 
 def started(module):
-    game = module.new_game(T.CHAT_ID, T.USER_ID, T.USER_NAME)
+    game = lobby(module)
     add_player = BOT._ft_player if module is fliptoons else module.new_player
     game["players"].append(add_player(45, "Matteo"))
     start = tornado.start_picking if module is tornado else module.start_game
@@ -98,6 +105,9 @@ def test_only_messenger_display_offers_actions(phone):
     game = started(castlecombo)
     game["current"] = 0
     game["players"][0]["gold"] = 0
+    existing = game["decks"][castlecombo.CASTLE].pop()
+    existing["fd"] = True
+    game["players"][0]["tableau"].append(existing)
     page = phone(castlecombo, game)
     expect(page.locator("[data-flip]")).to_have_count(3)
     expect(page.locator(".ccinactive button")).to_have_count(0)
@@ -105,7 +115,10 @@ def test_only_messenger_display_offers_actions(phone):
         if castlecombo.card_of(card)["cost"]:
             expect(page.locator(f'[data-buy="{card["id"]}"]')).to_be_disabled()
     page.locator("[data-flip]").first.tap()
-    expect(page.locator(".ccspot")).to_be_visible()
+    expect(page.locator(".ccspot")).to_have_count(4)
+    page.locator(".ccspot").first.tap()
+    expect(page.locator(".ccspot")).to_have_count(0)
+    assert len(game["players"][0]["tableau"]) == 2
 
 
 def test_picker_and_checkpoint(phone):

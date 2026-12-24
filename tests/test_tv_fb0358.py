@@ -583,7 +583,7 @@ class WaitingTests(TvTestCase):
         html = open(os.path.join(ROOT, "assets/tv/tv.html")).read()
         self.assertIn('id="waitbar"', html)
         self.assertIn("body.my-turn #waitbar", html)
-        self.assertIn("tv.js?v=14", html)
+        self.assertIn("tv.js?v=15", html)
         js = open(os.path.join(
             ROOT, "assets/tv/scripts/tv.js")).read()
         for needle in ("tvRenderWaiting", "navigator.vibrate",
@@ -645,7 +645,7 @@ class WaitingTests(TvTestCase):
         # silent.
         html = open(os.path.join(ROOT, "assets/tv/tv.html")).read()
         self.assertIn('id="soundbtn"', html)
-        self.assertIn("tv.js?v=14", html)
+        self.assertIn("tv.js?v=15", html)
         js = open(os.path.join(
             ROOT, "assets/tv/scripts/tv.js")).read()
         for needle in ("TV_SOUND_FILES", "tvSoundDiff",
@@ -742,6 +742,35 @@ class WaitingTests(TvTestCase):
         self.assertIn("contentH = inner.offsetHeight", js)
         self.assertNotIn("contentH = inner.scrollHeight", js)
         self.assertIn("el.offsetWidth", js)
+
+    def test_wake_lock_wiring(self):
+        # Albert 2026-12-24: "Prevent tv from going to sleep?"
+        # Screen Wake Lock on the TV view (+ wide picker),
+        # never on phones; re-acquire on visibility return and
+        # system release; release when leaving the TV view;
+        # ☀️/🌙 indicator in header and picker.
+        html = open(os.path.join(ROOT, "assets/tv/tv.html")).read()
+        for needle in ('id="wakebtn"', 'id="wakebtn-landing"',
+                       'class="wakebtn hidden"', "tv.js?v=15"):
+            self.assertIn(needle, html)
+        js = open(os.path.join(
+            ROOT, "assets/tv/scripts/tv.js")).read()
+        for needle in ("navigator.wakeLock.request('screen')",
+                       "function tvWakeEligible()",
+                       "if (TV.tvMode) return true;",
+                       "(min-width:1000px)",
+                       "function tvWakeAcquire()",
+                       "function tvWakeRelease()",
+                       "addEventListener('release'",
+                       "addEventListener('visibilitychange'",
+                       "addEventListener('pagehide', tvWakeRelease)",
+                       "addEventListener('pageshow'",
+                       "tvWakeRelease();  // leaving TV view",
+                       "tvWakeInit();",
+                       "Screen stays awake",
+                       "Tap to keep screen awake",
+                       "Wake lock not supported"):
+            self.assertIn(needle, js)
 
     def test_mobile_chrome_visual_viewport_wiring(self):
         # Albert 2026-12-24: mobile Chrome bottom actions

@@ -137,6 +137,125 @@ function tvSoundUnlock() {
 document.addEventListener('pointerdown', tvSoundUnlock);
 document.addEventListener('keydown', tvSoundUnlock);
 
+/* Wake lock (Albert, 2026-12-24): "Prevent tv from going to
+   sleep?"  Screen Wake Lock API on the TV view (room with
+   tv=1, plus the game picker on a wide/TV screen) so the big
+   screen does not dim/sleep mid-game.  Phones never hold one
+   (battery) — the phone is in someone's hand anyway.
+   Browsers release the lock when the tab hides and may reject
+   the request before a user gesture, so: request on load,
+   retry on tap/keypress, re-acquire on visibility return and
+   on a system 'release' while still in TV view (backing off
+   so a browser that keeps releasing is not hammered).
+   Unsupported TV browsers: no errors, indicator stays 🌙.
+   Released when leaving the TV view (view toggle / pagehide). */
+const TV_WAKE = {lock: null, pending: false, wanted: false,
+                 stopped: false, quickReleases: 0, heldSince: 0,
+                 supported: !!(navigator.wakeLock &&
+                                navigator.wakeLock.request)};
+window.__tvWakeState = TV_WAKE;  // proof hook
+
+function tvWakeEligible() {
+  if (TV.tvMode) return true;
+  // Picker (no room yet) on a TV/wide screen: keep awake too.
+  // The same picker on a phone: no.
+  return !TV.room &&
+    window.matchMedia('(min-width:1000px)').matches;
+}
+
+function tvWakeUi() {
+  const show = tvWakeEligible();
+  document.querySelectorAll('.wakebtn').forEach(btn => {
+    btn.classList.toggle('hidden', !show);
+    const active = !!TV_WAKE.lock;
+    btn.textContent = active ? '☀️' : '🌙';
+    btn.title = active ? 'Screen stays awake'
+      : TV_WAKE.supported ? 'Tap to keep screen awake'
+      : 'Wake lock not supported by this browser';
+    btn.setAttribute('aria-label', btn.title);
+    btn.classList.toggle('wake-off', !active);
+  });
+}
+
+async function tvWakeAcquire() {
+  // stopped: leaving the TV view (toggle/pagehide) — a stray
+  // visibilitychange/pointerdown before unload must not
+  // re-acquire.  pageshow (bfcache restore) clears it.
+  if (TV_WAKE.stopped || !tvWakeEligible()) {
+    tvWakeUi(); return;
+  }
+  TV_WAKE.wanted = true;
+  if (TV_WAKE.lock || TV_WAKE.pending || !TV_WAKE.supported ||
+      document.visibilityState !== 'visible') {
+    tvWakeUi(); return;
+  }
+  TV_WAKE.pending = true;
+  try {
+    const lock = await navigator.wakeLock.request('screen');
+    TV_WAKE.pending = false;
+    if (!TV_WAKE.wanted || !tvWakeEligible()) {
+      lock.release().catch(() => {});
+      tvWakeUi(); return;
+    }
+    TV_WAKE.lock = lock;
+    TV_WAKE.heldSince = Date.now();
+    lock.addEventListener('release', () => {
+      if (TV_WAKE.lock === lock) TV_WAKE.lock = null;
+      tvWakeUi();
+      if (!TV_WAKE.wanted || !tvWakeEligible() ||
+          document.visibilityState !== 'visible') return;
+      // System released it while still on the TV view:
+      // re-acquire, backing off if it keeps happening.
+      if (Date.now() - TV_WAKE.heldSince < 3000)
+        TV_WAKE.quickReleases++;
+      else TV_WAKE.quickReleases = 0;
+      const delay = Math.min(
+        1000 * Math.pow(2, TV_WAKE.quickReleases), 30000);
+      setTimeout(tvWakeAcquire, delay);
+    });
+  } catch (e) {
+    TV_WAKE.pending = false;
+    // Rejected (no gesture yet / hidden / policy): the
+    // pointerdown/keydown/visibility retries below cover it.
+  }
+  tvWakeUi();
+}
+
+function tvWakeRelease() {
+  TV_WAKE.wanted = false;
+  TV_WAKE.stopped = true;
+  const lock = TV_WAKE.lock;
+  TV_WAKE.lock = null;
+  if (lock) lock.release().catch(() => {});
+  tvWakeUi();
+}
+
+function tvWakeInit() {
+  tvWakeUi();
+  tvWakeAcquire();
+  const retry = () => {
+    TV_WAKE.quickReleases = 0;
+    tvWakeAcquire();
+  };
+  document.addEventListener('pointerdown', retry);
+  document.addEventListener('keydown', retry);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') retry();
+    else tvWakeUi();
+  });
+  window.addEventListener('resize', () => {
+    tvWakeUi();
+    tvWakeAcquire();
+  });
+  window.addEventListener('pagehide', tvWakeRelease);
+  window.addEventListener('pageshow', () => {
+    TV_WAKE.stopped = false;
+    tvWakeAcquire();
+  });
+  document.querySelectorAll('.wakebtn').forEach(btn =>
+    btn.addEventListener('click', retry));
+}
+
 function tvSoundToggleUi(b) {
   const btn = document.getElementById('soundbtn');
   if (!btn) return;
@@ -1564,6 +1683,7 @@ document.getElementById('side').addEventListener('click', e => {
   else if (id === 'joinroom') tvJoinRoom();
   else if (id === 'npcbtn') tvMove('npc');
   else if (id === 'viewtoggle') {
+    tvWakeRelease();  // leaving TV view: let the screen sleep
     location.search = '?room=' + TV.room + (TV.tvMode ? '' : '&tv=1');
   }
 });
@@ -1591,4 +1711,5 @@ window.addEventListener('resize', tvScheduleFit);
   } else {
     tvInitLanding();
   }
+  tvWakeInit();
 })();

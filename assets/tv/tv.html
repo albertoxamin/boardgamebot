@@ -23,11 +23,24 @@ h1{font-size:clamp(24px,3.4vw,44px);margin:0;letter-spacing:.5px}
   background:var(--panel);border:1px solid var(--line);border-radius:999px;
   padding:4px 16px;letter-spacing:2px}
 /* Sound toggle (Albert, 2026-12-24): Flip 7 TV only, tv.js
-   unhides it there; phones never see it (TV is the speaker). */
-#soundbtn{width:auto;margin:0;padding:4px 14px;border-radius:999px;
+   unhides it there; phones never see it (TV is the speaker).
+   Wake indicator (Albert, 2026-12-24): ☀️ screen stays awake
+   (Screen Wake Lock held), 🌙 tap to keep awake; TV view and
+   wide-screen picker only, tv.js syncs both copies. */
+#soundbtn,#wakebtn,#wakebtn-landing{width:auto;margin:0;
+  padding:4px 14px;border-radius:999px;
   background:var(--panel);border:1px solid var(--line);
   box-shadow:none;font-size:clamp(16px,1.8vw,24px);line-height:1.3}
 #roomchip.hidden + #soundbtn{margin-left:auto}
+#roomchip.hidden + #soundbtn.hidden + #wakebtn{margin-left:auto}
+/* Lobby hides the chip by body class, not .hidden (big code in
+   the side panel is the one instance): same right-align. */
+body.tv-lobby #soundbtn{margin-left:auto}
+body.tv-lobby #soundbtn.hidden + #wakebtn{margin-left:auto}
+.wakebtn.wake-off{opacity:.55}
+/* Picker copy floats bottom-right: in flow it would squeeze
+   the one-screen picker rows. */
+#landing .wakebtn{position:fixed;right:18px;bottom:14px;z-index:2}
 #events{padding:2px 18px 6px;color:var(--muted);
   font-size:clamp(13px,1.5vw,20px);min-height:1.4em}
 #events div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -449,7 +462,7 @@ h1{font-weight:900;letter-spacing:-.5px;transform:rotate(-1.2deg);
 #turn{color:#fff;font-weight:900;text-shadow:2px 2px 0 var(--deep)}
 #events{color:#eef2ff;font-weight:700;
   text-shadow:1px 1px 0 rgba(30,27,75,.8)}
-#roomchip,#soundbtn{background:linear-gradient(180deg,#fff,#e0e7ff);
+#roomchip,#soundbtn,.wakebtn{background:linear-gradient(180deg,#fff,#e0e7ff);
   color:var(--deep);border:3px solid var(--deep);
   box-shadow:3px 3px 0 var(--deep);font-weight:900}
 #side{background:var(--panel);border:3px solid var(--line);
@@ -617,6 +630,9 @@ body.tv-generic{background:
   <span id="roomchip" class="hidden"></span>
   <button id="soundbtn" type="button" class="hidden"
           aria-label="Sound on" title="Sound on">🔊</button>
+  <button id="wakebtn" type="button" class="wakebtn hidden"
+          aria-label="Keep screen awake"
+          title="Keep screen awake">🌙</button>
 </header>
 <div id="waitbar" class="hidden" role="status" aria-live="polite"></div>
 <div id="events"></div>
@@ -633,10 +649,13 @@ body.tv-generic{background:
     <button id="joinbtn" type="button">Join</button>
   </div>
   <p class="note">Got a room code from the TV? Type it here.</p>
+  <button id="wakebtn-landing" type="button" class="wakebtn hidden"
+          aria-label="Keep screen awake"
+          title="Keep screen awake">🌙</button>
 </div>
 <div id="layout" class="hidden">
   <main id="board"><div class="banner">⏳ caricamento…</div></main>
   <aside id="side"></aside>
 </div>
-<script data-cfasync="false" src="/assets/tv/scripts/tv.js?v=14"></script>
+<script data-cfasync="false" src="/assets/tv/scripts/tv.js?v=15"></script>
 </body></html>

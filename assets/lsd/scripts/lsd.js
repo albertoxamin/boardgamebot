@@ -116,6 +116,7 @@ function summonCost(b){
   if((b.players[j].demons||[]).some(c=>c.eff==='baphometal')) return 4; }
  return 3;}
 function sdRender(){let b=SD.board; if(!b)return;
+ if(tableLobby('lsd',SD,2,5,sdMove))return;
  let old=SD.prev,oldCounts=old&&old.counts||{},rects=sdOldRects();
  SD.spectating=b.is_player===false&&!((b.players[b.current_index]||{}).npc)&&!((b.players[b.pending?b.pending.player:-1]||{}).npc);
  let me=b.players.find(p=>p.user_id===SD.user_id);
@@ -123,11 +124,22 @@ function sdRender(){let b=SD.board; if(!b)return;
  // replay locks input until it settles.
  let cur=b.players[b.current_index]; let myTurn=(b.phase==='playing'&&cur&&(cur.user_id===SD.user_id||cur.npc)&&!b.pending&&!SD.replaying);
  let cost=summonCost(b);
+ const hand=b.my_demon_hand||[];
+ const canSummon=myTurn&&!b.turn.summoned&&me&&me.in_play.length>=cost&&hand.length;
+ if(!canSummon)SD.summonMode=false;
+ if(!SD.summonMode){SD.sacSel=[];SD.demonSel=null;}
+ else{
+   SD.sacSel=SD.sacSel.filter(id=>me.in_play.some(c=>c.iid===id));
+   if(!hand.some(c=>c.iid===SD.demonSel))SD.demonSel=null;
+ }
+ const canBuy=myTurn&&!SD.summonMode&&!b.turn.bought&&me&&me.souls>=3;
  let marketKeys=(b.market||[]).map(c=>c.iid), newMarket=sdNew(SD.prevMarket,marketKeys); SD.prevMarket=marketKeys;
- let market='<div class="small"><b>THE BLOCK</b> (buy for 3 👻) · Supply '+b.supply+'</div><div class="lsdrow">'
-   + (b.market||[]).map((c,i)=>sdCard(c,false,newMarket.has(i)?'card-in':'',true,'market')).join('') + '</div>';
+ let market='<b>The Block</b> · Supply '+b.supply+'<div class="small">'+
+   (canBuy?'Tap a card to buy · 3 souls':b.turn?.bought?'Already bought this turn':'Cost: 3 souls')+'</div><div class="lsdrow">'
+   + (b.market||[]).map((c,i)=>'<span class="lsd-option">'+sdCard(c,false,newMarket.has(i)?'card-in':'',true,'market')+escapeHtml(c.name)+'</span>').join('') + '</div>';
  if(b.dice) market+='<div class="small">🎲 Last roll: '+b.dice[0]+'+'+b.dice[1]+'='+b.last_total+'</div>';
  let seats=b.players.map((p,i)=>{
+   if(SD.summonMode&&p!==me)return '';
    let isTurn=b.current_index===i&&b.phase==='playing';
    return '<div class="lsdseat'+(isTurn?' current':'')+'"><div class="seat-head"><span><span class="avatar">'+escapeHtml(p.name.slice(0,1).toUpperCase())+'</span>'+escapeHtml(p.name)+'</span><span class="score"><span data-fx-count="d:'+i+':souls">'+p.souls+'</span>👻 · <span data-fx-count="d:'+i+':demons">'+p.demons.length+'</span>😈</span></div>'
     +(p.candle?'<div class="small">Candle: '+escapeHtml(p.candle.name)+' ('+(p.candle.nums||[]).join('/')+')</div>':'')
@@ -136,15 +148,13 @@ function sdRender(){let b=SD.board; if(!b)return;
     +(isTurn?'<div class="small"><b>▶ Turn</b></div>':'')+'</div>';}).join('');
  document.getElementById('lsdBoard').innerHTML='<div class="table" style="position:relative">'
   +(SD.spectating?'<div class="lobby-note">👁 Spectating — view only (join in Telegram to play)</div>':'')
-  +market+seats+'</div>';
+  +(SD.summonMode?'':market)+seats+'</div>';
  // My demon hand (private) + summon selection
  let mh=document.getElementById('lsdActions');
- let hand=b.my_demon_hand||[];
  if(!SD.spectating && hand.length){
    mh.innerHTML='<b>My Demons ('+hand.length+' unsummoned)</b><div class="lsdrow">'
-    + hand.map(c=>sdCard(c,SD.demonSel===c.iid)).join('') + '</div>'
-    +(SD.summonMode?'<div class="small">Tap 1 Demon to summon it, and tap '+cost+' Block cards above to sacrifice.</div>':'');
-   if(!SD.replaying)mh.querySelectorAll('.lsdcard').forEach(el=>el.addEventListener('click',()=>{SD.demonSel=parseInt(el.dataset.iid); sdRender();}));
+    + hand.map(c=>'<span class="lsd-option">'+sdCard(c,SD.demonSel===c.iid)+escapeHtml(c.name)+'</span>').join('') + '</div>';
+   if(SD.summonMode)mh.querySelectorAll('.lsdcard').forEach(el=>el.addEventListener('click',()=>{SD.demonSel=parseInt(el.dataset.iid); sdRender();}));
  } else mh.innerHTML=SD.spectating?'<div class="small">👁 Spectating — demon hands are private</div>':'';
  // In-play taps (sacrifice selection in summon mode, market taps for buy)
  let boardEl=document.getElementById('lsdBoard');
@@ -153,27 +163,21 @@ function sdRender(){let b=SD.board; if(!b)return;
    boardEl.querySelectorAll('.lsdseat .lsdcard').forEach(el=>el.addEventListener('click',()=>{
      let iid=parseInt(el.dataset.iid);
      if(!blockIids.has(iid))return; // only Block cards can be sacrificed
-     if(SD.sacSel.includes(iid)) SD.sacSel=SD.sacSel.filter(x=>x!==iid); else SD.sacSel.push(iid);
-     boardEl.querySelectorAll('.lsdseat .lsdcard').forEach(x=>x.classList.toggle('sel',SD.sacSel.includes(parseInt(x.dataset.iid))));}));
+     if(SD.sacSel.includes(iid)) SD.sacSel=SD.sacSel.filter(x=>x!==iid);
+     else if(SD.sacSel.length<cost)SD.sacSel.push(iid);
+     sdRender();}));
  }
- if(myTurn && me && b.turn && !b.turn.bought){
-   let mkt=boardEl.querySelectorAll('.lsdrow .lsdcard');
- }
- document.getElementById('lsdRoll').classList.toggle('hidden',!(myTurn&&b.turn&&!b.turn.rolled));
- document.getElementById('lsdSummon').classList.toggle('hidden',!(myTurn&&b.turn&&!b.turn.summoned));
- document.getElementById('lsdSummon').textContent=SD.summonMode?'✖ Cancel summon':'😈 Summon (select cards)';
- document.getElementById('lsdEnd').classList.toggle('hidden',!(myTurn&&b.turn&&b.turn.rolled));
- document.getElementById('lsdStart').classList.toggle('hidden',!(b.phase==='lobby'&&b.players.some(p=>p.user_id===SD.user_id)&&!SD.replaying));
- document.getElementById('lsdHowTo').classList.toggle('hidden', b.phase !== 'lobby');
+ document.getElementById('lsdRoll').classList.toggle('hidden',!(myTurn&&!SD.summonMode&&!b.turn.rolled));
+ const summon=document.getElementById('lsdSummon');
+ summon.classList.toggle('hidden',!(myTurn&&!b.turn.summoned));
+ summon.disabled=!canSummon;
+ summon.textContent=SD.summonMode?'Cancel':canSummon?'Summon':!hand.length?'No demons':'Need '+cost+' Block cards';
+ document.getElementById('lsdEnd').classList.toggle('hidden',!(myTurn&&!SD.summonMode&&b.turn.rolled));
  document.getElementById('lsdRematch').classList.toggle('hidden',!(b.phase==='game_end'&&!SD.replaying));
- // Summon confirm (in Actions, appended after demon hand)
- if(SD.summonMode && myTurn){
-   let ok=SD.sacSel.length===cost&&SD.demonSel!==null;
-   let btn=document.createElement('button'); btn.className='hit'; btn.textContent='😈 Confirm summon ('+SD.sacSel.length+'/'+cost+' sacrificed'+(SD.demonSel!==null?' + Demon ✓':'')+')';
-   btn.disabled=!ok;
-   btn.addEventListener('click',()=>sdMove('summon',{sacrifice:SD.sacSel,demon_iid:SD.demonSel}));
-   mh.appendChild(btn);
- }
+ const confirm=document.getElementById('lsdConfirm');
+ confirm.classList.toggle('hidden',!SD.summonMode);
+ confirm.disabled=SD.sacSel.length!==cost||SD.demonSel===null;
+ confirm.textContent='Summon · '+SD.sacSel.length+'/'+cost+(SD.demonSel===null?' · pick demon':'');
  // Pending choices
  let ch=document.getElementById('lsdChoice'); ch.innerHTML='';
  if(b.pending&&SD.replaying){
@@ -183,11 +187,11 @@ function sdRender(){let b=SD.board; if(!b)return;
    box.innerHTML='<b>⏳ '+(pendPlayer?escapeHtml(pendPlayer.name):'🤖 NPC')+' to choose…</b>'
     +'<div class="small">🤖 NPC is playing… tap to skip</div>';
    ch.appendChild(box);
- } else if(b.pending){
+ } else if(b.pending&&me&&(b.players[b.pending.player]===me||b.players[b.pending.player].npc)){
    let pend=b.pending, opts=pend.options_detail||[];
    let title={reroll:'🔁 Re-roll?',optional:'⚡ '+(pend.name||'')+' — optional discard?',steal_souls:'👻 Steal Souls from:',steal_card:'😈 Steal which card?',gain_block:'🛒 Gain which card from THE BLOCK?',activate_choice:'⚡ Activate which card?',replace_block:'🔁 Replace any number of BLOCK cards, then Done:',alligator:'🐊 Discard up to 2 BOYs/GIRLs from others:',goat_boy:'🐐 Discard 1 BOY:',goat_girl:'🐐 Discard 1 GIRL:',sam_animal:'🐀 Discard 1 ANIMAL:',rosemary:'🥚 Hatch which Demon (top 3)?',gross_book:'📖 Summon which Demon from the deck?',glen_player:'👻 Choose who collects a Soul:',steal_player:'😈 Steal all cards from:',annie_branch:'😈 Annie: steal or gain?'}[pend.kind]||'Choose:';
    let box=document.createElement('div'); box.className='card';
-   box.innerHTML='<b>'+title+'</b>';
+   box.innerHTML='<b>'+escapeHtml(title)+'</b>';
    if(pend.kind==='replace_block'){
      // market cards are tappable toggles; Done sends the list
      let rows=document.createElement('div'); rows.className='lsdrow';
@@ -218,17 +222,17 @@ function sdRender(){let b=SD.board; if(!b)return;
   let t=document.getElementById('lsdTurn');
  if(SD.replaying){let actor=b.players[b.pending?b.pending.player:b.current_index];
   t.textContent=((actor&&actor.npc)?actor.name:'🤖 NPC')+' is playing… tap to skip';}
- else if(b.phase==='playing') t.textContent=b.pending? '👉 '+nameOf(b,b.pending.player)+' to choose' : (myTurn?'👉 Your turn - Roll, Buy (tap a BLOCK card), Summon, End':'👉 '+b.players[b.current_index].name+"'s turn");
- else if(b.phase==='lobby') t.textContent='🪑 Lobby - anyone taps Start';
- else if(b.phase==='game_end') t.textContent='🏆 Game over!';
+ else if(SD.summonMode)t.textContent='Select '+cost+' of your Block cards to sacrifice and one demon to summon';
+ else if(b.phase==='playing') t.textContent=b.pending?b.players[b.pending.player].name+' to choose':
+   myTurn?(b.turn.rolled?'End your turn when ready':'Roll before ending your turn')+' · '+cur.souls+' souls':cur.name+"'s turn";
+ else if(b.phase==='game_end') t.textContent='🏆 Winner: '+nameOf(b,b.winner);
  else t.textContent='';
  // Market buy taps (only when my turn, souls>=3, not bought, no pending)
- if(myTurn && me && b.turn && !b.turn.bought && me.souls>=3){
-   let rows=boardEl.querySelectorAll('.lsdrow'); if(rows[0]) rows[0].querySelectorAll('.lsdcard').forEach(el=>el.addEventListener('click',()=>sdMove('buy',{market_iid:parseInt(el.dataset.iid)})));
- }
+ if(canBuy)boardEl.querySelectorAll('[data-zone="market"]').forEach(el=>el.addEventListener('click',()=>sdMove('buy',{market_iid:parseInt(el.dataset.iid)})));
 }
 function nameOf(b,uid){let p=b.players.find(p=>p.user_id===uid);return p?p.name:'?';}
 document.getElementById('lsdRoll').addEventListener('click',()=>sdMove('roll'));
+document.getElementById('lsdConfirm').addEventListener('click',()=>sdMove('summon',{sacrifice:SD.sacSel,demon_iid:SD.demonSel}));
 document.getElementById('lsdEnd').addEventListener('click',()=>sdMove('end'));
 document.getElementById('lsdStart').addEventListener('click',()=>sdMove('start'));
 document.getElementById('lsdHowTo').addEventListener('click', () => {

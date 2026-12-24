@@ -99,57 +99,60 @@ function yzReplay(frames,finalBoard){
 }
 function yzRender(){
  let b=YZ.board; if(!b)return;
+ if(tableLobby('yz',YZ,2,6,yzMove))return;
  let old=YZ.prevAll,oldCounts=old&&old.counts||{};
  let t=b.turn||null, cur=b.players[b.current_index]||null;
  let myTurnRaw=(b.phase==='playing'&&cur&&(cur.user_id===YZ.user_id||cur.npc));
  let myTurn=myTurnRaw&&!YZ.replaying; // replay locks input, title still reads true
  let spect=b.is_player===false&&!myTurnRaw;
  let diceKeys=(t&&t.dice?t.dice:[]).map(String), newDice=yzNew(YZ.prevDice,diceKeys); YZ.prevDice=diceKeys;
+ const canReroll=myTurn&&t&&t.rolls>0&&t.rolls<3;
+ if(!canReroll||newDice.size)YZ.reroll.fill(false);
  let showKeep=YZ.replaying||(cur&&cur.npc); // NPC hold selection, gold-ringed dice
  let diceHtml='';
  if(t&&t.dice&&t.dice.length){
   // Gold ring = kept: NPC holds during replay, and on your turn every
   // die you have not marked for reroll.
   let kept=i=>!YZ.reroll[i]&&((showKeep&&t.keep&&t.keep[i])||(myTurn&&t.rolls>=1));
+  const tag=canReroll?'button':'div';
   diceHtml='<div class="ydice">'+t.dice.map((d,i)=>
-    '<div class="ydie'+(YZ.reroll[i]?' reroll':'')+(kept(i)?' kept':'')+(newDice.has(i)?' card-in':'')+'" data-i="'+i+'" aria-label="die '+d+'">'+yzPips(d)+'</div>').join('')+'</div>'
-    +'<div class="small">'+(YZ.replaying?'🤖 NPC is playing… tap to skip':(t.rolls>=3?'No rolls left — score a box.':'Tap dice to reroll · gold ring = kept'))+'</div>';
+    '<'+tag+' class="ydie'+(YZ.reroll[i]?' reroll':'')+(kept(i)?' kept':'')+(newDice.has(i)?' card-in':'')+'" data-i="'+i+'" aria-label="die '+d+'"'+(canReroll?' aria-pressed="'+YZ.reroll[i]+'"':'')+'>'+yzPips(d)+'</'+tag+'>').join('')+'</div>'
+    +'<div class="small">'+(YZ.replaying?'🤖 NPC is playing… tap to skip':'Roll '+t.rolls+'/3'+
+       (!myTurn?'':canReroll?' · Tap dice to reroll or score below':' · Choose a score below'))+'</div>';
  } else if(YZ.replaying){ diceHtml='<div class="small">🤖 NPC is playing… tap to skip</div>'; }
  else if(myTurn){ diceHtml='<div class="small">Tap Roll to start your turn.</div>'; }
- let cards=b.players.map((p,i)=>yzScorecard(p,i,b)).join('');
+ const sheets=b.players.map((p,i)=>yzScorecard(p,i,b));
+ if(b.phase==='playing')sheets.unshift(...sheets.splice(b.current_index,1));
+ let cards=sheets.join('');
  let specBar=spect?'<div class="lobby-note">👁 Spectating — view only (join in Telegram to play)</div>':'';
  document.getElementById('yzDice').innerHTML=diceHtml;
  document.getElementById('yzBoard').innerHTML='<div class="table">'+specBar+cards+'</div>';
  // Action buttons
- let roll=document.getElementById('yzRoll'), start=document.getElementById('yzStart'), rem=document.getElementById('yzRematch');
- document.getElementById('yzHowTo').classList.toggle('hidden', b.phase !== 'lobby');
+ let roll=document.getElementById('yzRoll'), rem=document.getElementById('yzRematch');
  roll.classList.toggle('hidden',!(myTurn&&t&&t.rolls<3));
  if(t&&t.rolls>0){
   let n=YZ.reroll.filter(Boolean).length;
-  roll.textContent='🎲 Reroll selected ('+n+')';
+  roll.textContent='🎲 Reroll '+n+' · Keep '+(5-n);
   roll.disabled=(n===0);
  } else { roll.textContent='🎲 Roll dice'; roll.disabled=false; }
- start.classList.toggle('hidden',!(b.phase==='lobby'&&b.players.some(p=>p.user_id===YZ.user_id)));
  rem.classList.toggle('hidden',!(b.phase==='game_end'));
  // Turn rides on the page title; yzTurn is lobby hint / game end only.
  let turn=document.getElementById('yzTurn');
  let h1=document.querySelector('h1');
  if(h1)h1.textContent='🎲 Yahtzee'+(b.phase==='playing'
   ?' — '+((cur&&cur.user_id===YZ.user_id)?'👉 Your turn':'👉 '+(cur?cur.name:'?')+"'s turn"):'');
- if(b.phase==='lobby')turn.textContent='🪑 Lobby - anyone taps Start';
- else if(b.phase==='game_end'){
+ if(b.phase==='game_end'){
   let win=(b.winners||[]).map(i=>b.players[i]?b.players[i].name:'?');
   turn.innerHTML='<div class="yz-end"><b>🏆 '+escapeHtml(win.join(' & '))+
    (win.length===1?' wins!':' win!')+'</b>'+
    b.players.map(p=>'<div class="yz-end-line">'+escapeHtml(p.name)+': '+p.total+'</div>').join('')+'</div>';
  } else turn.innerHTML='';
  // Tap a die to mark it for reroll (unmarked dice are kept)
- document.querySelectorAll('#yzDice .ydie').forEach(el=>el.addEventListener('click',()=>{
-  if(!myTurn||!t||t.rolls===0||t.rolls>=3)return;
+ document.querySelectorAll('#yzDice button.ydie').forEach(el=>el.addEventListener('click',()=>{
   let i=parseInt(el.dataset.i); YZ.reroll[i]=!YZ.reroll[i]; yzRender();}));
  // Score taps on current player's open boxes
  if(myTurn&&t&&t.rolls>=1){
-   document.querySelectorAll('#yzBoard .yscore.free').forEach(el=>el.addEventListener('click',()=>{
+   document.querySelectorAll('#yzBoard button.yscore').forEach(el=>el.addEventListener('click',()=>{
     yzMove('score',{category:el.dataset.cat});}));
   }
   if(old)FX.bump(document.getElementById('yzBoard'),'data-fx-count',oldCounts,yzCounts(b));
@@ -157,16 +160,14 @@ function yzRender(){
 }
 function yzScorecard(p,i,b){
  let isCur=(b.phase==='playing'&&i===b.current_index);
- let myTurn=isCur&&(p.user_id===YZ.user_id||p.npc);
- let upper=0, lower=0;
+ let myTurn=isCur&&(p.user_id===YZ.user_id||p.npc)&&!YZ.replaying;
+ let upper=0;
  YZ_UPPER.forEach(k=>{let v=p.scores[k]; if(v!=null)upper+=v;});
- b.categories.filter(c=>!YZ_UPPER.includes(c.key)).forEach(c=>{let v=p.scores[c.key]; if(v!=null)lower+=v;});
  let cell=(c)=>{
   let v=p.scores[c.key], used=(v!==null&&v!==undefined);
   let pts=(!used&&myTurn&&b.dice_scores)?(b.dice_scores[c.key]||0):null;
-  let cls='yscore'+(used?' used':' free');
-  let label=c.label+(pts!==null?' <span class="pts">'+pts+'</span>':'');
-  return '<div class="'+cls+'"'+(used?'':' data-cat="'+c.key+'"')+'>'+label+'<b>'+(used?v:'–')+'</b></div>';
+  if(pts!==null)return '<button class="yscore free" data-cat="'+c.key+'">'+c.label+'<b class="pts">'+pts+'</b></button>';
+  return '<div class="yscore'+(used?' used':'')+'">'+c.label+'<b>'+(used?v:'–')+'</b></div>';
  };
  return '<div class="yscard'+(isCur?' current':'')+'"><div class="yshead"><span>'+escapeHtml(p.name)+(p.npc?' 🤖':'')+'</span><span class="score"><span data-fx-count="y:'+i+':total">'+p.total+'</span></span></div>'
   +'<div class="ysgrid">'+b.categories.map(cell).join('')+'</div>'

@@ -1,0 +1,182 @@
+"""Touch controls against the local Mini App server; no Telegram traffic."""
+
+import shutil
+from importlib import import_module
+
+import pytest
+
+pytest.importorskip("playwright")
+from playwright.sync_api import expect, sync_playwright
+
+from check_guide_overlays import BOT, T, init_script, wire
+
+
+@pytest.fixture(scope="module")
+def browser():
+    chrome = str(T.CHROME) if T.CHROME.exists() else shutil.which("google-chrome")
+    if not chrome:
+        pytest.skip("no local Chromium or Chrome")
+    with sync_playwright() as p:
+        instance = p.chromium.launch(executable_path=chrome, args=["--no-sandbox"])
+        yield instance
+        instance.close()
+
+
+@pytest.fixture
+def table(browser, tmp_path, monkeypatch):
+    monkeypatch.setattr(BOT, "WEB_PORT", 0)
+    monkeypatch.setattr(BOT, "STATE_FILE", str(tmp_path / "state.json"))
+    monkeypatch.setattr(BOT, "TOKEN", T.TOKEN)
+    for name in ("api", "edit", "send", "send_board", "answer_cb"):
+        monkeypatch.setattr(BOT, name, lambda *a, **k: {"ok": True, "result": {"message_id": 1}})
+    state, errors = {}, []
+    server = BOT.start_web_server(state)
+    page = browser.new_page(viewport={"width": 320, "height": 568},
+                            is_mobile=True, has_touch=True)
+    wire(page, errors, errors)
+
+    def open_table(key, game):
+        state[key] = {str(T.CHAT_ID): game}
+        route = f"{key}{T.CHAT_ID}"
+        page.add_init_script(init_script(route))
+        page.goto(f"http://127.0.0.1:{server.server_address[1]}/flip7.html?app={route}")
+        return page
+
+    try:
+        yield open_table
+        assert page.evaluate("document.body.scrollWidth <= innerWidth")
+        assert not errors
+    finally:
+        page.close()
+        server.shutdown()
+        server.server_close()
+
+
+def started(key):
+    make = BOT.GAME_MAKERS[key]
+    game = make(T.CHAT_ID, T.USER_ID, T.USER_NAME)
+    for uid in range(1, 3 if key == "leaves" else 2):
+        game["players"].extend(make(T.CHAT_ID, uid, "Player " + str(uid))["players"])
+    assert import_module(key).start_game(game, []) is None
+    game["current_index"] = 0
+    return game
+
+
+@pytest.mark.parametrize("key", ["regicide", "odin", "leaves", "lsd", "spots", "yahtzee"])
+def test_join_and_readiness(table, key):
+    game = BOT.GAME_MAKERS[key](T.CHAT_ID, 1, "A" * 40)
+    page = table(key, game)
+    panel = page.locator("#" + key)
+    start = panel.locator('[id$="Start"]')
+    expect(start).to_be_hidden()
+    panel.locator('[id$="Join"]').tap()
+    expect(panel.locator(".lobby-player")).to_have_count(2)
+    expect(start).to_be_visible()
+    if key == "leaves":
+        expect(start).to_be_disabled()
+        expect(panel.locator("#lvTurn")).to_have_text("Waiting for 1 more player")
+    else:
+        expect(start).to_be_enabled()
+    expect(start).to_be_in_viewport(ratio=1)
+
+
+def test_regicide_combo_and_discard(table):
+    game = started("regicide")
+    game["players"][0]["hand"] = [{"rank": r, "suit": "♥"} for r in ("2", "3", "A")]
+    page = table("regicide", game)
+    hand = page.locator("#rgHand .rcimg")
+    play = page.locator("#rgPlay")
+    expect(play).to_be_disabled()
+    hand.nth(0).tap()
+    hand.nth(1).tap()
+    expect(play).to_be_disabled()
+    hand.nth(1).tap()
+    hand.nth(2).tap()
+    play.tap()
+    expect(page.locator("#rgDiscard")).to_be_disabled()
+    hand.first.tap()
+    expect(page.locator("#rgPreview")).to_contain_text("still need")
+    expect(page.locator("#rgDiscard")).to_be_enabled()
+
+
+def test_odin_pickup_survives_poll(table):
+    game = started("odin")
+    game.update(phase="pickup", pickup_player=0, table_value=75,
+                table=[{"rank": rank, "suit": "blue"} for rank in (7, 5)])
+    page = table("odin", game)
+    pickup = page.locator("#odPickup")
+    expect(pickup).to_be_disabled()
+    page.locator(".odtable .ocard").last.tap()
+    page.evaluate("odRefresh()")
+    expect(pickup).to_have_text("Take 5 blue")
+    expect(page.locator(".odtable .sel")).to_have_count(1)
+
+
+def test_leaves_choose_stack_before_passing(table):
+    game = started("leaves")
+    game.update(row=[{"value": 4, "count": 2}, {"value": 9, "count": 1}])
+    game["players"][0]["hand"] = [3, 3, 7]
+    page = table("leaves", game)
+    hand = page.locator("#lvHand .lvcard")
+    hand.first.tap()
+    expect(page.locator("#lvPlay")).to_be_disabled()
+    hand.nth(1).tap()
+    expect(page.locator("#lvPlay")).to_be_enabled()
+    page.locator(".lvrow-item").last.tap()
+    expect(page.locator("#lvPass")).to_have_text("Pass · take a 9")
+    assert game["players"][0]["hand"] == [3, 3, 7]
+    page.locator("#lvPass").tap()
+    expect(hand).to_have_count(4)
+    assert game["players"][0]["hand"][-1] == 9
+
+
+def test_summon_updates_when_sacrifices_selected_last(table):
+    game = started("lsd")
+    game["players"][0]["in_play"] = [game["block_deck"].pop() for _ in range(3)]
+    page = table("lsd", game)
+    page.locator("#lsdSummon").tap()
+    page.locator("#lsdActions .lsdcard").first.tap()
+    confirm = page.locator("#lsdConfirm")
+    expect(confirm).to_be_disabled()
+    for i in range(3):
+        page.locator('[data-zone="play:0"]').nth(i).tap()
+    expect(confirm).to_be_enabled()
+    page.locator("#lsdSummon").tap()
+    expect(confirm).to_be_hidden()
+    expect(page.locator("#lsdRoll")).to_be_enabled()
+
+
+def test_spots_track_targets_only_matching_open_spots(table):
+    game = started("spots")
+    game["players"][0]["dogs"][0].update(spots=[2, 2, 3], placed={0: 2})
+    game.update(pending={"kind": "place", "player": 0},
+                trick={"tile": "track", "dice": [2, 3], "placed_roll": 0})
+    page = table("spots", game)
+    dice = page.locator(".spots-actions .sdice")
+    dice.first.tap()
+    expect(page.locator("#spBury")).to_be_enabled()
+    expect(page.locator('.spotbox.filled.match, [data-sp-seat="1"] .match')).to_have_count(0)
+    expect(page.locator('[data-sp-seat="0"] .match').first).to_have_text("2")
+    dice.last.tap()
+    page.evaluate("spRefresh()")
+    expect(page.locator(".spots-actions .sel")).to_have_count(2)
+    expect(page.locator("#spBury")).to_be_disabled()
+    expect(page.locator("#spReroll")).to_be_enabled()
+
+
+def test_yahtzee_current_sheet_only(table):
+    game = started("yahtzee")
+    game["players"].reverse()
+    game["current_index"] = 1
+    game["turn"].update(rolls=1, dice=[2, 3, 2, 3, 5])
+    page = table("yahtzee", game)
+    dice = page.locator("#yzDice .ydie")
+    expect(dice).to_have_count(5)
+    assert len(set(dice.evaluate_all("els=>els.map(el=>el.offsetTop)"))) == 1
+    dice.last.tap()
+    expect(page.locator("#yzRoll")).to_contain_text("Reroll 1 · Keep 4")
+    expect(page.locator(".yscard").first.locator("button.yscore")).to_have_count(13)
+    expect(page.locator(".yscard").last.locator("button.yscore")).to_have_count(0)
+    page.locator('[data-cat="twos"]').tap()
+    expect(page.locator("#yzRoll")).to_be_hidden()
+    assert game["players"][1]["scores"]["twos"] == 4

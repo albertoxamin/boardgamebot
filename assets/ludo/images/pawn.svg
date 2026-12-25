@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Generated pawn (not BGA art: BGA tokens are CSS circles, see
+       ../README.md). Tint per player with CSS color, e.g.
+       color:#00a400 (green) / #ffc201 (yellow) / #028bfa (blue) /
+       #f11000 (red); the shape fills with currentColor. -->
+  <path fill="currentColor" stroke="rgba(0,0,0,.55)" stroke-width="3"
+        d="M50 6a17 17 0 1 1 0 34 17 17 0 0 1 0-34z
+           M38 40h24l7 38a6 6 0 0 1-6 7H37a6 6 0 0 1-6-7z
+           M26 88h48a5 5 0 0 1 0 10H26a5 5 0 0 1 0-10z"
+        transform="translate(0,-2)"/>
+</svg>

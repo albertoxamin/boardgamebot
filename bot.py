@@ -35,6 +35,7 @@ import harvest as HV
 import rivervalleyglassworks as RV
 import knarr as KN
 import agentavenue as AA
+import catan as CAT
 import solstis as SO
 import coffeerush as CR
 import pointsalad as PS
@@ -73,7 +74,7 @@ STATE_FILE = os.environ.get("FLIP7_STATE") or os.path.join(
 #                     -> legacy Telegram HTML5 Game; currently unused (no
 #                     /play command sends a game message)
 WEB_URL = os.environ.get("FLIP7_WEB_URL", "")
-WEB_VER = 235
+WEB_VER = 236
 GAME_URL = os.environ.get("FLIP7_GAME_URL", "")
 GAME_SHORT_NAME = os.environ.get("FLIP7_GAME_SHORT_NAME", "")
 # Mini App assets: per-game scripts in assets/<game>/scripts/, per-game
@@ -600,6 +601,7 @@ NPC_PLAYERS = {
     "rivervalleyglassworks": lambda uid=NPC_ID, name="🤖 NPC": {**RV.new_player(uid, name), **_npc_player(uid, name)},
     "knarr": lambda uid=NPC_ID, name="🤖 NPC": {**KN.new_player(uid, name), **_npc_player(uid, name)},
     "agentavenue": lambda uid=NPC_ID, name="🤖 NPC": {**AA.new_player(uid, name), **_npc_player(uid, name)},
+    "catan": CAT.new_player,
     "solstis": lambda uid=NPC_ID, name="🤖 NPC": {**SO.new_player(uid, name), **_npc_player(uid, name)},
     "coffeerush": lambda uid=NPC_ID, name="🤖 NPC": {**CR.new_player(uid, name), **_npc_player(uid, name)},
     "pointsalad": lambda uid=NPC_ID, name="🤖 NPC": {**PS.new_player(uid, name), **_npc_player(uid, name)},
@@ -7189,6 +7191,114 @@ def agentavenue_api_move(state, chat_id, user_id, body, replay=None):
     else:
         return [], "unknown action"
     agentavenue_render(g, ev, replay=replay, viewer_id=user_id); return ev, None
+
+
+# ============================================================ Catan
+def catan_keyboard(g):
+    kb = []
+    if g["phase"] == "lobby":
+        kb.append([{"text": "🙋 Join Catan", "callback_data": "cat:join"}])
+        if can_add_npc("catan", g):
+            kb.append([{"text": "🤖 Add NPC", "callback_data": "cat:npc"}])
+        if can_remove_player(g):
+            kb.extend(remove_player_rows("cat", g))
+        if len(g["players"]) >= CAT.MIN_PLAYERS:
+            kb.append([{"text": "Start Catan", "callback_data": "cat:start"}])
+        kb.append([{"text": "🎥 How to play", "url": "https://www.youtube.com/watch?v=oiQ6SgBzfqY"}])
+    elif g["phase"] == "game_end":
+        kb.append([{"text": "🔄 Rematch", "callback_data": "cat:rematch"}])
+    return kb + (web_keyboard(g.get("chat_type", "private"), g["chat_id"], game="catan") or [])
+
+
+def catan_render(g, events=None, replay=None, viewer_id=None):
+    if replay is None:
+        CAT.autoplay_npcs(g)
+    else:
+        CAT.autoplay_npcs(g, on_step=_replay_snapshotter(replay, CAT.board_json, viewer_id))
+    board = CAT.board_json(g)
+    lines = ["🏝 <b>Catan</b> · " + board["prompt"]]
+    if g["phase"] == "lobby":
+        lines.append("Join: /catan_join · /catan_join_npc · /catan_start")
+    for p in board["players"]:
+        score = f" · {p['points']} VP · {p['resources']} resources" if "points" in p else ""
+        lines.append(html.escape(p["name"]) + score)
+    lines.extend(html.escape(e) for e in g["log"][-3:])
+    lines.extend(_turn_ping_lines(g, CAT.current_player(g)))
+    _send_game_board(g, "catan", "\n".join(lines), catan_keyboard(g))
+
+
+def catan_board_json(g, viewer_id=None):
+    cur = CAT.current_player(g)
+    if cur and _is_npc(cur):
+        catan_render(g)
+    return CAT.board_json(g, viewer_id)
+
+
+def catan_api_move(state, chat_id, user_id, body, replay=None, name=None):
+    g = state.get("catan", {}).get(str(chat_id))
+    if not g:
+        return [], "No game here. Send /catan to create one."
+    action = body.get("action")
+    seat = next((i for i, p in enumerate(g["players"]) if p["user_id"] == user_id), None)
+    events = []
+    if action == "rematch":
+        return rematch_game(state, "catan", chat_id, user_id)
+    if action == "join":
+        if g["phase"] != "lobby" or seat is not None:
+            return [], "Already seated or game started."
+        if len(g["players"]) >= CAT.MAX_PLAYERS:
+            return [], GR.NPC_FULL["catan"]
+        if not name:
+            user = init_user(body.get("init_data", ""))
+            name = user[1] if user else "Player"
+        g["players"].append(CAT.new_player(user_id, name))
+        err = None
+    elif action in ("npc", "join_npc"):
+        err = add_npc("catan", g)
+    elif action == "start":
+        err = CAT.start_game(g)
+    elif action == "act":
+        if body.get("revision", g["revision"]) != g["revision"]:
+            return [], "The board changed. Choose again."
+        err = CAT.move(g, seat, body.get("choice"), body)
+        if not err:
+            events.append(g["log"][-1])
+    else:
+        return [], "Unknown action."
+    if err:
+        return [], err
+    catan_render(g, events, replay, user_id)
+    return events, None
+
+
+def handle_catan(state, msg, cmd, text, uid):
+    chat_id = msg["chat"]["id"]
+    name = msg["from"].get("first_name") or "Player"
+    games = state.setdefault("catan", {})
+    g = games.get(str(chat_id))
+    if cmd == "/catan_rules":
+        return send(chat_id, CAT.RULES)
+    if cmd == "/catan":
+        if not g:
+            g = games[str(chat_id)] = CAT.new_game(chat_id, uid, name)
+            g["chat_type"] = msg["chat"].get("type", "private")
+        return catan_render(g)
+    if not g:
+        return send(chat_id, "Send /catan to create a game.")
+    if cmd == "/catan_cancel":
+        if uid != g["created_by"]:
+            return send(chat_id, creator_cancel_message(g))
+        del games[str(chat_id)]
+        return send(chat_id, "Catan cancelled.")
+    body = {"action": cmd.removeprefix("/catan_")}
+    if cmd == "/catan_act":
+        parts = text.split()
+        if len(parts) != 2:
+            return send(chat_id, "Use /catan_act roll or /catan_act end. Open the Mini App for board moves.")
+        body["choice"] = parts[1]
+    _, err = catan_api_move(state, chat_id, uid, body, name=name)
+    if err:
+        send(chat_id, err)
 
 
 # ============================================================ Solstis
@@ -13969,6 +14079,7 @@ RENDERERS = {"games": render, "regicide": rg_render, "odin": odin_render,
                    "rivervalleyglassworks": rvg_render,
                    "knarr": knarr_render,
                    "agentavenue": agentavenue_render,
+                   "catan": catan_render,
                    "solstis": solstis_render,
                    "coffeerush": coffeerush_render,
                    "pointsalad": pointsalad_render,
@@ -14007,6 +14118,7 @@ RULES_BY_KEY = {"games": RULES + "\n\n" + REVENGE_RULES, "regicide": REGICIDE_RU
                     "rivervalleyglassworks": RVG_RULES,
                     "knarr": KNARR_RULES,
                     "agentavenue": AGENTAVENUE_RULES,
+                    "catan": CAT.RULES,
                     "solstis": SOLSTIS_RULES,
                     "coffeerush": COFFEERUSH_RULES,
                     "pointsalad": POINTSALAD_RULES,
@@ -14069,6 +14181,7 @@ PLAYER_MAKERS = {
     "rivervalleyglassworks": lambda u, n: RV.new_player(u, n),
     "knarr": lambda u, n: KN.new_player(u, n),
     "agentavenue": lambda u, n: AA.new_player(u, n),
+    "catan": CAT.new_player,
     "solstis": lambda u, n: SO.new_player(u, n),
     "coffeerush": lambda u, n: CR.new_player(u, n),
     "pointsalad": lambda u, n: PS.new_player(u, n),
@@ -14109,6 +14222,7 @@ GAME_MAKERS = {"games": G.new_game, "regicide": R.new_game, "odin": O.new_game,
                    "rivervalleyglassworks": RV.new_game,
                    "knarr": KN.new_game,
                    "agentavenue": AA.new_game,
+                   "catan": CAT.new_game,
                    "solstis": SO.new_game,
                    "coffeerush": CR.new_game,
                    "pointsalad": PS.new_game,
@@ -14230,6 +14344,7 @@ TURN_BOARD_FNS = {
     "harvest": _harvest_board_json,
     "knarr": _knarr_board_json,
     "agentavenue": _agentavenue_board_json,
+    "catan": CAT.board_json,
     "solstis": _solstis_board_json,
     "coffeerush": _coffeerush_board_json,
     "pointsalad": _pointsalad_board_json,
@@ -14498,6 +14613,8 @@ def handle_command(state, msg):
         if handle_agentavenue(state, msg, cmd, text, uid, name):
             return
         return
+    if cmd == "/catan" or cmd.startswith("/catan_"):
+        return handle_catan(state, msg, cmd, text, uid)
     if cmd.startswith("/solstis"):
         if handle_solstis(state, msg, cmd, text, uid, name):
             return
@@ -15574,6 +15691,13 @@ def handle_callback(state, cb):
         if not err:
             agentavenue_render(g)
         return
+    if data.startswith("cat:"):
+        g = state.get("catan", {}).get(str(chat_id))
+        if g and handle_remove_player(cb, g, "cat", catan_render):
+            return
+        _, err = catan_api_move(state, chat_id, uid, {"action": data[4:]},
+                                name=cb["from"].get("first_name") or "Player")
+        return answer_cb(cb["id"], err or "Done")
     if data.startswith("so:"):
         g = solstis_get(state, chat_id)
         if not g:
@@ -19350,6 +19474,23 @@ def start_web_server(state):
                     board = agentavenue_board_json(g, uid) if g else None
                 return self._send(200 if board else 404, {"ok": bool(board), "game": board})
 
+            if u.path in ("/api/catan/mygames", "/api/catan/game"):
+                q = urllib.parse.parse_qs(u.query)
+                uid = verify_init_data(q.get("init_data", [""])[0])
+                if uid is None:
+                    return self._send(403, {"ok": False, "error": "Open as Telegram Mini App."})
+                with STATE_LOCK:
+                    games = state.get("catan", {})
+                    if u.path == "/api/catan/mygames":
+                        boards = [catan_board_json(g, uid) for g in games.values()
+                                  if any(p["user_id"] == uid for p in g["players"])]
+                    else:
+                        g = games.get(q.get("chat_id", [""])[0])
+                        board = catan_board_json(g, uid) if g else None
+                if u.path == "/api/catan/mygames":
+                    return self._send(200, {"ok": True, "games": boards})
+                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+
             if u.path == "/api/solstis/demo":
                 # No initData: seeded dummy board only (see
                 # solstis_demo_board) -- never real state.
@@ -20949,6 +21090,43 @@ def start_web_server(state):
                                   _attach_replay({"ok": not err, "error": err,
                                                    "events": events, "game": board},
                                                  replay, board))
+
+            if path in ("/api/catan/create", "/api/catan/move"):
+                try:
+                    body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+                    if not isinstance(body, dict):
+                        raise ValueError
+                except (ValueError, TypeError):
+                    return self._send(400, {"ok": False, "error": "Bad request."})
+                user = init_user(body.get("init_data", ""))
+                if not user:
+                    return self._send(403, {"ok": False, "error": "Open as Telegram Mini App."})
+                uid, name, start, instance = user
+                try:
+                    chat_id = int(start[5:] if start.startswith("catan") and start[5:]
+                                  else body.get("chat_id") or instance)
+                    if not chat_id:
+                        raise ValueError
+                except (ValueError, TypeError):
+                    return self._send(400, {"ok": False, "error": "Open from a chat."})
+                replay = []
+                with STATE_LOCK:
+                    games = state.setdefault("catan", {})
+                    g = games.get(str(chat_id))
+                    if path == "/api/catan/create":
+                        if not g:
+                            g = games[str(chat_id)] = CAT.new_game(chat_id, uid, name)
+                            g["chat_type"] = "supergroup" if chat_id < 0 else "private"
+                            catan_render(g)
+                            save_state(state)
+                        events, err = [], None
+                    else:
+                        events, err = catan_api_move(state, chat_id, uid, body, replay, name)
+                        if not err:
+                            save_state(state)
+                    board = catan_board_json(g, uid) if g else None
+                return self._send(400 if err else 200, _attach_replay(
+                    {"ok": not err, "error": err, "events": events, "game": board}, replay, board))
 
             if path in ("/api/solstis/create", "/api/solstis/move"):
                 try:

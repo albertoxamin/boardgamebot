@@ -94,6 +94,7 @@ def first_move_candidates(key, b):
         if "source" in o and "color" in o:  # Azul draft option
             out.append({"action": "take", **o})
     table = {
+        "sevenwonders": lambda: {"action": "act", "choice": b["choices"][0]["id"]},
         "odin": lambda: {"action": "play", "cards": [b["my_hand"][0]]},
         "leaves": lambda: {"action": "play", "value": b["my_hand"][0],
                            "count": 1},

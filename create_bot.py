@@ -90,6 +90,7 @@ COMMANDS = (
     "yahtzee - Dice scorecard Yahtzee\n"
     "fliptoons - Grid-building Fliptoons\n"
     "castlecombo - Tableau-building Castle Combo\n"
+    "catan - Build settlements and trade resources\n"
     "tornado - Jet-ski racing Tornado Splash\n"
     "artichokes - Deck-wrecking Abandon All Artichokes\n"
     "fotr - Co-op Lord of the Rings trick-taking\n"

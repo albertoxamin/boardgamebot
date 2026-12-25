@@ -374,6 +374,16 @@ GAME_SPECS = (
         static_assets=("agentavenue.js",),
     ),
     GameSpec(
+        key="catan", name="🏝 Catan", command="/catan", join_command="/catan_join",
+        description="trade resources, settle the island and race to 10 points",
+        help_commands=("/catan_join", "/catan_join_npc", "/catan_start",
+                       "/catan_act", "/catan_cancel", "/catan_rules", "/catan_rematch"),
+        web_label="🎮 Play Catan (HTML)", callback_prefix="cat",
+        min_players=3, max_players=4, npc_full="⛔ Catan is 3–4 players (full).",
+        rematch_phases=("game_end",), cover="catan.jpg",
+        module="catan", web_module="catan", static_assets=("catan.js",),
+    ),
+    GameSpec(
         key="solstis", name="🏔️ Solstis", command="/solstis",
         join_command="/solstis_join",
         description="tile-capture mountain panorama, spirits & fires",

@@ -42,6 +42,7 @@ ALL_GAMES = [
     ("fugu", "fg", bot.fugu_keyboard),
     ("lodge", "ldg", bot.lodge_keyboard),
     ("cafebaras", "cb", bot.cafebaras_keyboard),
+    ("catan", "cat", bot.catan_keyboard),
 ]
 
 

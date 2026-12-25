@@ -177,7 +177,7 @@ All games are enabled: 🎴 Flip 7, ⚔️ Regicide, 🛡️ Odin,
 🎯 Toy Battle, 🗾 Tokaido Duo, 🏜️ Altay, 🏴‍☠️ Black Flag,
 ⚔️ Rumble Nation, 🪡 Fadenfroh, 🍿 Popcorn, 🐡 Fugu, 🏔️ Lodge,
 ☕ Café Baras, 🌾 Harvest, 🫙 River Valley Glassworks, ⛵ Knarr,
-🕵️ Agent Avenue, 🏔️ Solstis, ☕ Coffee Rush, 🥗 Point Salad,
+🕵️ Agent Avenue, 🏝 Catan, 🏔️ Solstis, ☕ Coffee Rush, 🥗 Point Salad,
 🌲 Forest Shuffle, 🧪 Potion Explosion, 🚀 The Crew, 🌍 Biomos,
 🧙 Carnuta, 🏰 Wandering Towers, 🔮 Res Arcana,
 🐚 Sea Salt and Paper, 🌳 Reforest, 🦁 Harmonies, 🏞️ Parks,
@@ -881,6 +881,20 @@ Text commands: `/agentavenue`, `/agentavenue_join`,
 `/agentavenue_rematch`. Mini App: board button =
 `?startapp=agentavenue<chat>`. Engine: `agentavenue.py`; tests in
 `tests/agentavenue/test_agentavenue.py`.
+
+## Catan (3–4 players)
+
+Create a lobby with `/catan`, then use `/catan_join`, `/catan_join_npc` and
+`/catan_start`. Open the Mini App to select a highlighted intersection or
+edge and confirm placement. The starting seat is drawn at random. Place
+two settlements and roads in snake order, then roll and trade/build in
+any order. Trade offers go to one player at a time and can be withdrawn.
+Use `/catan_rules` for scoring and costs, `/catan_cancel` to cancel as
+creator, and `/catan_rematch` to play again. TV shows the public island;
+phones show each player's private cards.
+
+Uses the base [rules](assets/catan/rulebook.pdf) and supplied
+[sixth-edition art](assets/catan/CREDITS.md).
 
 ## Solstis (2 players)
 

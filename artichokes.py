@@ -534,13 +534,16 @@ def end_turn(g, idx, events):
     p["discard"].extend(p["hand"])
     p["hand"] = []
     _draw_to(p, HAND_SIZE)
-    names = ", ".join(card_label(c) for c in p["hand"]) or "an empty hand"
+    # FB-0360/FB-0362: hands are hidden - the refreshed hand's contents
+    # must never be written to the (public) chat/log events.
     if not any(c["v"] == ARTICHOKE for c in p["hand"]):
         g["phase"] = "game_end"
         g["winner_id"] = p["user_id"]
-        events.append(f"🏆 {p['name']} draws {names} and shouts ABANDON ALL ARTICHOKES!")
+        events.append(f"🏆 {p['name']} draws a hand with no Artichokes "
+                      "and shouts ABANDON ALL ARTICHOKES!")
         return None
-    events.append(f"{p['name']} refreshed to {names}.")
+    events.append(f"{p['name']} refreshed their hand "
+                  f"({len(p['hand'])} cards).")
     g["round"] += 1
     g["current_index"] = (idx + 1) % len(g["players"])
     g["play_done"] = False

@@ -144,6 +144,13 @@ def test_harvest_and_end_turn():
     assert g["phase"] == "play"
     assert A.end_turn(g, nxt, ev) == "not your turn"
     assert A.end_turn(g, idx, ev) is None
+    # FB-0360/FB-0362: the refreshed hand must not leak into the
+    # public chat/log events - count only, never the card names.
+    assert any("refreshed their hand (5 cards)" in e for e in ev)
+    assert not any("refreshed to" in e for e in ev)
+    for c in g["players"][idx]["hand"]:
+        assert A.card_label(c) not in " ".join(
+            e for e in ev if "refreshed" in e)
     assert len(g["players"][idx]["hand"]) == 5
     assert g["current_index"] == nxt
     assert g["round"] == 2

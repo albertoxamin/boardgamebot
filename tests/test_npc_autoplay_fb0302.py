@@ -69,6 +69,7 @@ RENDER_AUTOPLAY = {
     "finca": "FI.autoplay_npcs(g)",
     "loveletter": "LL.autoplay_npcs(g)",
     "sevenwondersduel": "SW.autoplay_npcs(g)",
+    "sevenwonders": "W7.autoplay_npcs(g)",
     "pixies": "PX.autoplay_npcs(g)",
     "shallowsea": "SH.autoplay_npcs(g)",
     "everbloom": "EV.autoplay_npcs(g)",

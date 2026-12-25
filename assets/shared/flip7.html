@@ -207,6 +207,7 @@ window.GAME_SCRIPTS={
    finca:['/assets/finca/scripts/finca.js?v=8'],
    loveletter:['/assets/loveletter/scripts/loveletter.js?v=7'],
    sevenwondersduel:['/assets/sevenwondersduel/scripts/sevenwondersduel.js?v=7'],
+   sevenwonders:['/assets/sevenwonders/scripts/sevenwonders.js?v=2'],
    pixies:['/assets/pixies/scripts/pixies.js?v=7'],
    shallowsea:['/assets/shallowsea/scripts/shallowsea.js?v=7'],
    everbloom:['/assets/everbloom/scripts/everbloom.js?v=2'],
@@ -215,7 +216,7 @@ window.GAME_SCRIPTS={
  function preload(src){var l=document.createElement('link');
    l.rel='preload';l.as='script';l.href=src;
    document.head.appendChild(l);}
- preload('/assets/shared/scripts/flip7.js?v=60');
+ preload('/assets/shared/scripts/flip7.js?v=61');
  preload('/assets/shared/scripts/npc-replay.js?v=2');
  var start='';
  try{start=new URLSearchParams(location.search).get('app')||'';}catch(e){}
@@ -5037,6 +5038,11 @@ function renderTableControls(prefix, board, replaying, minimum = 2) {
   <button class="primary hidden" id="llRulebook">📖 Rulebook</button>
   <div class="log" id="llLog"></div>
 </div>
+<div id="sevenwonders" class="hidden guided-board">
+  <div id="w7Turn" aria-live="polite"></div>
+  <div id="w7Error" role="alert"></div>
+  <div id="w7Table"></div>
+</div>
 <div id="sevenwondersduel" class="hidden swboard guided-board">
   <div id="swTurn" class="swturn"></div>
   <button class="primary hidden" id="swJoin">🙋 Join 7 Wonders Duel</button>
@@ -5462,7 +5468,7 @@ window.retryMs = function(state) {
  };
 })();
 </script>
-  <script data-cfasync="false" src="/assets/shared/scripts/flip7.js?v=60"></script>
+  <script data-cfasync="false" src="/assets/shared/scripts/flip7.js?v=61"></script>
   <script data-cfasync="false" src="/assets/shared/scripts/npc-replay.js?v=2"></script>
   <script data-cfasync="false">
 // Lazy game scripts (2026-12-24): the shared page used to eager-load

@@ -55,6 +55,7 @@ import citadelsduel as CD
 import finca as FI
 import loveletter as LL
 import sevenwondersduel as SW
+import sevenwonders as W7
 import pixies as PX
 import shallowsea as SH
 import everbloom as EV
@@ -75,7 +76,7 @@ STATE_FILE = os.environ.get("FLIP7_STATE") or os.path.join(
 #                     -> legacy Telegram HTML5 Game; currently unused (no
 #                     /play command sends a game message)
 WEB_URL = os.environ.get("FLIP7_WEB_URL", "")
-WEB_VER = 236
+WEB_VER = 237
 GAME_URL = os.environ.get("FLIP7_GAME_URL", "")
 GAME_SHORT_NAME = os.environ.get("FLIP7_GAME_SHORT_NAME", "")
 # Mini App assets: per-game scripts in assets/<game>/scripts/, per-game
@@ -622,6 +623,7 @@ NPC_PLAYERS = {
     "finca": lambda uid=NPC_ID, name="🤖 NPC": {**FI.new_player(uid, name), **_npc_player(uid, name)},
     "loveletter": lambda uid=NPC_ID, name="🤖 NPC": {**LL.new_player(uid, name), **_npc_player(uid, name)},
     "sevenwondersduel": lambda uid=NPC_ID, name="🤖 NPC": {**SW.new_player(uid, name), **_npc_player(uid, name)},
+    "sevenwonders": lambda uid=NPC_ID, name="🤖 NPC": {**W7.new_player(uid, name), **_npc_player(uid, name)},
     "pixies": lambda uid=NPC_ID, name="🤖 NPC": {**PX.new_player(uid, name), **_npc_player(uid, name)},
     "shallowsea": lambda uid=NPC_ID, name="🤖 NPC": {**SH.new_player(uid, name), **_npc_player(uid, name)},
     "everbloom": lambda uid=NPC_ID, name="🤖 NPC": {**EV.new_player(uid, name), **_npc_player(uid, name)},
@@ -12989,6 +12991,152 @@ def loveletter_api_move(state, chat_id, user_id, body, replay=None):
         return [], "unknown action"
     loveletter_render(g, ev, replay=replay, viewer_id=user_id); return ev, None
 
+# ============================================================ 7 Wonders
+def sevenwonders_keyboard(g):
+    chat_id = g["chat_id"]
+    chat_type = g.get("chat_type") or ("supergroup" if int(chat_id) < 0 else "private")
+    rows = []
+    if g["phase"] == "lobby":
+        rows.append([{"text": "Join 7 Wonders", "callback_data": "w7:join"}])
+        if can_add_npc("sevenwonders", g):
+            rows[-1].append({"text": "🤖 Add NPC", "callback_data": "w7:npc"})
+        if can_remove_player(g):
+            rows.extend(remove_player_rows("w7", g))
+        rows.append([{"text": "Start game", "callback_data": "w7:start"}])
+        rows.append([{"text": "🎥 How to play", "url": "https://www.youtube.com/watch?v=QVLUu7qkLWI"},
+                     {"text": "📖 Rulebook", "url": "https://github.com/albertoxamin/boardgamebot/blob/main/assets/sevenwonders/rulebook.pdf"}])
+    elif g["phase"] == "game_end":
+        rows.append([{"text": "Rematch", "callback_data": "w7:rematch"}])
+    return rows + (web_keyboard(chat_type, chat_id, game="sevenwonders") or [])
+
+
+def sevenwonders_render(g, events=None, replay=None, viewer_id=None):
+    if replay is None:
+        W7.autoplay_npcs(g)
+    else:
+        W7.autoplay_npcs(g, on_step=_replay_snapshotter(replay, W7.board_json, viewer_id))
+    lines = ["🏺 <b>7 Wonders</b>"]
+    if g["phase"] == "lobby":
+        lines.append("3–7 players · join or add NPCs, then start.")
+    elif g["phase"] == "side":
+        lines.append("Choose Day or Night in the Mini App.")
+    elif g["phase"] == "game_end":
+        lines.append("Winner: " + ", ".join(html.escape(g["players"][i]["name"]) for i in g["winners"]))
+    else:
+        lines.append(f'Age {g["age"]} · Turn {g["turn"]} · ' +
+                     ("Recover a discard" if g["phase"] == "recover" else "Pick privately in the Mini App"))
+    for i, p in enumerate(g["players"]):
+        label = html.escape(p["name"])
+        if p["wonder"] is not None:
+            label += f' · {W7.WONDERS[p["wonder"] % 7]} · {p["coins"]} coins · {W7.shields(p)} shields'
+        if g["phase"] == "game_end":
+            label += f' · <b>{sum(W7.score(g, i).values())} VP</b>'
+        lines.append(label)
+    for i in W7.waiting(g):
+        lines.extend(_turn_ping_lines(g, g["players"][i]))
+    _send_game_board(g, "sevenwonders", "\n".join(lines), sevenwonders_keyboard(g))
+
+
+def _sevenwonders_member(chat_id, uid):
+    response = api("getChatMember", chat_id=chat_id, user_id=uid)
+    if not response.get("ok"):
+        return {}
+    return response.get("result") or {}
+
+
+def sevenwonders_chat_access(chat_id, uid):
+    """Check Telegram membership outside STATE_LOCK; launch parameters only route the app."""
+    if chat_id >= 0:
+        return chat_id == uid and not is_tv_chat_id(chat_id)
+    member = _sevenwonders_member(chat_id, uid)
+    status = member.get("status")
+    return status in ("creator", "administrator", "member") or (
+        status == "restricted" and member.get("is_member") is True)
+
+
+def sevenwonders_can_cancel(g, uid):
+    if uid == g["created_by"]:
+        return True
+    chat_id = g["chat_id"]
+    if chat_id >= 0 or not uid:
+        return False
+    requester = _sevenwonders_member(chat_id, uid)
+    if requester.get("status") not in ("creator", "administrator"):
+        return False
+    # An unavailable membership check isn't evidence that the creator left.
+    creator = _sevenwonders_member(chat_id, g["created_by"])
+    status = creator.get("status")
+    return status in ("left", "kicked") or (
+        status == "restricted" and creator.get("is_member") is False)
+
+
+def sevenwonders_board_json(g, viewer_id=None):
+    if W7.npc_seat(g) is not None:
+        sevenwonders_render(g)
+    return W7.board_json(g, viewer_id)
+
+
+def sevenwonders_api_move(state, chat_id, user_id, body, replay=None, name="Player"):
+    g = state.get("sevenwonders", {}).get(str(chat_id))
+    if not g:
+        return [], "Create a game with /sevenwonders first."
+    action = body.get("action")
+    seat = next((i for i, p in enumerate(g["players"]) if p["user_id"] == user_id), None)
+    if action == "join":
+        if seat is not None:
+            return [], "Already seated."
+        if g["phase"] != "lobby" or len(g["players"]) >= W7.MAX_PLAYERS:
+            return [], "Lobby closed or full."
+        g["players"].append(W7.new_player(user_id, name))
+    elif action == "rematch":
+        return rematch_game(state, "sevenwonders", chat_id, user_id)
+    elif seat is None or _is_npc(g["players"][seat]):
+        return [], "Join the game first."
+    elif action in ("npc", "join_npc"):
+        err = add_npc("sevenwonders", g)
+        if err:
+            return [], err
+    elif action == "start":
+        err = W7.start_game(g)
+        if err:
+            return [], err
+    elif action == "act":
+        err = W7.play(g, seat, body.get("choice"))
+        if err:
+            return [], err
+        # Don't notify the whole group for each face-down commitment.
+        if g["players"][seat]["pick"] and W7.npc_seat(g) is None:
+            return ["Choice locked"], None
+    else:
+        return [], "Unknown action."
+    sevenwonders_render(g, replay=replay, viewer_id=user_id)
+    return [], None
+
+
+def handle_sevenwonders(state, msg, cmd, uid):
+    chat_id = msg["chat"]["id"]
+    name = msg["from"].get("first_name") or "Player"
+    games = state.setdefault("sevenwonders", {})
+    g = games.get(str(chat_id))
+    if cmd == "/sevenwonders_rules":
+        return send(chat_id, W7.RULES)
+    if cmd == "/sevenwonders":
+        if not g:
+            g = games[str(chat_id)] = W7.new_game(chat_id, uid, name)
+            g["chat_type"] = msg["chat"].get("type", "private")
+        return sevenwonders_render(g)
+    if cmd == "/sevenwonders_cancel" and g:
+        if not sevenwonders_can_cancel(g, uid):
+            return send(chat_id, creator_cancel_message(g))
+        del games[str(chat_id)]
+        return send(chat_id, "7 Wonders cancelled.")
+    action = cmd[len("/sevenwonders_"):]
+    if action in ("join", "join_npc", "start", "rematch"):
+        _, err = sevenwonders_api_move(state, chat_id, uid, {"action": action}, name=name)
+        if err:
+            send(chat_id, err)
+
+
 # ============================================================ 7 Wonders Duel
 SEVENWONDERSDUEL_RULES = SW.RULES
 # FB-0336/FB-0337: rulebooks saved in assets; tutorial videos
@@ -14262,6 +14410,7 @@ RENDERERS = {"games": render, "regicide": rg_render, "odin": odin_render,
                    "finca": finca_render,
                    "loveletter": loveletter_render,
                    "sevenwondersduel": sevenwondersduel_render,
+                   "sevenwonders": sevenwonders_render,
                    "pixies": pixies_render,
                    "shallowsea": shallowsea_render,
                    "everbloom": everbloom_render,
@@ -14302,6 +14451,7 @@ RULES_BY_KEY = {"games": RULES + "\n\n" + REVENGE_RULES, "regicide": REGICIDE_RU
                     "finca": FINCA_RULES,
                     "loveletter": LOVELETTER_RULES,
                     "sevenwondersduel": SEVENWONDERSDUEL_RULES,
+                    "sevenwonders": W7.RULES,
                     "pixies": PIXIES_RULES,
                     "shallowsea": SHALLOWSEA_RULES,
                     "everbloom": EVERBLOOM_RULES,
@@ -14366,6 +14516,7 @@ PLAYER_MAKERS = {
     "finca": lambda u, n: FI.new_player(u, n),
     "loveletter": lambda u, n: LL.new_player(u, n),
     "sevenwondersduel": lambda u, n: SW.new_player(u, n),
+    "sevenwonders": W7.new_player,
     "pixies": lambda u, n: PX.new_player(u, n),
     "shallowsea": lambda u, n: SH.new_player(u, n),
     "everbloom": lambda u, n: EV.new_player(u, n),
@@ -14408,6 +14559,7 @@ GAME_MAKERS = {"games": G.new_game, "regicide": R.new_game, "odin": O.new_game,
                  "finca": FI.new_game,
                  "loveletter": LL.new_game,
                  "sevenwondersduel": SW.new_game,
+                 "sevenwonders": W7.new_game,
                  "pixies": PX.new_game,
                  "shallowsea": SH.new_game,
                  "everbloom": EV.new_game,
@@ -14531,6 +14683,7 @@ TURN_BOARD_FNS = {
     "finca": _finca_board_json,
     "loveletter": _loveletter_board_json,
     "sevenwondersduel": _sevenwondersduel_board_json,
+    "sevenwonders": W7.board_json,
     "pixies": _pixies_board_json,
     "shallowsea": _shallowsea_board_json,
     "everbloom": _everbloom_board_json,
@@ -14588,6 +14741,13 @@ def turn_actor_idx(key, g):
     return None
 
 
+def turn_actors(key, g):
+    if key == "sevenwonders":
+        return W7.waiting(g)
+    idx = turn_actor_idx(key, g)
+    return [] if idx is None else [idx]
+
+
 def turn_waiting(state, chat_id):
     """(waiting, lobbies) for one chat: waiting is [(spec, game,
     player)] for in-progress games whose actor is human (NPC turns
@@ -14598,12 +14758,10 @@ def turn_waiting(state, chat_id):
         g = state.get(spec.key, {}).get(str(chat_id))
         if not g or g.get("phase") == "lobby":
             continue
-        idx = turn_actor_idx(spec.key, g)
-        if idx is None:
-            continue
-        player = g["players"][idx]
-        if not _is_npc(player):
-            waiting.append((spec, g, player))
+        for idx in turn_actors(spec.key, g):
+            player = g["players"][idx]
+            if not _is_npc(player):
+                waiting.append((spec, g, player))
     return waiting, open_lobbies(state, chat_id)
 
 
@@ -14637,8 +14795,7 @@ def turn_private_message(state, uid):
         for g in state.get(spec.key, {}).values():
             if not g or g.get("phase") == "lobby":
                 continue
-            idx = turn_actor_idx(spec.key, g)
-            if idx is not None and g["players"][idx]["user_id"] == uid:
+            if any(g["players"][i]["user_id"] == uid for i in turn_actors(spec.key, g)):
                 lines.append(f"• {spec.name} — your turn!")
     if not lines:
         return ("✅ No games are waiting on you. "
@@ -14701,6 +14858,8 @@ def handle_command(state, msg):
         for _key in GR.GAME_KEYS:
             _gg = state.get(_key, {}).get(str(chat_id))
             if _gg is not None and _gg.get("board_message_id") == _mid:
+                if _key == "sevenwonders" and not sevenwonders_can_cancel(_gg, uid):
+                    return send(chat_id, creator_cancel_message(_gg))
                 if _key == "ludo" and _gg["created_by"] != uid:
                     return send(chat_id, "Only the creator can cancel Ludo.")
                 del state[_key][str(chat_id)]
@@ -14855,6 +15014,9 @@ def handle_command(state, msg):
     if cmd.startswith("/sevenwondersduel"):
         if handle_sevenwondersduel(state, msg, cmd, text, uid, name):
             return
+        return
+    if cmd == "/sevenwonders" or cmd.startswith("/sevenwonders_"):
+        handle_sevenwonders(state, msg, cmd, uid)
         return
     if cmd.startswith("/pixies"):
         if handle_pixies(state, msg, cmd, text, uid, name):
@@ -16605,6 +16767,13 @@ def handle_callback(state, cb):
         if not err:
             loveletter_render(g)
         return
+    if data.startswith("w7:"):
+        g = state.get("sevenwonders", {}).get(str(chat_id))
+        if g and handle_remove_player(cb, g, "w7", sevenwonders_render):
+            return
+        _, err = sevenwonders_api_move(state, chat_id, uid, {"action": data.split(":")[1]},
+                                       name=cb["from"].get("first_name") or "Player")
+        return answer_cb(cb["id"], err or "Done")
     if data.startswith("sw:"):
         g = sevenwondersduel_get(state, chat_id)
         if not g:
@@ -18168,6 +18337,8 @@ def tv_board(state, code, token=None, now=None):
     # wrong player during a Freeze/Steal choice), board fields as
     # fallback for phases it calls auto-resolving.
     _actor = turn_actor_idx(key, g) if g.get("players") else None
+    if key == "sevenwonders" and board.get("can_act"):
+        _actor = me  # simultaneous picks: each phone has its own turn
     if _actor is None:
         _actor = next((board.get(k) for k in ("actor", "current",
                                               "current_index")
@@ -20022,6 +20193,32 @@ def start_web_server(state):
                 with STATE_LOCK:
                     g = loveletter_get(state, chat_id)
                     board = loveletter_board_json(g, uid) if g else None
+                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+            if u.path in ("/api/sevenwonders/mygames", "/api/sevenwonders/game"):
+                q = urllib.parse.parse_qs(u.query)
+                uid = verify_init_data(q.get("init_data", [""])[0])
+                if uid is None:
+                    return self._send(403, {"ok": False, "error": "Open as Telegram Mini App"})
+                if u.path.endswith("/mygames"):
+                    with STATE_LOCK:
+                        seated = [cid for cid, g in state.get("sevenwonders", {}).items()
+                                  if any(p["user_id"] == uid for p in g["players"])]
+                    allowed = [cid for cid in seated if sevenwonders_chat_access(int(cid), uid)]
+                    with STATE_LOCK:
+                        games = state.get("sevenwonders", {})
+                        boards = [sevenwonders_board_json(g, uid) for cid in allowed
+                                  if (g := games.get(cid)) and
+                                  any(p["user_id"] == uid for p in g["players"])]
+                    return self._send(200, {"ok": True, "games": boards})
+                try:
+                    chat_id = int(q.get("chat_id", [""])[0])
+                except ValueError:
+                    return self._send(400, {"ok": False, "error": "Invalid chat"})
+                if not sevenwonders_chat_access(chat_id, uid):
+                    return self._send(403, {"ok": False, "error": "Could not verify chat membership"})
+                with STATE_LOCK:
+                    g = state.get("sevenwonders", {}).get(str(chat_id))
+                    board = sevenwonders_board_json(g, uid) if g else None
                 return self._send(200 if board else 404, {"ok": bool(board), "game": board})
             if u.path == "/api/sevenwondersduel/mygames":
                 q = urllib.parse.parse_qs(u.query)
@@ -21992,6 +22189,40 @@ def start_web_server(state):
                                                   "events": events, "game": board},
                                                  replay, board))
 
+            if path in ("/api/sevenwonders/create", "/api/sevenwonders/move"):
+                try:
+                    body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+                except ValueError:
+                    return self._send(400, {"ok": False, "error": "bad json"})
+                iu = init_user(body.get("init_data", "")) if isinstance(body, dict) else None
+                if iu is None:
+                    return self._send(403, {"ok": False, "error": "Open as Telegram Mini App"})
+                uid, name, start, _ = iu
+                target = start[len("sevenwonders"):] if start.startswith("sevenwonders") else ""
+                try:
+                    chat_id = int(target or body.get("chat_id") or uid)
+                except (TypeError, ValueError, OverflowError):
+                    return self._send(400, {"ok": False, "error": "Invalid chat"})
+                if not sevenwonders_chat_access(chat_id, uid):
+                    return self._send(403, {"ok": False, "error": "Could not verify chat membership"})
+                replay = []
+                with STATE_LOCK:
+                    games = state.setdefault("sevenwonders", {})
+                    g = games.get(str(chat_id))
+                    if path.endswith("/create"):
+                        if not g:
+                            if str(chat_id) not in (target, str(uid)):
+                                return self._send(403, {"ok": False, "error": "Open from this chat"})
+                            g = games[str(chat_id)] = W7.new_game(chat_id, uid, name)
+                            sevenwonders_render(g)
+                            save_state(state)
+                        return self._send(200, {"ok": True, "game": sevenwonders_board_json(g, uid)})
+                    events, err = sevenwonders_api_move(state, chat_id, uid, body, replay, name)
+                    board = sevenwonders_board_json(g, uid) if g else None
+                    if not err:
+                        save_state(state)
+                return self._send(400 if err else 200, _attach_replay(
+                    {"ok": not err, "error": err, "events": events, "game": board}, replay, board))
             if path in ("/api/sevenwondersduel/create", "/api/sevenwondersduel/move"):
                 try:
                     body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))

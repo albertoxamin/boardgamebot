@@ -198,7 +198,7 @@ def test_skeuo_theme_scoped_to_flip7():
     assert "guideKey==='games'" in js
     html = open(os.path.join(ROOT, "assets", "shared",
                              "flip7.html")).read()
-    assert "flip7.js?v=60" in html
+    assert "flip7.js?v=61" in html
     theme = html.split("Flip 7 modern-skeuomorphism theme", 1)[1]
     theme, end, _ = theme.partition("/* End Flip 7 theme */")
     assert end and "body.f7-skeuo" in theme

@@ -170,7 +170,52 @@ def test_table(browser, monkeypatch, tmp_path, key, prefix, side):
         server.server_close()
 
 
+def test_sevenwonders_draft(browser, monkeypatch, tmp_path):
+    monkeypatch.setattr(BOT, "WEB_PORT", 0)
+    monkeypatch.setattr(BOT, "TOKEN", T.TOKEN)
+    monkeypatch.setattr(BOT, "STATE_FILE", str(tmp_path / "state.json"))
+    monkeypatch.setattr(BOT, "_send_game_board", lambda *a, **kw: None)
+    chat_id = -42
+
+    def telegram(method, **params):
+        assert method == "getChatMember"
+        assert params == {"chat_id": chat_id, "user_id": T.USER_ID}
+        return {"ok": True, "result": {"status": "member"}}
+
+    monkeypatch.setattr(BOT, "api", telegram)
+    game = BOT.W7.new_game(chat_id, T.USER_ID, T.USER_NAME)
+    server = BOT.start_web_server({"sevenwonders": {str(chat_id): game}, "games": {}})
+    page = browser.new_page(viewport={"width": 320, "height": 568}, has_touch=True,
+                            is_mobile=True)
+    try:
+        errors = []
+        wire(page, errors, errors)
+        param = f"sevenwonders{chat_id}"
+        page.add_init_script(init_script(param))
+        page.goto(f"http://127.0.0.1:{server.server_port}/flip7.html?app={param}")
+        expect(page.locator("#w7Start")).to_be_disabled()
+        submit(page, "#w7Npc")
+        submit(page, "#w7Npc")
+        submit(page, "#w7Start")
+        expect(page.locator(".w7-sides button")).to_have_count(2)
+        submit(page, '[data-move="night"]')
+        expect(page.locator(".w7-hand button:enabled")).to_have_count(7)
+        page.locator(".w7-hand button").first.tap()
+        expect(page.locator(".w7-preview")).to_be_visible()
+        assert "undefined" not in page.locator("#sevenwonders").inner_text()
+        assert page.evaluate("document.body.scrollWidth <= innerWidth")
+        submit(page, '[data-kind="sell"]')
+        expect(page.locator(".w7-hand button:enabled")).to_have_count(6)
+        assert game["turn"] == 2 and game["players"][0]["coins"] >= 6
+        assert not errors
+    finally:
+        page.close()
+        server.shutdown()
+        server.server_close()
+
+
 @pytest.mark.parametrize("key,preview", [
+    ("sevenwonders", "#sevenwonders .table-status"),
     ("harmonies", '.hm-lobby-img[alt="Board side A"]'),
     ("sevenwondersduel", '[data-sw-act="toggle_agora"]:disabled'),
 ])

@@ -181,7 +181,7 @@ All games are enabled: 🎴 Flip 7, ⚔️ Regicide, 🛡️ Odin,
 🌲 Forest Shuffle, 🧪 Potion Explosion, 🚀 The Crew, 🌍 Biomos,
 🧙 Carnuta, 🏰 Wandering Towers, 🔮 Res Arcana,
 🐚 Sea Salt and Paper, 🌳 Reforest, 🦁 Harmonies, 🏞️ Parks,
-🏰 Citadels Duel, 🫏 Finca, 💌 Love Letter, 🏛️ 7 Wonders Duel,
+🏰 Citadels Duel, 🫏 Finca, 💌 Love Letter, 🏺 7 Wonders, 🏛️ 7 Wonders Duel,
 🧚 Pixies, 🐠 Shallow Sea, 🌸 Everbloom, 🧱 Rummikub. Player caps come from the registry
 (Spots needs 2 in TV: its engine minimum, despite a 1-player
 catalog entry).
@@ -1164,6 +1164,25 @@ Text commands: `/loveletter`, `/loveletter_join`,
 Mini App: board button = `?startapp=loveletter<chat>` (private
 chats use `?app=loveletter`). Engine: `loveletter.py`;
 tests in `tests/loveletter/test_loveletter.py`.
+
+## 7 Wonders (3–7 players)
+
+Second-edition base game by Antoine Bauza (Repos Production), distinct from
+7 Wonders Duel. Create with `/sevenwonders`, invite with `/sevenwonders_join`,
+fill seats with `/sevenwonders_join_npc`, then `/sevenwonders_start`. Each player
+chooses a Day or Night board and drafts privately in the Mini App or on their
+TV room phone. Tap a card to preview building, trading, constructing the next
+Wonder stage or selling. Choices resolve together. After three Ages, compare
+scores, breaking ties by coins. Use `/sevenwonders_rules`, `/sevenwonders_rematch`
+or `/sevenwonders_cancel`. Only the game creator can cancel, including by
+replying `/cancel` to the board. If Telegram confirms the creator has left
+the group, a group admin can cancel instead. See [art credits](assets/sevenwonders/README.md)
+and the [rulebook](assets/sevenwonders/rulebook.pdf).
+
+The Telegram Mini App checks group membership before showing or changing a
+7 Wonders table. Make the bot a group administrator for reliable
+[membership checks](https://core.telegram.org/bots/api#getchatmember).
+TV rooms use their own room codes and seats.
 
 ## 7 Wonders Duel (2 players)
 

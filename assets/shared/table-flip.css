@@ -1,0 +1,69 @@
+/* Kept outside the scrolling rules so the action stays in the ? menu. */
+#flipTable {
+  flex: none; margin: 8px 12px 12px; padding: 9px 14px; text-align: left;
+  background: #201b38; border: 1px solid #ffbb6b88; border-radius: 14px;
+  color: #ffd48b; font: 16px/1.3 system-ui, sans-serif;
+}
+#flipTable span { float: right; line-height: 40px; font-size: 14px; }
+#flipTable small { display: block; color: #eee7ff; font-size: 12px; }
+#flipError:not(:empty) { padding: 0 16px 12px; font-size: 14px; }
+html:has(#flipScene[open]) { overflow: hidden; }
+#flipScene {
+  position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none;
+  padding: 0; margin: 0; border: none; overflow: hidden; color: #fff;
+  background: radial-gradient(ellipse at center, #66234cdb, #190f30ef 64%, #0b0920fa);
+}
+#flipScene::backdrop { background: transparent; }
+#flipScene canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+#flipTitle {
+  position: absolute; inset: max(9%, env(safe-area-inset-top)) 0 auto;
+  text-align: center; font: italic 1000 clamp(32px, 13vmin, 100px)/1 system-ui, sans-serif;
+  letter-spacing: -.06em; text-transform: uppercase; color: #ffe780;
+  transform: rotate(-5deg); text-shadow: 0 .06em #e95025, 0 .11em #6e1538, 0 .14em .18em #12081c;
+}
+#flipTitle span {
+  display: block; font: 800 clamp(16px, 5vmin, 34px)/1.6 system-ui, sans-serif;
+  text-overflow: ellipsis; overflow: hidden; white-space: nowrap; margin: 0 8%;
+  color: white; text-shadow: 0 2px 6px #160c2c; text-transform: none; letter-spacing: 0;
+}
+#flipBack {
+  position: absolute; left: 50%; bottom: max(7%, env(safe-area-inset-bottom));
+  transform: translateX(-50%); margin: 0; white-space: nowrap; padding: 13px 22px;
+  border: 1px solid #ffffff75; border-radius: 30px; color: white; background: #1c1435e6;
+  font: 700 16px/1.25 system-ui, sans-serif; font-variant-numeric: tabular-nums;
+}
+@media (max-height: 480px) {
+  #flipTitle { top: 3%; font-size: 8vmin; }
+  #flipBack { bottom: 3%; }
+}
+#flipStage, #flipStage * { position: absolute; transform-style: preserve-3d; }
+#flipStage { top: 50%; left: 50%; }
+#flipStage .face {
+  box-sizing: border-box; backface-visibility: hidden;
+  background: linear-gradient(120deg, #ffffff22, #0003), repeating-linear-gradient(0deg, #a44521, #cd6f33 5px, #ae4c2b 7px);
+  border: 1px solid #512117;
+}
+#flipStage .felt {
+  border: 9px solid #b55528; border-radius: 5px;
+  background: radial-gradient(ellipse at 35% 25%, #3db899, #086457);
+  box-shadow: inset 0 0 0 3px #ffd478, inset 0 0 16px #073537, 0 0 0 2px #ffc885;
+}
+#flipStage .felt::before {
+  content: '✦'; position: absolute; inset: 12px; display: grid; place-items: center;
+  border: 2px solid #fed482aa; border-radius: 24px; color: #ffdf88; font-size: 56px;
+}
+#flipStage .die .face {
+  display: grid; place-items: center; border: 1px solid #8b1530; border-radius: 4px;
+  background: linear-gradient(145deg,#ff644c,#ce0f38); box-shadow: inset 0 0 3px #fff9;
+  color: white; font: 35px/1 sans-serif;
+}
+#flipStage .playing-card {
+  width: 40px; height: 56px; left: -20px; top: -28px; border-radius: 5px;
+  display: grid; place-items: center; background: #fff5da; border: 1px solid white;
+  color: #d82242; box-shadow: 0 2px 4px #0005; font: bold 29px Georgia, serif;
+}
+#flipStage .playing-card:nth-child(even) { color: #202242; }
+#flipStage .playing-card::before, #flipStage .playing-card::after {
+  content: 'A'; position: absolute; top: 2px; left: 3px; font-size: 10px;
+}
+#flipStage .playing-card::after { inset: auto 3px 2px auto; transform: rotate(180deg); }

@@ -76,7 +76,8 @@ STATE_FILE = os.environ.get("FLIP7_STATE") or os.path.join(
 #                     -> legacy Telegram HTML5 Game; currently unused (no
 #                     /play command sends a game message)
 WEB_URL = os.environ.get("FLIP7_WEB_URL", "")
-WEB_VER = 237
+WEB_VER = 238
+TABLE_FLIP_SECONDS = 10
 GAME_URL = os.environ.get("FLIP7_GAME_URL", "")
 GAME_SHORT_NAME = os.environ.get("FLIP7_GAME_SHORT_NAME", "")
 # Mini App assets: per-game scripts in assets/<game>/scripts/, per-game
@@ -19230,6 +19231,26 @@ def tornado_api_move(state, chat_id, user_id, body, replay=None):
 def start_web_server(state):
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+    # Reactions belong to a live table, never to saved state or a replay.
+    # Keep the game reference until expiry so a replacement can't reuse its id.
+    flips = {}
+
+    def table_flip(g, player=None):
+        now = time.monotonic()
+        if player:
+            for key, (_, started, _) in list(flips.items()):
+                if now - started >= TABLE_FLIP_SECONDS:
+                    del flips[key]
+            flips.setdefault(id(g), (g, now, player["name"]))
+        if id(g) not in flips:
+            return None
+        _, started, name = flips[id(g)]
+        if now - started >= TABLE_FLIP_SECONDS:
+            del flips[id(g)]
+            return None
+        return {"id": str(started), "name": name,
+                "elapsed_ms": int((now - started) * 1000)}
+
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *a):
             pass
@@ -19261,6 +19282,15 @@ def start_web_server(state):
             self.send_header("Content-Length", str(len(b)))
             self.end_headers()
             self.wfile.write(b)
+
+        def _send_board(self, g, board):
+            payload = {"ok": bool(board), "game": board}
+            # Outside the board: an animation must not invalidate render diffs.
+            with STATE_LOCK:
+                flip = table_flip(g)
+            if board and flip:
+                payload["table_flip"] = flip
+            return self._send(200 if board else 404, payload)
 
         def _asset_cache(self, path, query):
             """Cache policy for a static asset URL.  Versioned JS/CSS
@@ -19320,6 +19350,8 @@ def start_web_server(state):
                 with STATE_LOCK:
                     board = tv_board(state, q.get("room", [""])[0],
                                      q.get("token", [""])[0] or None)
+                    if board:
+                        flip = table_flip(_tv_game(_tv_room(state, board["room"])))
                 if board is None:
                     return self._send(404, {"ok": False,
                                             "error": "room not found"})
@@ -19329,6 +19361,7 @@ def start_web_server(state):
                 return self._send(200, {
                     "ok": True, "room": board["room"],
                     "me": board["me"], "board": board, "game": board,
+                    **({"table_flip": flip} if flip else {}),
                     "games": [board] if board["me"] is not None
                     else []})
             if u.path == "/api/tv/qr":
@@ -19502,7 +19535,7 @@ def start_web_server(state):
                         SP.advance(g, [])  # self-heal a stranded trick
                         save_state(state)
                     board = spots_board_json(g, uid) if g else None
-                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+                return self._send_board(g, board)
             if u.path in ("/api/ludo/mygames", "/api/ludo/game"):
                 q = urllib.parse.parse_qs(u.query)
                 uid = verify_init_data(q.get("init_data", [""])[0])
@@ -19529,7 +19562,7 @@ def start_web_server(state):
                 with STATE_LOCK:
                     g = ludo_get(state, chat_id)
                     board = ludo_board_json(g, uid) if g else None
-                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+                return self._send_board(g, board)
             if u.path == "/api/yahtzee/mygames":
                 q = urllib.parse.parse_qs(u.query)
                 uid = verify_init_data(q.get("init_data", [""])[0])
@@ -19548,7 +19581,7 @@ def start_web_server(state):
                 with STATE_LOCK:
                     g = yahtzee_get(state, chat_id)
                     board = yahtzee_board_json(g, uid) if g else None
-                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+                return self._send_board(g, board)
             if u.path == "/api/tornado/mygames":
                 q = urllib.parse.parse_qs(u.query)
                 uid = verify_init_data(q.get("init_data", [""])[0])
@@ -19567,7 +19600,7 @@ def start_web_server(state):
                 with STATE_LOCK:
                     g = tornado_get(state, chat_id)
                     board = tornado_board_json(g, uid) if g else None
-                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+                return self._send_board(g, board)
             if u.path == "/api/fliptoons/mygames":
                 q = urllib.parse.parse_qs(u.query)
                 uid = verify_init_data(q.get("init_data", [""])[0])
@@ -19586,7 +19619,7 @@ def start_web_server(state):
                 with STATE_LOCK:
                     g = fliptoons_get(state, chat_id)
                     board = fliptoons_board_json(g, uid) if g else None
-                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+                return self._send_board(g, board)
             if u.path == "/api/castlecombo/mygames":
                 q = urllib.parse.parse_qs(u.query)
                 uid = verify_init_data(q.get("init_data", [""])[0])
@@ -19605,7 +19638,7 @@ def start_web_server(state):
                 with STATE_LOCK:
                     g = castlecombo_get(state, chat_id)
                     board = castlecombo_board_json(g, uid) if g else None
-                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+                return self._send_board(g, board)
             if u.path == "/api/artichokes/mygames":
                 q = urllib.parse.parse_qs(u.query)
                 uid = verify_init_data(q.get("init_data", [""])[0])
@@ -19624,7 +19657,7 @@ def start_web_server(state):
                 with STATE_LOCK:
                     g = artichokes_get(state, chat_id)
                     board = artichokes_board_json(g, uid) if g else None
-                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+                return self._send_board(g, board)
             if u.path == "/api/azul/mygames":
                 q = urllib.parse.parse_qs(u.query)
                 uid = verify_init_data(q.get("init_data", [""])[0])
@@ -19643,7 +19676,7 @@ def start_web_server(state):
                 with STATE_LOCK:
                     g = azul_get(state, chat_id)
                     board = azul_board_json(g, uid) if g else None
-                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+                return self._send_board(g, board)
             if u.path == "/api/toybattle/mygames":
                 q = urllib.parse.parse_qs(u.query)
                 uid = verify_init_data(q.get("init_data", [""])[0])
@@ -19662,7 +19695,7 @@ def start_web_server(state):
                 with STATE_LOCK:
                     g = toybattle_get(state, chat_id)
                     board = toybattle_board_json(g, uid) if g else None
-                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+                return self._send_board(g, board)
             if u.path == "/api/altay/mygames":
                 q = urllib.parse.parse_qs(u.query)
                 uid = verify_init_data(q.get("init_data", [""])[0])
@@ -19681,7 +19714,7 @@ def start_web_server(state):
                 with STATE_LOCK:
                     g = altay_get(state, chat_id)
                     board = altay_board_json(g, uid) if g else None
-                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+                return self._send_board(g, board)
             if u.path == "/api/blackflag/mygames":
                 q = urllib.parse.parse_qs(u.query)
                 uid = verify_init_data(q.get("init_data", [""])[0])
@@ -19700,7 +19733,7 @@ def start_web_server(state):
                 with STATE_LOCK:
                     g = blackflag_get(state, chat_id)
                     board = blackflag_board_json(g, uid) if g else None
-                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+                return self._send_board(g, board)
             if u.path == "/api/rumblenation/mygames":
                 q = urllib.parse.parse_qs(u.query)
                 uid = verify_init_data(q.get("init_data", [""])[0])
@@ -19719,7 +19752,7 @@ def start_web_server(state):
                 with STATE_LOCK:
                     g = rumblenation_get(state, chat_id)
                     board = rumblenation_board_json(g, uid) if g else None
-                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+                return self._send_board(g, board)
             if u.path == "/api/fadenfroh/mygames":
                 q = urllib.parse.parse_qs(u.query)
                 uid = verify_init_data(q.get("init_data", [""])[0])
@@ -19738,7 +19771,7 @@ def start_web_server(state):
                 with STATE_LOCK:
                     g = fadenfroh_get(state, chat_id)
                     board = fadenfroh_board_json(g, uid) if g else None
-                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+                return self._send_board(g, board)
             if u.path == "/api/popcorn/mygames":
                 q = urllib.parse.parse_qs(u.query)
                 uid = verify_init_data(q.get("init_data", [""])[0])
@@ -19757,7 +19790,7 @@ def start_web_server(state):
                 with STATE_LOCK:
                     g = popcorn_get(state, chat_id)
                     board = popcorn_board_json(g, uid) if g else None
-                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+                return self._send_board(g, board)
             if u.path == "/api/fugu/mygames":
                 q = urllib.parse.parse_qs(u.query)
                 uid = verify_init_data(q.get("init_data", [""])[0])
@@ -19776,7 +19809,7 @@ def start_web_server(state):
                 with STATE_LOCK:
                     g = fugu_get(state, chat_id)
                     board = fugu_board_json(g, uid) if g else None
-                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+                return self._send_board(g, board)
             if u.path == "/api/harvest/mygames":
                 q = urllib.parse.parse_qs(u.query)
                 uid = verify_init_data(q.get("init_data", [""])[0])
@@ -19795,7 +19828,7 @@ def start_web_server(state):
                 with STATE_LOCK:
                     g = harvest_get(state, chat_id)
                     board = harvest_board_json(g, uid) if g else None
-                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+                return self._send_board(g, board)
 
             if u.path == "/api/rivervalleyglassworks/mygames":
                 q = urllib.parse.parse_qs(u.query)
@@ -19815,7 +19848,7 @@ def start_web_server(state):
                 with STATE_LOCK:
                     g = rvg_get(state, chat_id)
                     board = rvg_board_json(g, uid) if g else None
-                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+                return self._send_board(g, board)
 
 
             if u.path == "/api/knarr/mygames":
@@ -19836,7 +19869,7 @@ def start_web_server(state):
                 with STATE_LOCK:
                     g = knarr_get(state, chat_id)
                     board = knarr_board_json(g, uid) if g else None
-                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+                return self._send_board(g, board)
 
             if u.path == "/api/agentavenue/mygames":
                 q = urllib.parse.parse_qs(u.query)
@@ -19856,7 +19889,7 @@ def start_web_server(state):
                 with STATE_LOCK:
                     g = agentavenue_get(state, chat_id)
                     board = agentavenue_board_json(g, uid) if g else None
-                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+                return self._send_board(g, board)
 
             if u.path in ("/api/catan/mygames", "/api/catan/game"):
                 q = urllib.parse.parse_qs(u.query)
@@ -19873,7 +19906,7 @@ def start_web_server(state):
                         board = catan_board_json(g, uid) if g else None
                 if u.path == "/api/catan/mygames":
                     return self._send(200, {"ok": True, "games": boards})
-                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+                return self._send_board(g, board)
 
             if u.path == "/api/solstis/demo":
                 # No initData: seeded dummy board only (see
@@ -19898,7 +19931,7 @@ def start_web_server(state):
                 with STATE_LOCK:
                     g = solstis_get(state, chat_id)
                     board = solstis_board_json(g, uid) if g else None
-                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+                return self._send_board(g, board)
 
             if u.path == "/api/coffeerush/mygames":
                 q = urllib.parse.parse_qs(u.query)
@@ -19918,7 +19951,7 @@ def start_web_server(state):
                 with STATE_LOCK:
                     g = coffeerush_get(state, chat_id)
                     board = coffeerush_board_json(g, uid) if g else None
-                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+                return self._send_board(g, board)
 
             if u.path == "/api/pointsalad/mygames":
                 q = urllib.parse.parse_qs(u.query)
@@ -19938,7 +19971,7 @@ def start_web_server(state):
                 with STATE_LOCK:
                     g = pointsalad_get(state, chat_id)
                     board = pointsalad_board_json(g, uid) if g else None
-                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+                return self._send_board(g, board)
 
             if u.path == "/api/forestshuffle/mygames":
                 q = urllib.parse.parse_qs(u.query)
@@ -19958,7 +19991,7 @@ def start_web_server(state):
                 with STATE_LOCK:
                     g = forestshuffle_get(state, chat_id)
                     board = forestshuffle_board_json(g, uid) if g else None
-                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+                return self._send_board(g, board)
 
             if u.path == "/api/thecrew/mygames":
                 q = urllib.parse.parse_qs(u.query)
@@ -19978,7 +20011,7 @@ def start_web_server(state):
                 with STATE_LOCK:
                     g = thecrew_get(state, chat_id)
                     board = thecrew_board_json(g, uid) if g else None
-                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+                return self._send_board(g, board)
 
             if u.path == "/api/biomos/mygames":
                 q = urllib.parse.parse_qs(u.query)
@@ -19998,7 +20031,7 @@ def start_web_server(state):
                 with STATE_LOCK:
                     g = biomos_get(state, chat_id)
                     board = biomos_board_json(g, uid) if g else None
-                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+                return self._send_board(g, board)
 
             if u.path == "/api/carnuta/mygames":
                 q = urllib.parse.parse_qs(u.query)
@@ -20018,7 +20051,7 @@ def start_web_server(state):
                 with STATE_LOCK:
                     g = carnuta_get(state, chat_id)
                     board = carnuta_board_json(g, uid) if g else None
-                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+                return self._send_board(g, board)
 
             if u.path == "/api/wanderingtowers/mygames":
                 q = urllib.parse.parse_qs(u.query)
@@ -20038,7 +20071,7 @@ def start_web_server(state):
                 with STATE_LOCK:
                     g = wanderingtowers_get(state, chat_id)
                     board = wanderingtowers_board_json(g, uid) if g else None
-                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+                return self._send_board(g, board)
 
             if u.path == "/api/resarcana/mygames":
                 q = urllib.parse.parse_qs(u.query)
@@ -20058,7 +20091,7 @@ def start_web_server(state):
                 with STATE_LOCK:
                     g = resarcana_get(state, chat_id)
                     board = resarcana_board_json(g, uid) if g else None
-                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+                return self._send_board(g, board)
 
             if u.path == "/api/seasaltpaper/mygames":
                 q = urllib.parse.parse_qs(u.query)
@@ -20078,7 +20111,7 @@ def start_web_server(state):
                 with STATE_LOCK:
                     g = seasaltpaper_get(state, chat_id)
                     board = seasaltpaper_board_json(g, uid) if g else None
-                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+                return self._send_board(g, board)
 
             if u.path == "/api/reforest/mygames":
                 q = urllib.parse.parse_qs(u.query)
@@ -20098,7 +20131,7 @@ def start_web_server(state):
                 with STATE_LOCK:
                     g = reforest_get(state, chat_id)
                     board = reforest_board_json(g, uid) if g else None
-                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+                return self._send_board(g, board)
             if u.path == "/api/harmonies/mygames":
                 q = urllib.parse.parse_qs(u.query)
                 uid = verify_init_data(q.get("init_data", [""])[0])
@@ -20116,7 +20149,7 @@ def start_web_server(state):
                 with STATE_LOCK:
                     g = harmonies_get(state, chat_id)
                     board = harmonies_board_json(g, uid) if g else None
-                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+                return self._send_board(g, board)
             if u.path == "/api/parks/mygames":
                 q = urllib.parse.parse_qs(u.query)
                 uid = verify_init_data(q.get("init_data", [""])[0])
@@ -20135,7 +20168,7 @@ def start_web_server(state):
                 with STATE_LOCK:
                     g = parks_get(state, chat_id)
                     board = parks_board_json(g, uid) if g else None
-                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+                return self._send_board(g, board)
 
             if u.path == "/api/citadelsduel/mygames":
                 q = urllib.parse.parse_qs(u.query)
@@ -20155,7 +20188,7 @@ def start_web_server(state):
                 with STATE_LOCK:
                     g = citadelsduel_get(state, chat_id)
                     board = citadelsduel_board_json(g, uid) if g else None
-                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+                return self._send_board(g, board)
             if u.path == "/api/finca/mygames":
                 q = urllib.parse.parse_qs(u.query)
                 uid = verify_init_data(q.get("init_data", [""])[0])
@@ -20174,7 +20207,7 @@ def start_web_server(state):
                 with STATE_LOCK:
                     g = finca_get(state, chat_id)
                     board = finca_board_json(g, uid) if g else None
-                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+                return self._send_board(g, board)
             if u.path == "/api/loveletter/mygames":
                 q = urllib.parse.parse_qs(u.query)
                 uid = verify_init_data(q.get("init_data", [""])[0])
@@ -20193,7 +20226,7 @@ def start_web_server(state):
                 with STATE_LOCK:
                     g = loveletter_get(state, chat_id)
                     board = loveletter_board_json(g, uid) if g else None
-                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+                return self._send_board(g, board)
             if u.path in ("/api/sevenwonders/mygames", "/api/sevenwonders/game"):
                 q = urllib.parse.parse_qs(u.query)
                 uid = verify_init_data(q.get("init_data", [""])[0])
@@ -20219,7 +20252,7 @@ def start_web_server(state):
                 with STATE_LOCK:
                     g = state.get("sevenwonders", {}).get(str(chat_id))
                     board = sevenwonders_board_json(g, uid) if g else None
-                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+                return self._send_board(g, board)
             if u.path == "/api/sevenwondersduel/mygames":
                 q = urllib.parse.parse_qs(u.query)
                 uid = verify_init_data(q.get("init_data", [""])[0])
@@ -20238,7 +20271,7 @@ def start_web_server(state):
                 with STATE_LOCK:
                     g = sevenwondersduel_get(state, chat_id)
                     board = sevenwondersduel_board_json(g, uid) if g else None
-                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+                return self._send_board(g, board)
             if u.path == "/api/pixies/mygames":
                 q = urllib.parse.parse_qs(u.query)
                 uid = verify_init_data(q.get("init_data", [""])[0])
@@ -20257,7 +20290,7 @@ def start_web_server(state):
                 with STATE_LOCK:
                     g = pixies_get(state, chat_id)
                     board = pixies_board_json(g, uid) if g else None
-                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+                return self._send_board(g, board)
             if u.path == "/api/shallowsea/mygames":
                 q = urllib.parse.parse_qs(u.query)
                 uid = verify_init_data(q.get("init_data", [""])[0])
@@ -20275,7 +20308,7 @@ def start_web_server(state):
                 with STATE_LOCK:
                     g = shallowsea_get(state, chat_id)
                     board = shallowsea_board_json(g, uid) if g else None
-                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+                return self._send_board(g, board)
             if u.path == "/api/everbloom/mygames":
                 q = urllib.parse.parse_qs(u.query)
                 uid = verify_init_data(q.get("init_data", [""])[0])
@@ -20293,7 +20326,7 @@ def start_web_server(state):
                 with STATE_LOCK:
                     g = everbloom_get(state, chat_id)
                     board = everbloom_board_json(g, uid) if g else None
-                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+                return self._send_board(g, board)
             if u.path == "/api/rummikub/mygames":
                 q = urllib.parse.parse_qs(u.query)
                 uid = verify_init_data(q.get("init_data", [""])[0])
@@ -20311,7 +20344,7 @@ def start_web_server(state):
                 with STATE_LOCK:
                     g = rummikub_get(state, chat_id)
                     board = rummikub_board_json(g, uid) if g else None
-                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+                return self._send_board(g, board)
             if u.path == "/api/potionexplosion/mygames":
                 q = urllib.parse.parse_qs(u.query)
                 uid = verify_init_data(q.get("init_data", [""])[0])
@@ -20330,7 +20363,7 @@ def start_web_server(state):
                 with STATE_LOCK:
                     g = potionexplosion_get(state, chat_id)
                     board = potionexplosion_board_json(g, uid) if g else None
-                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+                return self._send_board(g, board)
 
             if u.path == "/api/lodge/mygames":
                 q = urllib.parse.parse_qs(u.query)
@@ -20350,7 +20383,7 @@ def start_web_server(state):
                 with STATE_LOCK:
                     g = lodge_get(state, chat_id)
                     board = lodge_board_json(g, uid) if g else None
-                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+                return self._send_board(g, board)
             if u.path == "/api/cafebaras/mygames":
                 q = urllib.parse.parse_qs(u.query)
                 uid = verify_init_data(q.get("init_data", [""])[0])
@@ -20369,7 +20402,7 @@ def start_web_server(state):
                 with STATE_LOCK:
                     g = cafebaras_get(state, chat_id)
                     board = cafebaras_board_json(g, uid) if g else None
-                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+                return self._send_board(g, board)
 
             if u.path == "/api/tokaidoduo/mygames":
                 q = urllib.parse.parse_qs(u.query)
@@ -20389,7 +20422,7 @@ def start_web_server(state):
                 with STATE_LOCK:
                     g = tokaidoduo_get(state, chat_id)
                     board = tokaidoduo_board_json(g, uid) if g else None
-                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+                return self._send_board(g, board)
             if u.path == "/api/lsd/mygames":
                 q = urllib.parse.parse_qs(u.query)
                 uid = verify_init_data(q.get("init_data", [""])[0])
@@ -20408,7 +20441,7 @@ def start_web_server(state):
                 with STATE_LOCK:
                     g = lsd_get(state, chat_id)
                     board = lsd_board_json(g, uid) if g else None
-                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+                return self._send_board(g, board)
             if u.path == "/api/odin/mygames":
                 q = urllib.parse.parse_qs(u.query)
                 uid = verify_init_data(q.get("init_data", [""])[0])
@@ -20427,7 +20460,7 @@ def start_web_server(state):
                 with STATE_LOCK:
                     g = odin_get(state, chat_id)
                     board = odin_board_json(g, uid) if g else None
-                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+                return self._send_board(g, board)
 
             if u.path == "/api/leaves/mygames":
                 q = urllib.parse.parse_qs(u.query)
@@ -20447,7 +20480,7 @@ def start_web_server(state):
                 with STATE_LOCK:
                     g = leaves_get(state, chat_id)
                     board = leaves_board_json(g, uid) if g else None
-                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+                return self._send_board(g, board)
             if u.path == "/api/fellowship/mygames":
                 q = urllib.parse.parse_qs(u.query)
                 uid = verify_init_data(q.get("init_data", [""])[0])
@@ -20466,7 +20499,7 @@ def start_web_server(state):
                 with STATE_LOCK:
                     g = fotr_get(state, chat_id)
                     board = fotr_board_json(g, uid) if g else None
-                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+                return self._send_board(g, board)
             if u.path == "/api/regicide/mygames":
                 q = urllib.parse.parse_qs(u.query)
                 uid = verify_init_data(q.get("init_data", [""])[0])
@@ -20485,7 +20518,7 @@ def start_web_server(state):
                 with STATE_LOCK:
                     g = rg_get(state, chat_id)
                     board = rg_board_json(g, uid) if g else None
-                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+                return self._send_board(g, board)
             if u.path == "/api/games":
                 return self._send(410, {"ok": False, "error": "use /api/mygames with init_data"})
             if u.path == "/api/game":
@@ -20497,8 +20530,7 @@ def start_web_server(state):
                 with STATE_LOCK:
                     g = state["games"].get(str(chat_id))
                     board = board_json(g, uid) if g else None
-                return self._send(200 if board else 404,
-                                  {"ok": bool(board), "game": board})
+                return self._send_board(g, board)
             asset = web_assets.resolve(u.path)
             if asset:
                 return self._send(200, open(asset, "rb").read(),
@@ -20508,6 +20540,41 @@ def start_web_server(state):
 
         def do_POST(self):
             path = urllib.parse.urlparse(self.path).path
+            if path == "/api/table-flip":
+                try:
+                    length = int(self.headers.get("Content-Length", 0))
+                    if not 0 < length <= 65536:
+                        raise ValueError
+                    body = json.loads(self.rfile.read(length))
+                    if not isinstance(body, dict) or not isinstance(body.get("key"), str):
+                        raise ValueError
+                    key = body["key"]
+                    if "room" not in body:
+                        chat_id = int(body.get("chat_id"))
+                except (ValueError, TypeError, OverflowError):
+                    return self._send(400, {"ok": False, "error": "Invalid table."})
+                denied = {"ok": False, "error": "Only seated players can flip the table."}
+                if "room" not in body:
+                    uid = verify_init_data(body.get("init_data", ""))
+                    if (uid is None or key not in GR.GAMES_BY_KEY
+                            or (key == "ludo" and not ludo_chat_access(chat_id, uid))
+                            or (key == "sevenwonders" and not sevenwonders_chat_access(chat_id, uid))):
+                        return self._send(403, denied)
+                with STATE_LOCK:
+                    if "room" in body:
+                        room = _tv_room(state, body["room"])
+                        if not room or _tv_key(room) != key:
+                            return self._send(403, denied)
+                        me = _tv_me_index(room, body.get("token"))
+                        g = _tv_game(room)
+                        player = g["players"][me] if me is not None else None
+                    else:
+                        g = state.get(key, {}).get(str(chat_id))
+                        player = next((p for p in g["players"] if p["user_id"] == uid), None) if g else None
+                    flip = table_flip(g, player) if player and not _is_npc(player) else None
+                if not flip:
+                    return self._send(403, denied)
+                return self._send(200, {"ok": True, "table_flip": flip})
             if path in ("/api/tv/create", "/api/tv/join", "/api/tv/move",
                         "/api/tv/host"):
                 try:

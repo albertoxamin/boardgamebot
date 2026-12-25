@@ -15,6 +15,7 @@ import regicide as R
 import odin as O
 import lsd as D
 import spots as SP
+import ludo as LU
 import yahtzee as Y
 import fliptoons as FT
 import castlecombo as CC
@@ -581,6 +582,7 @@ NPC_PLAYERS = {
     "lsd": lambda uid=NPC_ID, name="🤖 NPC": {**_npc_player(uid, name), "souls": 5, "candle": None,
                                               "in_play": [], "demons": [], "demon_hand": []},
     "spots": lambda uid=NPC_ID, name="🤖 NPC": {**_npc_player(uid, name), "dogs": [], "scored": [], "yard": [], "treats": 1},
+    "ludo": lambda uid=NPC_ID, name="🤖 NPC": {**LU.new_player(uid, name), **_npc_player(uid, name)},
     "yahtzee": lambda uid=NPC_ID, name="🤖 NPC": {**_npc_player(uid, name), **Y.new_player(uid, name)},
     "tornado": lambda uid=NPC_ID, name="🤖 NPC": {**_npc_player(uid, name), **TS.new_player(uid, name)},
     "fliptoons": _fliptoons_npc,
@@ -3001,6 +3003,167 @@ def handle_spots(state, msg, cmd, text, uid, name):
             spots_render(g, ev)
         return True
     return False
+
+
+# ---------- Ludo ----------
+def ludo_get(state, chat_id):
+    return state.get("ludo", {}).get(str(chat_id))
+
+
+def ludo_chat_access(chat_id, uid):
+    """Check outside STATE_LOCK. None means Telegram could not verify membership."""
+    if not chat_id or is_tv_chat_id(chat_id):
+        return False
+    if chat_id > 0:
+        return chat_id == uid
+    response = api("getChatMember", chat_id=chat_id, user_id=uid)
+    if not response.get("ok"):
+        return None
+    member = response.get("result") or {}
+    status = member.get("status")
+    return (status in ("creator", "administrator", "member")
+            or (status == "restricted" and member.get("is_member") is True))
+
+
+def _ludo_board_json(g, viewer_id=None):
+    players = g["players"]
+    me = next((i for i, p in enumerate(players) if p["user_id"] == viewer_id), None)
+    actor = g["current_index"] if g["phase"] == "playing" else None
+    can_act = actor is not None and actor == me
+    colors = LU.COLORS.get(len(players), ("green",))
+    rows = []
+    for i, p in enumerate(players):
+        home, active, distance = LU.score(g, p)
+        rows.append({"user_id": p["user_id"], "name": p["name"], "npc": _is_npc(p),
+                     "color": colors[i], "pawns": list(p["pawns"]), "home": home,
+                     "active": active, "distance": distance})
+    return {"chat_id": g["chat_id"], "phase": g["phase"], "players": rows,
+            "actor": actor, "me": me, "is_player": me is not None,
+            "can_act": can_act, "moves": LU.legal_moves(g) if can_act else [],
+            "die": g["die"], "last_roll": g["last_roll"], "finish": LU.FINISH,
+            "winner_id": g["winner_id"], "log": list(g["log"]),
+            "max_players": LU.MAX_PLAYERS}
+
+
+def ludo_board_json(g, viewer_id=None):
+    if g["phase"] == "playing" and _is_npc(g["players"][g["current_index"]]):
+        ludo_render(g)
+    return _ludo_board_json(g, viewer_id)
+
+
+def ludo_keyboard(g):
+    kb = []
+    if g["phase"] == "lobby":
+        if can_add_npc("ludo", g):
+            kb.append([{"text": "🙋 Join Ludo", "callback_data": "lu:join"},
+                       {"text": "🤖 Add NPC", "callback_data": "lu:npc"}])
+        if can_remove_player(g):
+            kb.extend(remove_player_rows("lu", g))
+            kb.append([{"text": "▶ Start game", "callback_data": "lu:start"}])
+    elif g["phase"] == "game_end":
+        kb.append([{"text": "🔄 Rematch", "callback_data": "lu:rematch"}])
+    elif g["die"]:
+        kb.append([{"text": f"#{m['pawn'] + 1}" + (" · capture" if m["captures"] else ""),
+                    "callback_data": f"lu:move:{m['pawn']}"} for m in LU.legal_moves(g)])
+    else:
+        kb.append([{"text": "🎲 Roll", "callback_data": "lu:roll"}])
+    return kb + (web_keyboard(g.get("chat_type", "private"), g["chat_id"], "ludo") or [])
+
+
+def ludo_render(g, events=None, replay=None, viewer_id=None):
+    events = events if events is not None else []
+    snapshot = _replay_snapshotter(replay, _ludo_board_json, viewer_id) if replay is not None else None
+    LU.autoplay_npcs(g, events, on_step=snapshot)
+    lines = [html.escape(e) for e in events[-8:]]
+    if g["phase"] == "lobby":
+        lines.append(f"🎲 <b>Ludo lobby</b> · {len(g['players'])}/4")
+        lines.extend(html.escape(p["name"]) for p in g["players"])
+        lines.append("/ludo_join · /ludo_join_npc · /ludo_start · /ludo_rules")
+    else:
+        ended = g["phase"] == "game_end"
+        lines.append("🏆 <b>Ludo results</b>" if ended else "🎲 <b>Ludo</b> · steps to home")
+        rows = _ludo_board_json(g)["players"]
+        if ended:
+            rows.sort(key=lambda p: (p["home"], p["active"], p["distance"]), reverse=True)
+        for p in rows:
+            label = f"{p['color'].title()} · {html.escape(p['name'])}"
+            if ended:
+                label += f": {p['home']}/4 home · {p['active']} out · {p['distance']} steps"
+            else:
+                steps = ["yard" if d < 0 else str(LU.FINISH - d) if d < LU.FINISH
+                         else "home" for d in p["pawns"]]
+                label += ": " + " · ".join(f"#{i} {s}" for i, s in enumerate(steps, 1))
+            lines.append(label)
+        if not ended:
+            lines.extend(_turn_ping_lines(g, g["players"][g["current_index"]]))
+            lines.append(f"Rolled {g['die']} · /ludo_move 1–4" if g["die"] else "/ludo_roll")
+    _send_game_board(g, "ludo", "\n".join(lines), ludo_keyboard(g))
+
+
+def ludo_api_move(state, chat_id, user_id, body, replay=None, name="Player"):
+    g = ludo_get(state, chat_id)
+    if not g:
+        return [], "No Ludo game here. Send /ludo to create one."
+    action = body.get("action")
+    seat = next((i for i, p in enumerate(g["players"]) if p["user_id"] == user_id), None)
+    events = []
+    if action == "join":
+        if g["phase"] != "lobby":
+            return [], "Game already started."
+        if seat is not None:
+            return [], "Already seated."
+        if len(g["players"]) >= LU.MAX_PLAYERS:
+            return [], NPC_FULL["ludo"]
+        g["players"].append(LU.new_player(user_id, name))
+        events.append(f"{name} joined Ludo.")
+    elif action == "rematch":
+        return rematch_game(state, "ludo", chat_id, user_id)
+    elif action in ("npc", "join_npc"):
+        err = add_npc("ludo", g)
+        if err:
+            return [], err
+        events.append("NPC joined.")
+    elif seat is None:
+        return [], "Join Ludo first."
+    elif action == "start":
+        err = LU.start_game(g)
+        if err:
+            return [], err
+        events.append("Ludo started!")
+    else:
+        err = LU.apply_action(g, seat, action, events, body.get("pawn"))
+        if err:
+            return [], err
+    ludo_render(g, events, replay=replay, viewer_id=user_id)
+    return events, None
+
+
+def handle_ludo(state, msg, cmd, text, uid):
+    chat_id = msg["chat"]["id"]
+    name = msg["from"].get("first_name") or "Player"
+    g = ludo_get(state, chat_id)
+    if cmd == "/ludo_rules":
+        return send(chat_id, LU.RULES)
+    if cmd == "/ludo":
+        if not g or g["phase"] == "game_end":
+            g = LU.new_game(chat_id, uid, name)
+            g["chat_type"] = msg["chat"].get("type", "private")
+            state.setdefault("ludo", {})[str(chat_id)] = g
+        return ludo_render(g)
+    if cmd == "/ludo_cancel" and g:
+        if g["created_by"] != uid:
+            return send(chat_id, "Only the creator can cancel Ludo.")
+        del state["ludo"][str(chat_id)]
+        return send(chat_id, "Ludo cancelled.")
+    body = {"action": cmd[len("/ludo_"):]}
+    if cmd == "/ludo_move":
+        args = text.split()[1:]
+        if len(args) != 1 or args[0] not in ("1", "2", "3", "4"):
+            return send(chat_id, "Usage: /ludo_move 1 (pawn 1–4)")
+        body["pawn"] = int(args[0]) - 1
+    _, err = ludo_api_move(state, chat_id, uid, body, name=name)
+    if err:
+        send(chat_id, err)
 
 
 # ---------- Yahtzee (dice scorecard) ----------
@@ -14193,6 +14356,7 @@ def rummikub_api_move(state, chat_id, user_id, body, replay=None):
 
 RENDERERS = {"games": render, "regicide": rg_render, "odin": odin_render,
              "leaves": leaves_render, "lsd": lsd_render, "spots": spots_render, "yahtzee": yahtzee_render,
+             "ludo": ludo_render,
              "fliptoons": fliptoons_render, "tornado": tornado_render,
               "castlecombo": castlecombo_render, "artichokes": artichokes_render,
                "fellowship": fotr_render, "azul": azul_render,
@@ -14234,6 +14398,7 @@ RENDERERS = {"games": render, "regicide": rg_render, "odin": odin_render,
 
 RULES_BY_KEY = {"games": RULES + "\n\n" + REVENGE_RULES, "regicide": REGICIDE_RULES, "odin": ODIN_RULES,
                 "leaves": LEAVES_MODULE.rules(), "lsd": LSD_RULES, "spots": SPOTS_RULES,
+                "ludo": LU.RULES,
                 "yahtzee": YAHTZEE_RULES, "fliptoons": FLIPTOONS_RULES,
                 "tornado": TORNADO_RULES, "castlecombo": CASTLECOMBO_RULES,
                 "artichokes": ARTICHOKES_RULES, "fellowship": FTR_RULES,
@@ -14290,6 +14455,7 @@ PLAYER_MAKERS = {
                          "in_play": [], "demons": [], "demon_hand": []},
     "spots": lambda u, n: {"user_id": u, "name": n, "dogs": [], "scored": [],
                            "yard": [], "treats": 1},
+    "ludo": LU.new_player,
     "yahtzee": lambda u, n: Y.new_player(u, n),
     "fliptoons": lambda u, n: _ft_player(u, n),
     "castlecombo": lambda u, n: CC.new_player(u, n),
@@ -14339,6 +14505,7 @@ PLAYER_MAKERS = {
 
 GAME_MAKERS = {"games": G.new_game, "regicide": R.new_game, "odin": O.new_game,
                "leaves": LEAVES_MODULE.new_game, "lsd": D.new_game, "spots": SP.new_game,
+               "ludo": LU.new_game,
                "yahtzee": Y.new_game, "fliptoons": FT.new_game, "tornado": TS.new_game,
                "castlecombo": CC.new_game, "artichokes": AT.new_game,
                 "fellowship": FTR.new_game, "azul": AZ.new_game,
@@ -14459,6 +14626,7 @@ def rematch_game(state, key, chat_id, uid, game=None, render=True):
 # is the index of the player who must act now.  The older games below
 # predate the actor field; turn_actor_idx derives theirs from state.
 TURN_BOARD_FNS = {
+    "ludo": _ludo_board_json,
     "fliptoons": _fliptoons_board_json,
     "castlecombo": _castlecombo_board_json,
     "artichokes": _artichokes_board_json,
@@ -14672,6 +14840,8 @@ def handle_command(state, msg):
             if _gg is not None and _gg.get("board_message_id") == _mid:
                 if _key == "sevenwonders" and uid != _gg["created_by"]:
                     return send(chat_id, creator_cancel_message(_gg))
+                if _key == "ludo" and _gg["created_by"] != uid:
+                    return send(chat_id, "Only the creator can cancel Ludo.")
                 del state[_key][str(chat_id)]
                 save_state(state)
                 send(chat_id, f"🗑 Game cancelled ({_key}).")
@@ -14691,6 +14861,9 @@ def handle_command(state, msg):
         return
     if cmd.startswith("/spots"):
         handle_spots(state, msg, cmd, text, uid, name)
+        return
+    if cmd == "/ludo" or cmd.startswith("/ludo_"):
+        handle_ludo(state, msg, cmd, text, uid)
         return
     if cmd.startswith("/yahtzee"):
         handle_yahtzee(state, msg, cmd, text, uid, name)
@@ -17096,6 +17269,19 @@ def handle_callback(state, cb):
         else:
             answer_cb(cb["id"], "Unknown button.")
         return
+    if data.startswith("lu:"):
+        g = ludo_get(state, chat_id)
+        if not g:
+            return answer_cb(cb["id"], "No Ludo game here.")
+        if handle_remove_player(cb, g, "lu", ludo_render):
+            return
+        parts = data.split(":")
+        body = {"action": parts[1]}
+        if parts[1] == "move" and len(parts) == 3 and parts[2] in ("0", "1", "2", "3"):
+            body["pawn"] = int(parts[2])
+        _, err = ludo_api_move(state, chat_id, uid, body,
+                               name=cb["from"].get("first_name") or "Player")
+        return answer_cb(cb["id"], err or "Done")
     if data.startswith("yz:"):
         yz = yahtzee_get(state, chat_id)
         if not yz:
@@ -19297,6 +19483,33 @@ def start_web_server(state):
                         save_state(state)
                     board = spots_board_json(g, uid) if g else None
                 return self._send(200 if board else 404, {"ok": bool(board), "game": board})
+            if u.path in ("/api/ludo/mygames", "/api/ludo/game"):
+                q = urllib.parse.parse_qs(u.query)
+                uid = verify_init_data(q.get("init_data", [""])[0])
+                if uid is None:
+                    return self._send(403, {"ok": False, "error": "Open in Telegram."})
+                if u.path == "/api/ludo/mygames":
+                    with STATE_LOCK:
+                        chats = [g["chat_id"] for g in state.get("ludo", {}).values()
+                                 if any(p["user_id"] == uid for p in g["players"])]
+                    allowed = [cid for cid in chats if ludo_chat_access(cid, uid)]
+                    with STATE_LOCK:
+                        games = [ludo_board_json(g, uid) for cid in allowed
+                                 if (g := ludo_get(state, cid))
+                                 and any(p["user_id"] == uid for p in g["players"])]
+                    return self._send(200, {"ok": True, "games": games})
+                try:
+                    chat_id = int(q.get("chat_id", [""])[0])
+                except ValueError:
+                    return self._send(400, {"ok": False, "error": "Invalid chat."})
+                access = ludo_chat_access(chat_id, uid)
+                if not access:
+                    return self._send(403, {"ok": False, "error": "Cannot verify chat membership.",
+                                            "retry": access is None})
+                with STATE_LOCK:
+                    g = ludo_get(state, chat_id)
+                    board = ludo_board_json(g, uid) if g else None
+                return self._send(200 if board else 404, {"ok": bool(board), "game": board})
             if u.path == "/api/yahtzee/mygames":
                 q = urllib.parse.parse_qs(u.query)
                 uid = verify_init_data(q.get("init_data", [""])[0])
@@ -20392,6 +20605,47 @@ def start_web_server(state):
                     # or fewer is a single-action turn - no pause.
                     resp["npc_replay"] = replay
                 return self._send(200 if not err else 400, resp)
+            if path in ("/api/ludo/create", "/api/ludo/move"):
+                try:
+                    body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+                    if not isinstance(body, dict):
+                        raise ValueError
+                except (ValueError, TypeError):
+                    return self._send(400, {"ok": False, "error": "Bad JSON."})
+                iu = init_user(body.get("init_data", ""))
+                if not iu:
+                    return self._send(403, {"ok": False, "error": "Open in Telegram."})
+                uid, name, start, _ = iu
+                target = start[4:] if start.startswith("ludo") else ""
+                try:
+                    chat_id = int(str(body.get("chat_id") or target or uid))
+                except ValueError:
+                    return self._send(400, {"ok": False, "error": "Invalid chat."})
+                access = ludo_chat_access(chat_id, uid)
+                if not access:
+                    return self._send(403, {"ok": False, "error": "Cannot verify chat membership.",
+                                            "retry": access is None})
+                if path == "/api/ludo/create":
+                    with STATE_LOCK:
+                        g = ludo_get(state, chat_id)
+                        created = not g
+                        if created:
+                            g = LU.new_game(chat_id, uid, name)
+                            g["chat_type"] = "supergroup" if chat_id < 0 else "private"
+                            state.setdefault("ludo", {})[str(chat_id)] = g
+                            ludo_render(g)
+                            save_state(state)
+                        board = ludo_board_json(g, uid)
+                    return self._send(200, {"ok": True, "game": board, "created": created})
+                replay = []
+                with STATE_LOCK:
+                    events, err = ludo_api_move(state, chat_id, uid, body, replay=replay, name=name)
+                    g = ludo_get(state, chat_id)
+                    board = ludo_board_json(g, uid) if g else None
+                    if not err:
+                        save_state(state)
+                resp = {"ok": not err, "error": err, "events": events, "game": board}
+                return self._send(400 if err else 200, _attach_replay(resp, replay, board))
             if path in ("/api/yahtzee/create", "/api/yahtzee/move"):
                 try:
                     body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))

@@ -13,6 +13,7 @@ let guideKey='games';
   else if(String(start).startsWith('leaves')){document.getElementById('leaves').classList.remove('hidden');document.getElementById('synced').classList.add('hidden');document.querySelector('h1').textContent='🍃 13 Leaves';}
   else if(String(start).startsWith('lsd')){document.getElementById('lsd').classList.remove('hidden');document.getElementById('synced').classList.add('hidden');document.querySelector('h1').textContent='😈 Summon Demons';}
   else if(String(start).startsWith('spots')){document.getElementById('spots').classList.remove('hidden');document.getElementById('synced').classList.add('hidden');document.querySelector('h1').textContent='🐶 Spots';}
+  else if(String(start).startsWith('ludo')){document.getElementById('ludo').classList.remove('hidden');document.getElementById('synced').classList.add('hidden');document.querySelector('h1').textContent='🎲 Ludo';}
   else if(String(start).startsWith('yahtzee')){document.getElementById('yahtzee').classList.remove('hidden');document.getElementById('synced').classList.add('hidden');document.querySelector('h1').textContent='🎲 Yahtzee';}
   else if(String(start).startsWith('fliptoons')){document.getElementById('fliptoons').classList.remove('hidden');document.getElementById('synced').classList.add('hidden');document.querySelector('h1').textContent='🦋 Fliptoons';}
   else if(String(start).startsWith('tornado')){document.getElementById('tornado').classList.remove('hidden');document.getElementById('synced').classList.add('hidden');document.querySelector('h1').textContent='🛥️ Tornado Splash';}
@@ -61,6 +62,7 @@ else if(String(start).startsWith('wanderingtowers')){document.getElementById('wa
          }catch(e){}
 
   let panelKeys={catan:'catan',regicide:'regicide',odin:'odin',leaves:'leaves',lsd:'lsd',spots:'spots',
+    ludo:'ludo',
     yahtzee:'yahtzee',fliptoons:'fliptoons',castlecombo:'castlecombo',tornado:'tornado',
      artichokes:'artichokes',fellowship:'fellowship',azul:'azul',toybattle:'toybattle',tokaidoduo:'tokaidoduo',altay:'altay',blackflag:'blackflag',rumblenation:'rumblenation',fadenfroh:'fadenfroh',popcorn:'popcorn',fugu:'fugu',lodge:'lodge',cafebaras:'cafebaras',harvest:'harvest',rivervalleyglassworks:'rivervalleyglassworks',knarr:'knarr',agentavenue:'agentavenue',solstis:'solstis',coffeerush:'coffeerush',pointsalad:'pointsalad',forestshuffle:'forestshuffle',potionexplosion:'potionexplosion',thecrew:'thecrew',biomos:'biomos',carnuta:'carnuta',wanderingtowers:'wanderingtowers',resarcana:'resarcana',seasaltpaper:'seasaltpaper',reforest:'reforest',harmonies:'harmonies',parks:'parks',citadelsduel:'citadelsduel',finca:'finca',loveletter:'loveletter',sevenwondersduel:'sevenwondersduel',sevenwonders:'sevenwonders',pixies:'pixies',shallowsea:'shallowsea',everbloom:'everbloom',rummikub:'rummikub'};
   for(let panel in panelKeys){let el=document.getElementById(panel);
@@ -71,7 +73,8 @@ else if(String(start).startsWith('wanderingtowers')){document.getElementById('wa
   // Flip 7 is the one guide key that differs from its assets directory.
   let rb=document.getElementById('rulebookBtn');
   if(rb){let dir=guideKey==='games'?'flip7':guideKey;
-   rb.href='https://github.com/albertoxamin/boardgamebot/blob/main/assets/'+dir+'/rulebook.pdf';
+   rb.href=guideKey==='ludo'?'https://en.doc.boardgamearena.com/Gamehelpludo':
+     'https://github.com/albertoxamin/boardgamebot/blob/main/assets/'+dir+'/rulebook.pdf';
    rb.classList.remove('hidden');}
  })();
 // Sticky dice trays and fixed action buttons must clear the actual
@@ -509,6 +512,8 @@ document.getElementById('syncHowTo').addEventListener('click', () => {
 });
 document.getElementById('syncRematch').addEventListener('click',()=>move('rematch'));
 (function autoSync(){
-  if(guideKey==='catan'||guideKey==='sevenwonders')return;
+  if(guideKey==='catan')return;
+  if(guideKey==='ludo')return;
+  if(guideKey==='sevenwonders')return;
  // Regicide/Odin/LSD/Spots modes are started by their own scripts (loaded after this file).
   if(document.getElementById('regicide').classList.contains('hidden')&&document.getElementById('odin').classList.contains('hidden')&&document.getElementById('leaves').classList.contains('hidden')&&document.getElementById('lsd').classList.contains('hidden')&&document.getElementById('spots').classList.contains('hidden')&&document.getElementById('yahtzee').classList.contains('hidden')&&document.getElementById('fliptoons').classList.contains('hidden')&&document.getElementById('tornado').classList.contains('hidden')&&document.getElementById('castlecombo').classList.contains('hidden')&&document.getElementById('artichokes').classList.contains('hidden')&&document.getElementById('azul').classList.contains('hidden')&&document.getElementById('toybattle').classList.contains('hidden')&&document.getElementById('tokaidoduo').classList.contains('hidden')&&document.getElementById('altay').classList.contains('hidden')&&document.getElementById('blackflag').classList.contains('hidden')&&document.getElementById('rumblenation').classList.contains('hidden')&&document.getElementById('fadenfroh').classList.contains('hidden')&&document.getElementById('popcorn').classList.contains('hidden')&&document.getElementById('fugu').classList.contains('hidden')&&document.getElementById('lodge').classList.contains('hidden')&&document.getElementById('cafebaras').classList.contains('hidden')&&document.getElementById('harvest').classList.contains('hidden')&&document.getElementById('rivervalleyglassworks').classList.contains('hidden')&&document.getElementById('knarr').classList.contains('hidden')&&document.getElementById('agentavenue').classList.contains('hidden')&&document.getElementById('solstis').classList.contains('hidden')&&document.getElementById('coffeerush').classList.contains('hidden')&&document.getElementById('pointsalad').classList.contains('hidden')&&document.getElementById('forestshuffle').classList.contains('hidden')&&document.getElementById('potionexplosion').classList.contains('hidden')&&document.getElementById('thecrew').classList.contains('hidden')&&document.getElementById('biomos').classList.contains('hidden')&&document.getElementById('carnuta').classList.contains('hidden')&&document.getElementById('wanderingtowers').classList.contains('hidden')&&document.getElementById('resarcana').classList.contains('hidden')&&document.getElementById('seasaltpaper').classList.contains('hidden')&&document.getElementById('reforest').classList.contains('hidden')&&document.getElementById('harmonies').classList.contains('hidden')&&document.getElementById('parks').classList.contains('hidden')&&document.getElementById('citadelsduel').classList.contains('hidden')&&document.getElementById('finca').classList.contains('hidden')&&document.getElementById('loveletter').classList.contains('hidden')&&document.getElementById('sevenwondersduel').classList.contains('hidden')&&document.getElementById('pixies').classList.contains('hidden')&&document.getElementById('shallowsea').classList.contains('hidden')&&document.getElementById('everbloom').classList.contains('hidden')&&document.getElementById('rummikub').classList.contains('hidden')) loadGames();})();

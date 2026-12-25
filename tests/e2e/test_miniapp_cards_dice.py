@@ -36,11 +36,11 @@ def table(browser, tmp_path, monkeypatch):
     wire(page, errors, errors)
 
     def open_table(key, game, other_table=False):
-        state[key] = {str(T.CHAT_ID): game}
+        state[key] = {str(game["chat_id"]): game}
         if other_table:
             other = T.CHAT_ID + 1
             state[key][str(other)] = BOT.GAME_MAKERS[key](other, T.USER_ID, T.USER_NAME)
-        route = f"{key}{T.CHAT_ID}"
+        route = f"{key}{game['chat_id']}"
         page.add_init_script(init_script(route))
         page.goto(f"http://127.0.0.1:{server.server_address[1]}/flip7.html?app={route}")
         return page
@@ -184,6 +184,67 @@ def test_spots_track_targets_only_matching_open_spots(table):
     expect(page.locator(".spots-actions .sel")).to_have_count(2)
     expect(page.locator("#spBury")).to_be_disabled()
     expect(page.locator("#spReroll")).to_be_enabled()
+
+
+def test_ludo_roll_and_move_with_npc(table, monkeypatch):
+    game = BOT.LU.new_game(T.USER_ID, T.USER_ID, T.USER_NAME)
+    page = table("ludo", game)
+    expect(page.locator("#luStart")).to_be_disabled()
+    assert page.locator("#luStart").evaluate("el => el.getBoundingClientRect().right <= innerWidth")
+    page.locator("#luNpc").tap()
+    page.locator("#luStart").tap()
+    expect(page.locator("#luBoard .lu-pawn")).to_have_count(8)
+    rolls = iter([6, 2, 6, 3])
+    monkeypatch.setattr(BOT.LU.random, "randint", lambda a, b: next(rolls))
+    page.locator("#luRoll").tap()
+    expect(page.locator("#luActions button")).to_have_count(4)
+    page.locator('#luBoard button[data-pawn="0"]').tap()
+    page.locator("#luRoll").tap()
+    expect(page.locator("#luActions button")).to_have_count(1)
+    page.locator("#luActions button").tap()
+    expect(page.locator("#luLog")).to_contain_text("NPC")
+    expect(page.locator("#turnBanner")).to_be_hidden()
+    expect(page.locator("#luRoll")).to_be_visible(timeout=8000)
+    expect(page.locator("#turnBanner")).to_be_visible()
+    assert game["players"][0]["pawns"][0] == 2
+    assert game["players"][1]["pawns"][0] == 3
+
+
+@pytest.mark.parametrize("count", [2, 3, 4])
+def test_ludo_full_board_and_home(table, count):
+    game = BOT.LU.new_game(T.USER_ID, T.USER_ID, T.USER_NAME)
+    for i in range(1, count):
+        game["players"].append(BOT.LU.new_player(i, f"P{i}"))
+    assert BOT.LU.start_game(game) is None
+    end = BOT.LU.FINISH
+    # Blue crosses the red, green and yellow arms even if their yards are empty.
+    game["players"][1 if count == 2 else 2]["pawns"] = [0, 13, 26, 39]
+    game["players"][0]["pawns"] = [end, end, end, end - 1]
+    game["die"] = 1
+    game["last_roll"] = {"seat": 0, "value": 1}
+    page = table("ludo", game)
+    grid = page.locator("#luBoard")
+    expect(grid.locator(".lu-pawn")).to_have_count(count * 4)
+    assert "board-4.png" in grid.evaluate("el => getComputedStyle(el).backgroundImage")
+    assert grid.locator(".lu-blue").evaluate_all("""pawns => pawns.map(p => [
+        Math.floor(parseFloat(p.style.left) * .15),
+        Math.floor(parseFloat(p.style.top) * .15)
+    ])""") == [[13, 8], [6, 13], [1, 6], [8, 1]]
+    page.locator('#luActions [data-pawn="3"]').tap()
+    expect(page.locator("#luTurn")).to_contain_text("wins!")
+    expect(page.locator("#luHome0")).to_have_text("4/4")
+    expect(grid.locator('[data-piece="0-3"]')).to_be_visible()
+    assert grid.evaluate("""board => {
+        const rect = board.getBoundingClientRect();
+        return [...board.querySelectorAll('[data-piece^="0-"]')].every(p => {
+            const box = p.getBoundingClientRect();
+            const x = (box.x + box.width / 2 - rect.x) / rect.width;
+            const y = (box.y + box.height / 2 - rect.y) / rect.height;
+            return x > .4 && x < .5 && Math.abs(y - .5) < .5 - x;
+        });
+    }""")
+    page.locator("#luRematch").tap()
+    expect(page.locator("#luStart")).to_be_enabled()
 
 
 def test_yahtzee_current_sheet_only(table):

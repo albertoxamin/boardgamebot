@@ -1,0 +1,110 @@
+import json
+import random
+from copy import deepcopy
+from unittest.mock import patch
+
+import pytest
+
+import ludo as L
+
+
+def started(n=2):
+    g = L.new_game(7, 1, "A")
+    g["players"].extend(L.new_player(i, str(i)) for i in range(2, n + 1))
+    assert L.start_game(g) is None
+    return g
+
+
+def roll(g, value):
+    with patch.object(L.random, "randint", return_value=value):
+        assert L.apply_action(g, g["current_index"], "roll", []) is None
+
+
+def test_lobby_and_invalid_actions_are_atomic():
+    g = L.new_game(7, 1, "A")
+    assert L.start_game(g)
+    assert L.apply_action(g, 0, "roll", [])
+    g = started()
+    assert L.start_game(g)
+    assert L.apply_action(g, 0, "move", [], 0)
+    roll(g, 6)
+    old = deepcopy(g)
+    for seat, action, pawn in [(0, "roll", None), (1, "move", 1),
+                               (0, "move", -1), (0, "move", 4),
+                               (0, "move", False), (0, "move", "1")]:
+        assert L.apply_action(g, seat, action, [], pawn)
+        assert g == old
+
+
+def test_miss_six_entry_extra_turn_and_move_instead_of_entry():
+    g = started()
+    roll(g, 5)
+    assert g["current_index"] == 1 and not g["die"]
+    roll(g, 6)
+    assert L.apply_action(g, 1, "move", [], 2) is None
+    assert g["players"][1]["pawns"] == [-1, -1, 0, -1]
+    assert g["current_index"] == 1 and not g["die"]
+    roll(g, 6)
+    assert L.apply_action(g, 1, "move", [], 2) is None
+    assert g["players"][1]["pawns"][2] == 6
+    roll(g, 1)
+    assert L.apply_action(g, 1, "move", [], 1)
+    assert L.apply_action(g, 1, "move", [], 2) is None
+    assert g["current_index"] == 0
+
+
+@pytest.mark.parametrize("entries", [(8, 34), (8, 21, 34), (8, 21, 34, 47)])
+def test_full_track_entry_capture_and_private_lanes(entries):
+    g = started(len(entries))
+    for seat, entry in enumerate(entries):
+        assert [L.track_square(g, seat, d) for d in range(51)] == [
+            (entry + d) % 52 for d in range(51)]
+        assert L.track_square(g, seat, 51) is None
+    assert L.FINISH == 56
+    g["players"][0]["pawns"][0] = 0
+    other = g["players"][1]["pawns"]
+    distance = 26 if len(entries) == 2 else 39
+    other[:] = [distance, distance, 51, -1]
+    roll(g, 6)
+    assert L.apply_action(g, 0, "move", [], 1) is None
+    assert other == [-1, -1, 51, -1]
+    assert g["players"][0]["pawns"][:2] == [0, 0]
+    g["players"][0]["pawns"][0] = 50
+    roll(g, 1)
+    assert L.apply_action(g, 0, "move", [], 0) is None
+    assert g["players"][0]["pawns"][0] == other[2] == 51
+
+
+def test_exact_finish_forfeit_six_and_winner():
+    g = started()
+    end = L.FINISH
+    g["players"][0]["pawns"] = [end] * 3 + [end - 1]
+    roll(g, 6)
+    assert g["current_index"] == 1 and not g["die"]
+    roll(g, 3)
+    roll(g, 1)
+    assert L.apply_action(g, 0, "move", [], 3) is None
+    assert g["phase"] == "game_end" and g["winner_id"] == 1
+    assert L.score(g, g["players"][0]) == (4, 0, 0)
+    assert L.apply_action(g, 0, "roll", [])
+
+
+def test_ranking_tiebreaks():
+    g = started()
+    assert L.score(g, {"pawns": [-1, 0, 12, L.FINISH]}) == (1, 2, 12)
+
+
+@pytest.mark.parametrize("n", [2, 3, 4])
+def test_npcs_play_complete_serializable_games(n):
+    g = started(n)
+    for p in g["players"]:
+        p["npc"] = True
+    rng = random.Random(n)
+    with patch.object(L.random, "randint", rng.randint):
+        for _ in range(20):
+            L.autoplay_npcs(g, [])
+            g = json.loads(json.dumps(g))
+            if g["phase"] == "game_end":
+                break
+    assert g["winner_id"] is not None
+    assert len(g["log"]) == 12

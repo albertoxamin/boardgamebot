@@ -24,6 +24,7 @@ ALL_GAMES = [
     ("leaves", "lv", bot.leaves_keyboard),
     ("lsd", "lsd", bot.lsd_keyboard),
     ("spots", "spots", bot.spots_keyboard),
+    ("ludo", "lu", bot.ludo_keyboard),
     ("yahtzee", "yz", bot.yahtzee_keyboard),
     ("fliptoons", "ft", bot.fliptoons_keyboard),
     ("castlecombo", "cc", bot.castlecombo_keyboard),

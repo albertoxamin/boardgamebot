@@ -384,7 +384,8 @@ def test_game_end_at_top_and_less_redundancy():
     # One hint at the top; headings are short labels.
     assert "function soHint(b)" in js
     assert "soHint(b) + soBoard(b)" in js
-    assert "🏔️ Display</div>" in js
+    # FB-0363: header also carries the deck-count pill.
+    assert "🏔️ Display'" in js and "so-deck-count" in js
     assert "capture by matching" not in js
     assert "🖐 Your hand</div>" in js
     # One combined score pill.
@@ -846,3 +847,20 @@ def test_npc_replay_frames():
     assert "r.npc_replay" in js and "SO_.replaying" in js
     assert "window.NPC_REPLAY.play" in js
     assert "SO_REPLAY_MAX_MS" in js
+
+
+def test_deck_count_shown_in_display_header():
+    # FB-0363: Annalisa asked to see how many cards remain in the
+    # deck.  The count was only a small label under the supplies
+    # tile; it now also rides in the Display header as a pill.
+    g = make_game()
+    state = SO.state_for_player(g, 0)
+    assert state["deck_count"] == len(g["deck"])
+    root = Path(__file__).resolve().parents[2]
+    js = (root / "assets/solstis/scripts/solstis.js").read_text(
+        encoding="utf-8")
+    assert 'class="so-deck-count"' in js
+    assert "deck: ${b.deck_count} left" in js
+    html = (root / "assets/shared/flip7.html").read_text(
+        encoding="utf-8")
+    assert "#solstis .so-deck-count{" in html

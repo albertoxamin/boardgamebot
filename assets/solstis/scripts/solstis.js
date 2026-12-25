@@ -296,13 +296,18 @@ function soBoard(b) {
       '<div class="so-ghost-label">🌈 play here<br>second chance</div>' +
       '</div>';
   }
-  let html = '<div class="so-section">🏔️ Display</div>' +
+  // FB-0363: cards left in the deck, right in the Display header
+  // at the top of the board -- the small 'deck N' label under the
+  // supplies tile further down was easy to miss.
+  let html = '<div class="so-section">🏔️ Display' +
+    `<span class="so-deck-count" title="Land cards left in ` +
+    `the deck">🃏 deck: ${b.deck_count} left</span></div>` +
     `<div class="so-display">${display || '<span class="so-line">empty</span>'}</div>`;
   html += soHand(b);
   // Supplies: deck, rainbows, spirits.
   html += '<div class="so-supplies">' +
     `<div class="so-supply">${soTile(null, 'so-mini')}` +
-    `<span>deck ${b.deck_count}</span></div>` +
+    `<span class="so-deck-label">deck: ${b.deck_count} left</span></div>` +
     `<div class="so-supply">${soTile('rainbow', 'so-mini',
       'data-so-rainbow-supply="1"')}` +
     `<span>rainbows ${b.rainbow_supply}</span></div>` +

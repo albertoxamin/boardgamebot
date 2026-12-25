@@ -175,14 +175,22 @@ def test_sevenwonders_draft(browser, monkeypatch, tmp_path):
     monkeypatch.setattr(BOT, "TOKEN", T.TOKEN)
     monkeypatch.setattr(BOT, "STATE_FILE", str(tmp_path / "state.json"))
     monkeypatch.setattr(BOT, "_send_game_board", lambda *a, **kw: None)
-    game = BOT.W7.new_game(T.CHAT_ID, T.USER_ID, T.USER_NAME)
-    server = BOT.start_web_server({"sevenwonders": {str(T.CHAT_ID): game}, "games": {}})
+    chat_id = -42
+
+    def telegram(method, **params):
+        assert method == "getChatMember"
+        assert params == {"chat_id": chat_id, "user_id": T.USER_ID}
+        return {"ok": True, "result": {"status": "member"}}
+
+    monkeypatch.setattr(BOT, "api", telegram)
+    game = BOT.W7.new_game(chat_id, T.USER_ID, T.USER_NAME)
+    server = BOT.start_web_server({"sevenwonders": {str(chat_id): game}, "games": {}})
     page = browser.new_page(viewport={"width": 320, "height": 568}, has_touch=True,
                             is_mobile=True)
     try:
         errors = []
         wire(page, errors, errors)
-        param = f"sevenwonders{T.CHAT_ID}"
+        param = f"sevenwonders{chat_id}"
         page.add_init_script(init_script(param))
         page.goto(f"http://127.0.0.1:{server.server_port}/flip7.html?app={param}")
         expect(page.locator("#w7Start")).to_be_disabled()

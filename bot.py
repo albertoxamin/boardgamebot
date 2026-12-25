@@ -19964,13 +19964,25 @@ def start_web_server(state):
                 uid = verify_init_data(q.get("init_data", [""])[0])
                 if uid is None:
                     return self._send(403, {"ok": False, "error": "Open as Telegram Mini App"})
-                with STATE_LOCK:
-                    games = state.get("sevenwonders", {})
-                    if u.path.endswith("/mygames"):
-                        boards = [sevenwonders_board_json(g, uid) for g in games.values()
+                if u.path.endswith("/mygames"):
+                    with STATE_LOCK:
+                        seated = [cid for cid, g in state.get("sevenwonders", {}).items()
                                   if any(p["user_id"] == uid for p in g["players"])]
-                        return self._send(200, {"ok": True, "games": boards})
-                    g = games.get(q.get("chat_id", [""])[0])
+                    allowed = [cid for cid in seated if sevenwonders_chat_access(int(cid), uid)]
+                    with STATE_LOCK:
+                        games = state.get("sevenwonders", {})
+                        boards = [sevenwonders_board_json(g, uid) for cid in allowed
+                                  if (g := games.get(cid)) and
+                                  any(p["user_id"] == uid for p in g["players"])]
+                    return self._send(200, {"ok": True, "games": boards})
+                try:
+                    chat_id = int(q.get("chat_id", [""])[0])
+                except ValueError:
+                    return self._send(400, {"ok": False, "error": "Invalid chat"})
+                if not sevenwonders_chat_access(chat_id, uid):
+                    return self._send(403, {"ok": False, "error": "Could not verify chat membership"})
+                with STATE_LOCK:
+                    g = state.get("sevenwonders", {}).get(str(chat_id))
                     board = sevenwonders_board_json(g, uid) if g else None
                 return self._send(200 if board else 404, {"ok": bool(board), "game": board})
             if u.path == "/api/sevenwondersduel/mygames":

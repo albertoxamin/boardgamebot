@@ -70,7 +70,40 @@ def test_miniapp_private_chat_is_only_for_owner(miniapp):
     assert request("create", start=f"sevenwonders{bot.TV_CHAT_ID_BASE}")[0] == 403
     assert request("create", chat_id=42)[0] == 200
     assert list(games) == ["42"]
+    assert request("game", chat_id=42)[0] == 200
+    assert request("game", chat_id=7)[0] == 403
+    assert request("game", chat_id=bot.TV_CHAT_ID_BASE)[0] == 403
     telegram.assert_not_called()
+
+
+def test_miniapp_group_spectator_access(miniapp):
+    games, telegram, request = miniapp
+    games["-42"] = draft()
+    assert request("game")[0] == 403
+    for member in ({"status": "left"}, {"status": "kicked"},
+                   {"status": "restricted", "is_member": False}):
+        telegram.return_value = {"ok": True, "result": member}
+        status, data = request("game")
+        assert status == 403 and "game" not in data
+    for member in ({"status": "creator"}, {"status": "administrator"},
+                   {"status": "member"}, {"status": "restricted", "is_member": True}):
+        telegram.return_value = {"ok": True, "result": member}
+        status, data = request("game")
+        assert status == 200 and not data["game"]["my_hand"]
+        assert not data["game"]["is_player"]
+
+
+def test_miniapp_mygames_filters_former_members(miniapp):
+    games, telegram, request = miniapp
+    games["-42"] = w.new_game(-42, 42, "Ada")
+    games["42"] = w.new_game(42, 42, "Ada")
+    games["-43"] = w.new_game(-43, 1, "Bob")
+    telegram.return_value = {"ok": True, "result": {"status": "member"}}
+    assert {g["chat_id"] for g in request("mygames")[1]["games"]} == {-42, 42}
+    telegram.assert_called_once_with("getChatMember", chat_id=-42, user_id=42)
+    telegram.return_value = {"ok": True, "result": {"status": "left"}}
+    assert [g["chat_id"] for g in request("mygames")[1]["games"]] == [42]
+    assert request("game")[0] == 403
 
 
 def table(n=3):

@@ -16,8 +16,7 @@
   const turn = document.getElementById('w7Turn');
   const table = document.getElementById('w7Table');
   const error = document.getElementById('w7Error');
-  const state = {chat: route.slice('sevenwonders'.length) || query.get('chat_id') ||
-      (/^-?\d+$/.test(tg.chat_instance) ? tg.chat_instance : ''),
+  const state = {chat: route.slice('sevenwonders'.length) || query.get('chat_id'),
     board: null, selected: null, pending: false, replaying: false, sig: '', generation: 0};
   const esc = s => escapeHtml(String(s));
   const names = {day:'Day', night:'Night', build:'Build', sell:'Sell · +3 coins',
@@ -271,7 +270,16 @@
       }
       const r = await window.apiJson('/api/sevenwonders/game?chat_id='+encodeURIComponent(state.chat)+'&'+auth);
       if (generation!==state.generation) return;
-      if (!r.game && !r.error && !state.board && !window.__TV) {
+      if (r.error) {
+        state.board = state.selected = null;
+        state.sig = '';
+        table.replaceChildren();
+        error.textContent = '';
+        turn.textContent = r.error + ' · retrying…';
+        delay = 10000;
+        return;
+      }
+      if (!r.game && !state.board && !window.__TV) {
         const created = await request('create');
         if (!created.game) throw Error(created.error);
         draw(created.game);

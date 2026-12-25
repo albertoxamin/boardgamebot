@@ -3007,17 +3007,18 @@ def ludo_get(state, chat_id):
 
 
 def ludo_chat_access(chat_id, uid):
-    """Check Mini App destinations before reading state; call outside STATE_LOCK."""
+    """Check outside STATE_LOCK. None means Telegram could not verify membership."""
     if not chat_id or is_tv_chat_id(chat_id):
         return False
     if chat_id > 0:
         return chat_id == uid
     response = api("getChatMember", chat_id=chat_id, user_id=uid)
+    if not response.get("ok"):
+        return None
     member = response.get("result") or {}
     status = member.get("status")
-    return bool(response.get("ok") and (
-        status in ("creator", "administrator", "member")
-        or (status == "restricted" and member.get("is_member") is True)))
+    return (status in ("creator", "administrator", "member")
+            or (status == "restricted" and member.get("is_member") is True))
 
 
 def _ludo_board_json(g, viewer_id=None):
@@ -19226,8 +19227,10 @@ def start_web_server(state):
                     chat_id = int(q.get("chat_id", [""])[0])
                 except ValueError:
                     return self._send(400, {"ok": False, "error": "Invalid chat."})
-                if not ludo_chat_access(chat_id, uid):
-                    return self._send(403, {"ok": False, "error": "Cannot verify chat membership."})
+                access = ludo_chat_access(chat_id, uid)
+                if not access:
+                    return self._send(403, {"ok": False, "error": "Cannot verify chat membership.",
+                                            "retry": access is None})
                 with STATE_LOCK:
                     g = ludo_get(state, chat_id)
                     board = ludo_board_json(g, uid) if g else None
@@ -20300,8 +20303,10 @@ def start_web_server(state):
                     chat_id = int(str(body.get("chat_id") or target or uid))
                 except ValueError:
                     return self._send(400, {"ok": False, "error": "Invalid chat."})
-                if not ludo_chat_access(chat_id, uid):
-                    return self._send(403, {"ok": False, "error": "Cannot verify chat membership."})
+                access = ludo_chat_access(chat_id, uid)
+                if not access:
+                    return self._send(403, {"ok": False, "error": "Cannot verify chat membership.",
+                                            "retry": access is None})
                 if path == "/api/ludo/create":
                     with STATE_LOCK:
                         g = ludo_get(state, chat_id)

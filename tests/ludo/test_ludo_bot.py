@@ -92,7 +92,7 @@ def test_api_permissions_npc_replay_and_rematch(state, monkeypatch):
 @pytest.mark.parametrize("status,member,allowed", [
     ("creator", None, True), ("administrator", None, True), ("member", None, True),
     ("restricted", True, True), ("restricted", False, False), ("left", None, False),
-    ("kicked", None, False), (None, None, False),
+    ("kicked", None, False), (None, None, None),
 ])
 def test_ludo_membership(monkeypatch, status, member, allowed):
     def api(method, **params):
@@ -113,7 +113,7 @@ def test_miniapp_requires_membership_before_read_or_write(state, monkeypatch):
     monkeypatch.setattr(bot, "verify_init_data", lambda _: 42)
     monkeypatch.setattr(bot, "init_user", lambda _: (42, "Ada", "ludo-7", ""))
     status = "left"
-    monkeypatch.setattr(bot, "api", lambda *a, **kw: {"ok": True, "result": {"status": status}})
+    monkeypatch.setattr(bot, "api", lambda *a, **kw: {"ok": bool(status), "result": {"status": status}})
     server = bot.start_web_server(state)
 
     def request(path, **body):
@@ -126,8 +126,14 @@ def test_miniapp_requires_membership_before_read_or_write(state, monkeypatch):
             request("create", chat_id=-7)
         assert not state["ludo"]
         game = state["ludo"]["-7"] = ludo.new_game(-7, 99, "Host")
-        with pytest.raises(HTTPError, match="403"):
+        with pytest.raises(HTTPError, match="403") as denied:
             request("game?chat_id=-7")
+        assert not json.load(denied.value)["retry"]
+        status = None
+        with pytest.raises(HTTPError, match="403") as unavailable:
+            request("game?chat_id=-7")
+        assert json.load(unavailable.value)["retry"]
+        status = "left"
         for action in ("join", "npc", "rematch"):
             with pytest.raises(HTTPError, match="403"):
                 request("move", action=action, chat_id=-7)

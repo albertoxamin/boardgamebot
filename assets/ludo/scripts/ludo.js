@@ -174,13 +174,15 @@
       if (request !== generation) return;
       if (!board && !result.game && !result.error) result = await post('/api/ludo/create', {});
       if (result.error) {
-        $('luTurn').textContent = result.error;
+        $('luTurn').textContent = result.error + (result.retry ? ' Retrying…' : '');
         $('luBoard').replaceChildren();
         $('luActions').replaceChildren();
         $('luPlayers').replaceChildren();
         $('luLog').textContent = '';
         panel.querySelectorAll('button[data-lu]').forEach(el => el.classList.add('hidden'));
         board = drawn = null;
+        window.showFlip7Turn?.(null);
+        if (result.retry) schedule(window.retryMs(retry));
         return;
       }
       if (!result.game) throw new Error('Missing game');

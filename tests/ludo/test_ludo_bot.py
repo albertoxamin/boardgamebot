@@ -45,6 +45,19 @@ def test_group_commands_and_buttons(state, monkeypatch):
     assert not bot.ludo_get(state, 7)
 
 
+def test_reply_cancel_requires_ludo_creator(state, monkeypatch):
+    monkeypatch.setattr(bot, "save_state", lambda *_: None)
+    command(state, "/ludo")
+    game = bot.ludo_get(state, 7)
+    game["board_message_id"] = 123
+    reply = {"chat": {"id": 7, "type": "group"}, "text": "/cancel",
+             "reply_to_message": {"message_id": 123}}
+    bot.handle_command(state, {**reply, "from": {"id": 43}})
+    assert bot.ludo_get(state, 7) is game
+    bot.handle_command(state, {**reply, "from": {"id": 42}})
+    assert bot.ludo_get(state, 7) is None
+
+
 def test_api_permissions_npc_replay_and_rematch(state, monkeypatch):
     command(state, "/ludo")
     g = bot.ludo_get(state, 7)

@@ -222,11 +222,21 @@ def test_ludo_boards_and_home(table, count):
     game["last_roll"] = {"seat": 0, "value": 1}
     page = table("ludo", game)
     grid = page.locator("#luBoard")
-    expect(grid.locator(".lu-pawn")).to_have_count(count * 4 - 3)
+    expect(grid.locator(".lu-pawn")).to_have_count(count * 4)
     assert f"board-{count}.png" in grid.evaluate("el => getComputedStyle(el).backgroundImage")
     page.locator('#luActions [data-pawn="3"]').tap()
     expect(page.locator("#luTurn")).to_contain_text("wins!")
     expect(page.locator("#luHome0")).to_have_text("4/4")
+    expect(grid.locator('[data-piece="0-3"]')).to_be_visible()
+    assert grid.evaluate("""board => {
+        const rect = board.getBoundingClientRect();
+        return [...board.querySelectorAll('[data-piece^="0-"]')].every(p => {
+            const box = p.getBoundingClientRect();
+            const x = (box.x + box.width / 2 - rect.x) / rect.width;
+            const y = (box.y + box.height / 2 - rect.y) / rect.height;
+            return x > .4 && x < .5 && Math.abs(y - .5) < .5 - x;
+        });
+    }""")
     page.locator("#luRematch").tap()
     expect(page.locator("#luStart")).to_be_enabled()
 

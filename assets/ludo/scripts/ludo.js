@@ -26,7 +26,10 @@
   // Rotate the green arm to the printed colour, skipping absent arms.
   function cell(b, seat, pawn, distance) {
     let [x, y] = [2 + pawn % 2, 2 + Math.floor(pawn / 2)];
-    if (distance >= b.finish - 5) {
+    if (distance === b.finish) {
+      // Three along the base and one near the tip of the home triangle.
+      [x, y] = pawn === 3 ? [6.4, 7] : [5.83, 6.4 + pawn * .6];
+    } else if (distance >= b.finish - 5) {
       [x, y] = [6 + distance - b.finish, 7];
     } else if (distance >= 0) {
       const square = seat * 13 + 8 + distance;
@@ -41,9 +44,8 @@
   function pieces(b) {
     const groups = new Map();
     b.players.forEach((p, seat) => p.pawns.forEach((pos, pawn) => {
-      if (pos === b.finish) return;
       const [x, y] = cell(b, seat, pawn, pos);
-      const key = y * 15 + x;
+      const key = x + ',' + y;
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push({x, y, seat, pawn, color:p.color});
     }));
@@ -52,11 +54,12 @@
       const movable = b.can_act && b.actor === seat && b.moves.some(m => m.pawn === pawn);
       const tag = movable ? 'button' : 'span';
       const action = movable ? `data-lu="move" data-pawn="${pawn}"` : '';
+      const home = b.players[seat].pawns[pawn] === b.finish;
       const stack = group.length > 1;
       const dx = stack ? (i % 2 - .5) * .51 : 0;
       const dy = group.length > 2 ? (Math.floor(i / 2) - .5) * .51 : 0;
       const style = `left:${(x + .5 + dx) * 100 / 15}%;top:${(y + .5 + dy) * 100 / 15}%;` +
-        `--pawn:${colors[color]};width:${stack ? 3.4 : 5.8}%;font-size:${stack ? 2.2 : 3.5}cqw`;
+        `--pawn:${colors[color]};width:${stack || home ? 3.4 : 5.8}%;font-size:${stack || home ? 2.2 : 3.5}cqw`;
       html.push(`<${tag} class="lu-pawn lu-${color}" style="${style}" data-piece="${seat}-${pawn}"
         aria-label="${movable ? 'Move ' : ''}${color} pawn ${pawn + 1}" ${action}>${pawn + 1}</${tag}>`);
     }));
@@ -89,8 +92,7 @@
     if (same) b.players.forEach((p, seat) => p.pawns.forEach((pos, i) => {
       if (pos === prev.players[seat].pawns[i]) return;
       const key = seat + '-' + i;
-      const target = pos === b.finish ? $('luHome' + seat) :
-        grid.querySelector(`[data-piece="${key}"]`);
+      const target = grid.querySelector(`[data-piece="${key}"]`);
       FX.flyTo(target, snaps[key], 380);
     }));
   }
@@ -215,11 +217,10 @@
     if (action === 'roll') panel.setAttribute('aria-busy', 'true');
     try {
       const move = action === 'move' && board.moves.find(m => m.pawn === pawn);
-      if (move) {
+      if (move && move.dest !== board.finish) {
         const preview = JSON.parse(JSON.stringify(board));
         preview.can_act = false;
         preview.players[board.me].pawns[pawn] = move.dest;
-        if (move.dest === board.finish) preview.players[board.me].home++;
         move.captures.forEach(([seat, i]) => { preview.players[seat].pawns[i] = -1; });
         drawBoard(preview);
         drawn = preview;

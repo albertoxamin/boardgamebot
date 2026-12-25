@@ -145,7 +145,7 @@
 
   const auth = 'init_data=' + encodeURIComponent(tg.init);
   const getBoard = () => window.apiJson('/api/ludo/game?chat_id=' + encodeURIComponent(chat) + '&' + auth);
-  const post = (path, body) => window.apiJson('/api/ludo/' + path, {
+  const post = (path, body) => window.apiJson(path, {
     method:'POST', headers:{'Content-Type':'application/json'},
     body:JSON.stringify({...body, chat_id:chat, init_data:tg.init})
   });
@@ -172,7 +172,7 @@
       }
       result = result || await getBoard();
       if (request !== generation) return;
-      if (!board && !result.game && !result.error) result = await post('create', {});
+      if (!board && !result.game && !result.error) result = await post('/api/ludo/create', {});
       if (!result.game) throw new Error('Missing game');
       $('luError').textContent = '';
       if (JSON.stringify(board) !== JSON.stringify(result.game)) render(result.game);
@@ -212,7 +212,7 @@
         drawBoard(preview);
         drawn = preview;
       }
-      const r = await post('move', {action, pawn});
+      const r = await post('/api/ludo/move', {action, pawn});
       panel.removeAttribute('aria-busy');
       if (!r.ok || !r.game) throw new Error(r.error || 'Move not confirmed');
       if (r.npc_replay?.length) {

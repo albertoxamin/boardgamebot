@@ -4106,7 +4106,7 @@ body:has(> #ludo:not(.hidden)){background:radial-gradient(ellipse at top,#214968
 #luTurn .seat-lobby{margin-top:12px}
 #luError{color:#ffd77a;font-weight:600}
 #luBanner{display:block;width:100%;border-radius:14px;margin-bottom:12px}
-#ludo button.primary{width:calc(100% - 8px)}
+:where(#ludo) button.primary{width:calc(100% - 8px)}
 #ludo :is(#luStart,#luRematch,#luRoll){background:#ffcf42;color:#142846;border-color:#ffe496;box-shadow:0 3px 0 #bd8000}
 #ludo #luStart:disabled{opacity:1;color:#d3dfed;background:#324b64;border-color:#516b85;box-shadow:none}
 #luPlay{display:flex;align-items:center;gap:12px;padding:8px 12px;background:#0a1b31;border-radius:14px}

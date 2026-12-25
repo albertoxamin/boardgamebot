@@ -190,6 +190,7 @@ def test_ludo_roll_and_move_with_npc(table, monkeypatch):
     game = BOT.LU.new_game(T.CHAT_ID, T.USER_ID, T.USER_NAME)
     page = table("ludo", game)
     expect(page.locator("#luStart")).to_be_disabled()
+    assert page.locator("#luStart").evaluate("el => el.getBoundingClientRect().right <= innerWidth")
     page.locator("#luNpc").tap()
     page.locator("#luStart").tap()
     expect(page.locator("#luBoard .lu-pawn")).to_have_count(8)

@@ -14796,6 +14796,55 @@ def turn_message(state, chat_id):
     return "\n".join(lines)
 
 
+def _play_button_row(spec, chat_id, chat_type):
+    """One 'Play <game>' Mini App button row for a game in a chat, or
+    None when no web URL is configured.  Reuses web_keyboard so group
+    chats get the t.me startapp URL button and private chats the
+    web_app button, exactly like each game's board message."""
+    row = web_keyboard(chat_type, chat_id, game=spec.key)
+    if not row or not row[0]:
+        return None
+    btn = dict(row[0][0])
+    btn["text"] = f"🎮 Play {spec.name}"
+    return [btn]
+
+
+def turn_keyboard(state, chat_id, chat_type="supergroup"):
+    """FB-0361: /turn carries a Play button per waiting game, opening
+    that game's Mini App for this chat (one button per game even when
+    several players are waiting, e.g. 7 Wonders)."""
+    waiting, _lobbies = turn_waiting(state, chat_id)
+    rows, seen = [], set()
+    for spec, _g, _player in waiting:
+        if spec.key in seen:
+            continue
+        seen.add(spec.key)
+        row = _play_button_row(spec, chat_id, chat_type)
+        if row:
+            rows.append(row)
+    return rows or None
+
+
+def turn_private_keyboard(state, uid):
+    """FB-0361, private /turn: a Play button per game waiting on the
+    sender, each opening that game's Mini App for its own chat."""
+    rows = []
+    for spec in GR.GAME_SPECS:
+        for chat_key, g in state.get(spec.key, {}).items():
+            if not g or g.get("phase") == "lobby":
+                continue
+            if any(g["players"][i]["user_id"] == uid
+                   for i in turn_actors(spec.key, g)):
+                try:
+                    chat_id = int(chat_key)
+                except (TypeError, ValueError):
+                    continue
+                row = _play_button_row(spec, chat_id, "private")
+                if row:
+                    rows.append(row)
+    return rows or None
+
+
 def turn_private_message(state, uid):
     """Private /turn: the sender's pending turns across every chat
     the bot knows (chat titles aren't stored, so games only)."""
@@ -14855,10 +14904,13 @@ def handle_command(state, msg):
         # Reminder ping: whoever must act in each in-progress game in
         # this chat (open lobbies listed, not pinged).  In private,
         # list the sender's own pending turns across chats instead.
-        if msg.get("chat", {}).get("type", "private") == "private":
-            send(chat_id, turn_private_message(state, uid))
+        chat_type = msg.get("chat", {}).get("type", "private")
+        if chat_type == "private":
+            send(chat_id, turn_private_message(state, uid),
+                 turn_private_keyboard(state, uid))
         else:
-            send(chat_id, turn_message(state, chat_id))
+            send(chat_id, turn_message(state, chat_id),
+                 turn_keyboard(state, chat_id, chat_type))
         return
     if cmd == "/cancel" and msg.get("reply_to_message"):
         # Reply-targeted cancel: cancels the one game whose board message

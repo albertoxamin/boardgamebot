@@ -110,6 +110,51 @@ class TurnMessageTests(unittest.TestCase):
         self.assertIn("Nobody is waiting", msg)
 
 
+class TurnKeyboardTests(unittest.TestCase):
+    """FB-0361: /turn carries Play buttons opening each game's Mini App."""
+
+    def test_group_play_buttons_open_each_waiting_game(self):
+        state = empty_state()
+        started_game(state, "solstis")
+        started_game(state, "yahtzee")
+        with patch.object(bot, "WEB_URL", "https://example.test"):
+            kb = bot.turn_keyboard(state, 7, "supergroup")
+        self.assertEqual(len(kb), 2)
+        texts = [row[0]["text"] for row in kb]
+        self.assertTrue(any("Play" in t and "Solstis" in t for t in texts))
+        self.assertTrue(any("Play" in t and "Yahtzee" in t for t in texts))
+        urls = [row[0]["url"] for row in kb]
+        self.assertTrue(any("startapp=solstis7" in u for u in urls))
+        self.assertTrue(any("startapp=yahtzee7" in u for u in urls))
+
+    def test_no_waiting_no_keyboard(self):
+        with patch.object(bot, "WEB_URL", "https://example.test"):
+            self.assertIsNone(bot.turn_keyboard(empty_state(), 7))
+
+    def test_private_play_button_opens_own_game(self):
+        state = empty_state()
+        started_game(state, "yahtzee")  # Ada (42) to move in chat 7
+        with patch.object(bot, "WEB_URL", "https://example.test"):
+            kb = bot.turn_private_keyboard(state, 42)
+            self.assertIsNone(bot.turn_private_keyboard(state, 999))
+        self.assertEqual(len(kb), 1)
+        self.assertIn("Yahtzee", kb[0][0]["text"])
+        url = kb[0][0]["web_app"]["url"]
+        self.assertIn("app=yahtzee", url)
+        self.assertIn("chat_id=7", url)
+
+    def test_group_dispatch_sends_keyboard(self):
+        state = empty_state()
+        started_game(state, "solstis")
+        msg = {"chat": {"id": 7, "type": "supergroup"},
+               "from": {"id": 42, "first_name": "Ada"}, "text": "/turn"}
+        with patch.object(bot, "WEB_URL", "https://example.test"), \
+                patch.object(bot, "send", return_value=OK) as send:
+            bot.handle_command(state, msg)
+        kb = send.call_args[0][2]
+        self.assertIn("startapp=solstis7", kb[0][0]["url"])
+
+
 class PrivateTurnTests(unittest.TestCase):
     def test_lists_only_senders_pending_turns(self):
         state = empty_state()

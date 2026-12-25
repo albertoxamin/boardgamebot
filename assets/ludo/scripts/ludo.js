@@ -110,7 +110,7 @@
     const lobby = b.phase === 'lobby', end = b.phase === 'game_end';
     const full = b.players.length >= b.max_players;
     $('luJoin').classList.toggle('hidden', !lobby || b.is_player || full);
-    $('luNpc').classList.toggle('hidden', !lobby || !b.is_player || full);
+    $('luNpc').classList.toggle('hidden', !lobby || full);
     $('luStart').classList.toggle('hidden', !lobby || !b.is_player);
     $('luRematch').classList.toggle('hidden', !end);
     $('luActions').innerHTML = controls(b);

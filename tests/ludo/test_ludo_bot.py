@@ -44,7 +44,8 @@ def test_group_commands_and_buttons(state, monkeypatch):
 def test_api_permissions_npc_replay_and_rematch(state, monkeypatch):
     command(state, "/ludo")
     g = bot.ludo_get(state, 7)
-    command(state, "/ludo_join_npc")
+    command(state, "/ludo_join_npc", 99)
+    assert g["players"][1]["npc"]
     assert bot.ludo_api_move(state, 7, 99, {"action": "start"})[1]
     assert not bot.ludo_api_move(state, 7, 42, {"action": "start"})[1]
     rolls = iter([2, 6, 1])

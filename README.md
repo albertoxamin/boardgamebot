@@ -358,8 +358,8 @@ The Mini App allows your own private chat or verified group membership.
 Telegram only guarantees [membership checks](https://core.telegram.org/bots/api#getchatmember)
 when the bot is a group administrator. If verification fails, use chat commands.
 
-The [standard rules](https://en.doc.boardgamearena.com/Gamehelpludo)
-use a 26/39/52-space track for 2/3/4 players. Six lets you enter
+All player counts use the full 52-space board, including unused arms.
+Two players start opposite each other (green and blue). Six lets you enter
 or move, then roll again. Land on opponents to capture them. Reach
 the centre by exact roll with all four pawns to win. See
 [art credits](assets/ludo/CREDITS.md).

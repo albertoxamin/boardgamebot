@@ -211,19 +211,25 @@ def test_ludo_roll_and_move_with_npc(table, monkeypatch):
 
 
 @pytest.mark.parametrize("count", [2, 3, 4])
-def test_ludo_boards_and_home(table, count):
+def test_ludo_full_board_and_home(table, count):
     game = BOT.LU.new_game(T.USER_ID, T.USER_ID, T.USER_NAME)
     for i in range(1, count):
         game["players"].append(BOT.LU.new_player(i, f"P{i}"))
     assert BOT.LU.start_game(game) is None
-    end = BOT.LU.finish(game)
+    end = BOT.LU.FINISH
+    # Blue crosses the red, green and yellow arms even if their yards are empty.
+    game["players"][1 if count == 2 else 2]["pawns"] = [0, 13, 26, 39]
     game["players"][0]["pawns"] = [end, end, end, end - 1]
     game["die"] = 1
     game["last_roll"] = {"seat": 0, "value": 1}
     page = table("ludo", game)
     grid = page.locator("#luBoard")
     expect(grid.locator(".lu-pawn")).to_have_count(count * 4)
-    assert f"board-{count}.png" in grid.evaluate("el => getComputedStyle(el).backgroundImage")
+    assert "board-4.png" in grid.evaluate("el => getComputedStyle(el).backgroundImage")
+    assert grid.locator(".lu-blue").evaluate_all("""pawns => pawns.map(p => [
+        Math.floor(parseFloat(p.style.left) * .15),
+        Math.floor(parseFloat(p.style.top) * .15)
+    ])""") == [[13, 8], [6, 13], [1, 6], [8, 1]]
     page.locator('#luActions [data-pawn="3"]').tap()
     expect(page.locator("#luTurn")).to_contain_text("wins!")
     expect(page.locator("#luHome0")).to_have_text("4/4")

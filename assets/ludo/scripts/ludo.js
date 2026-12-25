@@ -11,11 +11,6 @@
   guideKey = 'ludo';
   $('rulebookBtn').title = 'Open Ludo rules';
 
-  const boards = {
-    2: '/assets/ludo/images/board-2.png',
-    3: '/assets/ludo/images/board-3.png',
-    4: '/assets/ludo/images/board-4.png'
-  };
   const colors = {green:'#007437', yellow:'#ffcf20', blue:'#005ccd', red:'#cf2418'};
   const segment = [[5,8],[4,8],[3,8],[2,8],[1,8],[0,8],[0,7],
                    [0,6],[1,6],[2,6],[3,6],[4,6],[5,6]];
@@ -23,20 +18,20 @@
   let chat = route.slice(4) || query.get('chat_id') || tg.start.replace(/^ludo/, '');
   let board, drawn, timer, pending = false, generation = 0;
 
-  // Rotate the green arm to the printed colour, skipping absent arms.
+  // Rotate from green by the pawn's colour, not the occupied seat count.
   function cell(b, seat, pawn, distance) {
     let [x, y] = [2 + pawn % 2, 2 + Math.floor(pawn / 2)];
+    let turns = ['green','yellow','blue','red'].indexOf(b.players[seat].color);
     if (distance === b.finish) {
       // Three along the base and one near the tip of the home triangle.
       [x, y] = pawn === 3 ? [6.4, 7] : [5.83, 6.4 + pawn * .6];
     } else if (distance >= b.finish - 5) {
       [x, y] = [6 + distance - b.finish, 7];
     } else if (distance >= 0) {
-      const square = seat * 13 + 8 + distance;
-      seat = Math.floor(square / 13) % b.players.length;
+      const square = 8 + distance;
+      turns = (turns + Math.floor(square / 13)) % 4;
       [x, y] = segment[square % 13];
     }
-    const turns = ['green','yellow','blue','red'].indexOf(b.players[seat].color);
     for (let i = 0; i < turns; i++) [x, y] = [14 - y, x];
     return [x, y];
   }
@@ -87,7 +82,6 @@
     // Keep destinations hidden during an optimistic flight, even if
     // the server confirms the same positions before the landing.
     if (same && markup === pieces(prev)) return;
-    grid.style.backgroundImage = `url(${boards[b.players.length]})`;
     grid.innerHTML = markup;
     if (same) b.players.forEach((p, seat) => p.pawns.forEach((pos, i) => {
       if (pos === prev.players[seat].pawns[i]) return;
@@ -122,7 +116,7 @@
       $('luPlayers').replaceChildren();
       $('luTurn').innerHTML =
         '<img id="luBanner" alt="Ludo" src="/assets/ludo/images/banner.webp">' +
-        'Race all four pawns home. Roll a six to enter and roll again.' +
+        'Race around all four arms, even with two players. Roll a six to enter and roll again.' +
         seatLobby('lu', b, 2);
     } else {
       const roll = b.last_roll;

@@ -1,14 +1,19 @@
-"""Ludo, standard rules: https://en.doc.boardgamearena.com/Gamehelpludo."""
+"""Classic full-board Ludo for two to four players."""
 import random
 
 MIN_PLAYERS, MAX_PLAYERS = 2, 4
 YARD = -1
+LOOP = 52
+# The home turn skips the square before entry, then crosses five
+# private squares to the centre. Distance zero is the entry square.
+FINISH = LOOP + 4
 COLORS = {2: ("green", "blue"), 3: ("green", "yellow", "blue"),
           4: ("green", "yellow", "blue", "red")}
 RULES = """Ludo · 2–4 players
 Race all four pawns home first. Roll once, then choose a numbered pawn.
 • Roll a six to bring a pawn out of the yard OR move one six steps. After moving on a six, roll again.
-• Follow the track clockwise. Landing on opponents sends all their pawns there back to the yard, even on a starting square. Your own pawns can share a square.
+• Follow the full 52-space track clockwise, including unused colours. Two players start on opposite sides.
+• Landing on opponents sends all their pawns there back to the yard, even on a starting square. Your own pawns can share a square.
 • Turn into your private coloured lane and reach the centre by exact roll. If nothing can move, your turn ends, even on a six.
 • Each pawn home scores one point. Ties break by pawns still in play, then their combined distance."""
 
@@ -33,17 +38,11 @@ def start_game(g):
     return None
 
 
-# Distance from entry: 0 is regular_9, the final shared square is
-# regular_7 (loop - 2). Turn there, skipping regular_8, into five
-# private squares, then the centre.
-def finish(g):
-    return 13 * len(g["players"]) + 4
-
-
 def track_square(g, seat, distance):
-    loop = 13 * len(g["players"])
-    if 0 <= distance <= loop - 2:
-        return (seat * 13 + 8 + distance) % loop
+    if 0 <= distance <= LOOP - 2:
+        color = COLORS[len(g["players"])][seat]
+        arm = COLORS[4].index(color)
+        return (arm * 13 + 8 + distance) % LOOP
     return None
 
 
@@ -56,7 +55,7 @@ def legal_moves(g):
         if pos == YARD and g["die"] != 6:
             continue
         dest = 0 if pos == YARD else pos + g["die"]
-        if dest > finish(g):
+        if dest > FINISH:
             continue
         square = track_square(g, seat, dest)
         captures = []
@@ -69,8 +68,8 @@ def legal_moves(g):
 
 
 def score(g, p):
-    active = [d for d in p["pawns"] if 0 <= d < finish(g)]
-    return p["pawns"].count(finish(g)), len(active), sum(active)
+    active = [d for d in p["pawns"] if 0 <= d < FINISH]
+    return p["pawns"].count(FINISH), len(active), sum(active)
 
 
 def _end_turn(g):
@@ -104,7 +103,7 @@ def apply_action(g, seat, action, events, pawn=None):
         message = f"{p['name']} moved #{pawn + 1}"
         if dest == 0:
             message += " out of the yard"
-        elif dest == finish(g):
+        elif dest == FINISH:
             message += " home"
         else:
             message += f" by {g['die']}"
@@ -113,7 +112,7 @@ def apply_action(g, seat, action, events, pawn=None):
         if move["captures"]:
             message += f" and captured {len(move['captures'])}"
         message += "."
-        if all(d == finish(g) for d in p["pawns"]):
+        if all(d == FINISH for d in p["pawns"]):
             g.update(phase="game_end", winner_id=p["user_id"], die=None)
             message += f" {p['name']} wins!"
         elif g["die"] == 6:
@@ -137,7 +136,7 @@ def autoplay_npcs(g, events, on_step=None):
             on_step(g)
         if g["die"]:
             move = max(legal_moves(g), key=lambda m: (
-                m["dest"] == finish(g), len(m["captures"]),
+                m["dest"] == FINISH, len(m["captures"]),
                 m["dest"] == 0, m["dest"]))
             apply_action(g, seat, "move", events, move["pawn"])
         else:

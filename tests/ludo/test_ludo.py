@@ -53,31 +53,31 @@ def test_miss_six_entry_extra_turn_and_move_instead_of_entry():
     assert g["current_index"] == 0
 
 
-@pytest.mark.parametrize("n", [2, 3, 4])
-def test_scaled_track_entry_capture_and_private_lanes(n):
-    g = started(n)
-    loop = n * 13
-    for seat in range(n):
-        assert L.track_square(g, seat, 0) == seat * 13 + 8
-        assert L.track_square(g, seat, loop - 2) == seat * 13 + 6
-        assert L.track_square(g, seat, loop - 1) is None
-    assert L.finish(g) == loop + 4
+@pytest.mark.parametrize("entries", [(8, 34), (8, 21, 34), (8, 21, 34, 47)])
+def test_full_track_entry_capture_and_private_lanes(entries):
+    g = started(len(entries))
+    for seat, entry in enumerate(entries):
+        assert [L.track_square(g, seat, d) for d in range(51)] == [
+            (entry + d) % 52 for d in range(51)]
+        assert L.track_square(g, seat, 51) is None
+    assert L.FINISH == 56
     g["players"][0]["pawns"][0] = 0
     other = g["players"][1]["pawns"]
-    other[:] = [loop - 13, loop - 13, loop - 1, -1]
+    distance = 26 if len(entries) == 2 else 39
+    other[:] = [distance, distance, 51, -1]
     roll(g, 6)
     assert L.apply_action(g, 0, "move", [], 1) is None
-    assert other == [-1, -1, loop - 1, -1]
+    assert other == [-1, -1, 51, -1]
     assert g["players"][0]["pawns"][:2] == [0, 0]
-    g["players"][0]["pawns"][0] = loop - 2
+    g["players"][0]["pawns"][0] = 50
     roll(g, 1)
     assert L.apply_action(g, 0, "move", [], 0) is None
-    assert other[2] == loop - 1
+    assert g["players"][0]["pawns"][0] == other[2] == 51
 
 
 def test_exact_finish_forfeit_six_and_winner():
     g = started()
-    end = L.finish(g)
+    end = L.FINISH
     g["players"][0]["pawns"] = [end] * 3 + [end - 1]
     roll(g, 6)
     assert g["current_index"] == 1 and not g["die"]
@@ -91,7 +91,7 @@ def test_exact_finish_forfeit_six_and_winner():
 
 def test_ranking_tiebreaks():
     g = started()
-    assert L.score(g, {"pawns": [-1, 0, 12, L.finish(g)]}) == (1, 2, 12)
+    assert L.score(g, {"pawns": [-1, 0, 12, L.FINISH]}) == (1, 2, 12)
 
 
 @pytest.mark.parametrize("n", [2, 3, 4])

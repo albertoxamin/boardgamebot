@@ -3036,7 +3036,7 @@ def _ludo_board_json(g, viewer_id=None):
     return {"chat_id": g["chat_id"], "phase": g["phase"], "players": rows,
             "actor": actor, "me": me, "is_player": me is not None,
             "can_act": can_act, "moves": LU.legal_moves(g) if can_act else [],
-            "die": g["die"], "last_roll": g["last_roll"], "finish": LU.finish(g),
+            "die": g["die"], "last_roll": g["last_roll"], "finish": LU.FINISH,
             "winner_id": g["winner_id"], "log": list(g["log"]),
             "max_players": LU.MAX_PLAYERS}
 
@@ -3086,7 +3086,7 @@ def ludo_render(g, events=None, replay=None, viewer_id=None):
             if ended:
                 label += f": {p['home']}/4 home · {p['active']} out · {p['distance']} steps"
             else:
-                steps = ["yard" if d < 0 else str(LU.finish(g) - d) if d < LU.finish(g)
+                steps = ["yard" if d < 0 else str(LU.FINISH - d) if d < LU.FINISH
                          else "home" for d in p["pawns"]]
                 label += ": " + " · ".join(f"#{i} {s}" for i, s in enumerate(steps, 1))
             lines.append(label)

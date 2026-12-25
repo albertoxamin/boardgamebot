@@ -9,7 +9,8 @@ https://en.boardgamearena.com/gamepanel?game=ludo
 https://x.boardgamearena.net/data/themereleases/current/games/ludo/260220-1709/
 Raw downloads + client code are in `sources/ludo/bga/`
 (see its README); this folder holds the served copies.
-The bot and Mini App use the standard rules and all three scaled boards.
+The bot and Mini App use the full 52-space board (`board-4.png`) at every
+player count. The smaller BGA boards are reference assets only.
 
 ## Inventory (`images/`)
 
@@ -57,7 +58,8 @@ Sources per file:
   4p = all four (`board-4.png`).  **The track scales with player
   count on BGA**: each present area contributes 13 regular track
   spaces, so the loop is 26 / 39 / 52 spaces for 2 / 3 / 4
-  players, and the absent arms/yards are simply not drawn.
+  players, and the absent arms/yards are simply not drawn. Unlike BGA,
+  the bot keeps all four arms and only leaves the unused yards empty.
 - Per area: `start_1..4` = the 2x2 white yard cells inside the
   coloured corner square; `regular_1..13` = that area's track
   segment; `home_1..5` = the coloured home column;

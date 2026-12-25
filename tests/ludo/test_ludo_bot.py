@@ -76,7 +76,7 @@ def test_api_permissions_npc_replay_and_rematch(state, monkeypatch):
     assert replay[-1] == bot.ludo_board_json(g, 42)
     assert replay[-1]["can_act"]
     assert not bot.ludo_board_json(g, 99)["can_act"]
-    end = ludo.finish(g)
+    end = ludo.FINISH
     g["players"][0]["pawns"] = [end] * 3 + [end - 1]
     g["die"] = 1
     assert not bot.ludo_board_json(g, 99)["moves"]

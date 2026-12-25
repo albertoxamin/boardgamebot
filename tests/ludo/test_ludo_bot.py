@@ -64,7 +64,8 @@ def test_api_permissions_npc_replay_and_rematch(state, monkeypatch):
     assert not bot.ludo_board_json(g, 99)["moves"]
     assert not bot.ludo_api_move(state, 7, 42, {"action": "move", "pawn": 3})[1]
     assert g["phase"] == "game_end"
-    assert not bot.ludo_api_move(state, 7, 42, {"action": "rematch"})[1]
+    assert not bot.ludo_api_move(state, 7, 99, {"action": "rematch"})[1]
+    assert [p["user_id"] for p in g["players"] if not p.get("npc")] == [42]
     assert g["phase"] == "lobby"
     assert g["players"][1]["npc"]
     assert all(p["pawns"] == [-1] * 4 for p in g["players"])

@@ -112,7 +112,7 @@
     $('luJoin').classList.toggle('hidden', !lobby || b.is_player || full);
     $('luNpc').classList.toggle('hidden', !lobby || !b.is_player || full);
     $('luStart').classList.toggle('hidden', !lobby || !b.is_player);
-    $('luRematch').classList.toggle('hidden', !end || !b.is_player);
+    $('luRematch').classList.toggle('hidden', !end);
     $('luActions').innerHTML = controls(b);
     $('luLog').textContent = (b.log || []).slice().reverse().join('\n');
     if (lobby) {

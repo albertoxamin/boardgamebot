@@ -3097,10 +3097,10 @@ def ludo_api_move(state, chat_id, user_id, body, replay=None, name="Player"):
             return [], NPC_FULL["ludo"]
         g["players"].append(LU.new_player(user_id, name))
         events.append(f"{name} joined Ludo.")
-    elif seat is None:
-        return [], "Join Ludo first."
     elif action == "rematch":
         return rematch_game(state, "ludo", chat_id, user_id)
+    elif seat is None:
+        return [], "Join Ludo first."
     elif action in ("npc", "join_npc"):
         err = add_npc("ludo", g)
         if err:

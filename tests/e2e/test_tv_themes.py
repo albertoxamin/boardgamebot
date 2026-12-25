@@ -85,6 +85,47 @@ def test_illustrated_lobby_and_active_turn(tv):
     expect(tv.locator("#side")).to_be_hidden()
 
 
+def test_rummikub_room_fills_viewport(tv):
+    tv.locator('#picker [data-game="rummikub"]').click()
+    room = tv.locator("#code").inner_text()
+    tokens = [tv.request.post("/api/tv/join", data={
+        "room": room, "name": name}).json()["token"] for name in ("Ada", "Bea", "Max")]
+    board = tv.request.post("/api/tv/move", data={
+        "room": room, "token": tokens[0], "action": "start"}).json()["board"]
+    frame = tv.locator("#gameframe")
+    game = tv.frame_locator("#gameframe")
+    expect(tv.locator("#side")).to_be_hidden()
+    expect(game.locator(".rk-player")).to_have_count(3)
+    tv.wait_for_function("window.__tvFit?.phase === 'play'")
+    expect(frame).to_be_in_viewport(ratio=0.99)
+    expect(game.locator("#rummikub")).to_have_css("background-image", "none")
+
+    # Direct room links are used by both guests and returning players.
+    tv.goto(f"/tv?room={room}")
+    expect(game.locator(".rk-player")).to_have_count(3)
+    expect(tv.locator("#qr")).to_be_hidden()
+    expect(tv.locator("#viewtoggle")).to_be_in_viewport()
+    expect(game.locator("body")).to_have_css("background-color", "rgba(0, 0, 0, 0)")
+    assert frame.bounding_box()["width"] == tv.viewport_size["width"]
+    tv.set_viewport_size({"width": 360, "height": 568})
+    expect(frame).to_be_in_viewport(ratio=1)
+    frame.hover()
+    tv.mouse.wheel(0, 1000)
+    expect(game.locator("#rkLog")).to_be_in_viewport()
+
+    tv.evaluate("args => localStorage.setItem(...args)",
+                [f"tv_token_{room}", tokens[board["actor"]]])
+    tv.reload()
+    expect(game.locator("#rkDraw")).to_be_visible()
+    for width, height in [(360, 568), (1366, 768)]:
+        tv.set_viewport_size({"width": width, "height": height})
+        expect(game.locator("#rkDraw")).to_be_in_viewport(ratio=1)
+        box = frame.bounding_box()
+        assert box["x"] == 0 and box["width"] == width
+        assert box["y"] + box["height"] == pytest.approx(height, abs=1)
+        assert tv.evaluate("document.documentElement.scrollHeight <= innerHeight")
+
+
 def test_host_changes_removes_and_cancels(tv, browser):
     tv.locator('#picker [data-game="regicide"]').click()
     room = tv.locator("#code").inner_text()

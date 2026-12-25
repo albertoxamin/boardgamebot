@@ -73,10 +73,11 @@
    'body.tv-spectator [id$="Join"],body.tv-spectator [id$="Start"],'+
    'body.tv-spectator [id$="Npc"],body.tv-spectator [id$="Rematch"]'+
    '{display:none!important}'+
-   // TV board is fit-scaled by the /tv parent (whole board on
-   // one screen, no scroll) — no zoom here, and the spectator
-   // iframe itself never scrolls.
-   'body.tv-spectator{overflow:hidden}'+
+   // TV fits the whole board. A guest on a phone can scroll a
+   // long table, but touches must not activate game controls.
+   'body.tv-spectator{pointer-events:none}'+
+   'html:has(body.tv-spectator){scrollbar-width:none}'+
+   'body.tv-spectator,body.tv-phone{background:transparent}'+
    // TV cannot tap: help/rulebook chrome only adds height.
    'body.tv-spectator [id*="HowTo"],body.tv-spectator [id$="Rulebook"],'+
    'body.tv-spectator #guideBtn,body.tv-spectator #rulebookBtn'+
@@ -3863,6 +3864,23 @@ body.my-turn:has(.guided-board[aria-busy="true"]:not(.hidden))::after{display:no
 #rummikub .rk-racktile{width:clamp(31px,9.5vw,42px);height:50px}
 #rummikub .rk-back{background:linear-gradient(130deg,#4d85ad,#153456);box-shadow:inset 0 0 0 2px #e8c789,0 2px 3px #0006}
 #rummikub .rk-fan{padding:4px 0 10px 10px}
+/* The room already paints the Rummikub table behind the frame. */
+body:is(.tv-phone,.tv-spectator) #rummikub{
+ background:none;box-shadow:none;border-radius:0;padding:0}
+body.tv-phone:has(> #rummikub:not(.hidden)) .app-header{
+ background:#1d3b60;border:0}
+body.tv-spectator #rkActions .lobby-note{display:none}
+@media(min-width:761px){
+ body:is(.tv-phone,.tv-spectator) #rkPlayers{
+  display:flex;flex-wrap:wrap;gap:8px}
+ body:is(.tv-phone,.tv-spectator) .rk-player{flex:1 1 240px;min-width:0}
+ body.tv-phone .rk-player:has(.rk-rack){flex-basis:660px}
+ body.tv-phone .rk-controls{grid-template-columns:repeat(4,1fr)}
+ body.tv-spectator #rummikub .rk-table{min-height:20vw;align-content:flex-start}
+ body.tv-spectator .rk-set .rk-tile{width:42px;height:58px;font-size:24px}
+ body.tv-spectator .rk-phead{font-size:20px}
+ body.tv-spectator :is(.rk-empty,.rk-pill,.rk-fancount){font-size:16px}
+}
 
 /* Alpine trail signs */
 #lodge .ldlabel,#lodge .ldliftinfo,#lodge .ldtiledesc{color:var(--ink)}

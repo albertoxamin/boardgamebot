@@ -28,6 +28,7 @@ RENDER_AUTOPLAY = {
     "leaves": "LEAVES_MODULE.autoplay_npcs(g, events)",
     "lsd": "D.autoplay_npcs(g, events)",
     "spots": "SP.autoplay_npcs(g, events)",
+    "ludo": "LU.autoplay_npcs(g, events, on_step=snapshot)",
     "yahtzee": "Y.autoplay_npcs(g, events)",
     "fliptoons": "FT.autoplay_npcs(g, events)",
     "castlecombo": "CC.autoplay_npcs(g, events)",

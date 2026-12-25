@@ -86,6 +86,7 @@ COMMANDS = (
     "leaves - Shed sets in 13 Leaves\n"
     "lsd - Let's Summon Demons dice game\n"
     "spots - Push-your-luck Spots dog dice\n"
+    "ludo - Race four pawns home\n"
     "yahtzee - Dice scorecard Yahtzee\n"
     "fliptoons - Grid-building Fliptoons\n"
     "castlecombo - Tableau-building Castle Combo\n"

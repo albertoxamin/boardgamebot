@@ -99,9 +99,10 @@ def check_game(browser, base, panel):
         return label, [f"no game_registry spec for key {key!r}"], notes
     expected_title = f"How to play — {spec.name}"
     rulebook_dir = "flip7" if panel is None else panel
-    start_param = str(T.CHAT_ID) if panel is None else f"{panel}{T.CHAT_ID}"
+    chat_id = T.USER_ID if key == "ludo" else T.CHAT_ID
+    start_param = str(chat_id) if panel is None else f"{panel}{chat_id}"
     url = f"{base}/flip7.html" + ("" if panel is None
-                                  else f"?app={panel}{T.CHAT_ID}")
+                                  else f"?app={panel}{chat_id}")
     errors, bad_http = [], []
     ctx = browser.new_context(viewport=VIEWPORT, device_scale_factor=1)
     try:
@@ -145,10 +146,11 @@ def check_game(browser, base, panel):
             fails.append(f"rulebookBtn not hit-testable at centre "
                          f"(elementFromPoint={rb['hitDesc']!r}, "
                          f"rect={rb['rect']}, position={rb['position']})")
-        if not rb["href"].endswith(
-                f"assets/{rulebook_dir}/rulebook.pdf"):
+        rules = ("https://en.doc.boardgamearena.com/Gamehelpludo" if key == "ludo"
+                 else f"assets/{rulebook_dir}/rulebook.pdf")
+        if not rb["href"].endswith(rules):
             fails.append(f"rulebookBtn href {rb['href']!r} does not end "
-                         f"with assets/{rulebook_dir}/rulebook.pdf")
+                         f"with {rules}")
         start = page.locator('button[id$="Start"]:visible')
         if start.count():
             rect = start.first.bounding_box()
@@ -247,9 +249,10 @@ def main():
     state = {}
     for panel in [None] + panel_names():
         key = "games" if panel is None else panel
-        g = BOT.GAME_MAKERS[key](T.CHAT_ID, T.USER_ID, T.USER_NAME)
+        chat_id = T.USER_ID if key == "ludo" else T.CHAT_ID
+        g = BOT.GAME_MAKERS[key](chat_id, T.USER_ID, T.USER_NAME)
         BOT.add_npc(key, g)  # best effort; lobby renders either way
-        state[key] = {str(T.CHAT_ID): g}
+        state[key] = {str(chat_id): g}
     srv = BOT.start_web_server(state)
     base = f"http://127.0.0.1:{srv.server_address[1]}"
     results = []

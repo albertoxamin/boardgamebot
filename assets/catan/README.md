@@ -1,4 +1,4 @@
-# Catan assets (sourced 2026-12-25, assets only — no engine/UI yet)
+# Catan assets (sourced 2026-12-25)
 
 Real art from **Board Game Arena's licensed CATAN** (slug `catan`, game id
 1539, premium, on BGA since 2022-06-22), current release **`261216-1524`**
@@ -53,9 +53,9 @@ identical between sets except terrains (below). Total 5.80 MB incl. rulebook.
 | `images/terrains.webp` | 2000x1321 | 236,988 |
 | `images/title.webp` | 1000x262 | 34,232 |
 
-`box.webp` = cover art (6th-ed box, 280×280; copy to
-`assets/shared/images/covers/catan.*` when wiring the registry — not done
-here). `title.webp` = CATAN wordmark, alpha-cropped from 2000×2000 and
+`box.webp` = cover art (6th-ed box, 280×280; also converted to JPEG in
+`assets/shared/images/covers/catan.jpg` for Telegram).
+`title.webp` = CATAN wordmark, alpha-cropped from 2000×2000 and
 resized to 1000 wide. `banner.webp` = BGA banner art, WebP q82.
 
 ## Sprite grids (all verified by viewing + alpha-bbox per cell)

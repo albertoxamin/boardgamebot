@@ -10,6 +10,7 @@ pytest.importorskip("playwright")
 from playwright.sync_api import expect, sync_playwright
 
 from check_guide_overlays import BOT, T, init_script, wire
+import catan
 import coffeerush
 import forestshuffle
 import pointsalad
@@ -96,6 +97,85 @@ def test_lobby_seat_limits(table, engine, prefix):
     expect(start).to_be_enabled()
     expect(start).not_to_have_css("background-color", disabled_bg)
     expect(start).to_be_in_viewport(ratio=1)
+
+
+def test_catan_build_on_island(table, tmp_path, monkeypatch):
+    monkeypatch.setattr(catan, "random", random.Random(7))
+    game = catan.new_game(T.CHAT_ID, T.USER_ID, T.USER_NAME)
+    game["players"].extend(catan.new_player(i, name) for i, name in [(1, "Bea"), (2, "Leo")])
+    page = table(catan, game)
+    expect(page.locator("#catStart")).to_be_enabled()
+    expect(page).to_have_title("Catan")
+    page.screenshot(path=tmp_path / "lobby.png", full_page=True)
+    page.locator("#catStart").click()
+    expect(page.locator("#catIsland")).to_be_visible()
+    while game["turn"] != 0:
+        assert not catan.npc_move(game)
+    page.reload()
+    sites = page.locator('[data-place^="settle:"]')
+    expect(sites.first).to_be_visible()
+    sites.first.click()
+    expect(page.locator("#catan .chosen")).to_have_count(1)
+    page.screenshot(path=tmp_path / "settle.png", full_page=True)
+    page.get_by_role("button", name="Confirm settlement").click()
+    page.locator('[data-place^="road:"]').first.click()
+    page.get_by_role("button", name="Confirm road").click()
+    expect(page.locator('[data-place^="road:"]')).to_have_count(0)
+    assert game["roads"].count(0) == 1
+    assert game["buildings"].count(0) == 1
+
+
+def test_catan_turn_banner_waits_for_npc_replay(table, monkeypatch):
+    monkeypatch.setattr(catan, "random", random.Random(42))
+    game = catan.new_game(T.CHAT_ID, T.USER_ID, T.USER_NAME)
+    assert not BOT.add_npc("catan", game)
+    assert not BOT.add_npc("catan", game)
+    page = table(catan, game)
+    page.locator("#catStart").click()
+    expect(page.locator("#catTurn")).to_contain_text("NPC")
+    expect(page.locator("#turnBanner")).to_be_hidden()
+    expect(page.locator("#catTurn")).to_contain_text("You · Place")
+    expect(page.locator("#turnBanner")).to_have_text("YOUR TURN")
+
+
+def test_catan_trade_on_phone(table, tmp_path, monkeypatch):
+    monkeypatch.setattr(catan, "random", random.Random(42))
+    game = catan.new_game(T.CHAT_ID, T.USER_ID, T.USER_NAME)
+    game["players"].extend(catan.new_player(i, name) for i, name in [(1, "Bea"), (2, "Leo")])
+    assert not catan.start_game(game)
+    while game["phase"] != "roll":
+        assert not catan.npc_move(game)
+    game.update(turn=0, phase="play", dice=[3, 5])
+    game["players"][0].update(hand=dict.fromkeys(catan.RESOURCES, 4), cards=["knight", "plenty"])
+    page = table(catan, game)
+    page.set_viewport_size({"width": 390, "height": 844})
+    expect(page.locator("#catIsland")).to_be_visible()
+    page.screenshot(path=tmp_path / "turn.png", full_page=True)
+    page.locator('[data-mode="offer"]').click()
+    page.locator('[name="give-wool"]').select_option("2")
+    page.locator('[name="want-ore"]').select_option("1")
+    page.get_by_role("button", name="Send offer").click()
+    expect(page.locator("#catTurn")).to_contain_text("Respond to trade")
+    page.get_by_role("button", name="Withdraw").click()
+    expect(page.locator("#catTurn")).to_contain_text("Trade, build")
+    page.set_viewport_size({"width": 1180, "height": 800})
+    page.screenshot(path=tmp_path / "wide.png", full_page=True)
+
+
+def test_catan_private_trade_response(table, monkeypatch):
+    monkeypatch.setattr(catan, "random", random.Random(7))
+    game = catan.new_game(T.CHAT_ID, 1, "Bea")
+    game["players"].extend([catan.new_player(T.USER_ID, T.USER_NAME), catan.new_player(2, "Leo")])
+    assert not catan.start_game(game)
+    game.update(phase="play", turn=0)
+    game["players"][0]["hand"]["wool"] = 2
+    game["players"][1]["hand"]["ore"] = 1
+    assert not catan.move(game, 0, "offer", dict(to=1, give={"wool": 2}, want={"ore": 1}))
+    page = table(catan, game)
+    page.get_by_role("button", name="Accept").click()
+    expect(page.locator("#catTurn")).to_contain_text("Bea · Trade")
+    expect(page.locator("#catan .cat-card b")).to_have_text(["0", "0", "2", "0", "0"])
+    expect(page.locator("#catan [data-move]")).to_have_count(0)
 
 
 def test_solstis_hand_next_to_display(table):

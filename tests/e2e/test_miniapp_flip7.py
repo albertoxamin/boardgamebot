@@ -98,6 +98,17 @@ def test_flip_table_from_guide(phone):
     expect(page.locator("#turnBanner")).to_have_text("Waiting on Matteo")
 
 
+def test_cancelled_table_loses_flip_action(phone):
+    page, game, _ = phone
+    start_game(page, game)
+    page.locator("#guideBtn").tap()
+    trigger = page.locator("#flipTable")
+    expect(trigger).to_be_visible()
+    page.route("**/api/game?*", lambda route: route.fulfill(json={"ok": False, "game": None}))
+    page.evaluate("refreshBoard()")
+    expect(trigger).to_be_hidden(timeout=1000)
+
+
 def test_skip_reduced_motion_flip_stays_dismissed(phone):
     page, game, moves = phone
     page.emulate_media(reduced_motion="reduce")

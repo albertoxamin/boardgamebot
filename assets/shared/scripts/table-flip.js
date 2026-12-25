@@ -201,6 +201,10 @@
     if (b && b.players && b.phase && !path.endsWith('/demo')) {
       chatId = b.chat_id;
       trigger.classList.toggle('hidden', !b.is_player);
+    } else if (!b && /\/game(?:\?|$)/.test(path)) {
+      chatId = undefined;
+      trigger.classList.add('hidden');
+      error.textContent = '';
     }
     if (r.table_flip) play(r.table_flip);
     return r;

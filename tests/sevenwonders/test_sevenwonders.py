@@ -1,9 +1,76 @@
 import json
+from http.client import HTTPConnection
+from unittest.mock import Mock
+from urllib.parse import urlencode
 
 import pytest
 
 import bot
 import sevenwonders as w
+
+
+@pytest.fixture
+def miniapp(monkeypatch):
+    games = {}
+    telegram = Mock(return_value={"ok": False})
+    monkeypatch.setattr(bot, "api", telegram)
+    monkeypatch.setattr(bot, "verify_init_data", lambda data: 42 if data else None)
+    monkeypatch.setattr(bot, "WEB_PORT", 0)
+    monkeypatch.setattr(bot, "save_state", lambda state: None)
+    monkeypatch.setattr(bot, "_send_game_board", lambda *args: None)
+    server = bot.start_web_server({"games": {}, "sevenwonders": games})
+
+    def request(endpoint, chat_id=-42, start="", **params):
+        init = urlencode({"user": json.dumps({"id": 42}), "start_param": start})
+        params.update(chat_id=chat_id, init_data=init)
+        path = "/api/sevenwonders/" + endpoint
+        conn = HTTPConnection("127.0.0.1", server.server_port, timeout=5)
+        try:
+            if endpoint in ("move", "create"):
+                conn.request("POST", path, json.dumps(params))
+            else:
+                conn.request("GET", path + "?" + urlencode(params))
+            response = conn.getresponse()
+            return response.status, json.load(response)
+        finally:
+            conn.close()
+
+    try:
+        yield games, telegram, request
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_miniapp_writes_require_current_membership(miniapp):
+    games, telegram, request = miniapp
+    assert request("create", start="sevenwonders-42")[0] == 403
+    telegram.assert_called_once_with("getChatMember", chat_id=-42, user_id=42)
+    assert not games
+    telegram.return_value = {"ok": True, "result": {"status": "left"}}
+    game = games["-42"] = w.new_game(-42, 1, "Ada")
+    for endpoint in ("create", "move"):
+        status, data = request(endpoint, action="join")
+        assert status == 403 and "game" not in data
+    assert len(game["players"]) == 1
+    game["phase"] = "game_end"
+    assert request("move", action="rematch")[0] == 403
+    assert game["phase"] == "game_end"
+    telegram.return_value = {"ok": True, "result": {"status": "member"}}
+    game["phase"] = "lobby"
+    assert request("move", action="join")[0] == 200
+    assert game["players"][-1]["user_id"] == 42
+    assert request("create", start="sevenwonders-43")[0] == 200
+    assert games["-43"]["created_by"] == 42
+
+
+def test_miniapp_private_chat_is_only_for_owner(miniapp):
+    games, telegram, request = miniapp
+    assert request("create", start="sevenwonders7")[0] == 403
+    assert request("create", start=f"sevenwonders{bot.TV_CHAT_ID_BASE}")[0] == 403
+    assert request("create", chat_id=42)[0] == 200
+    assert list(games) == ["42"]
+    telegram.assert_not_called()
 
 
 def table(n=3):

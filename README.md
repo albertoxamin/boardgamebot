@@ -1160,6 +1160,11 @@ scores, breaking ties by coins. Use `/sevenwonders_rules`, `/sevenwonders_rematc
 or `/sevenwonders_cancel` (creator). See [art credits](assets/sevenwonders/README.md)
 and the [rulebook](assets/sevenwonders/rulebook.pdf).
 
+The Telegram Mini App checks group membership before showing or changing a
+7 Wonders table. Make the bot a group administrator for reliable
+[membership checks](https://core.telegram.org/bots/api#getchatmember).
+TV rooms use their own room codes and seats.
+
 ## 7 Wonders Duel (2 players)
 
 BGG: https://boardgamegeek.com/boardgame/173346/7-wonders-duel

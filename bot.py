@@ -12874,6 +12874,19 @@ def sevenwonders_render(g, events=None, replay=None, viewer_id=None):
     _send_game_board(g, "sevenwonders", "\n".join(lines), sevenwonders_keyboard(g))
 
 
+def sevenwonders_chat_access(chat_id, uid):
+    """Check Telegram membership outside STATE_LOCK; launch parameters only route the app."""
+    if chat_id >= 0:
+        return chat_id == uid and not is_tv_chat_id(chat_id)
+    response = api("getChatMember", chat_id=chat_id, user_id=uid)
+    if not response.get("ok"):
+        return False
+    member = response.get("result") or {}
+    status = member.get("status")
+    return status in ("creator", "administrator", "member") or (
+        status == "restricted" and member.get("is_member") is True)
+
+
 def sevenwonders_board_json(g, viewer_id=None):
     if W7.npc_seat(g) is not None:
         sevenwonders_render(g)
@@ -21896,19 +21909,21 @@ def start_web_server(state):
                 iu = init_user(body.get("init_data", "")) if isinstance(body, dict) else None
                 if iu is None:
                     return self._send(403, {"ok": False, "error": "Open as Telegram Mini App"})
-                uid, name, start, instance = iu
+                uid, name, start, _ = iu
                 target = start[len("sevenwonders"):] if start.startswith("sevenwonders") else ""
                 try:
-                    chat_id = int(target or body.get("chat_id") or instance or uid)
+                    chat_id = int(target or body.get("chat_id") or uid)
                 except (TypeError, ValueError, OverflowError):
                     return self._send(400, {"ok": False, "error": "Invalid chat"})
+                if not sevenwonders_chat_access(chat_id, uid):
+                    return self._send(403, {"ok": False, "error": "Could not verify chat membership"})
                 replay = []
                 with STATE_LOCK:
                     games = state.setdefault("sevenwonders", {})
                     g = games.get(str(chat_id))
                     if path.endswith("/create"):
                         if not g:
-                            if str(chat_id) not in (target, instance, str(uid)):
+                            if str(chat_id) not in (target, str(uid)):
                                 return self._send(403, {"ok": False, "error": "Open from this chat"})
                             g = games[str(chat_id)] = W7.new_game(chat_id, uid, name)
                             sevenwonders_render(g)

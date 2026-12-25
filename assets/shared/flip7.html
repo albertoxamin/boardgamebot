@@ -166,7 +166,7 @@ window.GAME_SCRIPTS={
    leaves:['/assets/leaves/scripts/leaves.js?v=13'],
    lsd:['/assets/lsd/scripts/lsd.js?v=11'],
    spots:['/assets/spots/scripts/spots.js?v=24'],
-   ludo:['/assets/ludo/scripts/ludo.js?v=1'],
+   ludo:['/assets/ludo/scripts/ludo.js?v=2'],
    yahtzee:['/assets/yahtzee/scripts/yahtzee.js?v=13'],
    fliptoons:['/assets/fliptoons/scripts/fliptoons.js?v=20'],
    castlecombo:['/assets/castlecombo/scripts/castlecombo-faces.js?v=2','/assets/castlecombo/scripts/castlecombo.js?v=13'],
@@ -4105,6 +4105,7 @@ body:has(> #ludo:not(.hidden)){background:radial-gradient(ellipse at top,#214968
 #luTurn:not(:empty){margin:8px auto;font-weight:700}
 #luTurn .seat-lobby{margin-top:12px}
 #luError{color:#ffd77a;font-weight:600}
+body:has(#ludo.replaying) #turnBanner,body.my-turn:has(#ludo.replaying)::after{visibility:hidden}
 #luBanner{display:block;width:100%;border-radius:14px;margin-bottom:12px}
 :where(#ludo) button.primary{width:calc(100% - 8px)}
 #ludo :is(#luStart,#luRematch,#luRoll){background:#ffcf42;color:#142846;border-color:#ffe496;box-shadow:0 3px 0 #bd8000}

@@ -218,9 +218,15 @@
       if (r.npc_replay?.length) {
         let frame;
         window.NPC_REPLAY.play(r.npc_replay, r.game, {
+          onStart:() => panel.classList.add('replaying'),
           setBoard:b => { frame = b; },
           render:() => render(frame),
-          onDone:() => { pending = false; board = r.game; schedule(); },
+          onDone:() => {
+            panel.classList.remove('replaying');
+            pending = false;
+            board = r.game;
+            schedule();
+          },
           maxTotalMs:5600
         });
       } else finish(r.game);

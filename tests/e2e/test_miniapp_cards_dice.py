@@ -203,7 +203,9 @@ def test_ludo_roll_and_move_with_npc(table, monkeypatch):
     expect(page.locator("#luActions button")).to_have_count(1)
     page.locator("#luActions button").tap()
     expect(page.locator("#luLog")).to_contain_text("NPC")
+    expect(page.locator("#turnBanner")).to_be_hidden()
     expect(page.locator("#luRoll")).to_be_visible(timeout=8000)
+    expect(page.locator("#turnBanner")).to_be_visible()
     assert game["players"][0]["pawns"][0] == 2
     assert game["players"][1]["pawns"][0] == 3
 

@@ -1,3 +1,7 @@
+import json
+from urllib.error import HTTPError
+from urllib.request import urlopen
+
 import pytest
 
 import bot
@@ -70,3 +74,60 @@ def test_api_permissions_npc_replay_and_rematch(state, monkeypatch):
     assert g["phase"] == "lobby"
     assert g["players"][1]["npc"]
     assert all(p["pawns"] == [-1] * 4 for p in g["players"])
+
+
+@pytest.mark.parametrize("status,member,allowed", [
+    ("creator", None, True), ("administrator", None, True), ("member", None, True),
+    ("restricted", True, True), ("restricted", False, False), ("left", None, False),
+    ("kicked", None, False), (None, None, False),
+])
+def test_ludo_membership(monkeypatch, status, member, allowed):
+    def api(method, **params):
+        assert method == "getChatMember"
+        assert params == {"chat_id": -7, "user_id": 42}
+        return {"ok": bool(status), "result": {"status": status, "is_member": member}}
+
+    monkeypatch.setattr(bot, "api", api)
+    assert bot.ludo_chat_access(-7, 42) is allowed
+    assert bot.ludo_chat_access(42, 42)
+    assert not bot.ludo_chat_access(43, 42)
+    assert not bot.ludo_chat_access(bot.TV_CHAT_ID_BASE, 42)
+
+
+def test_miniapp_requires_membership_before_read_or_write(state, monkeypatch):
+    monkeypatch.setattr(bot, "WEB_PORT", 0)
+    monkeypatch.setattr(bot, "save_state", lambda *_: None)
+    monkeypatch.setattr(bot, "verify_init_data", lambda _: 42)
+    monkeypatch.setattr(bot, "init_user", lambda _: (42, "Ada", "ludo-7", ""))
+    status = "left"
+    monkeypatch.setattr(bot, "api", lambda *a, **kw: {"ok": True, "result": {"status": status}})
+    server = bot.start_web_server(state)
+
+    def request(path, **body):
+        url = f"http://127.0.0.1:{server.server_port}/api/ludo/{path}"
+        with urlopen(url, json.dumps(body).encode() if body else None, timeout=5) as response:
+            return json.load(response)
+
+    try:
+        with pytest.raises(HTTPError, match="403"):
+            request("create", chat_id=-7)
+        assert not state["ludo"]
+        game = state["ludo"]["-7"] = ludo.new_game(-7, 99, "Host")
+        with pytest.raises(HTTPError, match="403"):
+            request("game?chat_id=-7")
+        for action in ("join", "npc", "rematch"):
+            with pytest.raises(HTTPError, match="403"):
+                request("move", action=action, chat_id=-7)
+        assert len(game["players"]) == 1
+        status = "member"
+        assert request("game?chat_id=-7")["game"]["phase"] == "lobby"
+        assert request("move", action="join", chat_id=-7)["ok"]
+        assert len(request("mygames")["games"]) == 1
+        status = "left"
+        assert request("mygames")["games"] == []
+        with pytest.raises(HTTPError, match="403"):
+            request("move", action="start", chat_id=-7)
+        assert game["phase"] == "lobby"
+    finally:
+        server.shutdown()
+        server.server_close()

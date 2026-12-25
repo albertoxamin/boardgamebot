@@ -167,12 +167,22 @@
       if (!chat) {
         const mine = await window.apiJson('/api/ludo/mygames?' + auth).catch(() => ({}));
         const pick = mine.games?.find(g => g.phase !== 'game_end') || mine.games?.[0];
-        chat = pick?.chat_id || tg.chat_instance || tg.id;
+        chat = pick?.chat_id || tg.id;
         if (pick) result = {game:pick};
       }
       result = result || await getBoard();
       if (request !== generation) return;
       if (!board && !result.game && !result.error) result = await post('/api/ludo/create', {});
+      if (result.error) {
+        $('luTurn').textContent = result.error;
+        $('luBoard').replaceChildren();
+        $('luActions').replaceChildren();
+        $('luPlayers').replaceChildren();
+        $('luLog').textContent = '';
+        panel.querySelectorAll('button[data-lu]').forEach(el => el.classList.add('hidden'));
+        board = drawn = null;
+        return;
+      }
       if (!result.game) throw new Error('Missing game');
       $('luError').textContent = '';
       if (JSON.stringify(board) !== JSON.stringify(result.game)) render(result.game);

@@ -3006,6 +3006,20 @@ def ludo_get(state, chat_id):
     return state.get("ludo", {}).get(str(chat_id))
 
 
+def ludo_chat_access(chat_id, uid):
+    """Check Mini App destinations before reading state; call outside STATE_LOCK."""
+    if not chat_id or is_tv_chat_id(chat_id):
+        return False
+    if chat_id > 0:
+        return chat_id == uid
+    response = api("getChatMember", chat_id=chat_id, user_id=uid)
+    member = response.get("result") or {}
+    status = member.get("status")
+    return bool(response.get("ok") and (
+        status in ("creator", "administrator", "member")
+        or (status == "restricted" and member.get("is_member") is True)))
+
+
 def _ludo_board_json(g, viewer_id=None):
     players = g["players"]
     me = next((i for i, p in enumerate(players) if p["user_id"] == viewer_id), None)
@@ -19196,12 +19210,24 @@ def start_web_server(state):
                 uid = verify_init_data(q.get("init_data", [""])[0])
                 if uid is None:
                     return self._send(403, {"ok": False, "error": "Open in Telegram."})
-                with STATE_LOCK:
-                    if u.path == "/api/ludo/mygames":
-                        games = [ludo_board_json(g, uid) for g in state.get("ludo", {}).values()
+                if u.path == "/api/ludo/mygames":
+                    with STATE_LOCK:
+                        chats = [g["chat_id"] for g in state.get("ludo", {}).values()
                                  if any(p["user_id"] == uid for p in g["players"])]
-                        return self._send(200, {"ok": True, "games": games})
-                    g = ludo_get(state, q.get("chat_id", [""])[0])
+                    allowed = [cid for cid in chats if ludo_chat_access(cid, uid)]
+                    with STATE_LOCK:
+                        games = [ludo_board_json(g, uid) for cid in allowed
+                                 if (g := ludo_get(state, cid))
+                                 and any(p["user_id"] == uid for p in g["players"])]
+                    return self._send(200, {"ok": True, "games": games})
+                try:
+                    chat_id = int(q.get("chat_id", [""])[0])
+                except ValueError:
+                    return self._send(400, {"ok": False, "error": "Invalid chat."})
+                if not ludo_chat_access(chat_id, uid):
+                    return self._send(403, {"ok": False, "error": "Cannot verify chat membership."})
+                with STATE_LOCK:
+                    g = ludo_get(state, chat_id)
                     board = ludo_board_json(g, uid) if g else None
                 return self._send(200 if board else 404, {"ok": bool(board), "game": board})
             if u.path == "/api/yahtzee/mygames":
@@ -20266,13 +20292,15 @@ def start_web_server(state):
                 iu = init_user(body.get("init_data", ""))
                 if not iu:
                     return self._send(403, {"ok": False, "error": "Open in Telegram."})
-                uid, name, start, instance = iu
+                uid, name, start, _ = iu
                 target = start[4:] if start.startswith("ludo") else ""
+                try:
+                    chat_id = int(str(body.get("chat_id") or target or uid))
+                except ValueError:
+                    return self._send(400, {"ok": False, "error": "Invalid chat."})
+                if not ludo_chat_access(chat_id, uid):
+                    return self._send(403, {"ok": False, "error": "Cannot verify chat membership."})
                 if path == "/api/ludo/create":
-                    try:
-                        chat_id = int(target or instance or uid)
-                    except ValueError:
-                        return self._send(400, {"ok": False, "error": "Invalid chat."})
                     with STATE_LOCK:
                         g = ludo_get(state, chat_id)
                         created = not g
@@ -20284,7 +20312,6 @@ def start_web_server(state):
                             save_state(state)
                         board = ludo_board_json(g, uid)
                     return self._send(200, {"ok": True, "game": board, "created": created})
-                chat_id = body.get("chat_id") or target
                 replay = []
                 with STATE_LOCK:
                     events, err = ludo_api_move(state, chat_id, uid, body, replay=replay, name=name)

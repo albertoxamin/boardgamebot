@@ -354,6 +354,10 @@ Roll with `/ludo_roll` and choose a pawn with `/ludo_move 1` (1–4),
 or tap the die button and highlighted pawn in the Mini App.
 `/ludo_rules`, `/ludo_cancel` (creator) and `/ludo_rematch` are also available.
 
+The Mini App allows your own private chat or verified group membership.
+Telegram only guarantees [membership checks](https://core.telegram.org/bots/api#getchatmember)
+when the bot is a group administrator. If verification fails, use chat commands.
+
 The [standard rules](https://en.doc.boardgamearena.com/Gamehelpludo)
 use a 26/39/52-space track for 2/3/4 players. Six lets you enter
 or move, then roll again. Land on opponents to capture them. Reach

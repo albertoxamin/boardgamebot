@@ -36,11 +36,11 @@ def table(browser, tmp_path, monkeypatch):
     wire(page, errors, errors)
 
     def open_table(key, game, other_table=False):
-        state[key] = {str(T.CHAT_ID): game}
+        state[key] = {str(game["chat_id"]): game}
         if other_table:
             other = T.CHAT_ID + 1
             state[key][str(other)] = BOT.GAME_MAKERS[key](other, T.USER_ID, T.USER_NAME)
-        route = f"{key}{T.CHAT_ID}"
+        route = f"{key}{game['chat_id']}"
         page.add_init_script(init_script(route))
         page.goto(f"http://127.0.0.1:{server.server_address[1]}/flip7.html?app={route}")
         return page
@@ -187,7 +187,7 @@ def test_spots_track_targets_only_matching_open_spots(table):
 
 
 def test_ludo_roll_and_move_with_npc(table, monkeypatch):
-    game = BOT.LU.new_game(T.CHAT_ID, T.USER_ID, T.USER_NAME)
+    game = BOT.LU.new_game(T.USER_ID, T.USER_ID, T.USER_NAME)
     page = table("ludo", game)
     expect(page.locator("#luStart")).to_be_disabled()
     assert page.locator("#luStart").evaluate("el => el.getBoundingClientRect().right <= innerWidth")
@@ -212,7 +212,7 @@ def test_ludo_roll_and_move_with_npc(table, monkeypatch):
 
 @pytest.mark.parametrize("count", [2, 3, 4])
 def test_ludo_boards_and_home(table, count):
-    game = BOT.LU.new_game(T.CHAT_ID, T.USER_ID, T.USER_NAME)
+    game = BOT.LU.new_game(T.USER_ID, T.USER_ID, T.USER_NAME)
     for i in range(1, count):
         game["players"].append(BOT.LU.new_player(i, f"P{i}"))
     assert BOT.LU.start_game(game) is None

@@ -14670,6 +14670,8 @@ def handle_command(state, msg):
         for _key in GR.GAME_KEYS:
             _gg = state.get(_key, {}).get(str(chat_id))
             if _gg is not None and _gg.get("board_message_id") == _mid:
+                if _key == "sevenwonders" and uid != _gg["created_by"]:
+                    return send(chat_id, creator_cancel_message(_gg))
                 del state[_key][str(chat_id)]
                 save_state(state)
                 send(chat_id, f"🗑 Game cancelled ({_key}).")

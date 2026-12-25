@@ -266,6 +266,28 @@ def test_tv_phones_and_spectator(monkeypatch):
     assert tv["turn"] == 2
 
 
+def test_reply_cancel_requires_creator(monkeypatch):
+    game = draft()
+    game["board_message_id"] = 70
+    state = {"games": {}, "sevenwonders": {"-42": game}}
+    send, save = Mock(), Mock()
+    monkeypatch.setattr(bot, "send", send)
+    monkeypatch.setattr(bot, "save_state", save)
+
+    def cancel(uid):
+        bot.handle_command(state, {"chat": {"id": -42, "type": "supergroup"},
+                                   "from": {"id": uid}, "text": "/cancel",
+                                   "reply_to_message": {"message_id": 70}})
+
+    cancel(2)
+    send.assert_called_once_with(-42, bot.creator_cancel_message(game))
+    save.assert_not_called()
+    assert state["sevenwonders"]["-42"] is game
+    cancel(1)
+    assert not state["sevenwonders"]
+    save.assert_called_once_with(state)
+
+
 def test_telegram_lobby_reminders_and_rematch(monkeypatch):
     state = {"games": {}}
     monkeypatch.setattr(bot, "_send_game_board", lambda *a: None)

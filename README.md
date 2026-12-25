@@ -1174,7 +1174,9 @@ chooses a Day or Night board and drafts privately in the Mini App or on their
 TV room phone. Tap a card to preview building, trading, constructing the next
 Wonder stage or selling. Choices resolve together. After three Ages, compare
 scores, breaking ties by coins. Use `/sevenwonders_rules`, `/sevenwonders_rematch`
-or `/sevenwonders_cancel` (creator). See [art credits](assets/sevenwonders/README.md)
+or `/sevenwonders_cancel`. Only the game creator can cancel, including by
+replying `/cancel` to the board. If Telegram confirms the creator has left
+the group, a group admin can cancel instead. See [art credits](assets/sevenwonders/README.md)
 and the [rulebook](assets/sevenwonders/rulebook.pdf).
 
 The Telegram Mini App checks group membership before showing or changing a

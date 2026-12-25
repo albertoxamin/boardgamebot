@@ -273,6 +273,8 @@ def test_reply_cancel_requires_creator(monkeypatch):
     send, save = Mock(), Mock()
     monkeypatch.setattr(bot, "send", send)
     monkeypatch.setattr(bot, "save_state", save)
+    telegram = Mock(return_value={"ok": True, "result": {"status": "member"}})
+    monkeypatch.setattr(bot, "api", telegram)
 
     def cancel(uid):
         bot.handle_command(state, {"chat": {"id": -42, "type": "supergroup"},
@@ -286,10 +288,44 @@ def test_reply_cancel_requires_creator(monkeypatch):
     cancel(1)
     assert not state["sevenwonders"]
     save.assert_called_once_with(state)
+    telegram.assert_called_once_with("getChatMember", chat_id=-42, user_id=2)
+
+
+@pytest.mark.parametrize("command", ["/cancel", "/sevenwonders_cancel"])
+@pytest.mark.parametrize("requester,creator,allowed", [
+    ("administrator", {"status": "left"}, True),
+    ("creator", {"status": "kicked"}, True),
+    ("administrator", {"status": "restricted", "is_member": False}, True),
+    ("member", {"status": "left"}, False),
+    ("administrator", {"status": "member"}, False),
+    ("administrator", {"status": "restricted", "is_member": True}, False),
+    ("administrator", {"status": "restricted"}, False),
+    ("administrator", None, False),
+    (None, {"status": "left"}, False),
+])
+def test_admin_cancel_after_creator_departure(monkeypatch, command, requester, creator, allowed):
+    game = draft()
+    game["board_message_id"] = 70
+    state = {"games": {}, "sevenwonders": {"-42": game}}
+
+    def telegram(method, chat_id, user_id):
+        assert method == "getChatMember" and chat_id == -42
+        member = {1: creator, 9: {"status": requester} if requester else None}[user_id]
+        return {"ok": member is not None, "result": member}
+
+    monkeypatch.setattr(bot, "api", telegram)
+    monkeypatch.setattr(bot, "send", Mock())
+    monkeypatch.setattr(bot, "save_state", Mock())
+    msg = {"chat": {"id": -42, "type": "supergroup"}, "from": {"id": 9}, "text": command}
+    if command == "/cancel":
+        msg["reply_to_message"] = {"message_id": 70}
+    bot.handle_command(state, msg)
+    assert ("-42" not in state["sevenwonders"]) == allowed
 
 
 def test_telegram_lobby_reminders_and_rematch(monkeypatch):
     state = {"games": {}}
+    monkeypatch.setattr(bot, "api", Mock(return_value={"ok": False}))
     monkeypatch.setattr(bot, "_send_game_board", lambda *a: None)
     monkeypatch.setattr(bot, "answer_cb", lambda *a: None)
     monkeypatch.setattr(bot, "send", lambda *a: None)

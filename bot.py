@@ -13037,17 +13037,37 @@ def sevenwonders_render(g, events=None, replay=None, viewer_id=None):
     _send_game_board(g, "sevenwonders", "\n".join(lines), sevenwonders_keyboard(g))
 
 
+def _sevenwonders_member(chat_id, uid):
+    response = api("getChatMember", chat_id=chat_id, user_id=uid)
+    if not response.get("ok"):
+        return {}
+    return response.get("result") or {}
+
+
 def sevenwonders_chat_access(chat_id, uid):
     """Check Telegram membership outside STATE_LOCK; launch parameters only route the app."""
     if chat_id >= 0:
         return chat_id == uid and not is_tv_chat_id(chat_id)
-    response = api("getChatMember", chat_id=chat_id, user_id=uid)
-    if not response.get("ok"):
-        return False
-    member = response.get("result") or {}
+    member = _sevenwonders_member(chat_id, uid)
     status = member.get("status")
     return status in ("creator", "administrator", "member") or (
         status == "restricted" and member.get("is_member") is True)
+
+
+def sevenwonders_can_cancel(g, uid):
+    if uid == g["created_by"]:
+        return True
+    chat_id = g["chat_id"]
+    if chat_id >= 0 or not uid:
+        return False
+    requester = _sevenwonders_member(chat_id, uid)
+    if requester.get("status") not in ("creator", "administrator"):
+        return False
+    # An unavailable membership check isn't evidence that the creator left.
+    creator = _sevenwonders_member(chat_id, g["created_by"])
+    status = creator.get("status")
+    return status in ("left", "kicked") or (
+        status == "restricted" and creator.get("is_member") is False)
 
 
 def sevenwonders_board_json(g, viewer_id=None):
@@ -13106,7 +13126,7 @@ def handle_sevenwonders(state, msg, cmd, uid):
             g["chat_type"] = msg["chat"].get("type", "private")
         return sevenwonders_render(g)
     if cmd == "/sevenwonders_cancel" and g:
-        if g["created_by"] != uid:
+        if not sevenwonders_can_cancel(g, uid):
             return send(chat_id, creator_cancel_message(g))
         del games[str(chat_id)]
         return send(chat_id, "7 Wonders cancelled.")
@@ -14838,7 +14858,7 @@ def handle_command(state, msg):
         for _key in GR.GAME_KEYS:
             _gg = state.get(_key, {}).get(str(chat_id))
             if _gg is not None and _gg.get("board_message_id") == _mid:
-                if _key == "sevenwonders" and uid != _gg["created_by"]:
+                if _key == "sevenwonders" and not sevenwonders_can_cancel(_gg, uid):
                     return send(chat_id, creator_cancel_message(_gg))
                 if _key == "ludo" and _gg["created_by"] != uid:
                     return send(chat_id, "Only the creator can cancel Ludo.")

@@ -112,6 +112,11 @@ the user's id — **no user_id entry anywhere** (`/api/mygames` only returns
 your games, `/api/game`/`/api/move` 403 without valid initData). Moves must
 be by the current player/chooser, same as text buttons.
 
+Any seated player can open **? → Flip the table**. The table tumbles in 3D
+with explosions for 10 seconds, then returns to the live board. Tap **Back
+to game** to skip it on your own screen. This reaction never makes a move,
+pauses the game or changes the saved state.
+
 There is no `/web` or `/play` command: the Mini App is opened from a board's
 Mini App button or from `/games`. In groups the button is a plain URL to the
 bot's Main Mini App direct link (`t.me/flip7groupbot?startapp=<chat_id>` for

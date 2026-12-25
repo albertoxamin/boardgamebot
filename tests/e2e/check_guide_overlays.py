@@ -99,7 +99,7 @@ def check_game(browser, base, panel):
         return label, [f"no game_registry spec for key {key!r}"], notes
     expected_title = f"How to play — {spec.name}"
     rulebook_dir = "flip7" if panel is None else panel
-    chat_id = T.USER_ID if key == "ludo" else T.CHAT_ID
+    chat_id = T.USER_ID if key in ("ludo", "sevenwonders") else T.CHAT_ID
     start_param = str(chat_id) if panel is None else f"{panel}{chat_id}"
     url = f"{base}/flip7.html" + ("" if panel is None
                                   else f"?app={panel}{chat_id}")
@@ -184,6 +184,10 @@ def check_game(browser, base, panel):
             fails.append(f"guide title {got['title']!r} != expected "
                          f"{expected_title!r} (body starts "
                          f"{got['body']!r})")
+        try:
+            page.locator("#guideOverlay #flipTable").wait_for(state="visible", timeout=5000)
+        except Exception:
+            fails.append("seated player cannot flip the table from the guide")
         st = page.evaluate("""() => {
           const ov = document.getElementById('guideOverlay');
           const r = ov.getBoundingClientRect(), c = getComputedStyle(ov);
@@ -249,8 +253,10 @@ def main():
     state = {}
     for panel in [None] + panel_names():
         key = "games" if panel is None else panel
-        chat_id = T.USER_ID if key == "ludo" else T.CHAT_ID
+        chat_id = T.USER_ID if key in ("ludo", "sevenwonders") else T.CHAT_ID
         g = BOT.GAME_MAKERS[key](chat_id, T.USER_ID, T.USER_NAME)
+        if not g["players"]:
+            g["players"].append(BOT.PLAYER_MAKERS[key](T.USER_ID, T.USER_NAME))
         BOT.add_npc(key, g)  # best effort; lobby renders either way
         state[key] = {str(chat_id): g}
     srv = BOT.start_web_server(state)

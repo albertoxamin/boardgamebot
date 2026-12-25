@@ -2,6 +2,7 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Flip 7</title>
+<link rel="stylesheet" href="/assets/shared/table-flip.css?v=1">
 <script data-cfasync="false" src="https://telegram.org/js/telegram-web-app.js"></script>
 <script data-cfasync="false">
 // Mobile Chrome toolbar: layout viewport can exceed the visual
@@ -218,6 +219,7 @@ window.GAME_SCRIPTS={
    l.rel='preload';l.as='script';l.href=src;
    document.head.appendChild(l);}
  preload('/assets/shared/scripts/flip7.js?v=61');
+ preload('/assets/shared/scripts/table-flip.js?v=2');
  preload('/assets/shared/scripts/npc-replay.js?v=2');
  var start='';
  try{start=new URLSearchParams(location.search).get('app')||'';}catch(e){}
@@ -5208,7 +5210,19 @@ function seatLobby(prefix, board, minimum) {
      <button id="guideClose" class="guide-close" type="button" aria-label="Close guide" autofocus>×</button>
     </div>
     <div id="guideBody" class="guide-content" tabindex="0"></div>
+    <button id="flipTable" class="hidden" type="button" aria-label="Flip the table" aria-describedby="flipHint">
+     <span aria-hidden="true">(╯°□°)╯ ┻━┻</span>
+     <strong>Flip the table</strong>
+     <small id="flipHint">Everyone sees it · 10s</small>
+    </button>
+    <div id="flipError" role="alert"></div>
    </div>
+  </dialog>
+  <dialog id="flipScene" aria-labelledby="flipTitle">
+   <canvas aria-hidden="true"></canvas>
+   <div id="flipStage" aria-hidden="true"></div>
+   <div id="flipTitle"><span></span>Table flip!</div>
+   <button id="flipBack" type="button" autofocus>Back to game · <span>10</span>s</button>
   </dialog>
   <script data-cfasync="false">
 
@@ -5486,6 +5500,7 @@ window.retryMs = function(state) {
  };
 })();
 </script>
+  <script data-cfasync="false" src="/assets/shared/scripts/table-flip.js?v=2"></script>
   <script data-cfasync="false" src="/assets/shared/scripts/flip7.js?v=61"></script>
   <script data-cfasync="false" src="/assets/shared/scripts/npc-replay.js?v=2"></script>
   <script data-cfasync="false">

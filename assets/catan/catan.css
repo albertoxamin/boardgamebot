@@ -1,0 +1,94 @@
+body:has(#catan:not(.hidden)){
+  background:radial-gradient(ellipse at 52% 32%,#157e95,#073047 75%);
+  color:#fff3d0;min-height:100dvh;box-sizing:border-box}
+body:has(#catan:not(.hidden)) .app-header h1::before{
+  display:inline-block;content:"";width:26px;height:30px;margin-right:6px;vertical-align:middle;
+  background:url(/assets/catan/images/sixth-terrains.webp) 28.57% 0/800% 400% no-repeat}
+#catan{max-width:1220px;margin:auto;line-height:1.35;overflow-wrap:anywhere;color:#fff3d0}
+#catan *{box-sizing:border-box}
+#catan button,#catan select{
+  background:#184d60;color:#fff6dd;border:1px solid #88c0c7;border-radius:9px;
+  font:700 14px/1.25 system-ui;min-height:44px;margin:0;padding:8px;cursor:pointer;
+  touch-action:manipulation;box-shadow:0 2px 3px #001c2d77}
+#catan button.gold{color:#492305;background:linear-gradient(#ffe394,#f2b745);border-color:#ffe8ac}
+#catan button:disabled{opacity:1;cursor:default;color:#aac1c6;background:#12394a;border-color:#346071}
+#catan button:disabled small{filter:grayscale(.85)}
+#catan button:enabled:active{transform:translateY(1px)}
+#catan button:focus-visible,#catan select:focus-visible{outline:3px solid #ffcc60}
+#catan small{display:block;margin-top:4px;line-height:1}
+#catTurn,#catError{display:flex;align-items:center;justify-content:center;text-align:center;gap:6px;
+  font:bold clamp(16px,2vw,22px)/1.2 Georgia,serif;margin:8px auto;color:#ffe6a9}
+#catError{color:#ffbfa4;font:600 15px system-ui}
+#catError:empty{display:none}
+#catan .cat-lobby{max-width:620px;margin:14px auto;text-align:center;padding:0 16px 18px;
+  background:#082f44;border:1px solid #dcbb77;border-radius:15px;overflow:hidden}
+#catan .cat-banner{display:grid;place-items:center;aspect-ratio:3.46;margin:0 -16px;
+  background:linear-gradient(#41160915,#082f44aa),url(/assets/catan/images/banner.webp) center/cover}
+#catan .cat-banner img{width:57%;filter:drop-shadow(0 4px 3px #421608)}
+#catan .cat-lobby h2{font:bold 26px Georgia,serif;margin:14px 0 0;color:#ffd780}
+#catan p{font-size:15px;margin:10px auto}
+#catan a{color:#f7d28a;font-weight:700;display:inline-block;margin:16px 0 4px}
+#catan .cat-layout{display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:8px}
+#catan .cat-map{width:100%;max-width:660px;margin:0 auto;
+  background:radial-gradient(ellipse,#33c1cf66,transparent 75%)}
+#catIsland{display:block;width:100%;user-select:none;touch-action:manipulation}
+#catan .cat-building{filter:drop-shadow(1px 2px 2px #1e1207)}
+#catan .cat-target{cursor:pointer;outline:none}
+#catan .cat-dot{fill:#fffae9;stroke:#124052;stroke-width:4}
+#catan .cat-target.city .cat-dot,#catan .cat-target.robber .cat-dot{
+  fill:#feffe71a;stroke:#fff6af;stroke-width:5;filter:drop-shadow(0 1px 2px #231805)}
+#catan .cat-target:is(.chosen,:focus-visible) .cat-dot{fill:#ffae17;stroke:#8e241a;stroke-width:6;r:20px}
+#catan .cat-target.chosen{filter:drop-shadow(0 0 5px white)}
+#catan .cat-panel{padding:10px;background:#062e42e6;border-radius:14px;border:1px solid #518c99}
+#catan .cat-row{display:flex;align-items:stretch;gap:5px;flex-wrap:wrap;margin:5px 0}
+#catan .cat-row button:not(.cat-dev){flex:1 1 auto}
+#catan .cat-icon{display:inline-block;vertical-align:middle;width:18px;height:18px;
+  background:url(/assets/catan/images/sixth-icons.webp) 0 0/800% 800% no-repeat}
+#catan .cat-die{display:inline-block;flex:none;width:32px;height:32px;border-radius:6px;
+  background:#a21618 url(/assets/catan/images/sixth-dice.webp) 0 0/700% 300%;box-shadow:0 2px 0 #1a1006}
+#catan .cat-die+.cat-die{background-color:#ffde7d}
+#catan .cat-seats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;text-align:left;margin:10px 0}
+#catan .cat-seat{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;
+  border:1px solid #46828f;border-left:5px solid var(--piece);border-radius:7px;
+  background:#103e50;color:white;padding:7px;font-size:14px}
+#catan .cat-seat.active{background:#145a6b;outline:2px solid #ffe190}
+#catan .cat-seat strong{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#catan .cat-seat b{font-size:13px;color:#ffdd83}
+#catan .cat-seat div{grid-column:1/-1;margin-top:4px;display:flex;align-items:center;justify-content:space-between}
+#catan .cat-seat i{width:16px;height:16px}
+#catan .cat-stock{display:flex;align-items:center;justify-content:space-between;font-size:13px;margin:10px 0}
+#catan .cat-stock i{margin:0 2px}
+#catan .cat-log{color:#bfdae1;border-top:1px solid #317583;padding-top:7px;font-size:13px}
+#catan .cat-log div:first-child{font-weight:700;color:white}
+#catan .cat-hand,#catan fieldset{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;
+  font-size:12px;text-align:center;text-transform:capitalize;margin:10px 0;font-weight:700}
+#catan .cat-card,#catan button.cat-dev{background-image:url(/assets/catan/images/sixth-cards.webp);
+  background-size:500% 400%;background-repeat:no-repeat;border-radius:5px;border:0;color:#3e210b;
+  position:relative;aspect-ratio:322/500;box-shadow:0 2px 6px #06191999}
+#catan .cat-card{display:block;max-width:60px;margin:0 auto 4px}
+#catan .cat-card b{position:absolute;bottom:3px;left:50%;transform:translateX(-50%);
+  background:#fff6d8;border-radius:50%;min-width:24px;line-height:24px;font-size:18px;box-shadow:0 1px 4px #422615}
+#catan button.cat-dev{display:flex;flex-direction:column;justify-content:space-between;align-items:center;
+  padding:4px 3px 15px;width:92px;font:700 12px/1.15 Georgia,serif}
+#catan button.cat-dev:enabled{outline:2px solid #ffd358}
+#catan button.cat-dev span{font:700 11px system-ui}
+#catan fieldset{border:1px solid #4f8895;border-radius:8px;min-width:0;padding:7px}
+#catan fieldset select{width:100%;padding:2px;margin:5px 0 0;text-align:center}
+#catan fieldset i{display:block;margin:0 auto 3px}
+#catan select{max-width:100%}
+#catan legend{font-size:15px;color:#ffde85}
+@media(min-width:800px){
+  #catan .cat-layout{grid-template-columns:minmax(0,1.55fr) minmax(340px,1fr);gap:16px}
+  #catan .cat-map{position:sticky;top:60px}
+  #catan .cat-panel{padding:15px}
+  body.tv-spectator #catan .cat-seat{font-size:20px;padding:10px}
+  body.tv-spectator #catan .cat-seat :is(i,b){font-size:17px}
+  body.tv-spectator #catan .cat-seat i{width:21px;height:21px}
+  body.tv-spectator #catan .cat-log{font-size:18px}
+}
+@media(max-width:380px){
+  #catan .cat-seat{font-size:12px;padding:4px}
+  #catan .cat-panel{padding:6px}
+  #catan .cat-hand,#catan fieldset{font-size:11px;gap:2px}
+  #catan button{padding:6px;font-size:13px}
+}

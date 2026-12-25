@@ -187,6 +187,7 @@ window.GAME_SCRIPTS={
    rivervalleyglassworks:['/assets/rivervalleyglassworks/scripts/rivervalleyglassworks.js?v=15'],
    knarr:['/assets/knarr/scripts/knarr.js?v=10'],
    agentavenue:['/assets/agentavenue/scripts/agentavenue.js?v=9'],
+   catan:['/assets/catan/scripts/catan.js?v=1'],
    solstis:['/assets/solstis/scripts/solstis.js?v=17'],
    coffeerush:['/assets/coffeerush/scripts/coffeerush.js?v=7'],
    pointsalad:['/assets/pointsalad/scripts/pointsalad.js?v=8'],
@@ -214,7 +215,7 @@ window.GAME_SCRIPTS={
  function preload(src){var l=document.createElement('link');
    l.rel='preload';l.as='script';l.href=src;
    document.head.appendChild(l);}
- preload('/assets/shared/scripts/flip7.js?v=59');
+ preload('/assets/shared/scripts/flip7.js?v=60');
  preload('/assets/shared/scripts/npc-replay.js?v=2');
  var start='';
  try{start=new URLSearchParams(location.search).get('app')||'';}catch(e){}
@@ -4711,6 +4712,11 @@ function renderTableSeats(prefix, b, playerHtml) {
   }).join('');
 }
 </script>
+<div id="catan" class="hidden">
+  <div id="catTurn" role="status"></div>
+  <div id="catError" role="alert"></div>
+  <div id="catTable"></div>
+</div>
 <div id="solstis" class="hidden soboard seat-table">
   <div id="soTurn" class="soturn"></div>
   <div id="soActions" class="soactions" aria-live="polite"></div>
@@ -5388,19 +5394,20 @@ window.retryMs = function(state) {
    window.__turnBanner={actor:actor,kind:kind,mine:mine,
      headline:headline};  // proof hook
  }
- // Flip 7 updates from its rendered board, after any NPC replay.
+ // Flip 7 and Catan update from their rendered boards after NPC replay.
  window.showFlip7Turn=function(board){if(board)show(board);else hide();};
  var orig=window.apiJson;
  window.apiJson=function(path,opts,ms){
    return orig(path,opts,ms).then(function(r){
      if(document.body.classList.contains('f7-skeuo'))return r;
+     if(r?.npc_replay && path==='/api/catan/move'){hide();return r;}
      try{var b=boardOf(r);if(b)show(b);}catch(e){}
      return r;
    });
  };
 })();
 </script>
-  <script data-cfasync="false" src="/assets/shared/scripts/flip7.js?v=59"></script>
+  <script data-cfasync="false" src="/assets/shared/scripts/flip7.js?v=60"></script>
   <script data-cfasync="false" src="/assets/shared/scripts/npc-replay.js?v=2"></script>
   <script data-cfasync="false">
 // Lazy game scripts (2026-12-24): the shared page used to eager-load

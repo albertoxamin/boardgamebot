@@ -147,7 +147,7 @@ static-file server for local testing of the page — it does not serve the
 via `/newgame`), and the bot still answers `game_short_name` callbacks with
 the game URL — but nothing sends a game message any more (there is no
 `/play` command), so this path is currently unused.
-## TV mode (all 49 games, FB-0358)
+## TV mode (all games, FB-0358)
 
 A plain URL, **not tied to Telegram**: open `/tv` on the TV (e.g.
 `https://flip7.xamin.it/tv`), pick a game, and the screen shows the
@@ -170,14 +170,14 @@ choosing a smaller game. **Cancel game** closes the room for everyone
 after confirmation, even during play. These controls use a separate
 host token kept in the creating tab, never the shared join link.
 
-All 49 games are enabled: 🎴 Flip 7, ⚔️ Regicide, 🛡️ Odin,
+All games are enabled: 🎴 Flip 7, ⚔️ Regicide, 🛡️ Odin,
 🍃 13 Leaves, 😈 Let's Summon Demons, 🐶 Spots, 🎲 Yahtzee,
 🦋 Fliptoons, 🏰 Castle Combo, 🛥️ Tornado Splash,
 🥬 Abandon All Artichokes, 💍 Fellowship of the Ring, 🔷 Azul,
 🎯 Toy Battle, 🗾 Tokaido Duo, 🏜️ Altay, 🏴‍☠️ Black Flag,
 ⚔️ Rumble Nation, 🪡 Fadenfroh, 🍿 Popcorn, 🐡 Fugu, 🏔️ Lodge,
 ☕ Café Baras, 🌾 Harvest, 🫙 River Valley Glassworks, ⛵ Knarr,
-🕵️ Agent Avenue, 🏔️ Solstis, ☕ Coffee Rush, 🥗 Point Salad,
+🕵️ Agent Avenue, 🏝 Catan, 🏔️ Solstis, ☕ Coffee Rush, 🥗 Point Salad,
 🌲 Forest Shuffle, 🧪 Potion Explosion, 🚀 The Crew, 🌍 Biomos,
 🧙 Carnuta, 🏰 Wandering Towers, 🔮 Res Arcana,
 🐚 Sea Salt and Paper, 🌳 Reforest, 🦁 Harmonies, 🏞️ Parks,
@@ -864,6 +864,20 @@ Text commands: `/agentavenue`, `/agentavenue_join`,
 `/agentavenue_rematch`. Mini App: board button =
 `?startapp=agentavenue<chat>`. Engine: `agentavenue.py`; tests in
 `tests/agentavenue/test_agentavenue.py`.
+
+## Catan (3–4 players)
+
+Create a lobby with `/catan`, then use `/catan_join`, `/catan_join_npc` and
+`/catan_start`. Open the Mini App to select a highlighted intersection or
+edge and confirm placement. The starting seat is drawn at random. Place
+two settlements and roads in snake order, then roll and trade/build in
+any order. Trade offers go to one player at a time and can be withdrawn.
+Use `/catan_rules` for scoring and costs, `/catan_cancel` to cancel as
+creator, and `/catan_rematch` to play again. TV shows the public island;
+phones show each player's private cards.
+
+Uses the base [rules](assets/catan/rulebook.pdf) and supplied
+[sixth-edition art](assets/catan/CREDITS.md).
 
 ## Solstis (2 players)
 

@@ -470,8 +470,7 @@ class FrontendWiringTests(unittest.TestCase):
         self.assertNotIn("\nh1{display:none", shared)
         html = open(os.path.join(ROOT, "assets/tv/tv.html")).read()
         self.assertIn("#gameframe{width:100%", html)
-        self.assertIn("border:0;border-radius:0;background:#0f172a",
-                      html)
+        self.assertIn("border:0;background:transparent", html)
         self.assertIn("body{background:var(--table,", html)
         self.assertIn("body.tv-started.tv-generic #layout{padding:0}",
                       html)

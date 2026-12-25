@@ -350,8 +350,9 @@ and bust, scoring and auto-score, reroll and win).
 ## Ludo (2–4 players)
 
 Use `/ludo`, `/ludo_join` or `/ludo_join_npc`, then `/ludo_start`.
-Roll with `/ludo_roll` and choose a pawn with `/ludo_move 1` (1–4),
-or tap the die button and highlighted pawn in the Mini App.
+Roll with `/ludo_roll` or tap the die in the Mini App. If only one pawn can
+move, it moves automatically. If several can move, use `/ludo_move 1` (1–4)
+or tap a highlighted pawn.
 `/ludo_rules`, `/ludo_cancel` (creator) and `/ludo_rematch` are also available.
 
 The Mini App allows your own private chat or verified group membership.

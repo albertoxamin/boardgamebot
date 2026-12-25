@@ -39,6 +39,11 @@ def test_group_commands_and_buttons(state, monkeypatch):
     command(state, "/ludo_roll")
     command(state, "/ludo_move 3")
     assert g["players"][0]["pawns"][2] == 6
+    monkeypatch.setattr(ludo.random, "randint", lambda *_: 2)
+    command(state, "/ludo_roll")
+    assert g["players"][0]["pawns"][2] == 8
+    assert bot.ludo_keyboard(g)[0][0]["callback_data"] == "lu:roll"
+    assert g["current_index"] == 1
     command(state, "/ludo_cancel", 43)
     assert bot.ludo_get(state, 7) is g
     command(state, "/ludo_cancel")

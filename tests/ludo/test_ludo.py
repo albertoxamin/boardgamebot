@@ -48,9 +48,24 @@ def test_miss_six_entry_extra_turn_and_move_instead_of_entry():
     assert L.apply_action(g, 1, "move", [], 2) is None
     assert g["players"][1]["pawns"][2] == 6
     roll(g, 1)
-    assert L.apply_action(g, 1, "move", [], 1)
-    assert L.apply_action(g, 1, "move", [], 2) is None
-    assert g["current_index"] == 0
+    assert g["players"][1]["pawns"] == [-1, -1, 7, -1]
+    assert g["current_index"] == 0 and g["die"] is None
+    assert g["last_roll"] == {"seat": 1, "value": 1}
+
+
+def test_only_legal_pawn_enters_captures_and_rolls_again():
+    g = started()
+    g["players"][0]["pawns"] = [55, -1, 56, 56]
+    g["players"][1]["pawns"][0] = 26
+    roll(g, 6)
+    assert g["players"][0]["pawns"] == [55, 0, 56, 56]
+    assert g["players"][1]["pawns"][0] == L.YARD
+    assert g["current_index"] == 0 and g["die"] is None
+    assert "captured 1" in g["log"][-1]
+    roll(g, 1)
+    assert g["die"] == 1
+    assert [m["pawn"] for m in L.legal_moves(g)] == [0, 1]
+    assert L.apply_action(g, 0, "move", [], 2)
 
 
 @pytest.mark.parametrize("entries", [(8, 34), (8, 21, 34), (8, 21, 34, 47)])
@@ -83,7 +98,6 @@ def test_exact_finish_forfeit_six_and_winner():
     assert g["current_index"] == 1 and not g["die"]
     roll(g, 3)
     roll(g, 1)
-    assert L.apply_action(g, 0, "move", [], 3) is None
     assert g["phase"] == "game_end" and g["winner_id"] == 1
     assert L.score(g, g["players"][0]) == (4, 0, 0)
     assert L.apply_action(g, 0, "roll", [])

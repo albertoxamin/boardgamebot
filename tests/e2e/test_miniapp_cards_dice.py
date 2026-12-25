@@ -200,8 +200,7 @@ def test_ludo_roll_and_move_with_npc(table, monkeypatch):
     expect(page.locator("#luActions button")).to_have_count(4)
     page.locator('#luBoard button[data-pawn="0"]').tap()
     page.locator("#luRoll").tap()
-    expect(page.locator("#luActions button")).to_have_count(1)
-    page.locator("#luActions button").tap()
+    expect(page.locator("#luLog")).to_contain_text("moved #1 by 2")
     expect(page.locator("#luLog")).to_contain_text("NPC")
     expect(page.locator("#turnBanner")).to_be_hidden()
     expect(page.locator("#luRoll")).to_be_visible(timeout=8000)
@@ -211,7 +210,7 @@ def test_ludo_roll_and_move_with_npc(table, monkeypatch):
 
 
 @pytest.mark.parametrize("count", [2, 3, 4])
-def test_ludo_full_board_and_home(table, count):
+def test_ludo_full_board_and_home(table, count, monkeypatch):
     game = BOT.LU.new_game(T.USER_ID, T.USER_ID, T.USER_NAME)
     for i in range(1, count):
         game["players"].append(BOT.LU.new_player(i, f"P{i}"))
@@ -220,8 +219,7 @@ def test_ludo_full_board_and_home(table, count):
     # Blue crosses the red, green and yellow arms even if their yards are empty.
     game["players"][1 if count == 2 else 2]["pawns"] = [0, 13, 26, 39]
     game["players"][0]["pawns"] = [end, end, end, end - 1]
-    game["die"] = 1
-    game["last_roll"] = {"seat": 0, "value": 1}
+    monkeypatch.setattr(BOT.LU.random, "randint", lambda a, b: 1)
     page = table("ludo", game)
     grid = page.locator("#luBoard")
     expect(grid.locator(".lu-pawn")).to_have_count(count * 4)
@@ -230,7 +228,7 @@ def test_ludo_full_board_and_home(table, count):
         Math.floor(parseFloat(p.style.left) * .15),
         Math.floor(parseFloat(p.style.top) * .15)
     ])""") == [[13, 8], [6, 13], [1, 6], [8, 1]]
-    page.locator('#luActions [data-pawn="3"]').tap()
+    page.locator("#luRoll").tap()
     expect(page.locator("#luTurn")).to_contain_text("wins!")
     expect(page.locator("#luHome0")).to_have_text("4/4")
     expect(grid.locator('[data-piece="0-3"]')).to_be_visible()

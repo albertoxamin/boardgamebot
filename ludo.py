@@ -10,7 +10,7 @@ FINISH = LOOP + 4
 COLORS = {2: ("green", "blue"), 3: ("green", "yellow", "blue"),
           4: ("green", "yellow", "blue", "red")}
 RULES = """Ludo · 2–4 players
-Race all four pawns home first. Roll once, then choose a numbered pawn.
+Race all four pawns home first. If only one pawn can move, it moves automatically. If several can move, choose one.
 • Roll a six to bring a pawn out of the yard OR move one six steps. After moving on a six, roll again.
 • Follow the full 52-space track clockwise, including unused colours. Two players start on opposite sides.
 • Landing on opponents sends all their pawns there back to the yard, even on a starting square. Your own pawns can share a square.
@@ -89,42 +89,50 @@ def apply_action(g, seat, action, events, pawn=None):
         g["die"] = random.randint(1, 6)
         g["last_roll"] = {"seat": seat, "value": g["die"]}
         message = f"{p['name']} rolled {g['die']}."
-        if not legal_moves(g):
+        moves = legal_moves(g)
+        if not moves:
             message += " No move — turn passes."
             _end_turn(g)
+        elif len(moves) == 1:
+            message += " " + _move_pawn(g, p, moves[0])
     elif action == "move":
         if not g["die"]:
             return "Roll first."
         move = next((m for m in legal_moves(g) if m["pawn"] == pawn), None)
         if type(pawn) is not int or not move:
             return "Choose a movable pawn."
-        dest = move["dest"]
-        p["pawns"][pawn] = dest
-        message = f"{p['name']} moved #{pawn + 1}"
-        if dest == 0:
-            message += " out of the yard"
-        elif dest == FINISH:
-            message += " home"
-        else:
-            message += f" by {g['die']}"
-        for j, k in move["captures"]:
-            g["players"][j]["pawns"][k] = YARD
-        if move["captures"]:
-            message += f" and captured {len(move['captures'])}"
-        message += "."
-        if all(d == FINISH for d in p["pawns"]):
-            g.update(phase="game_end", winner_id=p["user_id"], die=None)
-            message += f" {p['name']} wins!"
-        elif g["die"] == 6:
-            g["die"] = None
-            message += " Roll again."
-        else:
-            _end_turn(g)
+        message = _move_pawn(g, p, move)
     else:
         return "Unknown action."
     events.append(message)
     g["log"] = (g["log"] + [message])[-12:]
     return None
+
+
+def _move_pawn(g, p, move):
+    pawn, dest = move["pawn"], move["dest"]
+    p["pawns"][pawn] = dest
+    message = f"{p['name']} moved #{pawn + 1}"
+    if dest == 0:
+        message += " out of the yard"
+    elif dest == FINISH:
+        message += " home"
+    else:
+        message += f" by {g['die']}"
+    for j, k in move["captures"]:
+        g["players"][j]["pawns"][k] = YARD
+    if move["captures"]:
+        message += f" and captured {len(move['captures'])}"
+    message += "."
+    if all(d == FINISH for d in p["pawns"]):
+        g.update(phase="game_end", winner_id=p["user_id"], die=None)
+        message += f" {p['name']} wins!"
+    elif g["die"] == 6:
+        g["die"] = None
+        message += " Roll again."
+    else:
+        _end_turn(g)
+    return message
 
 
 def autoplay_npcs(g, events, on_step=None):

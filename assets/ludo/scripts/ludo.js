@@ -69,13 +69,13 @@
     const snaps = same ? FX.snap('#luBoard [data-piece]', 'data-piece') : {};
     const rows = b.players.map((p, i) => ({...p, i}));
     if (b.phase === 'game_end') {
-      rows.sort((a, b) => b.home - a.home || b.active - a.active || b.distance - a.distance);
+      rows.sort((a, b) => a.place - b.place);
     }
     $('luPlayers').innerHTML = rows.map(p => {
       const fresh = same && p.home > prev.players[p.i].home;
       const details = b.phase === 'game_end' ? ` · ${p.active} out · ${p.distance} steps` : '';
       return `<div class="lu-seat ${p.i === b.actor ? 'lu-active' : ''}" style="--pawn:${colors[p.color]}">
-        <strong>${escapeHtml(p.name)}${b.me === p.i ? ' (you)' : ''}
+        <strong>${p.place ? '#' + p.place + ' ' : ''}${escapeHtml(p.name)}${b.me === p.i ? ' (you)' : ''}
         <small>${p.color} · home${details}</small></strong>
         <b id="luHome${p.i}" class="${fresh ? 'lu-score' : ''}">${p.home}/4</b></div>`;
     }).join('');
@@ -93,6 +93,10 @@
 
   function controls(b) {
     if (!b.can_act || pending) return '';
+    if (b.phase === 'play_on') {
+      return '<button class="primary" data-lu="continue" id="luContinue">Keep playing</button>' +
+        '<button data-lu="end">End now</button>';
+    }
     if (!b.die) return '<button class="primary" data-lu="roll" id="luRoll">Roll die</button>';
     return b.moves.map(m => {
       const label = m.captures.length ? 'Capture ' + m.captures.length :
@@ -123,10 +127,12 @@
       const face = roll ? roll.value : 0;
       const actor = b.players[b.actor];
       const winner = b.players.find(p => p.user_id === b.winner_id);
-      const title = end ? escapeHtml(winner.name) + ' wins!' :
+      const choosing = b.phase === 'play_on';
+      const title = end || choosing ? escapeHtml(winner.name) + ' wins!' :
         b.can_act ? (b.die ? 'Tap a highlighted pawn' : 'Roll the die') :
         escapeHtml(actor.name) + (b.die ? ' is choosing a pawn' : ' to roll');
-      const tip = pending ? 'Playing…' : b.die === 6 ? 'Enter or move six, then roll again' :
+      const tip = choosing ? (b.can_act ? 'Play for the remaining places?' : 'Waiting for players to decide') :
+        end ? 'Final standings' : pending ? 'Playing…' : b.die === 6 ? 'Enter or move six, then roll again' :
         b.die ? `Move ${face} · exact roll to finish` :
         roll ? escapeHtml(b.players[roll.seat].name) + ' rolled ' + face : 'Roll a six to leave the yard';
       const rolled = drawn && roll && (!drawn.last_roll || drawn.last_roll.seat !== roll.seat ||

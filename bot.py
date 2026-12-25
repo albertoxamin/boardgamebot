@@ -3030,14 +3030,14 @@ def _ludo_board_json(g, viewer_id=None):
     players = g["players"]
     me = next((i for i, p in enumerate(players) if p["user_id"] == viewer_id), None)
     actor = g["current_index"] if g["phase"] == "playing" else None
-    can_act = actor is not None and actor == me
+    can_act = me is not None and (actor == me or g["phase"] == "play_on")
     colors = LU.COLORS.get(len(players), ("green",))
     rows = []
     for i, p in enumerate(players):
         home, active, distance = LU.score(g, p)
         rows.append({"user_id": p["user_id"], "name": p["name"], "npc": _is_npc(p),
                      "color": colors[i], "pawns": list(p["pawns"]), "home": home,
-                     "active": active, "distance": distance})
+                     "active": active, "distance": distance, "place": LU.place(g, p)})
     return {"chat_id": g["chat_id"], "phase": g["phase"], "players": rows,
             "actor": actor, "me": me, "is_player": me is not None,
             "can_act": can_act, "moves": LU.legal_moves(g) if can_act else [],
@@ -3063,6 +3063,9 @@ def ludo_keyboard(g):
             kb.append([{"text": "▶ Start game", "callback_data": "lu:start"}])
     elif g["phase"] == "game_end":
         kb.append([{"text": "🔄 Rematch", "callback_data": "lu:rematch"}])
+    elif g["phase"] == "play_on":
+        kb.append([{"text": "Keep playing", "callback_data": "lu:continue"},
+                   {"text": "End now", "callback_data": "lu:end"}])
     elif g["die"]:
         kb.append([{"text": f"#{m['pawn'] + 1}" + (" · capture" if m["captures"] else ""),
                     "callback_data": f"lu:move:{m['pawn']}"} for m in LU.legal_moves(g)])
@@ -3085,9 +3088,11 @@ def ludo_render(g, events=None, replay=None, viewer_id=None):
         lines.append("🏆 <b>Ludo results</b>" if ended else "🎲 <b>Ludo</b> · steps to home")
         rows = _ludo_board_json(g)["players"]
         if ended:
-            rows.sort(key=lambda p: (p["home"], p["active"], p["distance"]), reverse=True)
+            rows.sort(key=lambda p: p["place"])
         for p in rows:
             label = f"{p['color'].title()} · {html.escape(p['name'])}"
+            if p["place"]:
+                label = f"<b>#{p['place']}</b> {label}"
             if ended:
                 label += f": {p['home']}/4 home · {p['active']} out · {p['distance']} steps"
             else:
@@ -3095,7 +3100,10 @@ def ludo_render(g, events=None, replay=None, viewer_id=None):
                          else "home" for d in p["pawns"]]
                 label += ": " + " · ".join(f"#{i} {s}" for i, s in enumerate(steps, 1))
             lines.append(label)
-        if not ended:
+        if g["phase"] == "play_on":
+            lines.append("Play for the remaining places? Any player can choose.")
+            lines.append("/ludo_continue · /ludo_end")
+        elif not ended:
             lines.extend(_turn_ping_lines(g, g["players"][g["current_index"]]))
             lines.append(f"Rolled {g['die']} · /ludo_move 1–4" if g["die"] else "/ludo_roll")
     _send_game_board(g, "ludo", "\n".join(lines), ludo_keyboard(g))

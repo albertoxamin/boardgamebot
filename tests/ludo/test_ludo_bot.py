@@ -50,6 +50,74 @@ def test_group_commands_and_buttons(state, monkeypatch):
     assert not bot.ludo_get(state, 7)
 
 
+def test_group_first_choice_wins_and_only_seated_players_choose(state, monkeypatch):
+    boards = []
+    monkeypatch.setattr(bot, "_send_game_board", lambda g, key, text, kb: boards.append(text))
+    command(state, "/ludo")
+    command(state, "/ludo_join", 43)
+    command(state, "/ludo_join", 44)
+    command(state, "/ludo_start")
+    g = bot.ludo_get(state, 7)
+    g["players"][0]["pawns"] = [56, 56, 56, 55]
+    monkeypatch.setattr(ludo.random, "randint", lambda *_: 1)
+    command(state, "/ludo_roll")
+    assert "/ludo_continue" in boards[-1] and "/ludo_roll" not in boards[-1]
+    assert [b["callback_data"] for b in bot.ludo_keyboard(g)[0]] == ["lu:continue", "lu:end"]
+    assert not bot.ludo_board_json(g, 99)["can_act"]
+    assert bot.ludo_board_json(g, 44)["can_act"]
+    for action in ("continue", "end"):
+        assert bot.ludo_api_move(state, 7, 99, {"action": action})[1]
+    assert bot.ludo_api_move(state, 7, 42, {"action": "rematch"})[1]
+    assert g["phase"] == "play_on"
+    bot.handle_callback(state, {"from": {"id": 44}, "id": "cb",
+                                "message": {"chat": {"id": 7}}, "data": "lu:continue"})
+    command(state, "/ludo_end", 43)
+    assert g["phase"] == "playing" and g["current_index"] == 1
+    assert not bot.ludo_board_json(g, 42)["can_act"]
+    g["players"][1]["pawns"] = [56, 56, 56, 55]
+    command(state, "/ludo_roll", 43)
+    assert g["phase"] == "game_end" and g["winner_id"] == 42
+    assert "#1</b> Green · P42" in boards[-1] and "#2</b> Yellow · P43" in boards[-1]
+    command(state, "/ludo_rematch")
+    assert g["winner_id"] is None and all("place" not in p for p in g["players"])
+
+
+def test_npcs_wait_for_choice_then_complete_remaining_places(state, monkeypatch):
+    command(state, "/ludo")
+    command(state, "/ludo_join_npc")
+    command(state, "/ludo_join_npc")
+    command(state, "/ludo_start")
+    g = bot.ludo_get(state, 7)
+    for p in g["players"]:
+        p["pawns"] = [56, 56, 56, 55]
+    monkeypatch.setattr(ludo.random, "randint", lambda *_: 1)
+    command(state, "/ludo_roll")
+    assert bot.ludo_board_json(g, 42)["phase"] == "play_on"
+    assert g["players"][1]["pawns"][-1] == 55
+    replay = []
+    assert not bot.ludo_api_move(state, 7, 42, {"action": "continue"}, replay)[1]
+    assert replay[-1]["phase"] == "game_end" and replay[-1]["winner_id"] == 42
+    assert [p["place"] for p in replay[-1]["players"]] == [1, 2, 3]
+
+
+def test_long_npc_finish_keeps_replay_short(state, monkeypatch):
+    command(state, "/ludo")
+    for _ in range(3):
+        command(state, "/ludo_join_npc")
+    command(state, "/ludo_start")
+    g = bot.ludo_get(state, 7)
+    g["players"][0]["pawns"] = [56, 56, 56, 55]
+    monkeypatch.setattr(ludo.random, "randint", lambda *_: 1)
+    command(state, "/ludo_roll")
+    monkeypatch.setattr(ludo.random, "randint", ludo.random.Random(7).randint)
+    replay = []
+    events, err = bot.ludo_api_move(state, 7, 42, {"action": "continue"}, replay)
+    assert not err and len(events) > 100
+    assert len(replay) <= 17
+    assert replay[-1] == bot.ludo_board_json(g, 42)
+    assert g["phase"] == "game_end"
+
+
 def test_reply_cancel_requires_ludo_creator(state, monkeypatch):
     monkeypatch.setattr(bot, "save_state", lambda *_: None)
     command(state, "/ludo")

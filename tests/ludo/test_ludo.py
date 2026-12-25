@@ -108,6 +108,46 @@ def test_ranking_tiebreaks():
     assert L.score(g, {"pawns": [-1, 0, 12, L.FINISH]}) == (1, 2, 12)
 
 
+def test_play_on_skips_finishers_even_on_six_and_preserves_order():
+    g = started(4)
+    g["current_index"] = 2
+    for p in g["players"]:
+        p["pawns"] = [L.FINISH] * 3 + [L.FINISH - 6]
+    roll(g, 6)
+    assert g["phase"] == "play_on" and g["winner_id"] == 3
+    assert g["current_index"] == 3 and g["die"] is None
+    assert not L.legal_moves(g)
+    g = json.loads(json.dumps(g))
+    old = deepcopy(g)
+    for action in ("roll", "move", "start"):
+        assert L.apply_action(g, 3, action, [])
+        assert g == old
+    assert not L.apply_action(g, 1, "continue", [])
+    assert g["phase"] == "playing"
+    assert L.apply_action(g, 3, "end", [])
+    assert L.apply_action(g, 2, "roll", [])
+    roll(g, 6)
+    assert g["current_index"] == 0 and g["phase"] == "playing"
+    roll(g, 5)
+    roll(g, 1)
+    assert g["current_index"] == 0
+    roll(g, 1)
+    assert g["winner_id"] == 3 and g["phase"] == "game_end"
+    assert [L.place(g, p) for p in g["players"]] == [3, 4, 1, 2]
+    assert L.apply_action(g, 1, "continue", [])
+
+
+def test_end_now_ranks_unfinished_players_by_score():
+    g = started(4)
+    g["players"][0]["pawns"] = [L.FINISH] * 3 + [L.FINISH - 1]
+    g["players"][2]["pawns"][0] = 5
+    assert L.apply_action(g, 0, "end", [])
+    roll(g, 1)
+    assert not L.apply_action(g, 0, "end", [])
+    assert g["phase"] == "game_end" and g["winner_id"] == 1
+    assert [L.place(g, p) for p in g["players"]] == [1, 3, 2, 3]
+
+
 @pytest.mark.parametrize("n", [2, 3, 4])
 def test_npcs_play_complete_serializable_games(n):
     g = started(n)
@@ -120,5 +160,7 @@ def test_npcs_play_complete_serializable_games(n):
             g = json.loads(json.dumps(g))
             if g["phase"] == "game_end":
                 break
-    assert g["winner_id"] is not None
+    assert g["phase"] == "game_end"
+    assert sorted(L.place(g, p) for p in g["players"]) == list(range(1, n + 1))
+    assert next(p["user_id"] for p in g["players"] if p.get("place") == 1) == g["winner_id"]
     assert len(g["log"]) == 12

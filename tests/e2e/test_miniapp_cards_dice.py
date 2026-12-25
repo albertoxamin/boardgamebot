@@ -186,6 +186,48 @@ def test_spots_track_targets_only_matching_open_spots(table):
     expect(page.locator("#spReroll")).to_be_enabled()
 
 
+def test_ludo_roll_and_move_with_npc(table, monkeypatch):
+    game = BOT.LU.new_game(T.CHAT_ID, T.USER_ID, T.USER_NAME)
+    page = table("ludo", game)
+    expect(page.locator("#luStart")).to_be_disabled()
+    page.locator("#luNpc").tap()
+    page.locator("#luStart").tap()
+    expect(page.locator("#luBoard .lu-pawn")).to_have_count(8)
+    rolls = iter([6, 2, 6, 3])
+    monkeypatch.setattr(BOT.LU.random, "randint", lambda a, b: next(rolls))
+    page.locator("#luRoll").tap()
+    expect(page.locator("#luActions button")).to_have_count(4)
+    page.locator('#luBoard button[data-pawn="0"]').tap()
+    page.locator("#luRoll").tap()
+    expect(page.locator("#luActions button")).to_have_count(1)
+    page.locator("#luActions button").tap()
+    expect(page.locator("#luLog")).to_contain_text("NPC")
+    expect(page.locator("#luRoll")).to_be_visible(timeout=8000)
+    assert game["players"][0]["pawns"][0] == 2
+    assert game["players"][1]["pawns"][0] == 3
+
+
+@pytest.mark.parametrize("count", [2, 3, 4])
+def test_ludo_boards_and_home(table, count):
+    game = BOT.LU.new_game(T.CHAT_ID, T.USER_ID, T.USER_NAME)
+    for i in range(1, count):
+        game["players"].append(BOT.LU.new_player(i, f"P{i}"))
+    assert BOT.LU.start_game(game) is None
+    end = BOT.LU.finish(game)
+    game["players"][0]["pawns"] = [end, end, end, end - 1]
+    game["die"] = 1
+    game["last_roll"] = {"seat": 0, "value": 1}
+    page = table("ludo", game)
+    grid = page.locator("#luBoard")
+    expect(grid.locator(".lu-pawn")).to_have_count(count * 4 - 3)
+    assert f"board-{count}.png" in grid.evaluate("el => getComputedStyle(el).backgroundImage")
+    page.locator('#luActions [data-pawn="3"]').tap()
+    expect(page.locator("#luTurn")).to_contain_text("wins!")
+    expect(page.locator("#luHome0")).to_have_text("4/4")
+    page.locator("#luRematch").tap()
+    expect(page.locator("#luStart")).to_be_enabled()
+
+
 def test_yahtzee_current_sheet_only(table):
     game = started("yahtzee")
     game["players"].reverse()

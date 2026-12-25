@@ -145,10 +145,11 @@ def check_game(browser, base, panel):
             fails.append(f"rulebookBtn not hit-testable at centre "
                          f"(elementFromPoint={rb['hitDesc']!r}, "
                          f"rect={rb['rect']}, position={rb['position']})")
-        if not rb["href"].endswith(
-                f"assets/{rulebook_dir}/rulebook.pdf"):
+        rules = ("https://en.doc.boardgamearena.com/Gamehelpludo" if key == "ludo"
+                 else f"assets/{rulebook_dir}/rulebook.pdf")
+        if not rb["href"].endswith(rules):
             fails.append(f"rulebookBtn href {rb['href']!r} does not end "
-                         f"with assets/{rulebook_dir}/rulebook.pdf")
+                         f"with {rules}")
         start = page.locator('button[id$="Start"]:visible')
         if start.count():
             rect = start.first.bounding_box()

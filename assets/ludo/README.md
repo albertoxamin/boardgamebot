@@ -9,7 +9,7 @@ https://en.boardgamearena.com/gamepanel?game=ludo
 https://x.boardgamearena.net/data/themereleases/current/games/ludo/260220-1709/
 Raw downloads + client code are in `sources/ludo/bga/`
 (see its README); this folder holds the served copies.
-Nothing here is wired into bot.py/registry/HTML yet.
+The bot and Mini App use the standard rules and all three scaled boards.
 
 ## Inventory (`images/`)
 
@@ -35,8 +35,7 @@ Sources per file:
 - boards + dice: `.../games/ludo/260220-1709/img/board_{2,3,4}.png`,
   `.../img/dice.png`
 - cover: https://x.boardgamearena.net/data/gamemedia/ludo/box/en.png
-  (280x280; Devin: copy to `assets/shared/images/covers/ludo.jpg`
-  when registering the game)
+  (280x280; also at `assets/shared/images/covers/ludo.jpg`)
 - title: https://x.boardgamearena.net/data/gamemedia/ludo/title/en.png
 - banner: https://x.boardgamearena.net/data/gamemedia/ludo/banner/default.jpg
 - icon: https://x.boardgamearena.net/data/gamemedia/ludo/icon/default.png
@@ -59,9 +58,6 @@ Sources per file:
   count on BGA**: each present area contributes 13 regular track
   spaces, so the loop is 26 / 39 / 52 spaces for 2 / 3 / 4
   players, and the absent arms/yards are simply not drawn.
-  Devin decision: replicate BGA's scaled track, or always use
-  `board-4.png` with the classic 52-space loop (2p = opposite
-  colours).  All three boards are provided either way.
 - Per area: `start_1..4` = the 2x2 white yard cells inside the
   coloured corner square; `regular_1..13` = that area's track
   segment; `home_1..5` = the coloured home column;
@@ -131,7 +127,7 @@ In short, as BGA implements it:
 - Unknown from the client: the exact safety-space index
   (`safetySpace`/`startSpaceLocation` are server-side values;
   the shield is drawn on `regular_<safetySpace>` and on the
-  starting space of each area).  Devin to pick/verify.
+  starting space of each area). Optional variants are not enabled.
 
 ## Not fetched
 

@@ -106,6 +106,16 @@ GAME_SPECS = (
         module="spots", web_module="spots", static_assets=("spots.js",),
     ),
     GameSpec(
+        key="ludo", name="🎲 Ludo", command="/ludo", join_command="/ludo_join",
+        description="race four pawns home, capture rivals and roll again on a six",
+        help_commands=("/ludo_join", "/ludo_join_npc", "/ludo_start", "/ludo_roll",
+                       "/ludo_move", "/ludo_rules", "/ludo_cancel", "/ludo_rematch"),
+        web_label="🎮 Play Ludo (HTML)", callback_prefix="lu",
+        min_players=2, max_players=4, npc_full="⛔ Ludo is 2–4 players (full).",
+        rematch_phases=("game_end",), cover="ludo.jpg",
+        module="ludo", web_module="ludo", static_assets=("ludo.js",),
+    ),
+    GameSpec(
         key="yahtzee", name="🎲 Yahtzee", command="/yahtzee", join_command="/yahtzee_join",
         description="dice scorecard, 13 boxes",
         help_commands=("/yahtzee_join", "/yahtzee_start", "/yahtzee_roll", "/yahtzee_score",

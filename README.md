@@ -147,7 +147,7 @@ static-file server for local testing of the page — it does not serve the
 via `/newgame`), and the bot still answers `game_short_name` callbacks with
 the game URL — but nothing sends a game message any more (there is no
 `/play` command), so this path is currently unused.
-## TV mode (all 49 games, FB-0358)
+## TV mode (all games, FB-0358)
 
 A plain URL, **not tied to Telegram**: open `/tv` on the TV (e.g.
 `https://flip7.xamin.it/tv`), pick a game, and the screen shows the
@@ -170,8 +170,8 @@ choosing a smaller game. **Cancel game** closes the room for everyone
 after confirmation, even during play. These controls use a separate
 host token kept in the creating tab, never the shared join link.
 
-All 49 games are enabled: 🎴 Flip 7, ⚔️ Regicide, 🛡️ Odin,
-🍃 13 Leaves, 😈 Let's Summon Demons, 🐶 Spots, 🎲 Yahtzee,
+All games are enabled: 🎴 Flip 7, ⚔️ Regicide, 🛡️ Odin,
+🍃 13 Leaves, 😈 Let's Summon Demons, 🐶 Spots, 🎲 Ludo, 🎲 Yahtzee,
 🦋 Fliptoons, 🏰 Castle Combo, 🛥️ Tornado Splash,
 🥬 Abandon All Artichokes, 💍 Fellowship of the Ring, 🔷 Azul,
 🎯 Toy Battle, 🗾 Tokaido Duo, 🏜️ Altay, 🏴‍☠️ Black Flag,
@@ -346,6 +346,19 @@ Text commands: `/spots` (create), `/spots_join`, `/spots_join_npc`,
 `?startapp=spots<chat>` (same Main Mini App, routed by `start_param`).
 Engine: `spots.py` + `tests/spots/test_spots.py` (setup, tricks/placement
 and bust, scoring and auto-score, reroll and win).
+
+## Ludo (2–4 players)
+
+Use `/ludo`, `/ludo_join` or `/ludo_join_npc`, then `/ludo_start`.
+Roll with `/ludo_roll` and choose a pawn with `/ludo_move 1` (1–4),
+or tap the die button and highlighted pawn in the Mini App.
+`/ludo_rules`, `/ludo_cancel` (creator) and `/ludo_rematch` are also available.
+
+The [standard rules](https://en.doc.boardgamearena.com/Gamehelpludo)
+use a 26/39/52-space track for 2/3/4 players. Six lets you enter
+or move, then roll again. Land on opponents to capture them. Reach
+the centre by exact roll with all four pawns to win. See
+[art credits](assets/ludo/CREDITS.md).
 
 ## Yahtzee (2-6 players)
 

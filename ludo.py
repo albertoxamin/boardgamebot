@@ -15,7 +15,8 @@ Race all four pawns home first. If only one pawn can move, it moves automaticall
 • Follow the full 52-space track clockwise, including unused colours. Two players start on opposite sides.
 • Landing on opponents sends all their pawns there back to the yard, even on a starting square. Your own pawns can share a square.
 • Turn into your private coloured lane and reach the centre by exact roll. If nothing can move, your turn ends, even on a six.
-• Each pawn home scores one point. Ties break by pawns still in play, then their combined distance."""
+• With 3–4 players, the first winner keeps first place. Any player can choose to play on for the remaining places or end now.
+• Finished players skip turns. The last player left takes last place. If you end early, rank by pawns home, then pawns in play, then their combined distance."""
 
 
 def new_player(user_id, name):
@@ -72,18 +73,41 @@ def score(g, p):
     return p["pawns"].count(FINISH), len(active), sum(active)
 
 
+def place(g, p):
+    if "place" in p:
+        return p["place"]
+    if g["phase"] == "game_end":
+        points = score(g, p)
+        return 1 + sum(score(g, other) > points for other in g["players"])
+    return None
+
+
 def _end_turn(g):
     g["die"] = None
-    g["current_index"] = (g["current_index"] + 1) % len(g["players"])
+    for _ in g["players"]:
+        g["current_index"] = (g["current_index"] + 1) % len(g["players"])
+        if "place" not in g["players"][g["current_index"]]:
+            break
 
 
 def apply_action(g, seat, action, events, pawn=None):
-    if g["phase"] != "playing":
-        return "Game is not in progress."
-    if seat != g["current_index"]:
-        return "Not your turn."
+    if not 0 <= seat < len(g["players"]):
+        return "Join Ludo first."
     p = g["players"][seat]
-    if action == "roll":
+    if g["phase"] == "play_on":
+        if p.get("npc") or action not in ("continue", "end"):
+            return "Choose whether to keep playing or end now."
+        if action == "continue":
+            g["phase"] = "playing"
+            message = f"{p['name']} chose to play for the remaining places."
+        else:
+            g["phase"] = "game_end"
+            message = f"{p['name']} chose to end the game."
+    elif g["phase"] != "playing":
+        return "Game is not in progress."
+    elif seat != g["current_index"]:
+        return "Not your turn."
+    elif action == "roll":
         if g["die"]:
             return "Choose a pawn first."
         g["die"] = random.randint(1, 6)
@@ -125,8 +149,19 @@ def _move_pawn(g, p, move):
         message += f" and captured {len(move['captures'])}"
     message += "."
     if all(d == FINISH for d in p["pawns"]):
-        g.update(phase="game_end", winner_id=p["user_id"], die=None)
-        message += f" {p['name']} wins!"
+        players = g["players"]
+        p["place"] = 1 + sum("place" in other for other in players)
+        if p["place"] == 1:
+            g["winner_id"] = p["user_id"]
+            message += f" {p['name']} wins!"
+        else:
+            message += f" {p['name']} takes place #{p['place']}."
+        if p["place"] == len(players) - 1:
+            g.update(phase="game_end", die=None)
+        else:
+            _end_turn(g)
+            if p["place"] == 1 and any(not other.get("npc") for other in players):
+                g["phase"] = "play_on"
     elif g["die"] == 6:
         g["die"] = None
         message += " Roll again."
@@ -136,7 +171,8 @@ def _move_pawn(g, p, move):
 
 
 def autoplay_npcs(g, events, on_step=None):
-    for step in range(100):
+    only_npcs_left = all(p.get("npc") or "place" in p for p in g["players"])
+    for step in range(2000 if only_npcs_left else 100):
         seat = g["current_index"]
         if g["phase"] != "playing" or not g["players"][seat].get("npc"):
             break
@@ -149,5 +185,7 @@ def autoplay_npcs(g, events, on_step=None):
             apply_action(g, seat, "move", events, move["pawn"])
         else:
             apply_action(g, seat, "roll", events)
-        if on_step:
+        # A race between bots can take hundreds of turns. Fast-forward to
+        # each finish after the first few seconds of replay.
+        if on_step and (not only_npcs_left or step < 14 or "place" in g["players"][seat]):
             on_step(g)

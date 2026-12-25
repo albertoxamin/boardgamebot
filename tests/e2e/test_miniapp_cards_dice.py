@@ -241,8 +241,34 @@ def test_ludo_full_board_and_home(table, count, monkeypatch):
             return x > .4 && x < .5 && Math.abs(y - .5) < .5 - x;
         });
     }""")
+    if count > 2:
+        expect(page.locator("#luRematch")).to_be_hidden()
+        expect(page.locator("#luContinue")).to_be_visible()
+        page.locator('[data-lu="end"]').tap()
+    expect(page.locator("#luTurn")).to_contain_text("Final standings")
     page.locator("#luRematch").tap()
     expect(page.locator("#luStart")).to_be_enabled()
+
+
+def test_ludo_continue_after_npc_wins(table, monkeypatch):
+    game = BOT.LU.new_game(T.USER_ID, T.USER_ID, T.USER_NAME)
+    game["players"].append(BOT.LU.new_player(1, "Sam"))
+    assert BOT.add_npc("ludo", game) is None
+    assert BOT.LU.start_game(game) is None
+    for p in game["players"]:
+        p["pawns"] = [56, 56, 56, 55]
+    game["current_index"] = 2
+    monkeypatch.setattr(BOT.LU.random, "randint", lambda a, b: 1)
+    page = table("ludo", game)
+    expect(page.locator("#luTurn")).to_contain_text("NPC wins!")
+    expect(page.locator("#luRoll")).to_be_hidden()
+    page.locator("#luContinue").tap()
+    expect(page.locator("#luPlayers")).to_contain_text("#1")
+    page.locator("#luRoll").tap()
+    expect(page.locator("#luTurn")).to_contain_text("NPC wins!")
+    expect(page.locator("#luRematch")).to_be_visible()
+    expect(page.locator("#luPlayers strong")).to_contain_text(
+        ["#1 🤖 NPC", f"#2 {T.USER_NAME} (you)", "#3 Sam"])
 
 
 def test_yahtzee_current_sheet_only(table):

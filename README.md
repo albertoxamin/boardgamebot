@@ -353,6 +353,11 @@ Use `/ludo`, `/ludo_join` or `/ludo_join_npc`, then `/ludo_start`.
 Roll with `/ludo_roll` or tap the die in the Mini App. If only one pawn can
 move, it moves automatically. If several can move, use `/ludo_move 1` (1–4)
 or tap a highlighted pawn.
+In three- and four-player games, the first winner keeps first place. Any
+seated player can choose **Keep playing** (`/ludo_continue`) to race for the
+remaining places or **End now** (`/ludo_end`) to rank everyone else by score.
+The first choice counts. Finished players skip turns, and the game ends
+when only one player remains. Two-player games end immediately on a win.
 `/ludo_rules`, `/ludo_cancel` (creator) and `/ludo_rematch` are also available.
 
 The Mini App allows your own private chat or verified group membership.

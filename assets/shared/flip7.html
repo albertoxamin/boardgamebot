@@ -167,7 +167,7 @@ window.GAME_SCRIPTS={
    leaves:['/assets/leaves/scripts/leaves.js?v=13'],
    lsd:['/assets/lsd/scripts/lsd.js?v=11'],
    spots:['/assets/spots/scripts/spots.js?v=24'],
-   ludo:['/assets/ludo/scripts/ludo.js?v=5'],
+   ludo:['/assets/ludo/scripts/ludo.js?v=6'],
    yahtzee:['/assets/yahtzee/scripts/yahtzee.js?v=13'],
    fliptoons:['/assets/fliptoons/scripts/fliptoons.js?v=20'],
    castlecombo:['/assets/castlecombo/scripts/castlecombo-faces.js?v=2','/assets/castlecombo/scripts/castlecombo.js?v=13'],
@@ -4128,7 +4128,7 @@ body:has(> #ludo:not(.hidden)){background:radial-gradient(ellipse at top,#214968
 body:has(#ludo.replaying) #turnBanner,body.my-turn:has(#ludo.replaying)::after{visibility:hidden}
 #luBanner{display:block;width:100%;border-radius:14px;margin-bottom:12px}
 :where(#ludo) button.primary{width:calc(100% - 8px)}
-#ludo :is(#luStart,#luRematch,#luRoll){background:#ffcf42;color:#142846;border-color:#ffe496;box-shadow:0 3px 0 #bd8000}
+#ludo :is(#luStart,#luRematch,#luRoll,#luContinue){background:#ffcf42;color:#142846;border-color:#ffe496;box-shadow:0 3px 0 #bd8000}
 #ludo #luStart:disabled{opacity:1;color:#d3dfed;background:#324b64;border-color:#516b85;box-shadow:none}
 #luPlay{display:flex;align-items:center;gap:12px;padding:8px 12px;background:#0a1b31;border-radius:14px}
 #luPlay small{display:block;color:#b4d4e9;font-size:13px;font-weight:500}

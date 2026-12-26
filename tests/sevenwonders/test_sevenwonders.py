@@ -14,6 +14,7 @@ def miniapp(monkeypatch):
     games = {}
     telegram = Mock(return_value={"ok": False})
     monkeypatch.setattr(bot, "api", telegram)
+    monkeypatch.setattr(bot, "TOKEN", "test-token")
     monkeypatch.setattr(bot, "verify_init_data", lambda data: 42 if data else None)
     monkeypatch.setattr(bot, "WEB_PORT", 0)
     monkeypatch.setattr(bot, "save_state", lambda state: None)

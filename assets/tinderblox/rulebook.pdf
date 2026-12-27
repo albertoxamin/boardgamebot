@@ -1,0 +1,115 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>
+endobj
+4 0 obj
+<< /Length 2186 >>
+stream
+BT /F1 13 Tf 56 760 Td 16 TL
+(Tinderblox - rules summary \(this bot\)) Tj
+T*
+T*
+(Dexterity campfire stacking for 2-6 players, after Rob Sparks') Tj
+T*
+(Tinderblox \(Alley Cat Games\). This is a summary of how the game) Tj
+T*
+(works in this bot, not the publisher's rulebook.) Tj
+T*
+T*
+(Setup) Tj
+T*
+(The campfire card sits in the middle with 3 logs on it. Easy) Tj
+T*
+(side: three logs side by side, parallel. Hard side \(lobby) Tj
+T*
+(toggle\): two parallel logs with a third straddling across them) Tj
+T*
+(at an angle - a taller, narrower start.) Tj
+T*
+T*
+(Your turn) Tj
+T*
+(Reveal an instruction card: it shows 1-3 logs and/or fire cubes) Tj
+T*
+(\(red/yellow\) in a 3D arrangement. Drag the ghost arrangement) Tj
+T*
+(across the plane above the fire \(drag elsewhere to orbit the) Tj
+T*
+(camera\), rotate its yaw with the arrow buttons, then tap Place.) Tj
+T*
+(Multi-piece cards drop in one go, exactly as arranged. Pieces) Tj
+T*
+(must land on the fire, never directly on the campfire card.) Tj
+T*
+T*
+(Physics replay) Tj
+T*
+(Placement is simulated on the server with a 3D rigid-body) Tj
+T*
+(physics simulation \(gravity, friction, tumbling\) and the) Tj
+T*
+(recorded keyframes are replayed in 3D on everyone's screen -) Tj
+T*
+(placer, opponents, spectators and TV all watch the identical) Tj
+T*
+(settle.) Tj
+T*
+T*
+(Switch hands) Tj
+T*
+(Cards with the switch-hands icon are placed with your) Tj
+T*
+(non-dominant hand in the real game. Here the tweezers shake:) Tj
+T*
+(the server adds a small random x/z/yaw offset, shown in the) Tj
+T*
+(replay. You are warned before placing.) Tj
+T*
+T*
+(Elimination and winning) Tj
+T*
+(If any piece - new or already on the fire - falls off the fire) Tj
+T*
+(or onto the campfire card, the placer is eliminated and the) Tj
+T*
+(fallen pieces return to the supply. Last player remaining wins.) Tj
+T*
+(If the instruction deck runs out, everyone still in the game) Tj
+T*
+(wins together.) Tj
+T*
+T*
+(Note on the deck) Tj
+T*
+(The exact 23-card distribution is not published in the sources) Tj
+T*
+(available to us, so this bot uses a plausible recreation whose) Tj
+T*
+(piece totals fit the physical supply. It is not claimed to be) Tj
+T*
+(the printed deck.) Tj
+ET
+endstream
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000241 00000 n 
+0000002479 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+2549
+%%EOF

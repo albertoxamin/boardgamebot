@@ -213,7 +213,8 @@ window.GAME_SCRIPTS={
    pixies:['/assets/pixies/scripts/pixies.js?v=7'],
    shallowsea:['/assets/shallowsea/scripts/shallowsea.js?v=7'],
    everbloom:['/assets/everbloom/scripts/everbloom.js?v=2'],
-   rummikub:['/assets/rummikub/scripts/rummikub.js?v=2']};
+   rummikub:['/assets/rummikub/scripts/rummikub.js?v=2'],
+   tinderblox:['/assets/tinderblox/scripts/tinderblox.js?v=3']};
 (function(){
  function preload(src){var l=document.createElement('link');
    l.rel='preload';l.as='script';l.href=src;
@@ -4172,6 +4173,37 @@ button.lu-pawn{z-index:2;outline:2px solid #101625;box-shadow:0 0 0 5px #ffdf41}
  @keyframes luRoll{from{transform:rotate(-180deg) scale(.7)}to{transform:rotate(0)}}
  @keyframes luScore{50%{background:#ffcf42;color:#102039;transform:scale(1.15)}}}
 body.tv-spectator #luBoard:not(:empty){width:min(100%,68vh)}
+/* Tinderblox */
+body:has(> #tinderblox:not(.hidden)){background:radial-gradient(ellipse at top,#3a2410,#160d06) fixed;color:#fff3e2}
+#tinderblox{max-width:620px;margin:0 auto;overflow-wrap:anywhere}
+#tinderblox.hidden{display:none!important}
+#tibTurn:not(:empty){margin:8px auto;font-weight:700;line-height:1.45}
+#tibTurn .seat-lobby{margin-top:12px}
+#tibError{color:#ffd77a;font-weight:600}
+body:has(#tinderblox.replaying) #turnBanner,body.my-turn:has(#tinderblox.replaying)::after{visibility:hidden}
+#tibCover{display:block;width:100%;max-height:34dvh;object-fit:contain;background:#160d06;border-radius:14px;margin-bottom:12px}
+#tibCover.hidden{display:none}
+:where(#tinderblox) button.primary{width:calc(100% - 8px)}
+#tinderblox :is(#tibStart,#tibRematch,#tibPlace){background:#ff8c2e;color:#2a1400;border-color:#ffc38a;box-shadow:0 3px 0 #b35400}
+#tinderblox #tibStart:disabled{opacity:1;color:#d8c4ae;background:#4a3421;border-color:#6d4f33;box-shadow:none}
+#tibMain:not(:empty){background:linear-gradient(#2b1a0c,#1c1007);border:1px solid #6d4f33;border-radius:14px;padding:4px;margin:8px auto}
+#tinderblox #tibCanvas{display:block;width:100%;height:56dvh;border-radius:10px;touch-action:none;cursor:grab;background:radial-gradient(1.5px 1.5px at 12% 18%,#ffffffcc 50%,transparent 51%),radial-gradient(1px 1px at 28% 9%,#ffffff99 50%,transparent 51%),radial-gradient(1.5px 1.5px at 46% 22%,#ffffffb3 50%,transparent 51%),radial-gradient(1px 1px at 63% 11%,#ffffff99 50%,transparent 51%),radial-gradient(1.5px 1.5px at 78% 20%,#ffffffcc 50%,transparent 51%),radial-gradient(1px 1px at 90% 8%,#ffffff99 50%,transparent 51%),radial-gradient(1px 1px at 36% 30%,#ffffff80 50%,transparent 51%),radial-gradient(1px 1px at 70% 32%,#ffffff80 50%,transparent 51%),linear-gradient(#101a33 0%,#1d2440 42%,#3a2410 78%,#241305 100%)}
+#tinderblox #tibCanvas:active{cursor:grabbing}
+#tinderblox #tibCanvas.hidden{display:none}
+body.tv-spectator #tinderblox #tibCanvas{height:72vh}
+#tinderblox #tibHint{text-align:center;font-size:13px;font-weight:600;color:#e8cfae;padding:6px 4px 2px}
+#tinderblox #tibHint.hidden{display:none}
+#tinderblox #tibFallback{padding:22px 14px;text-align:center;font-weight:700;line-height:1.55;color:#fff3e2}
+#tinderblox #tibFallback.hidden{display:none}
+#tibPlayers{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.tib-player{border-radius:999px;background:#2b1a0c;border:1px solid #6d4f33;padding:5px 10px;font-size:14px;font-weight:700}
+.tib-player.tib-actor{border-color:#ff8c2e;box-shadow:0 0 0 2px #ff8c2e66}
+.tib-player.tib-out{opacity:.45;text-decoration:line-through}
+#tibActions:not(:empty){display:flex;gap:6px;justify-content:flex-end;align-items:stretch}
+#tibActions button{margin:0;padding:10px 14px;min-height:52px;font-size:20px}
+#tibActions #tibPlace{flex:1;font-size:17px}
+#tibLog{color:#e8cfae;max-height:108px;line-height:1.55}
+#tibLog::first-line{color:white;font-weight:600}
 </style></head><body>
 <header class="app-header">
 <h1>Flip 7</h1>
@@ -5189,7 +5221,24 @@ function seatLobby(prefix, board, minimum) {
   <button class="primary hidden" id="cbHowTo">🎥 How to play</button>
   <button class="primary hidden" id="cbRematch">🔄 Rematch!</button>
   <div class="log" id="cbLog"></div>
-</div><div id="synced">
+</div>
+<div id="tinderblox" class="hidden">
+  <div id="tibError" role="alert"></div>
+  <div id="tibTurn" role="status"></div>
+  <img id="tibCover" src="/assets/tinderblox/images/cover.jpg" alt="Tinderblox campfire">
+  <button class="primary hidden" id="tibJoin" data-tib="join">🙋 Join Tinderblox</button>
+  <button class="primary hidden" id="tibNpc" data-tib="npc">🤖 Add NPC</button>
+  <button class="primary hidden" id="tibHard" data-tib="hard">⛺ Hard campfire side: off</button>
+  <button class="primary hidden" id="tibStart" data-tib="start">▶ Start game</button>
+  <div id="tibMain" role="group" aria-label="Tinderblox campfire"></div>
+  <div id="tibPlayers"></div>
+  <div id="tibActions"></div>
+  <button class="primary hidden" id="tibRematch" data-tib="rematch">🔄 Rematch</button>
+  <button class="primary hidden" id="tibHowTo" data-tib="howto">📖 How to play</button>
+  <button class="primary hidden" id="tibRulebook" data-tib="rulebook">📕 Rulebook (PDF)</button>
+  <div id="tibLog" class="log"></div>
+</div>
+<div id="synced">
 
 <div id="syncBoard"></div>
 <div id="syncTurn" role="status"></div>

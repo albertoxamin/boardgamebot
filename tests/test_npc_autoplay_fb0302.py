@@ -74,6 +74,7 @@ RENDER_AUTOPLAY = {
     "shallowsea": "SH.autoplay_npcs(g)",
     "everbloom": "EV.autoplay_npcs(g)",
     "rummikub": "RK.autoplay_npcs(g)",
+    "tinderblox": "TIB.autoplay_npcs(g, events, on_step=snapshot)",
 }
 
 

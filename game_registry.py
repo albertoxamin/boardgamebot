@@ -751,6 +751,21 @@ GAME_SPECS = (
         module="rummikub", web_module="rummikub",
         static_assets=("rummikub.js",),
     ),
+    GameSpec(
+        key="tinderblox", name="🔥 Tinderblox", command="/tinderblox",
+        join_command="/tinderblox_join",
+        description="dexterity campfire stacking with server physics replay",
+        help_commands=("/tinderblox_join", "/tinderblox_join_npc",
+                       "/tinderblox_hard", "/tinderblox_start",
+                       "/tinderblox_place", "/tinderblox_rules",
+                       "/tinderblox_cancel", "/tinderblox_rematch"),
+        web_label="🎮 Play Tinderblox (HTML)", callback_prefix="tib",
+        min_players=2, max_players=6,
+        npc_full="⛔ Tinderblox is 2-6 players (full).",
+        rematch_phases=("game_end",), cover="tinderblox.jpg",
+        module="tinderblox", web_module="tinderblox",
+        static_assets=("tinderblox.js",),
+    ),
 )
 
 

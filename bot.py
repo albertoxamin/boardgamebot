@@ -60,6 +60,7 @@ import pixies as PX
 import shallowsea as SH
 import everbloom as EV
 import rummikub as RK
+import tinderblox as TIB
 import game_registry as GR
 import qr as QR
 import web_assets
@@ -76,7 +77,7 @@ STATE_FILE = os.environ.get("FLIP7_STATE") or os.path.join(
 #                     -> legacy Telegram HTML5 Game; currently unused (no
 #                     /play command sends a game message)
 WEB_URL = os.environ.get("FLIP7_WEB_URL", "")
-WEB_VER = 239
+WEB_VER = 241
 TABLE_FLIP_SECONDS = 10
 GAME_URL = os.environ.get("FLIP7_GAME_URL", "")
 GAME_SHORT_NAME = os.environ.get("FLIP7_GAME_SHORT_NAME", "")
@@ -629,6 +630,7 @@ NPC_PLAYERS = {
     "shallowsea": lambda uid=NPC_ID, name="🤖 NPC": {**SH.new_player(uid, name), **_npc_player(uid, name)},
     "everbloom": lambda uid=NPC_ID, name="🤖 NPC": {**EV.new_player(uid, name), **_npc_player(uid, name)},
     "rummikub": lambda uid=NPC_ID, name="🤖 NPC": {**RK.new_player(uid, name), **_npc_player(uid, name)},
+    "tinderblox": lambda uid=NPC_ID, name="🤖 NPC": {**TIB.new_player(uid, name), **_npc_player(uid, name)},
 }
 
 
@@ -14383,6 +14385,240 @@ def rummikub_api_move(state, chat_id, user_id, body, replay=None):
     rummikub_render(g, ev, replay=replay, viewer_id=user_id); return ev, None
 
 
+# ============================================================ Tinderblox
+TINDERBLOX_RULES = TIB.RULES
+TIB_HOW_TO_PLAY_URL = "https://geekmom.com/2020/02/tinderblox/"
+TIB_RULEBOOK_URL = \
+    "https://github.com/albertoxamin/boardgamebot/blob/main/assets/tinderblox/rulebook.pdf"
+
+
+def tinderblox_get(state, chat_id):
+    return state.setdefault("tinderblox", {}).get(str(chat_id))
+
+
+def _tinderblox_board_json(g, viewer_id=None):
+    """Public board: the campfire, current card and physics replay are
+    face-up for everyone; the deck order and seed never leave the
+    server."""
+    players = g["players"]
+    me = next((i for i, p in enumerate(players)
+               if p["user_id"] == viewer_id), None)
+    actor = g["current_index"] if g["phase"] == "playing" else None
+    bodies = []
+    for b in g.get("bodies") or []:
+        bodies.append({"id": b["id"], "kind": b["kind"],
+                       "pos": list(b["pos"]), "quat": list(b["quat"]),
+                       "size": list(TIB.SIZES[b["kind"]]),
+                       "base": bool(b.get("base"))})
+    return {
+        "chat_id": g["chat_id"], "phase": g["phase"],
+        "players": [{"user_id": p["user_id"], "name": p["name"],
+                     "npc": _is_npc(p), "out": bool(p.get("out"))}
+                    for p in players],
+        "actor": actor, "me": me, "is_player": me is not None,
+        "can_act": me is not None and actor == me,
+        "hard": bool(g.get("hard")),
+        "card": copy.deepcopy(g.get("card")),
+        "deck_left": len(g.get("deck") or []),
+        "bodies": bodies,
+        "supply": dict(g.get("supply") or {}),
+        "drop": {"y": round(TIB.drop_y(g), 3) if g.get("card") else None,
+                 "x_range": list(TIB.X_RANGE),
+                 "z_range": list(TIB.Z_RANGE),
+                 "yaw_range": list(TIB.YAW_RANGE),
+                 "card_half": TIB.CARD_HALF, "table_y": TIB.TABLE_Y},
+        "last_replay": copy.deepcopy(g.get("last_replay")),
+        "replays": copy.deepcopy(g.get("replay_history") or []),
+        "winners": list(g.get("winners") or []),
+        "log": list(g.get("log") or []),
+        "min_players": TIB.MIN_PLAYERS, "max_players": TIB.MAX_PLAYERS,
+    }
+
+
+def tinderblox_board_json(g, viewer_id=None):
+    if g["phase"] == "playing" and _is_npc(
+            g["players"][g["current_index"]]):
+        tinderblox_render(g)
+    return _tinderblox_board_json(g, viewer_id)
+
+
+def tinderblox_mygames(state, uid):
+    games = []
+    for g in state.get("tinderblox", {}).values():
+        try:
+            if any(p["user_id"] == uid for p in g["players"]):
+                games.append(tinderblox_board_json(g, uid))
+        except Exception:
+            continue
+    return games
+
+
+def tinderblox_hard_label(g):
+    return "⛺ Hard campfire side: " + ("on" if g.get("hard") else "off")
+
+
+def tinderblox_keyboard(g):
+    kb = []
+    if g["phase"] == "lobby":
+        if can_add_npc("tinderblox", g):
+            kb.append([{"text": "🙋 Join Tinderblox",
+                        "callback_data": "tib:join"},
+                       {"text": "🤖 Add NPC",
+                        "callback_data": "tib:npc"}])
+        kb.append([{"text": tinderblox_hard_label(g),
+                    "callback_data": "tib:hard"},
+                   {"text": "🎥 How to play", "url": TIB_HOW_TO_PLAY_URL}])
+        if can_remove_player(g):
+            kb.extend(remove_player_rows("tib", g))
+        kb.append([{"text": "▶ Start game",
+                    "callback_data": "tib:start"}])
+    elif g["phase"] == "game_end":
+        kb.append([{"text": "🔄 Rematch",
+                    "callback_data": "tib:rematch"}])
+    return kb + (web_keyboard(g.get("chat_type", "private"),
+                              g["chat_id"], "tinderblox") or [])
+
+
+def tinderblox_render(g, events=None, replay=None, viewer_id=None):
+    events = events if events is not None else []
+    snapshot = (_replay_snapshotter(replay, _tinderblox_board_json,
+                                    viewer_id)
+                if replay is not None else None)
+    TIB.autoplay_npcs(g, events, on_step=snapshot)
+    lines = [html.escape(e) for e in events[-8:]]
+    if g["phase"] == "lobby":
+        lines.append(f"🔥 <b>Tinderblox lobby</b> · "
+                     f"{len(g['players'])}/{TIB.MAX_PLAYERS}"
+                     + (" · ⛺ hard side" if g.get("hard") else ""))
+        lines.extend(html.escape(p["name"]) for p in g["players"])
+        lines.append("Stack logs & fire cubes with tweezers - knock "
+                     "anything off and you're out. Placement is in "
+                     "the Mini App (drag the ghost in 3D, tap Place); the "
+                     "physics is simulated on the server and replayed "
+                     "on everyone's screen.")
+        lines.append("/tinderblox_join · /tinderblox_join_npc · "
+                     "/tinderblox_hard · /tinderblox_start · "
+                     "/tinderblox_rules")
+    elif g["phase"] == "game_end":
+        names = ", ".join(html.escape(g["players"][i]["name"])
+                          for i in g.get("winners") or [])
+        lines.append(f"🏆 <b>Tinderblox</b> - {names} win(s)!")
+        lines.extend(("💥 " if p.get("out") else "🔥 ")
+                     + html.escape(p["name"]) for p in g["players"])
+    else:
+        card = g.get("card") or {}
+        lines.append(f"🔥 <b>Tinderblox</b> · {len(g['bodies'])} pieces "
+                     f"on the fire · {len(g['deck'])} cards left")
+        lines.extend(("💥 " if p.get("out") else "🔥 ")
+                     + html.escape(p["name"])
+                     + (" ◀" if i == g["current_index"] else "")
+                     for i, p in enumerate(g["players"]))
+        switch = " 🖐 switch hands (tweezers shake!)" \
+            if card.get("switch") else ""
+        lines.append(f"Card: <b>{html.escape(card.get('label', ''))}</b>"
+                     f"{switch}")
+        lines.extend(_turn_ping_lines(
+            g, g["players"][g["current_index"]]))
+        lines.append("Drag the ghost piece in the Mini App and tap "
+                     "Place (or /tinderblox_place x z yaw in chat).")
+    _send_game_board(g, "tinderblox", "\n".join(lines),
+                     tinderblox_keyboard(g))
+
+
+def tinderblox_api_move(state, chat_id, user_id, body, replay=None,
+                        name="Player"):
+    g = tinderblox_get(state, chat_id)
+    if not g:
+        return [], "No Tinderblox game here. Send /tinderblox to create one."
+    action = body.get("action")
+    seat = next((i for i, p in enumerate(g["players"])
+                 if p["user_id"] == user_id), None)
+    events = []
+    if action == "join":
+        if g["phase"] != "lobby":
+            return [], "Game already started."
+        if seat is not None:
+            return events, None
+        if len(g["players"]) >= TIB.MAX_PLAYERS:
+            return [], NPC_FULL["tinderblox"]
+        g["players"].append(TIB.new_player(user_id, name))
+        events.append(f"{name} joined Tinderblox.")
+    elif action == "rematch":
+        return rematch_game(state, "tinderblox", chat_id, user_id)
+    elif action in ("npc", "join_npc"):
+        err = add_npc("tinderblox", g)
+        if err:
+            return [], err
+        events.append("NPC joined.")
+    elif action in ("hard", "toggle_hard"):
+        err = TIB.toggle_option(g, "hard")
+        if err:
+            return [], err
+        events.append(tinderblox_hard_label(g))
+    elif seat is None:
+        return [], "Join Tinderblox first."
+    elif action == "start":
+        err = TIB.start_game(g)
+        if err:
+            return [], err
+        events.append("Tinderblox started - first card revealed!")
+    elif action == "place":
+        err = TIB.place(g, seat, body.get("x", 0), body.get("z", 0),
+                        body.get("yaw", body.get("angle", 0)), events)
+        if err:
+            return [], err
+    else:
+        return [], "Unknown action."
+    tinderblox_render(g, events, replay=replay, viewer_id=user_id)
+    return events, None
+
+
+def handle_tinderblox(state, msg, cmd, text, uid, name):
+    chat_id = msg["chat"]["id"]
+    g = tinderblox_get(state, chat_id)
+    if cmd == "/tinderblox_rules":
+        send(chat_id, TINDERBLOX_RULES)
+        return True
+    if cmd == "/tinderblox":
+        if not g or g["phase"] == "game_end":
+            g = TIB.new_game(chat_id, uid, name)
+            g["chat_type"] = msg["chat"].get("type", "private")
+            state.setdefault("tinderblox", {})[str(chat_id)] = g
+            tinderblox_render(
+                g, [f"🔥 Tinderblox game created by {name}!"])
+        else:
+            tinderblox_render(g)
+        return True
+    if not g:
+        send(chat_id, "No Tinderblox game here yet - send "
+                      "/tinderblox to create one.")
+        return True
+    if cmd == "/tinderblox_cancel":
+        if g["created_by"] != uid:
+            send(chat_id, creator_cancel_message(g))
+            return True
+        del state["tinderblox"][str(chat_id)]
+        send(chat_id, "🗑 Tinderblox game cancelled.")
+        return True
+    body = {"action": cmd[len("/tinderblox_"):]}
+    if cmd == "/tinderblox_place":
+        parts = text.split()[1:]
+        try:
+            body["x"] = float(parts[0]) if parts else 0.0
+            body["z"] = float(parts[1]) if len(parts) > 1 else 0.0
+            body["yaw"] = float(parts[2]) if len(parts) > 2 else 0.0
+        except ValueError:
+            send(chat_id, "Usage: /tinderblox_place x z yaw "
+                          "(x/z -2.8..2.8, yaw -90..90; "
+                          "placement is easier in the Mini App)")
+            return True
+        body["action"] = "place"
+    _, err = tinderblox_api_move(state, chat_id, uid, body, name=name)
+    if err:
+        send(chat_id, f"⛔ {err}")
+    return True
+
+
 RENDERERS = {"games": render, "regicide": rg_render, "odin": odin_render,
              "leaves": leaves_render, "lsd": lsd_render, "spots": spots_render, "yahtzee": yahtzee_render,
              "ludo": ludo_render,
@@ -14423,7 +14659,8 @@ RENDERERS = {"games": render, "regicide": rg_render, "odin": odin_render,
                    "pixies": pixies_render,
                    "shallowsea": shallowsea_render,
                    "everbloom": everbloom_render,
-                   "rummikub": rummikub_render}
+                   "rummikub": rummikub_render,
+                   "tinderblox": tinderblox_render}
 
 RULES_BY_KEY = {"games": RULES + "\n\n" + REVENGE_RULES, "regicide": REGICIDE_RULES, "odin": ODIN_RULES,
                 "leaves": LEAVES_MODULE.rules(), "lsd": LSD_RULES, "spots": SPOTS_RULES,
@@ -14464,7 +14701,8 @@ RULES_BY_KEY = {"games": RULES + "\n\n" + REVENGE_RULES, "regicide": REGICIDE_RU
                     "pixies": PIXIES_RULES,
                     "shallowsea": SHALLOWSEA_RULES,
                     "everbloom": EVERBLOOM_RULES,
-                    "rummikub": RUMMIKUB_RULES}
+                    "rummikub": RUMMIKUB_RULES,
+                    "tinderblox": TINDERBLOX_RULES}
 
 
 def guide_payload(key):
@@ -14530,6 +14768,7 @@ PLAYER_MAKERS = {
     "shallowsea": lambda u, n: SH.new_player(u, n),
     "everbloom": lambda u, n: EV.new_player(u, n),
     "rummikub": lambda u, n: RK.new_player(u, n),
+    "tinderblox": lambda u, n: TIB.new_player(u, n),
 }
 
 GAME_MAKERS = {"games": G.new_game, "regicide": R.new_game, "odin": O.new_game,
@@ -14572,7 +14811,8 @@ GAME_MAKERS = {"games": G.new_game, "regicide": R.new_game, "odin": O.new_game,
                  "pixies": PX.new_game,
                  "shallowsea": SH.new_game,
                  "everbloom": EV.new_game,
-                 "rummikub": RK.new_game}
+                 "rummikub": RK.new_game,
+                 "tinderblox": TIB.new_game}
 
 
 def rematch_game(state, key, chat_id, uid, game=None, render=True):
@@ -14622,6 +14862,8 @@ def rematch_game(state, key, chat_id, uid, game=None, render=True):
         if key == "everbloom" else {}
     sw_opts = {"options": dict(g.get("options", {}))} \
         if key == "sevenwondersduel" else {}
+    tib_opts = {"hard": bool(g.get("hard"))} \
+        if key == "tinderblox" else {}
     f7_mode = g.get("mode", "classic") if key == "games" else None
     g.clear()
     g.update(news[key](chat_id, creator[0], creator[1]))
@@ -14633,6 +14875,7 @@ def rematch_game(state, key, chat_id, uid, game=None, render=True):
     g.update(sh_opts)
     g.update(ev_opts)
     g.update(sw_opts)
+    g.update(tib_opts)
     if pk_opts:
         g["options"].update(pk_opts)
     if f7_mode == "revenge":
@@ -14697,6 +14940,7 @@ TURN_BOARD_FNS = {
     "shallowsea": _shallowsea_board_json,
     "everbloom": _everbloom_board_json,
     "rummikub": _rummikub_board_json,
+    "tinderblox": _tinderblox_board_json,
 }
 
 
@@ -15093,6 +15337,10 @@ def handle_command(state, msg):
         return
     if cmd.startswith("/rummikub"):
         if handle_rummikub(state, msg, cmd, text, uid, name):
+            return
+        return
+    if cmd.startswith("/tinderblox"):
+        if handle_tinderblox(state, msg, cmd, text, uid, name):
             return
         return
     if cmd.startswith("/lodge"):
@@ -17071,6 +17319,23 @@ def handle_callback(state, cb):
         answer_cb(cb["id"], err or "Done")
         if not err:
             rummikub_render(g)
+        return
+    if data.startswith("tib:"):
+        g = tinderblox_get(state, chat_id)
+        if not g:
+            return answer_cb(cb["id"], "No Tinderblox game here.")
+        parts = data.split(":")
+        action = parts[1] if len(parts) > 1 else ""
+        if action == "rm":
+            if handle_remove_player(cb, g, "tib", tinderblox_render):
+                return
+        body = {"action": action}
+        _, err = tinderblox_api_move(
+            state, chat_id, uid, body,
+            name=cb["from"].get("first_name") or "Player")
+        answer_cb(cb["id"], err or "Done")
+        if not err:
+            save_state(state)
         return
     if data.startswith("fg:"):
         g = fugu_get(state, chat_id)
@@ -20405,6 +20670,24 @@ def start_web_server(state):
                     g = rummikub_get(state, chat_id)
                     board = rummikub_board_json(g, uid) if g else None
                 return self._send_board(g, board)
+            if u.path == "/api/tinderblox/mygames":
+                q = urllib.parse.parse_qs(u.query)
+                uid = verify_init_data(q.get("init_data", [""])[0])
+                if uid is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                with STATE_LOCK:
+                    games = tinderblox_mygames(state, uid)
+                return self._send(200, {"ok": True, "games": games})
+            if u.path == "/api/tinderblox/game":
+                q = urllib.parse.parse_qs(u.query)
+                uid = verify_init_data(q.get("init_data", [""])[0])
+                if uid is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                chat_id = q.get("chat_id", [""])[0]
+                with STATE_LOCK:
+                    g = tinderblox_get(state, chat_id)
+                    board = tinderblox_board_json(g, uid) if g else None
+                return self._send_board(g, board)
             if u.path == "/api/potionexplosion/mygames":
                 q = urllib.parse.parse_qs(u.query)
                 uid = verify_init_data(q.get("init_data", [""])[0])
@@ -22604,6 +22887,60 @@ def start_web_server(state):
                                   _attach_replay({"ok": not err, "error": err,
                                                   "events": events, "game": board},
                                                  replay, board))
+
+            if path in ("/api/tinderblox/create", "/api/tinderblox/move"):
+                try:
+                    body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+                except Exception:
+                    return self._send(400, {"ok": False, "error": "bad json"})
+                iu = init_user(body.get("init_data", ""))
+                if iu is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                uid, name, start_param, chat_instance = iu
+                if path == "/api/tinderblox/create":
+                    chat_id = None
+                    for cand in (start_param, str(body.get("chat_id") or ""), chat_instance):
+                        cand = str(cand)
+                        if cand.startswith("tinderblox"):
+                            cand = cand[len("tinderblox"):]
+                        try:
+                            chat_id = int(cand)
+                            break
+                        except (TypeError, ValueError):
+                            continue
+                    if not chat_id:
+                        return self._send(400, {"ok": False, "error": "open the Mini App from a chat (startapp link)"})
+                    with STATE_LOCK:
+                        g = tinderblox_get(state, chat_id)
+                        if g and g["phase"] != "game_end":
+                            return self._send(200, {"ok": True, "game": tinderblox_board_json(g, uid), "created": False})
+                        g = TIB.new_game(chat_id, uid, name)
+                        g["chat_type"] = "supergroup" if chat_id < 0 else "private"
+                        state.setdefault("tinderblox", {})[str(chat_id)] = g
+                        tinderblox_render(g, [f"🔥 Tinderblox game created by {html.escape(name)} via Mini App!"])
+                        save_state(state)
+                        board = tinderblox_board_json(g, uid)
+                    return self._send(200, {"ok": True, "game": board, "created": True})
+                chat_id = body.get("chat_id")
+                if not chat_id and str(start_param).startswith("tinderblox"):
+                    try:
+                        chat_id = int(str(start_param)[len("tinderblox"):])
+                    except ValueError:
+                        pass
+                replay = []
+                with STATE_LOCK:
+                    events, err = tinderblox_api_move(state, chat_id, uid, body,
+                                                      replay=replay, name=name)
+                    g = tinderblox_get(state, chat_id)
+                    board = tinderblox_board_json(g, uid) if g else None
+                    save_state(state)
+                resp = {"ok": not err, "error": err,
+                        "events": events, "game": board}
+                if replay:
+                    if board is not None and replay[-1] != board:
+                        replay.append(board)
+                    resp["npc_replay"] = replay
+                return self._send(200 if not err else 400, resp)
 
             if path in ("/api/potionexplosion/create", "/api/potionexplosion/move"):
                 try:

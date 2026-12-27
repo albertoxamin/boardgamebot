@@ -111,6 +111,7 @@ def first_move_candidates(key, b):
         "cafebaras": lambda: {"action": "add",
                               "card": b["legal"]["hand"][0]},
         "tornado": lambda: {"action": "pick", "boat": 0},
+        "tinderblox": lambda: {"action": "place", "x": 0, "z": 0, "yaw": 0},
     }
     if key in table:
         try:

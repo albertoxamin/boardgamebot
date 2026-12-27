@@ -187,7 +187,7 @@ All games are enabled: 🎴 Flip 7, ⚔️ Regicide, 🛡️ Odin,
 🧙 Carnuta, 🏰 Wandering Towers, 🔮 Res Arcana,
 🐚 Sea Salt and Paper, 🌳 Reforest, 🦁 Harmonies, 🏞️ Parks,
 🏰 Citadels Duel, 🫏 Finca, 💌 Love Letter, 🏺 7 Wonders, 🏛️ 7 Wonders Duel,
-🧚 Pixies, 🐠 Shallow Sea, 🌸 Everbloom, 🧱 Rummikub. Player caps come from the registry
+🧚 Pixies, 🐠 Shallow Sea, 🌸 Everbloom, 🧱 Rummikub, 🔥 Tinderblox. Player caps come from the registry
 (Spots needs 2 in TV: its engine minimum, despite a 1-player
 catalog entry).
 
@@ -1345,6 +1345,56 @@ App: board button = `?startapp=rummikub<chat>` (private chats
 use `?app=rummikub`). Engine: `rummikub.py`; tests in
 `tests/rummikub/test_rummikub.py`.
 
+## Tinderblox (2-6 players)
+
+BGG: https://boardgamegeek.com/boardgame/295192/tinderblox ·
+How to play: https://geekmom.com/2020/02/tinderblox/
+
+Dexterity campfire stacking (Rob Sparks, Alley Cat Games): reveal
+an instruction card showing 1-3 logs/fire cubes in an arrangement
+and stack exactly those pieces on the fire with tweezers — never
+directly on the campfire card. Multi-piece cards are placed in one
+go. If any piece, new or existing, falls off the fire, the placer
+is eliminated and the fallen pieces return to the supply; last
+player remaining wins, and if the deck runs out the remaining
+players win together. No BGA version exists, so the campfire is
+drawn (solid-colour 3D logs/cubes, cover at
+`assets/shared/images/covers/tinderblox.jpg`) and `rulebook.pdf`
+is our own summary.
+
+Placement is the physics: in the Mini App you drag the ghost
+arrangement across the horizontal plane above the 3D campfire
+(drag elsewhere to orbit the camera), rotate its yaw, and tap
+Place. The server runs a deterministic 3D rigid-body simulation
+(box bodies with quaternions, gravity, friction, tumbling,
+settling) at placement time, records keyframes, and every
+screen — placer, opponents, spectators, TV — replays the
+identical settle in 3D (own lightweight WebGL renderer, no
+Three.js). Switch-hands cards (non-dominant hand in the real
+game) become a seeded tweezers shake: a small random x/z/yaw
+offset the UI warns about before you place. The lobby
+`/tinderblox_hard` toggle flips the campfire card to its hard
+side (two parallel base logs, third straddling across them at an
+angle). The NPC
+scans candidate placements through the same physics sim and picks
+a stable one, with occasional tweezers slip.
+
+Deck caveat: the exact 23-card distribution is not published in
+the sources available to us, so the deck is a plausible recreation
+(12 single / 8 pair / 3 triple arrangements, 4 switch-hands) whose
+piece totals fit the physical supply (20 logs, 20 fire cubes) —
+not claimed to be the printed deck. See `assets/tinderblox/README.md`.
+
+Text commands: `/tinderblox`, `/tinderblox_join`,
+`/tinderblox_join_npc`, `/tinderblox_hard` (lobby toggle),
+`/tinderblox_start`, `/tinderblox_place x z yaw` (placement is
+Mini-App-first; chat coordinates are the fallback),
+`/tinderblox_rules`, `/tinderblox_cancel` (creator) and
+`/tinderblox_rematch`. Mini App: board button =
+`?startapp=tinderblox<chat>` (private chats use
+`?app=tinderblox`). Engine: `tinderblox.py`; tests in
+`tests/tinderblox/test_tinderblox.py`.
+
 ## The Crew (2-5 players)
 
 BGG: https://boardgamegeek.com/boardgame/284083/the-crew-the-quest-for-planet-nine
@@ -1658,6 +1708,7 @@ use `?app=parks`). Engine: `parks.py`; tests in
 - `shallowsea.py` – pure engine: paired Tile + Fish drafting, 22-space Ocean, Coral/Sealife completion, Normal/Family modes.
 - `everbloom.py` – pure engine: habitat building, landmark chips, Bloom cards, wildlife, Rival/Habitat/Theme options.
 - `rummikub.py` – pure engine: tile sets, initial meld, table manipulation, exact-cover NPC solver.
+- `tinderblox.py` – pure engine: deterministic 3D rigid-body physics (OBB/SAT/impulses, quaternions), keyframe replay, deck, NPC placement scan.
 - `thecrew.py` – pure engine: co-op trick-taking, missions 1-15, tasks/order tokens, communication, JARVIS.
 - `biomos.py` – pure engine: terrain-token draft, sliding ring, Planetary Events, biome claims, scoring.
 - `carnuta.py` – pure engine: 72-card Day/Night decks, Sun/Moon runes, Padlock/bonus track, ingredient scoring.
@@ -1720,6 +1771,8 @@ use `?app=parks`). Engine: `parks.py`; tests in
 - `tests/shallowsea/test_shallowsea.py` – Shallow Sea engine tests: `python3 -m unittest discover -s tests/shallowsea`
 - `tests/everbloom/test_everbloom.py` – Everbloom engine tests: `python3 -m unittest discover -s tests/everbloom`
 - `tests/rummikub/test_rummikub.py` – Rummikub engine tests: meld/manipulation/jokers/scoring/NPC/privacy.
+- `tests/tinderblox/test_tinderblox.py` – Tinderblox engine tests: deck/setup/physics determinism/replay/elimination/NPC.
+- `tests/tinderblox/test_tinderblox_bot.py` – Tinderblox bot wiring: board JSON privacy, API/chat/callback, /turn, TV.
 - `tests/thecrew/test_thecrew.py` – The Crew engine tests: `python3 -m pytest tests/thecrew/test_thecrew.py`
 - `tests/biomos/test_biomos.py` – Biomos engine tests: `python3 -m pytest tests/biomos/test_biomos.py`
 - `tests/carnuta/test_carnuta.py` – Carnuta engine tests: `python3 -m unittest discover -s tests/carnuta`
@@ -1733,6 +1786,7 @@ use `?app=parks`). Engine: `parks.py`; tests in
 - `assets/shallowsea/scripts/shallowsea.js` – Shallow Sea Mini App view (synced)
 - `assets/everbloom/scripts/everbloom.js` – Everbloom Mini App view (synced)
 - `assets/rummikub/scripts/rummikub.js` – Rummikub Mini App view (synced, staging board)
+- `assets/tinderblox/scripts/tinderblox.js` – Tinderblox Mini App view (own WebGL 3D campfire, orbit camera, drag ghost, physics replay)
 - `assets/yahtzee/scripts/yahtzee.js` – Yahtzee Mini App view (synced)
 - `assets/regicide/scripts/regicide.js` – Regicide Mini App view (synced, viewer-filtered hands)
 - `assets/odin/scripts/odin.js` – Odin Mini App view (synced)

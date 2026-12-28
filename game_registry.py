@@ -785,7 +785,25 @@ GAME_SPECS = (
         module="whitecastleduel", web_module="whitecastleduel",
         static_assets=("whitecastleduel.js",),
     ),
-
+    GameSpec(
+        key="kelp", name="🦈🐙 Kelp",
+        command="/kelp",
+        join_command="/kelp_join",
+        description="shark vs octopus: hidden blocks, dice bag and confrontation",
+        help_commands=("/kelp_join",
+                       "/kelp_join_npc",
+                       "/kelp_start", "/kelp_act",
+                       "/kelp_cancel",
+                       "/kelp_rules",
+                       "/kelp_rematch"),
+        web_label="🎮 Play Kelp (HTML)",
+        callback_prefix="kp",
+        min_players=2, max_players=2,
+        npc_full="⛔ Kelp is 2 players (full).",
+        rematch_phases=("game_end",), cover="kelp.jpg",
+        module="kelp", web_module="kelp",
+        static_assets=("kelp.js",),
+    ),
 )
 
 

@@ -76,6 +76,7 @@ RENDER_AUTOPLAY = {
     "rummikub": "RK.autoplay_npcs(g)",
     "tinderblox": "TIB.autoplay_npcs(g, events, on_step=snapshot)",
     "whitecastleduel": "WCD.autoplay_npcs(g)",
+    "kelp": "KP.autoplay_npcs(g)",
 }
 
 

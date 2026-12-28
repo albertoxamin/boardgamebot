@@ -188,7 +188,7 @@ All games are enabled: 🎴 Flip 7, ⚔️ Regicide, 🛡️ Odin,
 🐚 Sea Salt and Paper, 🌳 Reforest, 🦁 Harmonies, 🏞️ Parks,
 🏰 Citadels Duel, 🫏 Finca, 💌 Love Letter, 🏺 7 Wonders, 🏛️ 7 Wonders Duel,
 🧚 Pixies, 🐠 Shallow Sea, 🌸 Everbloom, 🧱 Rummikub, 🔥 Tinderblox,
-🏯 White Castle Duel. Player caps come from the registry
+🏯 White Castle Duel, 🦈🐙 Kelp. Player caps come from the registry
 (Spots needs 2 in TV: its engine minimum, despite a 1-player
 catalog entry).
 
@@ -1431,6 +1431,37 @@ Mini App: board button = `?startapp=whitecastleduel<chat>`
 `whitecastleduel.py`; tests in
 `tests/whitecastleduel/test_whitecastleduel.py`.
 
+## Kelp (2 players)
+
+BGG: https://boardgamegeek.com/boardgame/374595/kelp-shark-vs-octopus ·
+How to play: https://www.youtube.com/watch?v=RuPmCXLwj9I
+
+A digital adaptation of *Kelp: Shark vs Octopus* (Carl Robinson,
+Wonderbow Games), requested by Annalisa (FB-0365): asymmetric
+hidden-block duel. First seated is the 🐙 Octopus (2 actions:
+play cards paying by revealing blocks, draw, or discard+hide;
+Move/Hide/Learn/Eat cards, food blocks, traps; wins by eating
+all 4 foods or exhausting the Shark), second is the 🦈 Shark
+(dice bag of blue Currents / yellow Search / red Strike, swim
+the current-space graph chaining Currents in decreasing order,
+search/strike adjacent zones at zone value 2+/4+/5+, Growth
+tiles, stored Energy buys Shark cards; wins only by striking
+the Octopus and matching its secret confrontation colour).
+NPC supported either seat. Assets from the BGA public release
+(`kelp/261228-1200`; the linked table needs login) in
+`assets/kelp/`, cover at `assets/shared/images/covers/kelp.jpg`,
+rulebook at `assets/kelp/rulebook.pdf`. Card name/effect text is
+a BGA overlay (not in the art), so individual card effects are
+reconstructed from the rulebook clarifications + printed
+cost/type/dice — see `assets/kelp/README.md`.
+
+Text commands: `/kelp`, `/kelp_join`, `/kelp_join_npc`,
+`/kelp_start`, `/kelp_act <action_id>`, `/kelp_rules`,
+`/kelp_cancel` (creator) and `/kelp_rematch`.
+Mini App: board button = `?startapp=kelp<chat>`
+(private chats use `?app=kelp`). Engine: `kelp.py`; tests in
+`tests/kelp/test_kelp.py`.
+
 ## The Crew (2-5 players)
 
 BGG: https://boardgamegeek.com/boardgame/284083/the-crew-the-quest-for-planet-nine
@@ -1746,6 +1777,7 @@ use `?app=parks`). Engine: `parks.py`; tests in
 - `rummikub.py` – pure engine: tile sets, initial meld, table manipulation, exact-cover NPC solver.
 - `tinderblox.py` – pure engine: deterministic 3D rigid-body physics (OBB/SAT/impulses, quaternions), keyframe replay, deck, NPC placement scan.
 - `whitecastleduel.py` – pure engine: lantern-token castle, adjacent actions, task-queue nested effects, multiplier scoring, NPC.
+- `kelp.py` – pure engine: asymmetric Octopus/Shark, hidden blocks, dice bag, Currents graph, confrontation, NPC.
 - `thecrew.py` – pure engine: co-op trick-taking, missions 1-15, tasks/order tokens, communication, JARVIS.
 - `biomos.py` – pure engine: terrain-token draft, sliding ring, Planetary Events, biome claims, scoring.
 - `carnuta.py` – pure engine: 72-card Day/Night decks, Sun/Moon runes, Padlock/bonus track, ingredient scoring.
@@ -1812,6 +1844,8 @@ use `?app=parks`). Engine: `parks.py`; tests in
 - `tests/tinderblox/test_tinderblox_bot.py` – Tinderblox bot wiring: board JSON privacy, API/chat/callback, /turn, TV.
 - `tests/whitecastleduel/test_whitecastleduel.py` – White Castle Duel engine tests: draft, token colour rules, covered-colour reward, actions, scoring worked example, NPC games.
 - `tests/whitecastleduel/test_whitecastleduel_bot.py` – White Castle Duel bot wiring: board JSON privacy, API/chat/callback, /turn, TV.
+- `tests/kelp/test_kelp.py` – Kelp engine tests: setup/privacy, Octopus actions, Shark dice/move/search, confrontation, NPC games.
+- `tests/kelp/test_kelp_bot.py` – Kelp bot wiring: board JSON privacy, API/chat/callback, /turn, TV.
 - `tests/thecrew/test_thecrew.py` – The Crew engine tests: `python3 -m pytest tests/thecrew/test_thecrew.py`
 - `tests/biomos/test_biomos.py` – Biomos engine tests: `python3 -m pytest tests/biomos/test_biomos.py`
 - `tests/carnuta/test_carnuta.py` – Carnuta engine tests: `python3 -m unittest discover -s tests/carnuta`
@@ -1829,6 +1863,9 @@ use `?app=parks`). Engine: `parks.py`; tests in
 - `assets/whitecastleduel/scripts/whitecastleduel.js` – White Castle Duel Mini App view (tappable castle Locations/decks/tiles, BGA sprites)
 - `assets/whitecastleduel/images/whitecastleduel-*.webp` and `assets/shared/images/covers/whitecastleduel.jpg` – BGA sprite sheets and cover
 - `assets/whitecastleduel/rulebook.pdf` – Devir EN rulebook (rebuilt from page renders, 3.2 MB)
+- `assets/kelp/scripts/kelp.js` – Kelp Mini App view (tappable forest zones/current spaces/cards, BGA sprites)
+- `assets/kelp/images/kelp-*.webp` and `assets/shared/images/covers/kelp.jpg` – BGA board/card/block/dice sheets and cover
+- `assets/kelp/rulebook.pdf` – EN rulebook v0.9.2 (rebuilt from page renders, 3.3 MB)
 - `assets/yahtzee/scripts/yahtzee.js` – Yahtzee Mini App view (synced)
 - `assets/regicide/scripts/regicide.js` – Regicide Mini App view (synced, viewer-filtered hands)
 - `assets/odin/scripts/odin.js` – Odin Mini App view (synced)

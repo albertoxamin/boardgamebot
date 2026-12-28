@@ -215,12 +215,13 @@ window.GAME_SCRIPTS={
    everbloom:['/assets/everbloom/scripts/everbloom.js?v=2'],
    rummikub:['/assets/rummikub/scripts/rummikub.js?v=2'],
    tinderblox:['/assets/tinderblox/scripts/tinderblox.js?v=3'],
-   whitecastleduel:['/assets/whitecastleduel/scripts/whitecastleduel.js?v=1']};
+   whitecastleduel:['/assets/whitecastleduel/scripts/whitecastleduel.js?v=1'],
+   kelp:['/assets/kelp/scripts/kelp.js?v=1']};
 (function(){
  function preload(src){var l=document.createElement('link');
    l.rel='preload';l.as='script';l.href=src;
    document.head.appendChild(l);}
- preload('/assets/shared/scripts/flip7.js?v=62');
+ preload('/assets/shared/scripts/flip7.js?v=63');
  preload('/assets/shared/scripts/table-flip.js?v=2');
  preload('/assets/shared/scripts/npc-replay.js?v=2');
  var start='';
@@ -4247,6 +4248,36 @@ body:has(> #whitecastleduel:not(.hidden)){background:linear-gradient(#274b7a,#16
 @keyframes wcdPop{0%{transform:scale(.6);opacity:0}70%{transform:scale(1.12)}100%{transform:scale(1);opacity:1}}
 #whitecastleduel .wcd-pop{animation:wcdPop .45s ease}
 @media (prefers-reduced-motion:reduce){#whitecastleduel .wcd-pop{animation:none}}
+body:has(> #kelp:not(.hidden)){background:linear-gradient(#00767b,#043b3e) fixed;color:#eafff5}
+#kelp{max-width:620px;margin:0 auto;overflow-wrap:anywhere}
+#kelp.hidden{display:none!important}
+#kelp .kp-rowlab{font:700 13px/1.3 Georgia,serif;color:#a7f3d0;margin:7px 2px 3px}
+#kelp .kp-row{display:flex;flex-wrap:wrap;gap:6px;align-items:flex-start}
+#kelp .kp-forest{position:relative;border-radius:12px;overflow:hidden;background:url(/assets/kelp/images/kelp-board.webp) center 8%/cover;aspect-ratio:1200/980;max-height:52vh;margin:0 auto}
+#kelp .kp-zones{position:absolute;inset:9% 9% 12% 9%;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);gap:3%}
+#kelp .kp-zone{position:relative;border-radius:10px;background:#ffffff22;display:flex;align-items:center;justify-content:center}
+#kelp .kp-zone-exposed{background:#fef9c344}
+#kelp .kp-block{font-size:29px;filter:drop-shadow(0 2px 3px #0009)}
+#kelp .kp-zval{position:absolute;right:4px;bottom:3px;font-size:11px;font-weight:800;background:#e03923;color:#fff;border-radius:5px;padding:0 4px}
+#kelp .kp-space{position:absolute;transform:translate(-50%,-50%);min-width:19px;height:19px;border-radius:6px;background:#0e7490b8;color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;padding:0 2px;z-index:2}
+#kelp .kp-sharkhere{background:#f59e0b;font-size:18px;min-width:30px;height:30px;border-radius:50%;box-shadow:0 0 0 3px #fff8}
+#kelp .kp-tracks{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0}
+#kelp .kp-chip{background:#043b3ecc;border:1px solid #2dd4bf66;border-radius:999px;padding:2px 7px;font-size:11px;font-weight:700}
+#kelp .kp-card{width:calc(25% - 5px);min-width:82px;border-radius:8px;overflow:hidden;background:#ecfdf5;color:#134e4a;box-shadow:0 2px 6px #0006}
+#kelp .kp-cardart{height:56px;background-size:cover}
+#kelp .kp-cardtext{font-size:9.5px;line-height:1.2;padding:3px 4px}
+#kelp .kp-cost{color:#e03923;font-weight:800}
+#kelp .kp-die{width:40px;height:40px;border-radius:8px;background-size:cover;box-shadow:0 2px 5px #0007}
+#kelp .kp-space{pointer-events:none}
+#kelp .kp-space.kp-clickable{pointer-events:auto}
+#kelp .kp-clickable{cursor:pointer;outline:3px solid #7cfc00;outline-offset:-3px}
+#kelp .kp-actbtn{margin:2px;padding:7px 8px;border-radius:9px;border:1px solid #2dd4bf;background:#065f5b;color:#eafff5;font-weight:600;font-size:13px}
+#kelp .kp-hint{font-weight:700;text-align:center}
+#kelp .kp-round{text-align:center;font-weight:700;color:#a7f3d0}
+#kelp .kp-end{background:#fbe05c;color:#134e4a;border-radius:10px;padding:10px;text-align:center}
+@keyframes kpPop{0%{transform:scale(.6);opacity:0}70%{transform:scale(1.12)}100%{transform:scale(1);opacity:1}}
+#kelp .kp-pop{animation:kpPop .45s ease}
+@media (prefers-reduced-motion:reduce){#kelp .kp-pop{animation:none}}
 </style></head><body>
 <header class="app-header">
 <h1>Flip 7</h1>
@@ -5293,6 +5324,18 @@ function seatLobby(prefix, board, minimum) {
   <button class="primary hidden" id="wcdRulebook">📖 Rulebook</button>
   <div class="log" id="wcdLog"></div>
 </div>
+<div id="kelp" class="hidden kpboard guided-board">
+  <div id="kpTurn" class="kpturn"></div>
+  <button class="primary hidden" id="kpJoin">🙋 Join Kelp</button>
+  <button class="primary hidden" id="kpNpc">🤖 Add NPC</button>
+  <div id="kpActions" aria-live="polite" class="kpactions"></div>
+  <div id="kpMain" class="kpmain"></div>
+  <button class="primary hidden" id="kpStart">🎮 Start game</button>
+  <button class="primary hidden" id="kpRematch">🔄 Rematch!</button>
+  <button class="primary hidden" id="kpHowTo">🎥 How to play</button>
+  <button class="primary hidden" id="kpRulebook">📖 Rulebook</button>
+  <div class="log" id="kpLog"></div>
+</div>
 <div id="synced">
 
 
@@ -5609,7 +5652,7 @@ window.retryMs = function(state) {
 })();
 </script>
   <script data-cfasync="false" src="/assets/shared/scripts/table-flip.js?v=2"></script>
-  <script data-cfasync="false" src="/assets/shared/scripts/flip7.js?v=62"></script>
+  <script data-cfasync="false" src="/assets/shared/scripts/flip7.js?v=63"></script>
   <script data-cfasync="false" src="/assets/shared/scripts/npc-replay.js?v=2"></script>
   <script data-cfasync="false">
 // Lazy game scripts (2026-12-24): the shared page used to eager-load

@@ -62,6 +62,7 @@ import everbloom as EV
 import rummikub as RK
 import tinderblox as TIB
 import whitecastleduel as WCD
+import kelp as KP
 import game_registry as GR
 import qr as QR
 import web_assets
@@ -78,7 +79,7 @@ STATE_FILE = os.environ.get("FLIP7_STATE") or os.path.join(
 #                     -> legacy Telegram HTML5 Game; currently unused (no
 #                     /play command sends a game message)
 WEB_URL = os.environ.get("FLIP7_WEB_URL", "")
-WEB_VER = 242
+WEB_VER = 243
 TABLE_FLIP_SECONDS = 10
 GAME_URL = os.environ.get("FLIP7_GAME_URL", "")
 GAME_SHORT_NAME = os.environ.get("FLIP7_GAME_SHORT_NAME", "")
@@ -633,6 +634,7 @@ NPC_PLAYERS = {
     "rummikub": lambda uid=NPC_ID, name="🤖 NPC": {**RK.new_player(uid, name), **_npc_player(uid, name)},
     "tinderblox": lambda uid=NPC_ID, name="🤖 NPC": {**TIB.new_player(uid, name), **_npc_player(uid, name)},
     "whitecastleduel": lambda uid=NPC_ID, name="🤖 NPC": {**WCD.new_player(uid, name), **_npc_player(uid, name)},
+    "kelp": lambda uid=NPC_ID, name="🤖 NPC": {**KP.new_player(uid, name), **_npc_player(uid, name)},
 }
 
 
@@ -14826,6 +14828,212 @@ def whitecastleduel_api_move(state, chat_id, user_id, body, replay=None):
     whitecastleduel_render(g, ev, replay=replay, viewer_id=user_id); return ev, None
 
 
+# ============================================================ Kelp
+KELP_RULES = KP.RULES
+# FB-0365: tutorial Annalisa linked for the 🎥 How to play button.
+KELP_HOW_TO_PLAY_URL = "https://www.youtube.com/watch?v=RuPmCXLwj9I"
+# FB-0365: rulebook saved in assets.
+KELP_RULEBOOK_URL = \
+    "https://github.com/albertoxamin/boardgamebot/blob/main/assets/kelp/rulebook.pdf"
+
+def kelp_get(state, chat_id):
+    return state.setdefault("kelp", {}).get(str(chat_id))
+
+def kelp_actor_idx(g, uid):
+    cur = KP.current_player(g)
+    if cur is None:
+        return None
+    idx = g["players"].index(cur)
+    return idx if cur["user_id"] == uid or _is_npc(cur) else None
+
+def kelp_board_text(g):
+    return KP.render_text(g)
+
+def kelp_keyboard(g):
+    chat_id = g["chat_id"]
+    ct = g.get("chat_type") or ("supergroup" if int(chat_id) < 0 else "private")
+    wk = web_keyboard(ct, chat_id, game="kelp") or []
+    rulebook = [[{"text": "📖 Rulebook", "url": KELP_RULEBOOK_URL}]]
+    if g["phase"] == "lobby":
+        kb = [[{"text": "🙋 Join Kelp",
+                "callback_data": f"kp:join:{chat_id}"}]]
+        if can_add_npc("kelp", g):
+            kb.append([{"text": "🤖 Add NPC",
+                        "callback_data": f"kp:npc:{chat_id}"}])
+        if can_remove_player(g):
+            kb.extend(remove_player_rows("kp", g))
+        kb.append([{"text": "▶️ Start game",
+                    "callback_data": f"kp:start:{chat_id}"}])
+        kb.append([{"text": "🎥 How to play",
+                    "url": KELP_HOW_TO_PLAY_URL}])
+        return kb + rulebook + wk
+    if g["phase"] == "game_end":
+        return [[{"text": "🔄 Rematch!",
+                  "callback_data": f"kp:rematch:{chat_id}"}]] \
+            + rulebook + wk
+    kb = []
+    for opt in [o for o in KP.pending_options(g)
+                if not o['id'].startswith('current:')][:24]:
+        if not opt.get("enabled", True):
+            continue
+        kb.append([{"text": opt["label"][:56],
+                    "callback_data": f"kp:act:{chat_id}:{opt['id']}"}])
+    return kb + rulebook + wk
+
+def kelp_render(g, events=None, replay=None, viewer_id=None):
+    ev = events if events is not None else []
+    if replay is None:
+        KP.autoplay_npcs(g)
+    else:
+        KP.autoplay_npcs(g, on_step=_replay_snapshotter(
+            replay, _kelp_board_json, viewer_id))
+    lines = [html.escape(e) for e in ev[-8:] if e]
+    lines += _turn_ping_lines(g, KP.current_player(g))
+    text = "\n".join(lines + [kelp_board_text(g)])
+    _send_game_board(g, "kelp", text, kelp_keyboard(g))
+
+def kelp_board_json(g, viewer_id=None):
+    cur0 = KP.current_player(g)
+    if cur0 is not None and _is_npc(cur0):
+        kelp_render(g, [])
+    return _kelp_board_json(g, viewer_id)
+
+
+def _kelp_board_json(g, viewer_id=None):
+    """Pure board snapshot, no NPC unstick (replay frames)."""
+    me = next((i for i, p in enumerate(g["players"])
+               if p["user_id"] == viewer_id), None)
+    cur = KP.current_player(g)
+    actor = g["players"].index(cur) if cur is not None else None
+    npc_turn = cur is not None and _is_npc(cur)
+    view = me if me is not None else 10**9  # spectator: no seat (never -1 = last player)
+    if g["players"]:
+        board = KP.state_for_player(g, view)
+    else:
+        board = {"phase": g.get("phase"), "players": []}
+    can_act = (board.get("phase") not in ("lobby", "game_end")
+               and (me == actor or npc_turn))
+    board.update({"chat_id": g.get("chat_id"), "actor": actor,
+                  "can_act": can_act, "is_player": me is not None,
+                  "me": me if me is not None else 0,
+                  "max_players": KP.MAX_PLAYERS, "rules": KP.RULES,
+                  "log": board.get("events", [])})
+    return board
+
+def handle_kelp(state, msg, cmd, text, uid, name):
+    chat_id = msg["chat"]["id"]
+    games = state.setdefault("kelp", {})
+    g = games.get(str(chat_id))
+    parts = text.split()
+    if cmd == "/kelp_rules":
+        send(chat_id, KP.RULES); return True
+    if cmd == "/kelp":
+        if not g:
+            g = KP.new_game(chat_id, uid, name)
+            g["chat_type"] = msg.get("chat", {}).get("type", "private")
+            games[str(chat_id)] = g
+            kelp_render(g, [f"🦈🐙 Kelp game created by {name}!"])
+        else:
+            g["chat_type"] = g.get("chat_type") or msg.get("chat", {}).get("type", "private")
+            kelp_render(g)
+        return True
+    if not g:
+        send(chat_id, "No Kelp game here yet - send /kelp to create one.")
+        return True
+    g["chat_type"] = g.get("chat_type") or msg.get("chat", {}).get("type", "private")
+    if cmd == "/kelp_join":
+        if g["phase"] != "lobby":
+            send(chat_id, "⛔ Game already started.")
+        elif any(p["user_id"] == uid for p in g["players"]):
+            send(chat_id, "You're already in!")
+        elif len(g["players"]) >= KP.MAX_PLAYERS:
+            send(chat_id, "⛔ Kelp is 2 players (full).")
+        else:
+            g["players"].append(KP.new_player(uid, name))
+            send(chat_id, f"🙋 <b>{name}</b> joined Kelp.")
+            kelp_render(g)
+        return True
+    if cmd == "/kelp_join_npc":
+        err = add_npc("kelp", g)
+        send(chat_id, err or "🤖 NPC joined - it plays by itself!")
+        if not err:
+            kelp_render(g)
+        return True
+    if cmd == "/kelp_start":
+        if g["phase"] != "lobby":
+            send(chat_id, "Already started.")
+        else:
+            err = KP.start_game(g)
+            send(chat_id, f"⛔ {err}" if err else "🦈🐙 Kelp started!")
+            if not err:
+                kelp_render(g)
+        return True
+    if cmd == "/kelp_rematch":
+        ev, err = rematch_game(state, "kelp", chat_id, uid)
+        send(chat_id, f"⛔ {err}" if err else "🔄 Rematch!")
+        return True
+    if cmd == "/kelp_cancel":
+        if uid != g.get("created_by"):
+            send(chat_id, creator_cancel_message(g))
+        else:
+            games.pop(str(chat_id), None)
+            send(chat_id, "🗑 Kelp game cancelled.")
+        return True
+    if cmd == "/kelp_act":
+        actor = kelp_actor_idx(g, uid)
+        if actor is None:
+            send(chat_id, "⛔ Not your turn."); return True
+        if len(parts) < 2:
+            send(chat_id, "Usage: /kelp_act <action_id>"); return True
+        err = KP.apply_action(g, actor, parts[1])
+        if err:
+            send(chat_id, f"⛔ {err}"); return True
+        kelp_render(g); return True
+    return False
+
+def kelp_api_move(state, chat_id, user_id, body, replay=None):
+    g = kelp_get(state, chat_id)
+    if not g:
+        return [], "no Kelp game in that chat"
+    action = body.get("action"); ev = []
+    if action == "join":
+        if g["phase"] != "lobby":
+            return [], "already started"
+        if any(p["user_id"] == user_id for p in g["players"]):
+            return ev, None
+        if len(g["players"]) >= KP.MAX_PLAYERS:
+            return [], "Kelp is 2 players (full)"
+        iu_name = (init_user(body.get("init_data", "")) or (None, "Player"))[1]
+        g["players"].append(KP.new_player(user_id, iu_name)); ev.append("joined")
+    elif action in ("npc", "join_npc"):
+        if g["phase"] != "lobby":
+            return [], "already started"
+        err = add_npc("kelp", g)
+        if err:
+            return [], err
+        ev.append("npc joined")
+    elif action == "start":
+        if g["phase"] != "lobby":
+            return [], "already started"
+        err = KP.start_game(g)
+        if err:
+            return [], err
+        ev.append("started")
+    elif action in ("act", "move"):
+        actor = kelp_actor_idx(g, user_id)
+        if actor is None:
+            return [], "not your turn"
+        choice = str(body.get("choice") or body.get("action_id") or "")
+        err = KP.apply_action(g, actor, choice)
+        if err:
+            return [], err
+    elif action == "rematch":
+        return rematch_game(state, "kelp", chat_id, user_id)
+    else:
+        return [], "unknown action"
+    kelp_render(g, ev, replay=replay, viewer_id=user_id); return ev, None
+
+
 RENDERERS = {"games": render, "regicide": rg_render, "odin": odin_render,
              "leaves": leaves_render, "lsd": lsd_render, "spots": spots_render, "yahtzee": yahtzee_render,
              "ludo": ludo_render,
@@ -14868,7 +15076,8 @@ RENDERERS = {"games": render, "regicide": rg_render, "odin": odin_render,
                    "everbloom": everbloom_render,
                    "rummikub": rummikub_render,
                    "tinderblox": tinderblox_render,
-                   "whitecastleduel": whitecastleduel_render}
+                   "whitecastleduel": whitecastleduel_render,
+                   "kelp": kelp_render}
 
 RULES_BY_KEY = {"games": RULES + "\n\n" + REVENGE_RULES, "regicide": REGICIDE_RULES, "odin": ODIN_RULES,
                 "leaves": LEAVES_MODULE.rules(), "lsd": LSD_RULES, "spots": SPOTS_RULES,
@@ -14911,7 +15120,8 @@ RULES_BY_KEY = {"games": RULES + "\n\n" + REVENGE_RULES, "regicide": REGICIDE_RU
                     "everbloom": EVERBLOOM_RULES,
                     "rummikub": RUMMIKUB_RULES,
                     "tinderblox": TINDERBLOX_RULES,
-                    "whitecastleduel": WHITECASTLEDUEL_RULES}
+                    "whitecastleduel": WHITECASTLEDUEL_RULES,
+                   "kelp": KELP_RULES}
 
 
 def guide_payload(key):
@@ -14979,6 +15189,7 @@ PLAYER_MAKERS = {
     "rummikub": lambda u, n: RK.new_player(u, n),
     "tinderblox": lambda u, n: TIB.new_player(u, n),
     "whitecastleduel": lambda u, n: WCD.new_player(u, n),
+"kelp": lambda u, n: KP.new_player(u, n),
 }
 
 GAME_MAKERS = {"games": G.new_game, "regicide": R.new_game, "odin": O.new_game,
@@ -15023,7 +15234,8 @@ GAME_MAKERS = {"games": G.new_game, "regicide": R.new_game, "odin": O.new_game,
                  "everbloom": EV.new_game,
                  "rummikub": RK.new_game,
                  "tinderblox": TIB.new_game,
-                 "whitecastleduel": WCD.new_game}
+                 "whitecastleduel": WCD.new_game,
+                   "kelp": KP.new_game}
 
 
 def rematch_game(state, key, chat_id, uid, game=None, render=True):
@@ -15153,6 +15365,7 @@ TURN_BOARD_FNS = {
     "rummikub": _rummikub_board_json,
     "tinderblox": _tinderblox_board_json,
     "whitecastleduel": _whitecastleduel_board_json,
+"kelp": _kelp_board_json,
 }
 
 
@@ -15557,6 +15770,10 @@ def handle_command(state, msg):
         return
     if cmd.startswith("/whitecastleduel"):
         if handle_whitecastleduel(state, msg, cmd, text, uid, name):
+            return
+        return
+    if cmd.startswith("/kelp"):
+        if handle_kelp(state, msg, cmd, text, uid, name):
             return
         return
     if cmd.startswith("/lodge"):
@@ -17245,6 +17462,46 @@ def handle_callback(state, cb):
         answer_cb(cb["id"], err or "Done")
         if not err:
             whitecastleduel_render(g)
+        return
+    if data.startswith("kp:"):
+        g = kelp_get(state, chat_id)
+        if not g:
+            return answer_cb(cb["id"], "No Kelp game here.")
+        parts = data.split(":", 3)
+        action = parts[1] if len(parts) > 1 else ""
+        if action == "join":
+            if g["phase"] != "lobby": return answer_cb(cb["id"], "Already started.")
+            if any(p["user_id"] == uid for p in g["players"]): return answer_cb(cb["id"], "Already in.")
+            if len(g["players"]) >= KP.MAX_PLAYERS: return answer_cb(cb["id"], "Full.")
+            g["players"].append(KP.new_player(uid, cb["from"].get("first_name") or "Player"))
+            answer_cb(cb["id"], "Joined!"); kelp_render(g); return
+        if action == "npc":
+            err = add_npc("kelp", g)
+            answer_cb(cb["id"], err or "🤖 NPC joined")
+            if not err: kelp_render(g)
+            return
+        if action == "rm":
+            if handle_remove_player(cb, g, "kp", kelp_render):
+                return
+        if action == "start":
+            if g["phase"] != "lobby": return answer_cb(cb["id"], "Already started.")
+            err = KP.start_game(g)
+            if err: return answer_cb(cb["id"], err)
+            answer_cb(cb["id"], "Started!"); kelp_render(g); return
+        if action == "rematch":
+            ev, err = rematch_game(state, "kelp", chat_id, uid)
+            answer_cb(cb["id"], err or "Rematch!")
+            if not err: save_state(state)
+            return
+        actor = kelp_actor_idx(g, uid)
+        if actor is None: return answer_cb(cb["id"], "Not your turn.")
+        if action == "act":
+            err = KP.apply_action(g, actor, parts[3] if len(parts) > 3 else "")
+        else:
+            return answer_cb(cb["id"], "Unknown button.")
+        answer_cb(cb["id"], err or "Done")
+        if not err:
+            kelp_render(g)
         return
     if data.startswith("fi:"):
         g = finca_get(state, chat_id)
@@ -20789,6 +21046,25 @@ def start_web_server(state):
                     g = whitecastleduel_get(state, chat_id)
                     board = whitecastleduel_board_json(g, uid) if g else None
                 return self._send_board(g, board)
+            if u.path == "/api/kelp/mygames":
+                q = urllib.parse.parse_qs(u.query)
+                uid = verify_init_data(q.get("init_data", [""])[0])
+                if uid is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                with STATE_LOCK:
+                    games = [kelp_board_json(g, uid) for g in state.get("kelp", {}).values()
+                             if any(p["user_id"] == uid for p in g["players"])]
+                return self._send(200, {"ok": True, "games": games})
+            if u.path == "/api/kelp/game":
+                q = urllib.parse.parse_qs(u.query)
+                uid = verify_init_data(q.get("init_data", [""])[0])
+                if uid is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                chat_id = q.get("chat_id", [""])[0]
+                with STATE_LOCK:
+                    g = kelp_get(state, chat_id)
+                    board = kelp_board_json(g, uid) if g else None
+                return self._send_board(g, board)
             if u.path == "/api/finca/mygames":
                 q = urllib.parse.parse_qs(u.query)
                 uid = verify_init_data(q.get("init_data", [""])[0])
@@ -22817,6 +23093,57 @@ def start_web_server(state):
                                                       replay=replay)
                     g = whitecastleduel_get(state, chat_id)
                     board = whitecastleduel_board_json(g, uid) if g else None
+                    save_state(state)
+                return self._send(200 if not err else 400,
+                                  _attach_replay({"ok": not err, "error": err,
+                                                  "events": events, "game": board},
+                                                 replay, board))
+
+            if path in ("/api/kelp/create", "/api/kelp/move"):
+                try:
+                    body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+                except Exception:
+                    return self._send(400, {"ok": False, "error": "bad json"})
+                iu = init_user(body.get("init_data", ""))
+                if iu is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                uid, name, start_param, chat_instance = iu
+                if path == "/api/kelp/create":
+                    chat_id = None
+                    for cand in (start_param, str(body.get("chat_id") or ""), chat_instance):
+                        cand = str(cand)
+                        if cand.startswith("kelp"):
+                            cand = cand[len("kelp"):]
+                        try:
+                            chat_id = int(cand)
+                            break
+                        except (TypeError, ValueError):
+                            continue
+                    if not chat_id:
+                        return self._send(400, {"ok": False, "error": "open the Mini App from a chat (startapp link)"})
+                    with STATE_LOCK:
+                        g = kelp_get(state, chat_id)
+                        if g and g["phase"] != "game_end":
+                            return self._send(200, {"ok": True, "game": kelp_board_json(g, uid), "created": False})
+                        g = KP.new_game(chat_id, uid, name)
+                        g["chat_type"] = "supergroup" if chat_id < 0 else "private"
+                        state.setdefault("kelp", {})[str(chat_id)] = g
+                        kelp_render(g, [f"🦈🐙 Kelp game created by {html.escape(name)} via Mini App!"])
+                        save_state(state)
+                        board = kelp_board_json(g, uid)
+                    return self._send(200, {"ok": True, "game": board, "created": True})
+                chat_id = body.get("chat_id")
+                if not chat_id and str(start_param).startswith("kelp"):
+                    try:
+                        chat_id = int(str(start_param)[len("kelp"):])
+                    except ValueError:
+                        pass
+                replay = []
+                with STATE_LOCK:
+                    events, err = kelp_api_move(state, chat_id, uid, body,
+                                                      replay=replay)
+                    g = kelp_get(state, chat_id)
+                    board = kelp_board_json(g, uid) if g else None
                     save_state(state)
                 return self._send(200 if not err else 400,
                                   _attach_replay({"ok": not err, "error": err,

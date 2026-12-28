@@ -187,7 +187,8 @@ All games are enabled: 🎴 Flip 7, ⚔️ Regicide, 🛡️ Odin,
 🧙 Carnuta, 🏰 Wandering Towers, 🔮 Res Arcana,
 🐚 Sea Salt and Paper, 🌳 Reforest, 🦁 Harmonies, 🏞️ Parks,
 🏰 Citadels Duel, 🫏 Finca, 💌 Love Letter, 🏺 7 Wonders, 🏛️ 7 Wonders Duel,
-🧚 Pixies, 🐠 Shallow Sea, 🌸 Everbloom, 🧱 Rummikub, 🔥 Tinderblox. Player caps come from the registry
+🧚 Pixies, 🐠 Shallow Sea, 🌸 Everbloom, 🧱 Rummikub, 🔥 Tinderblox,
+🏯 White Castle Duel. Player caps come from the registry
 (Spots needs 2 in TV: its engine minimum, despite a 1-player
 catalog entry).
 
@@ -1395,6 +1396,41 @@ Mini-App-first; chat coordinates are the fallback),
 `?app=tinderblox`). Engine: `tinderblox.py`; tests in
 `tests/tinderblox/test_tinderblox.py`.
 
+## White Castle Duel (2 players)
+
+BGG: https://boardgamegeek.com/boardgame/438936/the-white-castle-duel ·
+How to play: https://www.youtube.com/watch?v=Orq8zcmgAwk
+
+A digital adaptation of *The White Castle Duel* (Sheila Santos &
+Israel Cendrero, Devir, 2025), requested by Annalisa (FB-0364):
+2 rounds (Outgoing, then Return) of 6 turns each. Place (then
+take back) Lantern tokens on the castle Locations — token colour
+must differ from the printed lantern / every stacked token — gain
+the Lantern reward of the colour you just covered, then perform
+the two adjacent actions (Activation tile or Influence deck) in
+either order; each skipped action becomes a Well benefit.
+Gardens, Training yards, the Courtier's Social Climbing path,
+Trade, Lantern activation and Improving Influence cards feed the
+multiplier scoring (flags × Courtier level, katana/kabuto × yard
+seals, blue × white cranes). Starting Resource draft: the
+non-starting player picks first. NPC supported (heuristic search
+over the public state). Assets from the BGA public release
+(`thewhitecastleduel/261126-1112`; the linked table was 403) in
+`assets/whitecastleduel/`, cover at
+`assets/shared/images/covers/whitecastleduel.jpg`, rulebook at
+`assets/whitecastleduel/rulebook.pdf`. Assumptions (random setup
+only, climbing bottom-box-first, step-7 reward, storage-cap
+simplification) in `assets/whitecastleduel/README.md`.
+
+Text commands: `/whitecastleduel`, `/whitecastleduel_join`,
+`/whitecastleduel_join_npc`, `/whitecastleduel_start`,
+`/whitecastleduel_act <action_id>`, `/whitecastleduel_rules`,
+`/whitecastleduel_cancel` (creator) and `/whitecastleduel_rematch`.
+Mini App: board button = `?startapp=whitecastleduel<chat>`
+(private chats use `?app=whitecastleduel`). Engine:
+`whitecastleduel.py`; tests in
+`tests/whitecastleduel/test_whitecastleduel.py`.
+
 ## The Crew (2-5 players)
 
 BGG: https://boardgamegeek.com/boardgame/284083/the-crew-the-quest-for-planet-nine
@@ -1709,6 +1745,7 @@ use `?app=parks`). Engine: `parks.py`; tests in
 - `everbloom.py` – pure engine: habitat building, landmark chips, Bloom cards, wildlife, Rival/Habitat/Theme options.
 - `rummikub.py` – pure engine: tile sets, initial meld, table manipulation, exact-cover NPC solver.
 - `tinderblox.py` – pure engine: deterministic 3D rigid-body physics (OBB/SAT/impulses, quaternions), keyframe replay, deck, NPC placement scan.
+- `whitecastleduel.py` – pure engine: lantern-token castle, adjacent actions, task-queue nested effects, multiplier scoring, NPC.
 - `thecrew.py` – pure engine: co-op trick-taking, missions 1-15, tasks/order tokens, communication, JARVIS.
 - `biomos.py` – pure engine: terrain-token draft, sliding ring, Planetary Events, biome claims, scoring.
 - `carnuta.py` – pure engine: 72-card Day/Night decks, Sun/Moon runes, Padlock/bonus track, ingredient scoring.
@@ -1773,6 +1810,8 @@ use `?app=parks`). Engine: `parks.py`; tests in
 - `tests/rummikub/test_rummikub.py` – Rummikub engine tests: meld/manipulation/jokers/scoring/NPC/privacy.
 - `tests/tinderblox/test_tinderblox.py` – Tinderblox engine tests: deck/setup/physics determinism/replay/elimination/NPC.
 - `tests/tinderblox/test_tinderblox_bot.py` – Tinderblox bot wiring: board JSON privacy, API/chat/callback, /turn, TV.
+- `tests/whitecastleduel/test_whitecastleduel.py` – White Castle Duel engine tests: draft, token colour rules, covered-colour reward, actions, scoring worked example, NPC games.
+- `tests/whitecastleduel/test_whitecastleduel_bot.py` – White Castle Duel bot wiring: board JSON privacy, API/chat/callback, /turn, TV.
 - `tests/thecrew/test_thecrew.py` – The Crew engine tests: `python3 -m pytest tests/thecrew/test_thecrew.py`
 - `tests/biomos/test_biomos.py` – Biomos engine tests: `python3 -m pytest tests/biomos/test_biomos.py`
 - `tests/carnuta/test_carnuta.py` – Carnuta engine tests: `python3 -m unittest discover -s tests/carnuta`
@@ -1787,6 +1826,9 @@ use `?app=parks`). Engine: `parks.py`; tests in
 - `assets/everbloom/scripts/everbloom.js` – Everbloom Mini App view (synced)
 - `assets/rummikub/scripts/rummikub.js` – Rummikub Mini App view (synced, staging board)
 - `assets/tinderblox/scripts/tinderblox.js` – Tinderblox Mini App view (own WebGL 3D campfire, orbit camera, drag ghost, physics replay)
+- `assets/whitecastleduel/scripts/whitecastleduel.js` – White Castle Duel Mini App view (tappable castle Locations/decks/tiles, BGA sprites)
+- `assets/whitecastleduel/images/whitecastleduel-*.webp` and `assets/shared/images/covers/whitecastleduel.jpg` – BGA sprite sheets and cover
+- `assets/whitecastleduel/rulebook.pdf` – Devir EN rulebook (rebuilt from page renders, 3.2 MB)
 - `assets/yahtzee/scripts/yahtzee.js` – Yahtzee Mini App view (synced)
 - `assets/regicide/scripts/regicide.js` – Regicide Mini App view (synced, viewer-filtered hands)
 - `assets/odin/scripts/odin.js` – Odin Mini App view (synced)

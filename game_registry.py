@@ -766,6 +766,26 @@ GAME_SPECS = (
         module="tinderblox", web_module="tinderblox",
         static_assets=("tinderblox.js",),
     ),
+    GameSpec(
+        key="whitecastleduel", name="🏯 White Castle Duel",
+        command="/whitecastleduel",
+        join_command="/whitecastleduel_join",
+        description="lantern tokens, influence cards and courtiers at Himeji Castle",
+        help_commands=("/whitecastleduel_join",
+                       "/whitecastleduel_join_npc",
+                       "/whitecastleduel_start", "/whitecastleduel_act",
+                       "/whitecastleduel_cancel",
+                       "/whitecastleduel_rules",
+                       "/whitecastleduel_rematch"),
+        web_label="🎮 Play White Castle Duel (HTML)",
+        callback_prefix="wcd",
+        min_players=2, max_players=2,
+        npc_full="⛔ White Castle Duel is 2 players (full).",
+        rematch_phases=("game_end",), cover="whitecastleduel.jpg",
+        module="whitecastleduel", web_module="whitecastleduel",
+        static_assets=("whitecastleduel.js",),
+    ),
+
 )
 
 

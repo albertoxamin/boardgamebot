@@ -214,12 +214,13 @@ window.GAME_SCRIPTS={
    shallowsea:['/assets/shallowsea/scripts/shallowsea.js?v=7'],
    everbloom:['/assets/everbloom/scripts/everbloom.js?v=2'],
    rummikub:['/assets/rummikub/scripts/rummikub.js?v=2'],
-   tinderblox:['/assets/tinderblox/scripts/tinderblox.js?v=3']};
+   tinderblox:['/assets/tinderblox/scripts/tinderblox.js?v=3'],
+   whitecastleduel:['/assets/whitecastleduel/scripts/whitecastleduel.js?v=1']};
 (function(){
  function preload(src){var l=document.createElement('link');
    l.rel='preload';l.as='script';l.href=src;
    document.head.appendChild(l);}
- preload('/assets/shared/scripts/flip7.js?v=61');
+ preload('/assets/shared/scripts/flip7.js?v=62');
  preload('/assets/shared/scripts/table-flip.js?v=2');
  preload('/assets/shared/scripts/npc-replay.js?v=2');
  var start='';
@@ -4204,6 +4205,48 @@ body.tv-spectator #tinderblox #tibCanvas{height:72vh}
 #tibActions #tibPlace{flex:1;font-size:17px}
 #tibLog{color:#e8cfae;max-height:108px;line-height:1.55}
 #tibLog::first-line{color:white;font-weight:600}
+
+/* White Castle Duel (FB-0364) */
+body:has(> #whitecastleduel:not(.hidden)){background:linear-gradient(#274b7a,#16294d) fixed;color:#fff8e7}
+#whitecastleduel{max-width:620px;margin:0 auto;overflow-wrap:anywhere}
+#whitecastleduel.hidden{display:none!important}
+#whitecastleduel .wcd-rowlab{font:700 14px/1.4 Georgia,serif;color:#f2b8c6;margin:10px 2px 4px}
+#whitecastleduel .wcd-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+#whitecastleduel .wcd-castle{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;background:url(/assets/whitecastleduel/images/whitecastleduel-board-left.webp) center/cover;border-radius:10px;padding:6px}
+#whitecastleduel .wcd-cell{position:relative;aspect-ratio:1.25;background-size:cover;background-position:center;border-radius:6px;background-color:#fff8e766}
+#whitecastleduel .wcd-blank{background:transparent}
+#whitecastleduel .wcd-celllab{position:absolute;left:0;right:0;bottom:0;font-size:9px;font-weight:700;text-align:center;background:#16294dcc;color:#fff8e7;border-radius:0 0 6px 6px;padding:1px}
+#whitecastleduel .wcd-badge{position:absolute;top:2px;right:2px;background:#16294d;color:#fff;border-radius:8px;padding:0 5px;font-size:11px;font-weight:700}
+#whitecastleduel .wcd-stack{position:absolute;inset:auto 0 0 0;display:flex;justify-content:center}
+#whitecastleduel .wcd-token{width:26px;height:26px;background-size:cover;border-radius:50%;margin-left:-8px}
+#whitecastleduel .wcd-token.wcd-p0{box-shadow:0 0 0 2px #fbe05c}
+#whitecastleduel .wcd-token.wcd-p1{box-shadow:0 0 0 2px #1e3261}
+#whitecastleduel .wcd-card{width:74px;aspect-ratio:804/521;background-size:cover;border-radius:5px;position:relative}
+#whitecastleduel .wcd-lcard{width:58px}
+#whitecastleduel .wcd-draftcard{width:104px}
+#whitecastleduel .wcd-tile{width:46px;height:46px;background-size:cover;border-radius:5px;position:relative}
+#whitecastleduel .wcd-mini{width:34px;height:34px}
+#whitecastleduel .wcd-yardtile{width:96px;aspect-ratio:874/649;background-size:cover;border-radius:5px}
+#whitecastleduel .wcd-climbtile{width:64px;aspect-ratio:295/591;background-size:cover;border-radius:4px}
+#whitecastleduel .wcd-gardens{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;background:url(/assets/whitecastleduel/images/whitecastleduel-board-right.webp) center/cover;border-radius:10px;padding:6px}
+#whitecastleduel .wcd-gcol,#whitecastleduel .wcd-yard,#whitecastleduel .wcd-path{background:#16294dcc;border-radius:8px;padding:4px}
+#whitecastleduel .wcd-seal{width:22px;height:22px;background-size:cover}
+#whitecastleduel .wcd-slot{width:22px;height:22px;border:1px dashed #fff8e788;border-radius:50%}
+#whitecastleduel .wcd-bottom{font-size:11px;text-align:center}
+#whitecastleduel .wcd-player{background:#ffffff14;border-radius:10px;padding:6px;margin:8px 0}
+#whitecastleduel .wcd-player.wcd-turn{outline:2px solid #f2b8c6}
+#whitecastleduel .wcd-larea{display:inline-flex;gap:2px;align-items:center;background:#16294d88;border-radius:8px;padding:2px 5px}
+#whitecastleduel .wcd-chip{font-size:12px}
+#whitecastleduel .wcd-clickable{cursor:pointer;outline:2px solid #7cfc00;outline-offset:-2px}
+#whitecastleduel .wcd-selected{outline:3px solid #ffd34d!important}
+#whitecastleduel .wcd-actbtn{margin:3px;padding:8px 10px;border-radius:9px;border:1px solid #f2b8c6;background:#1e3261;color:#fff8e7;font-weight:600}
+#whitecastleduel .wcd-hint{font-weight:700;text-align:center}
+#whitecastleduel .wcd-round{text-align:center;font-weight:700;color:#f2b8c6}
+#whitecastleduel .wcd-end{background:#fbe05c;color:#1e3261;border-radius:10px;padding:10px;text-align:center}
+#whitecastleduel .wcd-courtierimg{display:inline-block;width:20px;height:20px;background-size:cover;vertical-align:middle}
+@keyframes wcdPop{0%{transform:scale(.6);opacity:0}70%{transform:scale(1.12)}100%{transform:scale(1);opacity:1}}
+#whitecastleduel .wcd-pop{animation:wcdPop .45s ease}
+@media (prefers-reduced-motion:reduce){#whitecastleduel .wcd-pop{animation:none}}
 </style></head><body>
 <header class="app-header">
 <h1>Flip 7</h1>
@@ -5238,7 +5281,20 @@ function seatLobby(prefix, board, minimum) {
   <button class="primary hidden" id="tibRulebook" data-tib="rulebook">📕 Rulebook (PDF)</button>
   <div id="tibLog" class="log"></div>
 </div>
+<div id="whitecastleduel" class="hidden wcdboard guided-board">
+  <div id="wcdTurn" class="wcdturn"></div>
+  <button class="primary hidden" id="wcdJoin">🙋 Join White Castle Duel</button>
+  <button class="primary hidden" id="wcdNpc">🤖 Add NPC</button>
+  <div id="wcdActions" aria-live="polite" class="wcdactions"></div>
+  <div id="wcdMain" class="wcdmain"></div>
+  <button class="primary hidden" id="wcdStart">🎮 Start game</button>
+  <button class="primary hidden" id="wcdRematch">🔄 Rematch!</button>
+  <button class="primary hidden" id="wcdHowTo">🎥 How to play</button>
+  <button class="primary hidden" id="wcdRulebook">📖 Rulebook</button>
+  <div class="log" id="wcdLog"></div>
+</div>
 <div id="synced">
+
 
 <div id="syncBoard"></div>
 <div id="syncTurn" role="status"></div>
@@ -5553,7 +5609,7 @@ window.retryMs = function(state) {
 })();
 </script>
   <script data-cfasync="false" src="/assets/shared/scripts/table-flip.js?v=2"></script>
-  <script data-cfasync="false" src="/assets/shared/scripts/flip7.js?v=61"></script>
+  <script data-cfasync="false" src="/assets/shared/scripts/flip7.js?v=62"></script>
   <script data-cfasync="false" src="/assets/shared/scripts/npc-replay.js?v=2"></script>
   <script data-cfasync="false">
 // Lazy game scripts (2026-12-24): the shared page used to eager-load

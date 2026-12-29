@@ -349,6 +349,24 @@ def web_keyboard(chat_type="private", chat_id=None, game="flip7"):
     return [[btn]]
 
 
+def _public_chat(g):
+    """True when the board message is visible to other people
+    (group/supergroup/channel), so chat text and button labels
+    must not name private cards.  Private chats keep full labels:
+    only the player themselves sees them."""
+    ct = g.get("chat_type") or (
+        "supergroup" if int(g["chat_id"]) < 0 else "private")
+    return ct != "private"
+
+
+# Generic prompt for games whose choices cannot be anonymised
+# without leaking (draft packs, secret characters, hand-card
+# powers): Solstis precedent — no action buttons in group chat,
+# play in the Mini App.
+_MINIAPP_ONLY_LINE = ("👉 Play in the Mini App below — chat "
+                      "buttons would reveal private cards.")
+
+
 def open_lobbies(state, chat_id):
     """Joinable lobbies for one chat, in catalog order."""
     rows = []
@@ -4698,6 +4716,14 @@ def artichokes_board_text(g):
             lines.append("🌾 Harvest: /artichokes_harvest &lt;1-5&gt; (or tap a row card).")
         else:
             lines.append("🌾 Garden row empty - /artichokes_skip.")
+    elif _public_chat(g):
+        # Group board text is public: never print the actor's
+        # hand, its card types, or which cards are playable.
+        # The hand lives in the Mini App (private per viewer).
+        lines.append("▶️ Play a vegetable from your hand in the "
+                     "Mini App below, or /artichokes_play "
+                     "&lt;card id or name&gt; · /artichokes_end "
+                     "(auto-skips when no vegetables remain)")
     else:
         play = sorted(set(AT.playable(g, actor)))
         lines.append("▶️ Your hand: " + ", ".join(
@@ -8180,7 +8206,10 @@ def forestshuffle_actor_idx(g, uid):
     return idx if cur["user_id"] == uid or _is_npc(cur) else None
 
 def forestshuffle_board_text(g):
-    return FS.render_text(g)
+    text = FS.render_text(g)
+    if _public_chat(g) and g["phase"] not in ("lobby", "game_end"):
+        text += "\n" + _MINIAPP_ONLY_LINE
+    return text
 
 def forestshuffle_keyboard(g):
     chat_id = g["chat_id"]
@@ -8204,6 +8233,11 @@ def forestshuffle_keyboard(g):
         return [[{"text": "🔄 Rematch!",
                   "callback_data": f"fo:rematch:{chat_id}"}]] \
             + rulebook + wk
+    if _public_chat(g):
+        # No action buttons in group chat: option labels name
+        # the actor's whole hand (play/pay/free/raccoon picks).
+        # Play in the Mini App (button below), Solstis-style.
+        return rulebook + wk
     kb = []
     for opt in FS.pending_options(g)[:24]:
         if not opt.get("enabled", True):
@@ -8398,7 +8432,12 @@ def _thecrew_sender_idx(g, uid, choice):
     return thecrew_actor_idx(g, uid)
 
 def thecrew_board_text(g):
-    return TC.render_text(g)
+    text = TC.render_text(g)
+    if _public_chat(g) and g["phase"] == "play" \
+            and g.get("step") in ("trick", "distress"):
+        text += ("\n🃏 Chat buttons are anonymised: card 1, 2, … "
+                 "= your hand order in the Mini App.")
+    return text
 
 def thecrew_keyboard(g):
     chat_id = g["chat_id"]
@@ -8423,6 +8462,31 @@ def thecrew_keyboard(g):
                   "callback_data": f"tc:rematch:{chat_id}"}]] \
             + rulebook + wk
     kb = []
+    if _public_chat(g) and g.get("step") in ("trick", "distress"):
+        # Anonymised hand buttons (Wandering Towers precedent):
+        # "Play card N" = Nth card of the actor's sorted hand
+        # in the Mini App.  Every hand card gets a button —
+        # filtering to legal/non-rocket cards would leak suit
+        # and rocket holdings; illegal taps get a private
+        # error alert from the engine instead.
+        idx = TC.actor_index(g)
+        verb = "Play" if g["step"] == "trick" else "Pass"
+        prefix = "play" if g["step"] == "trick" else "pass"
+        hand = TC._sort_hand(TC._hand(g, idx)) if idx is not None \
+            else []
+        for n, c in enumerate(hand):
+            kb.append([{"text": f"🃏 {verb} card {n + 1}",
+                        "callback_data":
+                            f"tc:act:{chat_id}:{prefix}{c}"}])
+        if g["step"] == "trick" and not g["trick"] \
+                and g["trick_no"] == 0 and not g["distress_used"]:
+            kb.append([{"text": "🆘 Distress: pass a card left",
+                        "callback_data":
+                            f"tc:act:{chat_id}:distress_left"}])
+            kb.append([{"text": "🆘 Distress: pass a card right",
+                        "callback_data":
+                            f"tc:act:{chat_id}:distress_right"}])
+        return kb + rulebook + wk
     for opt in TC.pending_options(g)[:24]:
         if not opt.get("enabled", True):
             continue
@@ -11218,7 +11282,10 @@ def resarcana_actor_idx(g, uid):
     return idx if cur["user_id"] == uid or _is_npc(cur) else None
 
 def resarcana_board_text(g):
-    return RA.render_text(g)
+    text = RA.render_text(g)
+    if _public_chat(g) and g["phase"] not in ("lobby", "game_end"):
+        text += "\n" + _MINIAPP_ONLY_LINE
+    return text
 
 def resarcana_keyboard(g):
     chat_id = g["chat_id"]
@@ -11252,6 +11319,11 @@ def resarcana_keyboard(g):
         return [[{"text": "🔄 Rematch!",
                   "callback_data": f"ra:rematch:{chat_id}"}]] \
             + rulebooks + wk
+    if _public_chat(g):
+        # No action buttons in group chat: option labels name
+        # the draft pack, mage choices and hand (incl. power
+        # targets from hand).  Play in the Mini App below.
+        return rulebooks + wk
     # Chat fallback buttons: pass first, then the useful options
     # (discard variants other than Gold live in the Mini App).
     opts = [o for o in RA.pending_options(g)
@@ -12401,7 +12473,10 @@ def citadelsduel_actor_idx(g, uid):
     return idx if cur["user_id"] == uid or _is_npc(cur) else None
 
 def citadelsduel_board_text(g):
-    return CD.render_text(g)
+    text = CD.render_text(g)
+    if _public_chat(g) and g["phase"] not in ("lobby", "game_end"):
+        text += "\n" + _MINIAPP_ONLY_LINE
+    return text
 
 def citadelsduel_keyboard(g):
     chat_id = g["chat_id"]
@@ -12425,6 +12500,11 @@ def citadelsduel_keyboard(g):
         return [[{"text": "🔄 Rematch!",
                   "callback_data": f"cd:rematch:{chat_id}"}]] \
             + rulebook + wk
+    if _public_chat(g):
+        # No action buttons in group chat: option labels name
+        # secret drafted characters and unique districts.
+        # Play in the Mini App (button below), Solstis-style.
+        return rulebook + wk
     kb = []
     for opt in CD.pending_options(g)[:24]:
         if not opt.get("enabled", True):
@@ -12821,7 +12901,13 @@ def loveletter_actor_idx(g, uid):
     return idx if cur["user_id"] == uid or _is_npc(cur) else None
 
 def loveletter_board_text(g):
-    return LL.render_text(g)
+    text = LL.render_text(g)
+    if _public_chat(g) and g["phase"] == "play" \
+            and g.get("step") in ("play", "chancellor_keep",
+                                  "chancellor_bottom"):
+        text += ("\n🃏 Chat buttons are anonymised: card 1, 2, … "
+                 "= your hand order in the Mini App.")
+    return text
 
 def loveletter_keyboard(g):
     chat_id = g["chat_id"]
@@ -12846,6 +12932,31 @@ def loveletter_keyboard(g):
                   "callback_data": f"ll:rematch:{chat_id}"}]] \
             + rulebook + wk
     kb = []
+    if _public_chat(g) and g.get("step") in (
+            "play", "chancellor_keep", "chancellor_bottom"):
+        # Anonymised hand buttons (Wandering Towers precedent):
+        # "Play card N" = Nth card of the actor's hand in the
+        # Mini App.  Every hand card gets a button — showing
+        # only the Countess would announce the forced play;
+        # illegal taps get a private error alert instead.
+        # Target/Guard steps keep named buttons: the played
+        # card and the guess are public declarations.
+        hand = g["players"][g["current"]]["hand"]
+        verb = {"play": "Play", "chancellor_keep": "Keep",
+                "chancellor_bottom": "Bottom first: card"}[
+                    g["step"]]
+        prefix = {"play": "play", "chancellor_keep": "keep",
+                  "chancellor_bottom": "bottom"}[g["step"]]
+        for i in range(len(hand)):
+            if g["step"] == "chancellor_bottom" and i == 0:
+                continue  # hand[0] is the kept card
+            label = (f"🃏 {verb} {i + 1}"
+                     if g["step"] == "chancellor_bottom"
+                     else f"🃏 {verb} card {i + 1}")
+            kb.append([{"text": label,
+                        "callback_data":
+                            f"ll:act:{chat_id}:{prefix}_{i}"}])
+        return kb + rulebook + wk
     for opt in LL.pending_options(g)[:24]:
         if not opt.get("enabled", True):
             continue

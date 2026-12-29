@@ -1796,7 +1796,14 @@ def state_for_player(g, viewer_index):
                           and MISSIONS[g["mission"]]
                           .get("dead_zone")),
         "result": g["result"], "players": players,
-        "pending_options": pending_options(g),
+        # Options name the actor's hand: actor only (commander
+        # decides for JARVIS; lobby mode toggles are public).
+        "pending_options": pending_options(g)
+        if g["phase"] == "lobby"
+        or viewer_index == actor_index(g)
+        or (actor_index(g) is not None
+            and g["players"][actor_index(g)].get("jarvis")
+            and viewer_index == g["commander"]) else [],
         "comm_options": (comm_options(g, viewer_index)
                          if 0 <= viewer_index < len(g["players"])
                          else []),

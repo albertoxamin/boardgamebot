@@ -1778,7 +1778,11 @@ def state_for_player(g, viewer_index):
         "scrolls_supply": list(g["scrolls_supply"]),
         "players": players,
         "cards": {cid: _card_meta(cid) for cid in visible},
-        "pending_options": pending_options(g),
+        # Options name the actor's pack/hand: actor only
+        # (lobby expansion toggles are public).
+        "pending_options": pending_options(g)
+        if g["phase"] == "lobby"
+        or viewer_index == actor_index(g) else [],
         "winners": g["winners"], "winner": g["winner"],
         "events": g["events"][-12:],
     }

@@ -188,6 +188,7 @@
   const cam = {az: 0.65, el: 0.52, zoom: 1, targetY: 0.7, dist: 11,
                init: false};
   const CAM_HOME = {az: 0.65, el: 0.52, zoom: 1};
+  const TOP_VIEW = Math.PI / 2 - 0.001; // Keep the look-at basis nonzero.
   let canvas = null, hintEl = null, fallbackEl = null;
   let gl = null, glProg = null, glUni = {}, glBox = null, glDisc = null;
   let glFailed = false, loopStarted = false;
@@ -321,6 +322,24 @@
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     return true;
   }
+  // Telegram's native swipe recognizer sits outside the WebView. Set its
+  // policy before a drag starts, not in response to the first pointer event.
+  let swipesDisabledHere = false;
+  function tibProtectCanvas(active) {
+    if (active === swipesDisabledHere) return;
+    const app = window.Telegram?.WebApp;
+    try {
+      if (active) {
+        if (!app?.disableVerticalSwipes || app.isVerticalSwipesEnabled === false ||
+            (app.isVersionAtLeast && !app.isVersionAtLeast('7.7'))) return;
+        app.disableVerticalSwipes();
+      } else {
+        app?.enableVerticalSwipes?.();
+      }
+      swipesDisabledHere = active;
+    } catch (_) { /* Older WebViews still have canvas touch handling. */ }
+  }
+
   function tibEnsureMain() {
     if (canvas) return;
     const main = $('tibMain');
@@ -329,15 +348,22 @@
     canvas.id = 'tibCanvas';
     canvas.setAttribute('role', 'img');
     canvas.setAttribute('aria-label',
-      'Tinderblox campfire. Drag the ghost to place it, ' +
+      'Tinderblox campfire. Drag the ghost to aim, ' +
       'drag elsewhere to orbit the camera.');
+    const tools = document.createElement('div');
+    tools.id = 'tibTools';
+    tools.innerHTML =
+      '<button data-tib="top">Top view</button>' +
+      '<button data-tib="center" id="tibCenter">Center piece</button>';
     hintEl = document.createElement('div');
     hintEl.id = 'tibHint';
     fallbackEl = document.createElement('div');
     fallbackEl.id = 'tibFallback';
     fallbackEl.className = 'hidden';
-    main.append(canvas, hintEl, fallbackEl);
+    main.append(canvas, tools, hintEl, fallbackEl);
     tibBindPointer();
+    window.addEventListener('pagehide', () => tibProtectCanvas(false));
+    window.addEventListener('pageshow', () => tibProtectCanvas(!!canvas.offsetWidth));
     canvas.addEventListener('webglcontextlost', e => {
       e.preventDefault();
       glFailed = true;
@@ -358,6 +384,7 @@
   }
   function tibShowFallback(b) {
     if (!fallbackEl) return;
+    tibProtectCanvas(false);
     canvas.classList.add('hidden');
     hintEl.classList.add('hidden');
     fallbackEl.classList.remove('hidden');
@@ -448,17 +475,19 @@
       const pieces = tibGhostBodies(b, time);
       const wobble = b.card.switch
         ? 0.40 + 0.18 * Math.sin(time * 10) : 0.50;
-      // Footprint on the tower top + vertical guide line.
-      let spanX = 0.6, spanZ = 0.6, bottom = Infinity;
-      pieces.forEach(p => {
-        spanX = Math.max(spanX, tibExtent(p, 0) * 2 +
-          Math.abs(p.pos[0] - ghost.x) * 2);
-        spanZ = Math.max(spanZ, tibExtent(p, 2) * 2 +
-          Math.abs(p.pos[2] - ghost.z) * 2);
-        bottom = Math.min(bottom, p.pos[1] - tibExtent(p, 1));
+      // Project only the bottom pieces. Measure before yaw so rotating a
+      // long log doesn't rotate its world-space bounding box a second time.
+      const feet = pieces.map(p => p.pos[1] - tibExtent(p, 1));
+      const bottom = Math.min(...feet);
+      pieces.forEach((p, i) => {
+        if (feet[i] > bottom + 0.001) return;
+        const cardPiece = b.card.pieces[i];
+        const flat = {size: p.size, quat: tibQPiece({...cardPiece, yaw: 0})};
+        add([p.pos[0], top + 0.02, p.pos[2]],
+            tibQYaw(ghost.yaw + (cardPiece.yaw || 0)),
+            [2 * tibExtent(flat, 0), 0.01, 2 * tibExtent(flat, 2)],
+            [1.0, 0.85, 0.45], 5, 0.32);
       });
-      add([ghost.x, top + 0.03, ghost.z], tibQYaw(ghost.yaw),
-          [spanX, 1, spanZ], [1.0, 0.85, 0.45], 5, 0.32, 'disc');
       const guideH = Math.max(bottom - top, 0.1);
       add([ghost.x, top + guideH / 2, ghost.z], ident,
           [0.035, guideH, 0.035], [1, 1, 1], 5, 0.55);
@@ -556,10 +585,12 @@
                          !pending && !replaying)};
     if (glFailed) { tibShowFallback(b); return; }
     canvas.classList.remove('hidden');
+    tibProtectCanvas(true);
+    $('tibCenter').classList.toggle('hidden', !scene.ghostOn);
     fallbackEl.classList.add('hidden');
     hintEl.classList.remove('hidden');
     const hint = scene.ghostOn
-      ? 'Drag ghost to place · elsewhere to orbit · pinch to zoom'
+      ? 'Drag ghost to aim · elsewhere to orbit · pinch to zoom'
       : 'Drag to orbit · pinch/scroll to zoom';
     if (hintEl.textContent !== hint) hintEl.textContent = hint;
     tibDraw(performance.now() / 1000);
@@ -590,7 +621,11 @@
     let mode = null, last = null, grabOff = [0, 0], pinchDist = 0;
     const canPlace = () => scene.ghostOn && board && board.can_act &&
       !pending && !replaying;
+    canvas.addEventListener('touchmove', e => {
+      if (e.cancelable) e.preventDefault();
+    }, {passive: false});
     canvas.addEventListener('pointerdown', e => {
+      if (pointers.size >= 2) return;
       canvas.setPointerCapture(e.pointerId);
       pointers.set(e.pointerId, {x: e.clientX, y: e.clientY});
       if (pointers.size === 2) {
@@ -641,11 +676,11 @@
         }
       } else if (mode === 'orbit') {
         cam.az = clamp(cam.az - dx * 0.0075, -2.4, 2.4);
-        cam.el = clamp(cam.el - dy * 0.005, 0.15, 1.30);
+        cam.el = clamp(cam.el - dy * 0.005, 0.15, TOP_VIEW);
       }
     });
     const end = e => {
-      pointers.delete(e.pointerId);
+      if (!pointers.delete(e.pointerId)) return;
       if (pointers.size === 1) {
         // Pinch ended: remaining finger continues as orbit, no jump.
         const [p] = [...pointers.values()];
@@ -657,6 +692,7 @@
     };
     canvas.addEventListener('pointerup', end);
     canvas.addEventListener('pointercancel', end);
+    canvas.addEventListener('lostpointercapture', end);
     canvas.addEventListener('wheel', e => {
       e.preventDefault();
       cam.zoom = clamp(cam.zoom * Math.exp(e.deltaY * 0.001),
@@ -682,7 +718,7 @@
     const el = $('tibActions');
     if (b.phase === 'lobby') { el.innerHTML = ''; return; }
     const reset = `<button data-tib="cam" aria-label="Reset camera" ` +
-      `title="Reset camera">⌂</button>`;
+      `title="Reset camera">Reset<br>view</button>`;
     if (!b.can_act || pending || replaying) {
       el.innerHTML = reset;
       return;
@@ -721,6 +757,7 @@
         'Knock anything off and you are out — last camper standing wins.' +
         seatLobby('tib', b, 2);
       // Keep the persistent canvas in the DOM, just hidden.
+      tibProtectCanvas(false);
       $('tibMain').style.display = 'none';
       $('tibActions').innerHTML = '';
       return;
@@ -742,9 +779,7 @@
         '(join in Telegram to play)</p>' +
         `${escapeHtml(b.players[b.actor].name)} to place: ${tibCardText(b)}`;
     } else if (b.can_act) {
-      $('tibTurn').innerHTML =
-        'Your turn — drag the ghost to move it, drag elsewhere ' +
-        `to orbit, ↺↻ to rotate, then Place.<br>${tibCardText(b)}`;
+      $('tibTurn').innerHTML = tibCardText(b);
     } else {
       $('tibTurn').innerHTML =
         `${escapeHtml(b.players[b.actor].name)} to place: ${tibCardText(b)}` +
@@ -918,6 +953,8 @@
       await tibShowBoards(boards);
     } catch (e) {
       pending = false;
+      // An unchanged poll won't re-render the controls hidden during POST.
+      if (board) tibRender(board);
       $('tibError').textContent = e.message + ' — refreshing…';
       schedule(900);
     }
@@ -935,6 +972,10 @@
       tibRenderActions(board);
     } else if (action === 'cam') {
       tibResetCamera();
+    } else if (action === 'top') {
+      cam.az = 0; cam.el = TOP_VIEW; cam.zoom = 1;
+    } else if (action === 'center' && scene.ghostOn) {
+      ghost.x = ghost.z = 0;
     } else if (action === 'place') {
       tibMove('place', {x: Math.round(ghost.x * 1000) / 1000,
                         z: Math.round(ghost.z * 1000) / 1000,

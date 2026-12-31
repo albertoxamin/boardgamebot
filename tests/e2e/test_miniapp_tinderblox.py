@@ -115,6 +115,13 @@ def test_vertical_drag_and_aim(table, monkeypatch):
         bounds = button.bounding_box()
         assert bounds["y"] + bounds["height"] <= box["y"]
     assert box["y"] + box["height"] <= page.locator("#tibActions").bounding_box()["y"]
+    # Allow room for a scrollbar on a 320px screen.
+    page.set_viewport_size({"width": 305, "height": 568})
+    for _ in range(2):
+        page.get_by_label("Rotate right").tap()
+    place = page.locator("#tibPlace")
+    expect(place).to_have_text("Place (-15°)")
+    assert place.evaluate("button => button.scrollWidth <= button.clientWidth")
 
 
 @pytest.mark.parametrize("bridge", [

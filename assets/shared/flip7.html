@@ -214,7 +214,7 @@ window.GAME_SCRIPTS={
    shallowsea:['/assets/shallowsea/scripts/shallowsea.js?v=7'],
    everbloom:['/assets/everbloom/scripts/everbloom.js?v=2'],
    rummikub:['/assets/rummikub/scripts/rummikub.js?v=2'],
-   tinderblox:['/assets/tinderblox/scripts/tinderblox.js?v=3'],
+   tinderblox:['/assets/tinderblox/scripts/tinderblox.js?v=4'],
    whitecastleduel:['/assets/whitecastleduel/scripts/whitecastleduel.js?v=1'],
    kelp:['/assets/kelp/scripts/kelp.js?v=1']};
 (function(){
@@ -4180,6 +4180,7 @@ body:has(> #tinderblox:not(.hidden)){background:radial-gradient(ellipse at top,#
 #tinderblox{max-width:620px;margin:0 auto;overflow-wrap:anywhere}
 #tinderblox.hidden{display:none!important}
 #tibTurn:not(:empty){margin:8px auto;font-weight:700;line-height:1.45}
+#tibTurn:not(:has(.seat-lobby)){font-size:15px;text-align:center;text-wrap:balance}
 #tibTurn .seat-lobby{margin-top:12px}
 #tibError{color:#ffd77a;font-weight:600}
 body:has(#tinderblox.replaying) #turnBanner,body.my-turn:has(#tinderblox.replaying)::after{visibility:hidden}
@@ -4188,12 +4189,20 @@ body:has(#tinderblox.replaying) #turnBanner,body.my-turn:has(#tinderblox.replayi
 :where(#tinderblox) button.primary{width:calc(100% - 8px)}
 #tinderblox :is(#tibStart,#tibRematch,#tibPlace){background:#ff8c2e;color:#2a1400;border-color:#ffc38a;box-shadow:0 3px 0 #b35400}
 #tinderblox #tibStart:disabled{opacity:1;color:#d8c4ae;background:#4a3421;border-color:#6d4f33;box-shadow:none}
-#tibMain:not(:empty){background:linear-gradient(#2b1a0c,#1c1007);border:1px solid #6d4f33;border-radius:14px;padding:4px;margin:8px auto}
+#tibMain:not(:empty){position:relative;background:linear-gradient(#2b1a0c,#1c1007);border:1px solid #6d4f33;border-radius:14px;padding:4px;margin:8px auto}
+#tibTools{position:absolute;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;pointer-events:none}
+#tibTools button,#tibActions button{margin:0;min-height:44px;min-width:44px;padding:8px 12px;touch-action:manipulation;
+ font:700 14px/1.2 system-ui,sans-serif;border:1px solid #976441;color:#ffe0b6;background:#412816}
+#tibTools button{pointer-events:auto;background:#17223bea;border-color:#647391;color:#fff3e2}
+#tibCanvas.hidden + #tibTools,#tibCenter.hidden{display:none}
 #tinderblox #tibCanvas{display:block;width:100%;height:56dvh;border-radius:10px;touch-action:none;cursor:grab;background:radial-gradient(1.5px 1.5px at 12% 18%,#ffffffcc 50%,transparent 51%),radial-gradient(1px 1px at 28% 9%,#ffffff99 50%,transparent 51%),radial-gradient(1.5px 1.5px at 46% 22%,#ffffffb3 50%,transparent 51%),radial-gradient(1px 1px at 63% 11%,#ffffff99 50%,transparent 51%),radial-gradient(1.5px 1.5px at 78% 20%,#ffffffcc 50%,transparent 51%),radial-gradient(1px 1px at 90% 8%,#ffffff99 50%,transparent 51%),radial-gradient(1px 1px at 36% 30%,#ffffff80 50%,transparent 51%),radial-gradient(1px 1px at 70% 32%,#ffffff80 50%,transparent 51%),linear-gradient(#101a33 0%,#1d2440 42%,#3a2410 78%,#241305 100%)}
 #tinderblox #tibCanvas:active{cursor:grabbing}
 #tinderblox #tibCanvas.hidden{display:none}
+@media(max-width:760px) and (max-height:680px){
+ body:not(.tv-spectator) #tinderblox #tibCanvas{height:clamp(220px,calc(100dvh - 300px),56dvh)}
+}
 body.tv-spectator #tinderblox #tibCanvas{height:72vh}
-#tinderblox #tibHint{text-align:center;font-size:13px;font-weight:600;color:#e8cfae;padding:6px 4px 2px}
+#tinderblox #tibHint{text-align:center;text-wrap:balance;font-size:13px;font-weight:600;color:#e8cfae;padding:6px 4px 2px}
 #tinderblox #tibHint.hidden{display:none}
 #tinderblox #tibFallback{padding:22px 14px;text-align:center;font-weight:700;line-height:1.55;color:#fff3e2}
 #tinderblox #tibFallback.hidden{display:none}
@@ -4202,8 +4211,10 @@ body.tv-spectator #tinderblox #tibCanvas{height:72vh}
 .tib-player.tib-actor{border-color:#ff8c2e;box-shadow:0 0 0 2px #ff8c2e66}
 .tib-player.tib-out{opacity:.45;text-decoration:line-through}
 #tibActions:not(:empty){display:flex;gap:6px;justify-content:flex-end;align-items:stretch}
-#tibActions button{margin:0;padding:10px 14px;min-height:52px;font-size:20px}
-#tibActions #tibPlace{flex:1;font-size:17px}
+#tinderblox #tibActions:not(:empty){background:#21140df7;border-top:1px solid #6d4f33}
+#tibActions button{min-height:52px;padding:6px 10px}
+#tibActions button[data-tib^="rot"]{font-size:24px}
+#tibActions #tibPlace{flex:1;font-size:17px;white-space:nowrap}
 #tibLog{color:#e8cfae;max-height:108px;line-height:1.55}
 #tibLog::first-line{color:white;font-weight:600}
 

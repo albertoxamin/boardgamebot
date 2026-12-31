@@ -109,6 +109,12 @@ def test_vertical_drag_and_aim(table, monkeypatch):
     assert page.evaluate("swipes") == [False, True]
     page.evaluate("window.dispatchEvent(new Event('pageshow'))")
     assert page.evaluate("swipes") == [False, True, False]
+    page.set_viewport_size({"width": 320, "height": 568})
+    box = canvas.bounding_box()
+    for button in page.locator("#tibTools button").all():
+        bounds = button.bounding_box()
+        assert bounds["y"] + bounds["height"] <= box["y"]
+    assert box["y"] + box["height"] <= page.locator("#tibActions").bounding_box()["y"]
 
 
 @pytest.mark.parametrize("bridge", [

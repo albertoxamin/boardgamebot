@@ -63,6 +63,7 @@ import rummikub as RK
 import tinderblox as TIB
 import whitecastleduel as WCD
 import kelp as KP
+import pergola as PG
 import game_registry as GR
 import qr as QR
 import web_assets
@@ -79,7 +80,7 @@ STATE_FILE = os.environ.get("FLIP7_STATE") or os.path.join(
 #                     -> legacy Telegram HTML5 Game; currently unused (no
 #                     /play command sends a game message)
 WEB_URL = os.environ.get("FLIP7_WEB_URL", "")
-WEB_VER = 243
+WEB_VER = 244
 TABLE_FLIP_SECONDS = 10
 GAME_URL = os.environ.get("FLIP7_GAME_URL", "")
 GAME_SHORT_NAME = os.environ.get("FLIP7_GAME_SHORT_NAME", "")
@@ -653,6 +654,7 @@ NPC_PLAYERS = {
     "tinderblox": lambda uid=NPC_ID, name="🤖 NPC": {**TIB.new_player(uid, name), **_npc_player(uid, name)},
     "whitecastleduel": lambda uid=NPC_ID, name="🤖 NPC": {**WCD.new_player(uid, name), **_npc_player(uid, name)},
     "kelp": lambda uid=NPC_ID, name="🤖 NPC": {**KP.new_player(uid, name), **_npc_player(uid, name)},
+    "pergola": lambda uid=NPC_ID, name="🤖 NPC": {**PG.new_player(uid, name), **_npc_player(uid, name)},
 }
 
 
@@ -15145,6 +15147,213 @@ def kelp_api_move(state, chat_id, user_id, body, replay=None):
     kelp_render(g, ev, replay=replay, viewer_id=user_id); return ev, None
 
 
+# ============================================================ Pergola
+PERGOLA_RULES = PG.RULES
+# FB-0366: Pergola How To Play video (found via review embed).
+PERGOLA_HOW_TO_PLAY_URL = "https://www.youtube.com/watch?v=mX-nqcoE4m4"
+# FB-0366: rulebook saved in assets.
+PERGOLA_RULEBOOK_URL = \
+    "https://github.com/albertoxamin/boardgamebot/blob/main/assets/pergola/rulebook.pdf"
+
+def pergola_get(state, chat_id):
+    return state.setdefault("pergola", {}).get(str(chat_id))
+
+def pergola_actor_idx(g, uid):
+    cur = PG.current_player(g)
+    if cur is None:
+        return None
+    idx = g["players"].index(cur)
+    return idx if cur["user_id"] == uid or _is_npc(cur) else None
+
+def pergola_board_text(g):
+    return PG.render_text(g)
+
+def pergola_keyboard(g):
+    chat_id = g["chat_id"]
+    ct = g.get("chat_type") or ("supergroup" if int(chat_id) < 0 else "private")
+    wk = web_keyboard(ct, chat_id, game="pergola") or []
+    rulebook = [[{"text": "📖 Rulebook", "url": PERGOLA_RULEBOOK_URL}]]
+    if g["phase"] == "lobby":
+        kb = [[{"text": "🙋 Join Pergola",
+                "callback_data": f"pg:join:{chat_id}"}]]
+        if can_add_npc("pergola", g):
+            kb.append([{"text": "🤖 Add NPC",
+                        "callback_data": f"pg:npc:{chat_id}"}])
+        if can_remove_player(g):
+            kb.extend(remove_player_rows("pg", g))
+        kb.append([{"text": "▶️ Start game",
+                    "callback_data": f"pg:start:{chat_id}"}])
+        kb.append([{"text": "🎥 How to play",
+                    "url": PERGOLA_HOW_TO_PLAY_URL}])
+        return kb + rulebook + wk
+    if g["phase"] == "game_end":
+        return [[{"text": "🔄 Rematch!",
+                  "callback_data": f"pg:rematch:{chat_id}"}]] \
+            + rulebook + wk
+    kb = []
+    for opt in [o for o in PG.pending_options(g)
+                if not o['id'].startswith('current:')][:24]:
+        if not opt.get("enabled", True):
+            continue
+        kb.append([{"text": opt["label"][:56],
+                    "callback_data": f"pg:act:{chat_id}:{opt['id']}"}])
+    return kb + rulebook + wk
+
+def pergola_render(g, events=None, replay=None, viewer_id=None):
+    ev = events if events is not None else []
+    if replay is None:
+        PG.autoplay_npcs(g)
+    else:
+        PG.autoplay_npcs(g, on_step=_replay_snapshotter(
+            replay, _pergola_board_json, viewer_id))
+    lines = [html.escape(e) for e in ev[-8:] if e]
+    lines += _turn_ping_lines(g, PG.current_player(g))
+    text = "\n".join(lines + [pergola_board_text(g)])
+    _send_game_board(g, "pergola", text, pergola_keyboard(g))
+
+def pergola_board_json(g, viewer_id=None):
+    cur0 = PG.current_player(g)
+    if cur0 is not None and _is_npc(cur0):
+        pergola_render(g, [])
+    return _pergola_board_json(g, viewer_id)
+
+
+def _pergola_board_json(g, viewer_id=None):
+    """Pure board snapshot, no NPC unstick (replay frames)."""
+    me = next((i for i, p in enumerate(g["players"])
+               if p["user_id"] == viewer_id), None)
+    cur = PG.current_player(g)
+    actor = g["players"].index(cur) if cur is not None else None
+    npc_turn = cur is not None and _is_npc(cur)
+    view = me if me is not None else 10**9  # spectator: no seat (never -1 = last player)
+    if g["players"]:
+        board = PG.state_for_player(g, view)
+    else:
+        board = {"phase": g.get("phase"), "players": []}
+    can_act = (board.get("phase") not in ("lobby", "game_end")
+               and (me == actor or npc_turn))
+    board.update({"chat_id": g.get("chat_id"), "actor": actor,
+                  "can_act": can_act, "is_player": me is not None,
+                  "me": me if me is not None else 0,
+                  "max_players": PG.MAX_PLAYERS, "rules": PG.RULES,
+                  "log": board.get("events", [])})
+    return board
+
+def handle_pergola(state, msg, cmd, text, uid, name):
+    chat_id = msg["chat"]["id"]
+    games = state.setdefault("pergola", {})
+    g = games.get(str(chat_id))
+    parts = text.split()
+    if cmd == "/pergola_rules":
+        send(chat_id, PG.RULES); return True
+    if cmd == "/pergola":
+        if not g:
+            g = PG.new_game(chat_id, uid, name)
+            g["chat_type"] = msg.get("chat", {}).get("type", "private")
+            games[str(chat_id)] = g
+            pergola_render(g, [f"🌿 Pergola game created by {name}!"])
+        else:
+            g["chat_type"] = g.get("chat_type") or msg.get("chat", {}).get("type", "private")
+            pergola_render(g)
+        return True
+    if not g:
+        send(chat_id, "No Pergola game here yet - send /pergola to create one.")
+        return True
+    g["chat_type"] = g.get("chat_type") or msg.get("chat", {}).get("type", "private")
+    if cmd == "/pergola_join":
+        if g["phase"] != "lobby":
+            send(chat_id, "⛔ Game already started.")
+        elif any(p["user_id"] == uid for p in g["players"]):
+            send(chat_id, "You're already in!")
+        elif len(g["players"]) >= PG.MAX_PLAYERS:
+            send(chat_id, "⛔ Pergola is 2-4 players (full).")
+        else:
+            g["players"].append(PG.new_player(uid, name))
+            send(chat_id, f"🙋 <b>{name}</b> joined Pergola.")
+            pergola_render(g)
+        return True
+    if cmd == "/pergola_join_npc":
+        err = add_npc("pergola", g)
+        send(chat_id, err or "🤖 NPC joined - it plays by itself!")
+        if not err:
+            pergola_render(g)
+        return True
+    if cmd == "/pergola_start":
+        if g["phase"] != "lobby":
+            send(chat_id, "Already started.")
+        else:
+            err = PG.start_game(g)
+            send(chat_id, f"⛔ {err}" if err else "🌿 Pergola started!")
+            if not err:
+                pergola_render(g)
+        return True
+    if cmd == "/pergola_rematch":
+        ev, err = rematch_game(state, "pergola", chat_id, uid)
+        send(chat_id, f"⛔ {err}" if err else "🔄 Rematch!")
+        return True
+    if cmd == "/pergola_cancel":
+        if uid != g.get("created_by"):
+            send(chat_id, creator_cancel_message(g))
+        else:
+            games.pop(str(chat_id), None)
+            send(chat_id, "🗑 Pergola game cancelled.")
+        return True
+    if cmd == "/pergola_act":
+        actor = pergola_actor_idx(g, uid)
+        if actor is None:
+            send(chat_id, "⛔ Not your turn."); return True
+        if len(parts) < 2:
+            send(chat_id, "Usage: /pergola_act <action_id>"); return True
+        err = PG.apply_action(g, actor, parts[1])
+        if err:
+            send(chat_id, f"⛔ {err}"); return True
+        pergola_render(g); return True
+    return False
+
+def pergola_api_move(state, chat_id, user_id, body, replay=None):
+    g = pergola_get(state, chat_id)
+    if not g:
+        return [], "no Pergola game in that chat"
+    action = body.get("action"); ev = []
+    if action == "join":
+        if g["phase"] != "lobby":
+            return [], "already started"
+        if any(p["user_id"] == user_id for p in g["players"]):
+            return ev, None
+        if len(g["players"]) >= PG.MAX_PLAYERS:
+            return [], "Pergola is 2-4 players (full)"
+        iu_name = (init_user(body.get("init_data", "")) or (None, "Player"))[1]
+        g["players"].append(PG.new_player(user_id, iu_name)); ev.append("joined")
+    elif action in ("npc", "join_npc"):
+        if g["phase"] != "lobby":
+            return [], "already started"
+        err = add_npc("pergola", g)
+        if err:
+            return [], err
+        ev.append("npc joined")
+    elif action == "start":
+        if g["phase"] != "lobby":
+            return [], "already started"
+        err = PG.start_game(g)
+        if err:
+            return [], err
+        ev.append("started")
+    elif action in ("act", "move"):
+        actor = pergola_actor_idx(g, user_id)
+        if actor is None:
+            return [], "not your turn"
+        choice = str(body.get("choice") or body.get("action_id") or "")
+        err = PG.apply_action(g, actor, choice)
+        if err:
+            return [], err
+    elif action == "rematch":
+        return rematch_game(state, "pergola", chat_id, user_id)
+    else:
+        return [], "unknown action"
+    pergola_render(g, ev, replay=replay, viewer_id=user_id); return ev, None
+
+
+
 RENDERERS = {"games": render, "regicide": rg_render, "odin": odin_render,
              "leaves": leaves_render, "lsd": lsd_render, "spots": spots_render, "yahtzee": yahtzee_render,
              "ludo": ludo_render,
@@ -15188,7 +15397,7 @@ RENDERERS = {"games": render, "regicide": rg_render, "odin": odin_render,
                    "rummikub": rummikub_render,
                    "tinderblox": tinderblox_render,
                    "whitecastleduel": whitecastleduel_render,
-                   "kelp": kelp_render}
+                   "kelp": kelp_render, "pergola": pergola_render}
 
 RULES_BY_KEY = {"games": RULES + "\n\n" + REVENGE_RULES, "regicide": REGICIDE_RULES, "odin": ODIN_RULES,
                 "leaves": LEAVES_MODULE.rules(), "lsd": LSD_RULES, "spots": SPOTS_RULES,
@@ -15232,7 +15441,7 @@ RULES_BY_KEY = {"games": RULES + "\n\n" + REVENGE_RULES, "regicide": REGICIDE_RU
                     "rummikub": RUMMIKUB_RULES,
                     "tinderblox": TINDERBLOX_RULES,
                     "whitecastleduel": WHITECASTLEDUEL_RULES,
-                   "kelp": KELP_RULES}
+                   "kelp": KELP_RULES, "pergola": PERGOLA_RULES}
 
 
 def guide_payload(key):
@@ -15301,6 +15510,7 @@ PLAYER_MAKERS = {
     "tinderblox": lambda u, n: TIB.new_player(u, n),
     "whitecastleduel": lambda u, n: WCD.new_player(u, n),
 "kelp": lambda u, n: KP.new_player(u, n),
+"pergola": lambda u, n: PG.new_player(u, n),
 }
 
 GAME_MAKERS = {"games": G.new_game, "regicide": R.new_game, "odin": O.new_game,
@@ -15346,7 +15556,7 @@ GAME_MAKERS = {"games": G.new_game, "regicide": R.new_game, "odin": O.new_game,
                  "rummikub": RK.new_game,
                  "tinderblox": TIB.new_game,
                  "whitecastleduel": WCD.new_game,
-                   "kelp": KP.new_game}
+                   "kelp": KP.new_game, "pergola": PG.new_game}
 
 
 def rematch_game(state, key, chat_id, uid, game=None, render=True):
@@ -15476,7 +15686,7 @@ TURN_BOARD_FNS = {
     "rummikub": _rummikub_board_json,
     "tinderblox": _tinderblox_board_json,
     "whitecastleduel": _whitecastleduel_board_json,
-"kelp": _kelp_board_json,
+"kelp": _kelp_board_json, "pergola": _pergola_board_json,
 }
 
 
@@ -15885,6 +16095,10 @@ def handle_command(state, msg):
         return
     if cmd.startswith("/kelp"):
         if handle_kelp(state, msg, cmd, text, uid, name):
+            return
+        return
+    if cmd.startswith("/pergola"):
+        if handle_pergola(state, msg, cmd, text, uid, name):
             return
         return
     if cmd.startswith("/lodge"):
@@ -17613,6 +17827,46 @@ def handle_callback(state, cb):
         answer_cb(cb["id"], err or "Done")
         if not err:
             kelp_render(g)
+        return
+    if data.startswith("pg:"):
+        g = pergola_get(state, chat_id)
+        if not g:
+            return answer_cb(cb["id"], "No Pergola game here.")
+        parts = data.split(":", 3)
+        action = parts[1] if len(parts) > 1 else ""
+        if action == "join":
+            if g["phase"] != "lobby": return answer_cb(cb["id"], "Already started.")
+            if any(p["user_id"] == uid for p in g["players"]): return answer_cb(cb["id"], "Already in.")
+            if len(g["players"]) >= PG.MAX_PLAYERS: return answer_cb(cb["id"], "Full.")
+            g["players"].append(PG.new_player(uid, cb["from"].get("first_name") or "Player"))
+            answer_cb(cb["id"], "Joined!"); pergola_render(g); return
+        if action == "npc":
+            err = add_npc("pergola", g)
+            answer_cb(cb["id"], err or "🤖 NPC joined")
+            if not err: pergola_render(g)
+            return
+        if action == "rm":
+            if handle_remove_player(cb, g, "pg", pergola_render):
+                return
+        if action == "start":
+            if g["phase"] != "lobby": return answer_cb(cb["id"], "Already started.")
+            err = PG.start_game(g)
+            if err: return answer_cb(cb["id"], err)
+            answer_cb(cb["id"], "Started!"); pergola_render(g); return
+        if action == "rematch":
+            ev, err = rematch_game(state, "pergola", chat_id, uid)
+            answer_cb(cb["id"], err or "Rematch!")
+            if not err: save_state(state)
+            return
+        actor = pergola_actor_idx(g, uid)
+        if actor is None: return answer_cb(cb["id"], "Not your turn.")
+        if action == "act":
+            err = PG.apply_action(g, actor, parts[3] if len(parts) > 3 else "")
+        else:
+            return answer_cb(cb["id"], "Unknown button.")
+        answer_cb(cb["id"], err or "Done")
+        if not err:
+            pergola_render(g)
         return
     if data.startswith("fi:"):
         g = finca_get(state, chat_id)
@@ -21176,6 +21430,25 @@ def start_web_server(state):
                     g = kelp_get(state, chat_id)
                     board = kelp_board_json(g, uid) if g else None
                 return self._send_board(g, board)
+            if u.path == "/api/pergola/mygames":
+                q = urllib.parse.parse_qs(u.query)
+                uid = verify_init_data(q.get("init_data", [""])[0])
+                if uid is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                with STATE_LOCK:
+                    games = [pergola_board_json(g, uid) for g in state.get("pergola", {}).values()
+                             if any(p["user_id"] == uid for p in g["players"])]
+                return self._send(200, {"ok": True, "games": games})
+            if u.path == "/api/pergola/game":
+                q = urllib.parse.parse_qs(u.query)
+                uid = verify_init_data(q.get("init_data", [""])[0])
+                if uid is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                chat_id = q.get("chat_id", [""])[0]
+                with STATE_LOCK:
+                    g = pergola_get(state, chat_id)
+                    board = pergola_board_json(g, uid) if g else None
+                return self._send_board(g, board)
             if u.path == "/api/finca/mygames":
                 q = urllib.parse.parse_qs(u.query)
                 uid = verify_init_data(q.get("init_data", [""])[0])
@@ -23255,6 +23528,57 @@ def start_web_server(state):
                                                       replay=replay)
                     g = kelp_get(state, chat_id)
                     board = kelp_board_json(g, uid) if g else None
+                    save_state(state)
+                return self._send(200 if not err else 400,
+                                  _attach_replay({"ok": not err, "error": err,
+                                                  "events": events, "game": board},
+                                                 replay, board))
+
+            if path in ("/api/pergola/create", "/api/pergola/move"):
+                try:
+                    body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+                except Exception:
+                    return self._send(400, {"ok": False, "error": "bad json"})
+                iu = init_user(body.get("init_data", ""))
+                if iu is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                uid, name, start_param, chat_instance = iu
+                if path == "/api/pergola/create":
+                    chat_id = None
+                    for cand in (start_param, str(body.get("chat_id") or ""), chat_instance):
+                        cand = str(cand)
+                        if cand.startswith("pergola"):
+                            cand = cand[len("pergola"):]
+                        try:
+                            chat_id = int(cand)
+                            break
+                        except (TypeError, ValueError):
+                            continue
+                    if not chat_id:
+                        return self._send(400, {"ok": False, "error": "open the Mini App from a chat (startapp link)"})
+                    with STATE_LOCK:
+                        g = pergola_get(state, chat_id)
+                        if g and g["phase"] != "game_end":
+                            return self._send(200, {"ok": True, "game": pergola_board_json(g, uid), "created": False})
+                        g = PG.new_game(chat_id, uid, name)
+                        g["chat_type"] = "supergroup" if chat_id < 0 else "private"
+                        state.setdefault("pergola", {})[str(chat_id)] = g
+                        pergola_render(g, [f"🌿 Pergola game created by {html.escape(name)} via Mini App!"])
+                        save_state(state)
+                        board = pergola_board_json(g, uid)
+                    return self._send(200, {"ok": True, "game": board, "created": True})
+                chat_id = body.get("chat_id")
+                if not chat_id and str(start_param).startswith("pergola"):
+                    try:
+                        chat_id = int(str(start_param)[len("pergola"):])
+                    except ValueError:
+                        pass
+                replay = []
+                with STATE_LOCK:
+                    events, err = pergola_api_move(state, chat_id, uid, body,
+                                                      replay=replay)
+                    g = pergola_get(state, chat_id)
+                    board = pergola_board_json(g, uid) if g else None
                     save_state(state)
                 return self._send(200 if not err else 400,
                                   _attach_replay({"ok": not err, "error": err,

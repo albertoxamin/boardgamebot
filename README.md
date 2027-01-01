@@ -188,7 +188,7 @@ All games are enabled: 🎴 Flip 7, ⚔️ Regicide, 🛡️ Odin,
 🐚 Sea Salt and Paper, 🌳 Reforest, 🦁 Harmonies, 🏞️ Parks,
 🏰 Citadels Duel, 🫏 Finca, 💌 Love Letter, 🏺 7 Wonders, 🏛️ 7 Wonders Duel,
 🧚 Pixies, 🐠 Shallow Sea, 🌸 Everbloom, 🧱 Rummikub, 🔥 Tinderblox,
-🏯 White Castle Duel, 🦈🐙 Kelp. Player caps come from the registry
+🏯 White Castle Duel, 🦈🐙 Kelp, 🌿 Pergola. Player caps come from the registry
 (Spots needs 2 in TV: its engine minimum, despite a 1-player
 catalog entry).
 
@@ -1462,6 +1462,36 @@ Mini App: board button = `?startapp=kelp<chat>`
 (private chats use `?app=kelp`). Engine: `kelp.py`; tests in
 `tests/kelp/test_kelp.py`.
 
+## Pergola (2-4 players)
+
+How to play: https://www.youtube.com/watch?v=mX-nqcoE4m4 ·
+BGA: https://en.boardgamearena.com/gamepanel?game=pergola
+
+A digital adaptation of *Pergola* (Michał Gołąb Gołębiowski &
+Przemek Wojtkowiak, Rebel Studio 2025), requested by Annalisa in
+FB-0366 with a BGA table link. 15 turns each: pick one of the 4
+tools above the action board, gain the 2 components printed on it
+(hollyhocks, magnolias, buttercups, lavender, lanterns, insects),
+then perform the action under it — Insect Flutter, Bird Flight,
+Water Drip down your cascade, or Frog Jump on the pond for
+insects/dragonflies. Honey pots fill at 4/7/9 bees on buttercups;
+lanterns are one-time bonuses. Everything is public information.
+NPC gardeners play by themselves. Art is the public BGA release
+(`pergola/261023-0759`; the linked table needs login) in
+`assets/pergola/`, cover at
+`assets/shared/images/covers/pergola.jpg`, rules summary at
+`assets/pergola/rulebook.pdf` (official PDF host returned 403).
+Solo variant not implemented; cascade graph / dragonfly-lily
+assignment / 3-player tool set reconstructed — see
+`assets/pergola/README.md`.
+
+Text commands: `/pergola`, `/pergola_join`, `/pergola_join_npc`,
+`/pergola_start`, `/pergola_act <action_id>`, `/pergola_rules`,
+`/pergola_cancel` (creator) and `/pergola_rematch`.
+Mini App: board button = `?startapp=pergola<chat>`
+(private chats use `?app=pergola`). Engine: `pergola.py`; tests in
+`tests/pergola/test_pergola.py`.
+
 ## The Crew (2-5 players)
 
 BGG: https://boardgamegeek.com/boardgame/284083/the-crew-the-quest-for-planet-nine
@@ -1778,6 +1808,7 @@ use `?app=parks`). Engine: `parks.py`; tests in
 - `tinderblox.py` – pure engine: deterministic 3D rigid-body physics (OBB/SAT/impulses, quaternions), keyframe replay, deck, NPC placement scan.
 - `whitecastleduel.py` – pure engine: lantern-token castle, adjacent actions, task-queue nested effects, multiplier scoring, NPC.
 - `kelp.py` – pure engine: asymmetric Octopus/Shark, hidden blocks, dice bag, Currents graph, confrontation, NPC.
+- `pergola.py` – pure engine: tool drafting, garden placement, flutter/bird/water/frog actions, lanterns, honey pots, scoring, NPC.
 - `thecrew.py` – pure engine: co-op trick-taking, missions 1-15, tasks/order tokens, communication, JARVIS.
 - `biomos.py` – pure engine: terrain-token draft, sliding ring, Planetary Events, biome claims, scoring.
 - `carnuta.py` – pure engine: 72-card Day/Night decks, Sun/Moon runes, Padlock/bonus track, ingredient scoring.
@@ -1846,6 +1877,8 @@ use `?app=parks`). Engine: `parks.py`; tests in
 - `tests/whitecastleduel/test_whitecastleduel_bot.py` – White Castle Duel bot wiring: board JSON privacy, API/chat/callback, /turn, TV.
 - `tests/kelp/test_kelp.py` – Kelp engine tests: setup/privacy, Octopus actions, Shark dice/move/search, confrontation, NPC games.
 - `tests/kelp/test_kelp_bot.py` – Kelp bot wiring: board JSON privacy, API/chat/callback, /turn, TV.
+- `tests/pergola/test_pergola.py` – Pergola engine tests: tool/supply totals, setup, scoring example, frog/water/lavender/honey/magnolia, NPC games.
+- `tests/pergola/test_pergola_bot.py` – Pergola bot wiring: board JSON, API/chat/callback, /turn, TV.
 - `tests/thecrew/test_thecrew.py` – The Crew engine tests: `python3 -m pytest tests/thecrew/test_thecrew.py`
 - `tests/biomos/test_biomos.py` – Biomos engine tests: `python3 -m pytest tests/biomos/test_biomos.py`
 - `tests/carnuta/test_carnuta.py` – Carnuta engine tests: `python3 -m unittest discover -s tests/carnuta`
@@ -1866,6 +1899,9 @@ use `?app=parks`). Engine: `parks.py`; tests in
 - `assets/kelp/scripts/kelp.js` – Kelp Mini App view (tappable forest zones/current spaces/cards, BGA sprites)
 - `assets/kelp/images/kelp-*.webp` and `assets/shared/images/covers/kelp.jpg` – BGA board/card/block/dice sheets and cover
 - `assets/kelp/rulebook.pdf` – EN rulebook v0.9.2 (rebuilt from page renders, 3.3 MB)
+- `assets/pergola/scripts/pergola.js` – Pergola Mini App view (tappable tools/lilies/leaf piles/garden spots/cascade stones, BGA sprites)
+- `assets/pergola/images/pergola-*.webp` and `assets/shared/images/covers/pergola.jpg` – BGA tool/leaf/insect/plant/pond sheets and cover
+- `assets/pergola/rulebook.pdf` – rules summary (official Rebel PDF host returned 403)
 - `assets/yahtzee/scripts/yahtzee.js` – Yahtzee Mini App view (synced)
 - `assets/regicide/scripts/regicide.js` – Regicide Mini App view (synced, viewer-filtered hands)
 - `assets/odin/scripts/odin.js` – Odin Mini App view (synced)

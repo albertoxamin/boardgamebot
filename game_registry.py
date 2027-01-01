@@ -804,6 +804,23 @@ GAME_SPECS = (
         module="kelp", web_module="kelp",
         static_assets=("kelp.js",),
     ),
+    GameSpec(
+        key="pergola", name="🌿 Pergola",
+        command="/pergola", join_command="/pergola_join",
+        description="tool-drafting garden building: plants, insects, lanterns",
+        help_commands=("/pergola_join",
+                       "/pergola_join_npc",
+                       "/pergola_start", "/pergola_act",
+                       "/pergola_cancel",
+                       "/pergola_rules",
+                       "/pergola_rematch"),
+        web_label="🎮 Play Pergola (HTML)", callback_prefix="pg",
+        min_players=2, max_players=4,
+        npc_full="⛔ Pergola is 2-4 players (full).",
+        rematch_phases=("game_end",), cover="pergola.jpg",
+        module="pergola", web_module="pergola",
+        static_assets=("pergola.js",),
+    ),
 )
 
 

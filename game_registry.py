@@ -821,6 +821,20 @@ GAME_SPECS = (
         module="pergola", web_module="pergola",
         static_assets=("pergola.js",),
     ),
+    GameSpec(
+        key="sintra", name="🪟 Azul: Sintra",
+        command="/sintra", join_command="/sintra_join",
+        description="stained-glass tile drafting, glazier and broken glass",
+        help_commands=("/sintra_join", "/sintra_join_npc", "/sintra_side",
+                       "/sintra_start", "/sintra_act", "/sintra_cancel",
+                       "/sintra_rules", "/sintra_rematch"),
+        web_label="🎮 Play Azul: Sintra (HTML)", callback_prefix="si",
+        min_players=2, max_players=4,
+        npc_full="⛔ Sintra is 2-4 players (full).",
+        rematch_phases=("game_end",), cover="sintra.jpg",
+        module="sintra", web_module="sintra",
+        static_assets=("sintra.js",),
+    ),
 )
 
 

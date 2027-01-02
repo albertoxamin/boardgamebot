@@ -188,7 +188,7 @@ All games are enabled: 🎴 Flip 7, ⚔️ Regicide, 🛡️ Odin,
 🐚 Sea Salt and Paper, 🌳 Reforest, 🦁 Harmonies, 🏞️ Parks,
 🏰 Citadels Duel, 🫏 Finca, 💌 Love Letter, 🏺 7 Wonders, 🏛️ 7 Wonders Duel,
 🧚 Pixies, 🐠 Shallow Sea, 🌸 Everbloom, 🧱 Rummikub, 🔥 Tinderblox,
-🏯 White Castle Duel, 🦈🐙 Kelp, 🌿 Pergola. Player caps come from the registry
+🏯 White Castle Duel, 🦈🐙 Kelp, 🌿 Pergola, 🪟 Azul: Sintra. Player caps come from the registry
 (Spots needs 2 in TV: its engine minimum, despite a 1-player
 catalog entry).
 
@@ -1492,6 +1492,32 @@ Mini App: board button = `?startapp=pergola<chat>`
 (private chats use `?app=pergola`). Engine: `pergola.py`; tests in
 `tests/pergola/test_pergola.py`.
 
+## Azul: Stained Glass of Sintra (2-4 players)
+
+BGA: https://en.boardgamearena.com/gamepanel?game=azulstainedglassofsintra
+
+A digital adaptation of *Azul: Stained Glass of Sintra* (Michael
+Kiesling, Next Move / Plan B 2018), game 57. Six rounds of factory
+drafting: take all panes of one colour, place them on a pattern
+strip at or right of your glazier (excess break), or spend the turn
+moving the glazier back left. Completing a strip scores the round
+colour bonus and the window plus windows to its right, keeping one
+pane in the palace window. Palace side A (ornaments) by default,
+side B (completed windows × one colour) via `/sintra_side b` in the
+lobby. Everything is public information. NPC glaziers play by
+themselves. Art is the public BGA release
+(`azulstainedglassofsintra/261214-1110`) in `assets/sintra/`, cover
+at `assets/shared/images/covers/sintra.jpg`, official rulebook at
+`assets/sintra/rulebook.pdf`; strip decode in
+`assets/sintra/README.md`.
+
+Text commands: `/sintra`, `/sintra_join`, `/sintra_join_npc`,
+`/sintra_side a|b`, `/sintra_start`, `/sintra_act <action_id>`,
+`/sintra_rules`, `/sintra_cancel` (creator) and `/sintra_rematch`.
+Mini App: board button = `?startapp=sintra<chat>`
+(private chats use `?app=sintra`). Engine: `sintra.py`; tests in
+`tests/sintra/test_sintra.py`.
+
 ## The Crew (2-5 players)
 
 BGG: https://boardgamegeek.com/boardgame/284083/the-crew-the-quest-for-planet-nine
@@ -1809,6 +1835,7 @@ use `?app=parks`). Engine: `parks.py`; tests in
 - `whitecastleduel.py` – pure engine: lantern-token castle, adjacent actions, task-queue nested effects, multiplier scoring, NPC.
 - `kelp.py` – pure engine: asymmetric Octopus/Shark, hidden blocks, dice bag, Currents graph, confrontation, NPC.
 - `pergola.py` – pure engine: tool drafting, garden placement, flutter/bird/water/frog actions, lanterns, honey pots, scoring, NPC.
+- `sintra.py` – pure engine: factory drafting, glazier strips, window scoring, broken glass, side A/B finals, NPC.
 - `thecrew.py` – pure engine: co-op trick-taking, missions 1-15, tasks/order tokens, communication, JARVIS.
 - `biomos.py` – pure engine: terrain-token draft, sliding ring, Planetary Events, biome claims, scoring.
 - `carnuta.py` – pure engine: 72-card Day/Night decks, Sun/Moon runes, Padlock/bonus track, ingredient scoring.
@@ -1879,6 +1906,8 @@ use `?app=parks`). Engine: `parks.py`; tests in
 - `tests/kelp/test_kelp_bot.py` – Kelp bot wiring: board JSON privacy, API/chat/callback, /turn, TV.
 - `tests/pergola/test_pergola.py` – Pergola engine tests: tool/supply totals, setup, scoring example, frog/water/lavender/honey/magnolia, NPC games.
 - `tests/pergola/test_pergola_bot.py` – Pergola bot wiring: board JSON, API/chat/callback, /turn, TV.
+- `tests/sintra/test_sintra.py` – Sintra engine tests: setup, glazier placement, strip completion, broken glass, finals, NPC games.
+- `tests/sintra/test_sintra_bot.py` – Sintra bot wiring: board JSON, API/chat/callback, /turn, TV.
 - `tests/thecrew/test_thecrew.py` – The Crew engine tests: `python3 -m pytest tests/thecrew/test_thecrew.py`
 - `tests/biomos/test_biomos.py` – Biomos engine tests: `python3 -m pytest tests/biomos/test_biomos.py`
 - `tests/carnuta/test_carnuta.py` – Carnuta engine tests: `python3 -m unittest discover -s tests/carnuta`
@@ -1902,6 +1931,9 @@ use `?app=parks`). Engine: `parks.py`; tests in
 - `assets/pergola/scripts/pergola.js` – Pergola Mini App view (tappable tools/lilies/leaf piles/garden spots/cascade stones, BGA sprites)
 - `assets/pergola/images/pergola-*.webp` and `assets/shared/images/covers/pergola.jpg` – BGA tool/leaf/insect/plant/pond sheets and cover
 - `assets/pergola/rulebook.pdf` – rules summary (official Rebel PDF host returned 403)
+- `assets/sintra/scripts/sintra.js` – Sintra Mini App view (tappable factories/strips/panes, BGA sprites)
+- `assets/sintra/images/sintra-*.webp` and `assets/shared/images/covers/sintra.jpg` – BGA tiles/factories/strips/boards/glaziers and cover
+- `assets/sintra/rulebook.pdf` – official English rulebook
 - `assets/yahtzee/scripts/yahtzee.js` – Yahtzee Mini App view (synced)
 - `assets/regicide/scripts/regicide.js` – Regicide Mini App view (synced, viewer-filtered hands)
 - `assets/odin/scripts/odin.js` – Odin Mini App view (synced)

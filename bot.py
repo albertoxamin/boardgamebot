@@ -64,6 +64,7 @@ import tinderblox as TIB
 import whitecastleduel as WCD
 import kelp as KP
 import pergola as PG
+import sintra as SI
 import game_registry as GR
 import qr as QR
 import web_assets
@@ -80,7 +81,7 @@ STATE_FILE = os.environ.get("FLIP7_STATE") or os.path.join(
 #                     -> legacy Telegram HTML5 Game; currently unused (no
 #                     /play command sends a game message)
 WEB_URL = os.environ.get("FLIP7_WEB_URL", "")
-WEB_VER = 244
+WEB_VER = 245
 TABLE_FLIP_SECONDS = 10
 GAME_URL = os.environ.get("FLIP7_GAME_URL", "")
 GAME_SHORT_NAME = os.environ.get("FLIP7_GAME_SHORT_NAME", "")
@@ -655,6 +656,7 @@ NPC_PLAYERS = {
     "whitecastleduel": lambda uid=NPC_ID, name="🤖 NPC": {**WCD.new_player(uid, name), **_npc_player(uid, name)},
     "kelp": lambda uid=NPC_ID, name="🤖 NPC": {**KP.new_player(uid, name), **_npc_player(uid, name)},
     "pergola": lambda uid=NPC_ID, name="🤖 NPC": {**PG.new_player(uid, name), **_npc_player(uid, name)},
+    "sintra": lambda uid=NPC_ID, name="🤖 NPC": {**SI.new_player(uid, name), **_npc_player(uid, name)},
 }
 
 
@@ -15354,6 +15356,226 @@ def pergola_api_move(state, chat_id, user_id, body, replay=None):
 
 
 
+# ============================================================ Sintra
+SINTRA_RULES = SI.RULES
+# FB-0366: Sintra How To Play video (found via review embed).
+SINTRA_HOW_TO_PLAY_URL = "https://en.doc.boardgamearena.com/Gamehelpazulstainedglassofsintra"
+# FB-0366: rulebook saved in assets.
+SINTRA_RULEBOOK_URL = \
+    "https://github.com/albertoxamin/boardgamebot/blob/main/assets/sintra/rulebook.pdf"
+
+def sintra_get(state, chat_id):
+    return state.setdefault("sintra", {}).get(str(chat_id))
+
+def sintra_actor_idx(g, uid):
+    cur = SI.current_player(g)
+    if cur is None:
+        return None
+    p = g["players"][cur]
+    return cur if p["user_id"] == uid or _is_npc(p) else None
+
+def sintra_board_text(g):
+    return SI.render_text(g)
+
+def sintra_keyboard(g):
+    chat_id = g["chat_id"]
+    ct = g.get("chat_type") or ("supergroup" if int(chat_id) < 0 else "private")
+    wk = web_keyboard(ct, chat_id, game="sintra") or []
+    rulebook = [[{"text": "📖 Rulebook", "url": SINTRA_RULEBOOK_URL}]]
+    if g["phase"] == "lobby":
+        kb = [[{"text": "🙋 Join Sintra",
+                "callback_data": f"si:join:{chat_id}"}]]
+        if can_add_npc("sintra", g):
+            kb.append([{"text": "🤖 Add NPC",
+                        "callback_data": f"si:npc:{chat_id}"}])
+        if can_remove_player(g):
+            kb.extend(remove_player_rows("si", g))
+        kb.append([{"text": f"🪟 Palace side {g.get('side','a').upper()} (tap to switch)",
+                    "callback_data": f"si:side:{chat_id}"}])
+        kb.append([{"text": "▶️ Start game",
+                    "callback_data": f"si:start:{chat_id}"}])
+        kb.append([{"text": "🎥 How to play",
+                    "url": SINTRA_HOW_TO_PLAY_URL}])
+        return kb + rulebook + wk
+    if g["phase"] == "game_end":
+        return [[{"text": "🔄 Rematch!",
+                  "callback_data": f"si:rematch:{chat_id}"}]] \
+            + rulebook + wk
+    kb = []
+    for opt in [o for o in SI.pending_options(g)
+                if not o['id'].startswith('current:')][:24]:
+        if not opt.get("enabled", True):
+            continue
+        kb.append([{"text": opt["label"][:56],
+                    "callback_data": f"si:act:{chat_id}:{opt['id']}"}])
+    return kb + rulebook + wk
+
+def sintra_render(g, events=None, replay=None, viewer_id=None):
+    ev = events if events is not None else []
+    if replay is None:
+        SI.autoplay_npcs(g)
+    else:
+        SI.autoplay_npcs(g, on_step=_replay_snapshotter(
+            replay, _sintra_board_json, viewer_id))
+    lines = [html.escape(e) for e in ev[-8:] if e]
+    cur_i = SI.current_player(g)
+    lines += _turn_ping_lines(g, g["players"][cur_i] if cur_i is not None else None)
+    text = "\n".join(lines + [sintra_board_text(g)])
+    _send_game_board(g, "sintra", text, sintra_keyboard(g))
+
+def sintra_board_json(g, viewer_id=None):
+    cur0 = SI.current_player(g)
+    if cur0 is not None and _is_npc(g["players"][cur0]):
+        sintra_render(g, [])
+    return _sintra_board_json(g, viewer_id)
+
+
+def _sintra_board_json(g, viewer_id=None):
+    """Pure board snapshot, no NPC unstick (replay frames)."""
+    me = next((i for i, p in enumerate(g["players"])
+               if p["user_id"] == viewer_id), None)
+    actor = SI.current_player(g)
+    npc_turn = actor is not None and _is_npc(g["players"][actor])
+    view = viewer_id if me is not None else 10**9  # spectator: no seat
+    if g["players"]:
+        board = SI.state_for_player(g, view)
+    else:
+        board = {"phase": g.get("phase"), "players": []}
+    can_act = (board.get("phase") not in ("lobby", "game_end")
+               and (me == actor or npc_turn))
+    board.update({"chat_id": g.get("chat_id"), "actor": actor,
+                  "can_act": can_act, "is_player": me is not None,
+                  "me": me if me is not None else 0,
+                  "max_players": SI.MAX_PLAYERS, "rules": SI.RULES,
+                  "log": board.get("log", [])})
+    return board
+
+def handle_sintra(state, msg, cmd, text, uid, name):
+    chat_id = msg["chat"]["id"]
+    games = state.setdefault("sintra", {})
+    g = games.get(str(chat_id))
+    parts = text.split()
+    if cmd == "/sintra_rules":
+        send(chat_id, SI.RULES); return True
+    if cmd == "/sintra":
+        if not g:
+            g = SI.new_game(chat_id, uid, name)
+            g["chat_type"] = msg.get("chat", {}).get("type", "private")
+            games[str(chat_id)] = g
+            sintra_render(g, [f"🪟 Sintra game created by {name}!"])
+        else:
+            g["chat_type"] = g.get("chat_type") or msg.get("chat", {}).get("type", "private")
+            sintra_render(g)
+        return True
+    if not g:
+        send(chat_id, "No Sintra game here yet - send /sintra to create one.")
+        return True
+    g["chat_type"] = g.get("chat_type") or msg.get("chat", {}).get("type", "private")
+    if cmd == "/sintra_join":
+        if g["phase"] != "lobby":
+            send(chat_id, "⛔ Game already started.")
+        elif any(p["user_id"] == uid for p in g["players"]):
+            send(chat_id, "You're already in!")
+        elif len(g["players"]) >= SI.MAX_PLAYERS:
+            send(chat_id, "⛔ Sintra is 2-4 players (full).")
+        else:
+            g["players"].append(SI.new_player(uid, name))
+            send(chat_id, f"🙋 <b>{name}</b> joined Sintra.")
+            sintra_render(g)
+        return True
+    if cmd == "/sintra_join_npc":
+        err = add_npc("sintra", g)
+        send(chat_id, err or "🤖 NPC joined - it plays by itself!")
+        if not err:
+            sintra_render(g)
+        return True
+    if cmd == "/sintra_side":
+        if g["phase"] == "lobby" and len(parts) > 1 and parts[1].lower() in ("a", "b"):
+            g["side"] = parts[1].lower()
+            send(chat_id, f"🪟 Palace side {g['side'].upper()} selected.")
+            sintra_render(g)
+        else:
+            send(chat_id, "Usage in lobby: /sintra_side a|b")
+        return True
+    if cmd == "/sintra_start":
+        if g["phase"] != "lobby":
+            send(chat_id, "Already started.")
+        else:
+            err = SI.start_game(g)
+            send(chat_id, f"⛔ {err}" if err else "🪟 Sintra started!")
+            if not err:
+                sintra_render(g)
+        return True
+    if cmd == "/sintra_rematch":
+        ev, err = rematch_game(state, "sintra", chat_id, uid)
+        send(chat_id, f"⛔ {err}" if err else "🔄 Rematch!")
+        return True
+    if cmd == "/sintra_cancel":
+        if uid != g.get("created_by"):
+            send(chat_id, creator_cancel_message(g))
+        else:
+            games.pop(str(chat_id), None)
+            send(chat_id, "🗑 Sintra game cancelled.")
+        return True
+    if cmd == "/sintra_act":
+        actor = sintra_actor_idx(g, uid)
+        if actor is None:
+            send(chat_id, "⛔ Not your turn."); return True
+        if len(parts) < 2:
+            send(chat_id, "Usage: /sintra_act <action_id>"); return True
+        err = SI.apply_action(g, actor, parts[1])
+        if err:
+            send(chat_id, f"⛔ {err}"); return True
+        sintra_render(g); return True
+    return False
+
+def sintra_api_move(state, chat_id, user_id, body, replay=None):
+    g = sintra_get(state, chat_id)
+    if not g:
+        return [], "no Sintra game in that chat"
+    action = body.get("action"); ev = []
+    if action == "join":
+        if g["phase"] != "lobby":
+            return [], "already started"
+        if any(p["user_id"] == user_id for p in g["players"]):
+            return ev, None
+        if len(g["players"]) >= SI.MAX_PLAYERS:
+            return [], "Sintra is 2-4 players (full)"
+        iu_name = (init_user(body.get("init_data", "")) or (None, "Player"))[1]
+        g["players"].append(SI.new_player(user_id, iu_name)); ev.append("joined")
+    elif action in ("npc", "join_npc"):
+        if g["phase"] != "lobby":
+            return [], "already started"
+        err = add_npc("sintra", g)
+        if err:
+            return [], err
+        ev.append("npc joined")
+    elif action == "side":
+        if g["phase"] != "lobby":
+            return [], "already started"
+        g["side"] = "b" if g.get("side") == "a" else "a"
+        ev.append(f"side {g['side']}")
+    elif action == "start":
+        if g["phase"] != "lobby":
+            return [], "already started"
+        err = SI.start_game(g)
+        if err:
+            return [], err
+        ev.append("started")
+    elif action in ("act", "move"):
+        actor = sintra_actor_idx(g, user_id)
+        if actor is None:
+            return [], "not your turn"
+        choice = str(body.get("choice") or body.get("action_id") or "")
+        err = SI.apply_action(g, actor, choice)
+        if err:
+            return [], err
+    elif action == "rematch":
+        return rematch_game(state, "sintra", chat_id, user_id)
+    else:
+        return [], "unknown action"
+    sintra_render(g, ev, replay=replay, viewer_id=user_id); return ev, None
+
 RENDERERS = {"games": render, "regicide": rg_render, "odin": odin_render,
              "leaves": leaves_render, "lsd": lsd_render, "spots": spots_render, "yahtzee": yahtzee_render,
              "ludo": ludo_render,
@@ -15397,7 +15619,7 @@ RENDERERS = {"games": render, "regicide": rg_render, "odin": odin_render,
                    "rummikub": rummikub_render,
                    "tinderblox": tinderblox_render,
                    "whitecastleduel": whitecastleduel_render,
-                   "kelp": kelp_render, "pergola": pergola_render}
+                   "kelp": kelp_render, "pergola": pergola_render, "sintra": sintra_render}
 
 RULES_BY_KEY = {"games": RULES + "\n\n" + REVENGE_RULES, "regicide": REGICIDE_RULES, "odin": ODIN_RULES,
                 "leaves": LEAVES_MODULE.rules(), "lsd": LSD_RULES, "spots": SPOTS_RULES,
@@ -15441,7 +15663,7 @@ RULES_BY_KEY = {"games": RULES + "\n\n" + REVENGE_RULES, "regicide": REGICIDE_RU
                     "rummikub": RUMMIKUB_RULES,
                     "tinderblox": TINDERBLOX_RULES,
                     "whitecastleduel": WHITECASTLEDUEL_RULES,
-                   "kelp": KELP_RULES, "pergola": PERGOLA_RULES}
+                   "kelp": KELP_RULES, "pergola": PERGOLA_RULES, "sintra": SINTRA_RULES}
 
 
 def guide_payload(key):
@@ -15511,6 +15733,7 @@ PLAYER_MAKERS = {
     "whitecastleduel": lambda u, n: WCD.new_player(u, n),
 "kelp": lambda u, n: KP.new_player(u, n),
 "pergola": lambda u, n: PG.new_player(u, n),
+    "sintra": lambda u, n: SI.new_player(u, n),
 }
 
 GAME_MAKERS = {"games": G.new_game, "regicide": R.new_game, "odin": O.new_game,
@@ -15556,7 +15779,7 @@ GAME_MAKERS = {"games": G.new_game, "regicide": R.new_game, "odin": O.new_game,
                  "rummikub": RK.new_game,
                  "tinderblox": TIB.new_game,
                  "whitecastleduel": WCD.new_game,
-                   "kelp": KP.new_game, "pergola": PG.new_game}
+                   "kelp": KP.new_game, "pergola": PG.new_game, "sintra": SI.new_game}
 
 
 def rematch_game(state, key, chat_id, uid, game=None, render=True):
@@ -15686,7 +15909,7 @@ TURN_BOARD_FNS = {
     "rummikub": _rummikub_board_json,
     "tinderblox": _tinderblox_board_json,
     "whitecastleduel": _whitecastleduel_board_json,
-"kelp": _kelp_board_json, "pergola": _pergola_board_json,
+"kelp": _kelp_board_json, "pergola": _pergola_board_json, "sintra": _sintra_board_json,
 }
 
 
@@ -16099,6 +16322,10 @@ def handle_command(state, msg):
         return
     if cmd.startswith("/pergola"):
         if handle_pergola(state, msg, cmd, text, uid, name):
+            return
+        return
+    if cmd.startswith("/sintra"):
+        if handle_sintra(state, msg, cmd, text, uid, name):
             return
         return
     if cmd.startswith("/lodge"):
@@ -17867,6 +18094,50 @@ def handle_callback(state, cb):
         answer_cb(cb["id"], err or "Done")
         if not err:
             pergola_render(g)
+        return
+    if data.startswith("si:"):
+        g = sintra_get(state, chat_id)
+        if not g:
+            return answer_cb(cb["id"], "No Sintra game here.")
+        parts = data.split(":", 3)
+        action = parts[1] if len(parts) > 1 else ""
+        if action == "join":
+            if g["phase"] != "lobby": return answer_cb(cb["id"], "Already started.")
+            if any(p["user_id"] == uid for p in g["players"]): return answer_cb(cb["id"], "Already in.")
+            if len(g["players"]) >= SI.MAX_PLAYERS: return answer_cb(cb["id"], "Full.")
+            g["players"].append(SI.new_player(uid, cb["from"].get("first_name") or "Player"))
+            answer_cb(cb["id"], "Joined!"); sintra_render(g); return
+        if action == "npc":
+            err = add_npc("sintra", g)
+            answer_cb(cb["id"], err or "🤖 NPC joined")
+            if not err: sintra_render(g)
+            return
+        if action == "rm":
+            if handle_remove_player(cb, g, "si", sintra_render):
+                return
+        if action == "side":
+            if g["phase"] != "lobby": return answer_cb(cb["id"], "Already started.")
+            g["side"] = "b" if g.get("side") == "a" else "a"
+            answer_cb(cb["id"], f"Side {g['side'].upper()}"); sintra_render(g); return
+        if action == "start":
+            if g["phase"] != "lobby": return answer_cb(cb["id"], "Already started.")
+            err = SI.start_game(g)
+            if err: return answer_cb(cb["id"], err)
+            answer_cb(cb["id"], "Started!"); sintra_render(g); return
+        if action == "rematch":
+            ev, err = rematch_game(state, "sintra", chat_id, uid)
+            answer_cb(cb["id"], err or "Rematch!")
+            if not err: save_state(state)
+            return
+        actor = sintra_actor_idx(g, uid)
+        if actor is None: return answer_cb(cb["id"], "Not your turn.")
+        if action == "act":
+            err = SI.apply_action(g, actor, parts[3] if len(parts) > 3 else "")
+        else:
+            return answer_cb(cb["id"], "Unknown button.")
+        answer_cb(cb["id"], err or "Done")
+        if not err:
+            sintra_render(g)
         return
     if data.startswith("fi:"):
         g = finca_get(state, chat_id)
@@ -21449,6 +21720,28 @@ def start_web_server(state):
                     g = pergola_get(state, chat_id)
                     board = pergola_board_json(g, uid) if g else None
                 return self._send_board(g, board)
+            if u.path == "/api/sintra/mygames":
+                q = urllib.parse.parse_qs(u.query)
+                uid = verify_init_data(q.get("init_data", [""])[0])
+                if uid is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                with STATE_LOCK:
+                    games = [sintra_board_json(g, uid) for g in state.get("sintra", {}).values()
+                             if any(p["user_id"] == uid for p in g["players"])]
+                return self._send(200, {"ok": True, "games": games})
+            if u.path == "/api/sintra/game":
+                q = urllib.parse.parse_qs(u.query)
+                uid = verify_init_data(q.get("init_data", [""])[0])
+                if uid is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                chat_id = q.get("chat_id", [""])[0]
+                with STATE_LOCK:
+                    g = sintra_get(state, chat_id)
+                    board = sintra_board_json(g, uid) if g else None
+                return self._send_board(g, board)
+            if u.path == "/api/finca/mygames":
+                q = urllib.parse.parse_qs(u.query)
+                uid = verify_init_data(q.get("init_data", [""])[0])
             if u.path == "/api/finca/mygames":
                 q = urllib.parse.parse_qs(u.query)
                 uid = verify_init_data(q.get("init_data", [""])[0])
@@ -23585,6 +23878,56 @@ def start_web_server(state):
                                                   "events": events, "game": board},
                                                  replay, board))
 
+            if path in ("/api/sintra/create", "/api/sintra/move"):
+                try:
+                    body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+                except Exception:
+                    return self._send(400, {"ok": False, "error": "bad json"})
+                iu = init_user(body.get("init_data", ""))
+                if iu is None:
+                    return self._send(403, {"ok": False, "error": "open as Telegram Mini App (init_data required)"})
+                uid, name, start_param, chat_instance = iu
+                if path == "/api/sintra/create":
+                    chat_id = None
+                    for cand in (start_param, str(body.get("chat_id") or ""), chat_instance):
+                        cand = str(cand)
+                        if cand.startswith("sintra"):
+                            cand = cand[len("sintra"):]
+                        try:
+                            chat_id = int(cand)
+                            break
+                        except (TypeError, ValueError):
+                            continue
+                    if not chat_id:
+                        return self._send(400, {"ok": False, "error": "open the Mini App from a chat (startapp link)"})
+                    with STATE_LOCK:
+                        g = sintra_get(state, chat_id)
+                        if g and g["phase"] != "game_end":
+                            return self._send(200, {"ok": True, "game": sintra_board_json(g, uid), "created": False})
+                        g = SI.new_game(chat_id, uid, name)
+                        g["chat_type"] = "supergroup" if chat_id < 0 else "private"
+                        state.setdefault("sintra", {})[str(chat_id)] = g
+                        sintra_render(g, [f"🪟 Sintra game created by {html.escape(name)} via Mini App!"])
+                        save_state(state)
+                        board = sintra_board_json(g, uid)
+                    return self._send(200, {"ok": True, "game": board, "created": True})
+                chat_id = body.get("chat_id")
+                if not chat_id and str(start_param).startswith("sintra"):
+                    try:
+                        chat_id = int(str(start_param)[len("sintra"):])
+                    except ValueError:
+                        pass
+                replay = []
+                with STATE_LOCK:
+                    events, err = sintra_api_move(state, chat_id, uid, body,
+                                                      replay=replay)
+                    g = sintra_get(state, chat_id)
+                    board = sintra_board_json(g, uid) if g else None
+                    save_state(state)
+                return self._send(200 if not err else 400,
+                                  _attach_replay({"ok": not err, "error": err,
+                                                  "events": events, "game": board},
+                                                 replay, board))
             if path in ("/api/finca/create", "/api/finca/move"):
                 try:
                     body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))

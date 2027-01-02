@@ -78,6 +78,7 @@ RENDER_AUTOPLAY = {
     "whitecastleduel": "WCD.autoplay_npcs(g)",
     "kelp": "KP.autoplay_npcs(g)",
     "pergola": "PG.autoplay_npcs(g)",
+    "sintra": "SI.autoplay_npcs(g)",
 }
 
 

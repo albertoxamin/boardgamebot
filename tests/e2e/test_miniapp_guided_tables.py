@@ -206,6 +206,12 @@ def test_sintra_turn(browser, monkeypatch, tmp_path, width, height):
         expect(page.locator(".si-mine .si-wall")).to_be_in_viewport(ratio=1)
         expect(page.locator('[data-si-act="place:5"]')).to_have_accessible_name(
             "Strip 6: place 1, break 1")
+        # The keyboard target must stand out from the other legal strips.
+        strips = page.locator("button.si-strip")
+        strips.first.press("Tab")
+        expect(strips.nth(1)).to_be_focused()
+        assert strips.nth(1).evaluate("el => getComputedStyle(el).outline") != (
+            strips.first.evaluate("el => getComputedStyle(el).outline"))
         submit(page, '[data-si-act="place:2"]')
         expect(page.locator("#siActions button")).to_have_count(2)
         for choice in page.locator("#siActions button").all():

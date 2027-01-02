@@ -170,6 +170,75 @@ def test_table(browser, monkeypatch, tmp_path, key, prefix, side):
         server.server_close()
 
 
+@pytest.mark.parametrize("width,height", [(320, 568), (390, 844)])
+def test_sintra_turn(browser, monkeypatch, tmp_path, width, height):
+    monkeypatch.setattr(BOT, "WEB_PORT", 0)
+    monkeypatch.setattr(BOT, "TOKEN", T.TOKEN)
+    monkeypatch.setattr(BOT, "STATE_FILE", str(tmp_path / "state.json"))
+    monkeypatch.setattr(BOT, "_send_game_board", lambda *a, **kw: None)
+    game = BOT.SI.new_game(T.CHAT_ID, T.USER_ID, T.USER_NAME)
+    for uid, name in enumerate(("Marco", "Lea", "Sofia"), 43):
+        game["players"].append(BOT.SI.new_player(uid, name))
+    assert not BOT.SI.start_game(game, random.Random(4))
+    # Two yellows from factory 5 complete the third strip.
+    player = game["players"][0]
+    player["strips"][2]["panes"] = ["white", "white", "yellow", None, None]
+    server = BOT.start_web_server({"sintra": {str(T.CHAT_ID): game}, "games": {}})
+    page = browser.new_page(viewport={"width": width, "height": height},
+                            has_touch=True, is_mobile=True)
+    try:
+        errors = []
+        wire(page, errors, errors)
+        param = f"sintra{T.CHAT_ID}"
+        page.add_init_script(init_script(param))
+        page.goto(f"http://127.0.0.1:{server.server_port}/flip7.html?app={param}")
+        expect(page.locator(".si-factory")).to_have_count(9)
+        expect(page.locator(".si-factories")).to_be_in_viewport(ratio=1)
+        expect(page.locator('[data-si-act="take:f:4:yellow"]')).to_have_text("×2")
+        assert page.locator(".si-group").evaluate_all("""groups => groups.every(el => {
+            const rect = el.getBoundingClientRect();
+            return rect.width >= 44 && rect.height >= 44 &&
+                el.contains(document.elementFromPoint(rect.x + rect.width/2, rect.y + rect.height/2));
+        })""")
+        assert page.evaluate("document.body.scrollWidth <= innerWidth")
+        submit(page, '[data-si-act="take:f:4:yellow"]')
+        expect(page.locator('[data-si-act="place:2"]')).to_be_in_viewport(ratio=1)
+        expect(page.locator(".si-mine .si-wall")).to_be_in_viewport(ratio=1)
+        expect(page.locator('[data-si-act="place:5"]')).to_have_accessible_name(
+            "Strip 6: place 1, break 1")
+        # The keyboard target must stand out from the other legal strips.
+        strips = page.locator("button.si-strip")
+        strips.first.press("Tab")
+        expect(strips.nth(1)).to_be_focused()
+        assert strips.nth(1).evaluate("el => getComputedStyle(el).outline") != (
+            strips.first.evaluate("el => getComputedStyle(el).outline"))
+        submit(page, '[data-si-act="place:2"]')
+        expect(page.locator("#siActions button")).to_have_count(2)
+        for choice in page.locator("#siActions button").all():
+            expect(choice).to_be_in_viewport(ratio=1)
+            assert choice.bounding_box()["height"] >= 44
+        submit(page, '#siActions [data-si-act="keep:0"]')
+        expect(page.locator("[data-si-act]")).to_have_count(0)
+        assert player["windows"][2][0] == "white"
+        expect(page.locator(".si-mine .si-pane-win")).to_be_in_viewport(ratio=1)
+
+        # A crowded centre must still be playable above the reset tray.
+        game["current"] = 0
+        game["center"] = ["teal"] * 10 + ["white", "yellow", "pink", "orange"]
+        page.reload()
+        expect(page.locator('[data-si-act="reset"]')).to_be_visible()
+        expect(page.locator('[data-si-act="take:c:teal"]')).to_have_text("×10")
+        assert page.evaluate("document.body.scrollWidth <= innerWidth")
+        submit(page, '[data-si-act="take:c:teal"]')
+        expect(page.locator('[data-si-act="place:4"]')).to_be_in_viewport(ratio=1)
+        assert game["pending"]["count"] == 10 and player["broken"] == 1
+        assert not errors
+    finally:
+        page.close()
+        server.shutdown()
+        server.server_close()
+
+
 def test_sevenwonders_draft(browser, monkeypatch, tmp_path):
     monkeypatch.setattr(BOT, "WEB_PORT", 0)
     monkeypatch.setattr(BOT, "TOKEN", T.TOKEN)

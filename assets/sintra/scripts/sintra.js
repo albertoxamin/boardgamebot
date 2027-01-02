@@ -1,7 +1,7 @@
 // Azul: Stained Glass of Sintra Mini App. Prefix si.
 // Board is the UI: tap a colour group in a factory/centre to take
 // it, tap your strip to place, tap a pane on the completed strip to
-// keep it. Actions bar: glazier reset + lobby side toggle only.
+// keep it. The action bar also offers larger keep targets.
 const SI_ = {chat_id: null, init: '', board: null, timer: null,
   pending: false, retry: null, sig: '', replaying: false,
   prevBoard: null, snapMem: {}};
@@ -64,9 +64,6 @@ function siCanAct(b) {
   if (b.can_act !== undefined) return !!b.can_act;
   return b.actor !== null && b.actor !== undefined && b.actor === b.me;
 }
-function siActAttr(act) {
-  return act ? ' si-clickable" data-si-act="' + escapeHtml(act) : '';
-}
 function siPane(color, cls, fly) {
   return `<span class="si-pane ${cls || ''}"` +
     (fly ? ` data-si-fly="${fly}"` : '') +
@@ -83,31 +80,37 @@ function siFactories(b) {
     return Object.keys(counts).map(color => {
       const id = source === 'center' ? 'take:c:' + color
         : `take:f:${index}:${color}`;
-      const act = siCanAct(b) && siOption(b, id) ? id : '';
-      return `<span class="si-group${siActAttr(act)}" ` +
-        `data-si-fly="src:${source}:${index}:${color}" ` +
-        `title="Take ${counts[color]}× ${color}">` +
-        siPane(color).repeat(counts[color]) + '</span>';
+      const enabled = siCanAct(b) && siOption(b, id);
+      const from = source === 'center' ? 'Centre' : `Factory ${index + 1}`;
+      const label = `${from}: ${counts[color]}× ${color}`;
+      const count = counts[color] > 1 ? `<b>×${counts[color]}</b>` : '';
+      return `<button class="si-group" title="${label}" aria-label="${label}" ` +
+        (enabled ? `data-si-act="${escapeHtml(id)}"` : 'disabled') + '>' +
+        siPane(color, '', `src:${source}:${index}:${color}`) + count + '</button>';
     }).join('');
   };
   const facs = (b.factories || []).map((f, i) =>
     `<div class="si-factory" title="Factory ${i + 1}">` +
     (f.length ? group(f, 'factory', i)
               : '<span class="si-dim">empty</span>') + '</div>').join('');
-  const center = (b.marker_center
-    ? '<span class="si-marker" title="Starting tile">⭐</span>' : '') +
-    group(b.center || [], 'center', 0);
-  const rc = (b.round_colors || [])[b.round - 1];
-  const rounds = (b.round_colors || []).map((c, i) =>
+  const center = group(b.center || [], 'center', 0);
+  const marker = b.marker_center
+    ? '<span>⭐ First pick: 1 broken glass</span>' : '';
+  return `<div class="si-market"><div class="si-factories">${facs}</div>` +
+    `<div class="si-center"><strong>Centre</strong>${marker}` +
+    (center ? `<div class="si-pool">${center}</div>` : '') + '</div></div>';
+}
+
+function siRounds(b) {
+  const colors = b.round_colors || [];
+  const rc = colors[b.round - 1] || '—';
+  const rounds = colors.map((c, i) =>
     `<span class="si-round${i === b.round - 1 ? ' si-round-now' : ''}"` +
     ` title="Round ${i + 1} bonus: ${c}">${siPane(c, 'si-pane-sm')}` +
     `<small>${['I', 'II', 'III', 'IV', 'V', 'VI'][i]}</small></span>`)
     .join('');
-  return `<div class="si-rowlab">🏭 Factories · 🎯 centre · ` +
-    `bonus ${rc ? SI_EMOJI[rc] + ' ' + rc : ''} · bag ${b.bag}</div>` +
-    `<div class="si-factories">${facs}</div>` +
-    `<div class="si-center">${center || '<span class="si-dim">centre empty</span>'}</div>` +
-    `<div class="si-rounds">${rounds}</div>`;
+  return `<div class="si-roundline"><div>Round ${b.round}/6 · Side ${(b.side || 'a').toUpperCase()}` +
+    `<br>Bonus: ${rc} · Bag ${b.bag}</div><div class="si-rounds">${rounds}</div></div>`;
 }
 
 function siPlayer(b, p, pi, big) {
@@ -128,9 +131,7 @@ function siPlayer(b, p, pi, big) {
     if (!s)
       return `<div class="si-stripwrap">${glazier}` +
         `<div class="si-strip si-strip-gone"></div></div>`;
-    const placeId = 'place:' + slot;
-    const placeAct = isActor && siCanAct(b) && siOption(b, placeId)
-      ? placeId : '';
+    const opt = isActor && siCanAct(b) && siOption(b, 'place:' + slot);
     const panes = s.panes.map((pane, i) => {
       if (!pane) return '';
       const keepId = 'keep:' + i;
@@ -138,21 +139,24 @@ function siPlayer(b, p, pi, big) {
         b.pending.stage === 'keep' && b.pending.slot === slot &&
         siOption(b, keepId) ? keepId : '';
       const top = [91, 172, 253, 334, 415][i] / 535 * 100;
-      return `<span class="si-strip-pane${siActAttr(keepAct)}" ` +
+      const tag = keepAct ? 'button' : 'span';
+      return `<${tag} class="si-strip-pane" ` +
+        (keepAct ? `data-si-act="${keepAct}" aria-label="Keep ${pane}" ` : '') +
         `style="top:${top.toFixed(1)}%">` +
-        siPane(pane, '', `pane:${pi}:${slot}:${i}`) + '</span>';
+        siPane(pane, '', `pane:${pi}:${slot}:${i}`) + `</${tag}>`;
     }).join('');
-    const opt = siOption(b, placeId);
-    const ghost = placeAct && opt
+    const ghost = opt
       ? `<span class="si-ghost">+${opt.placed}` +
-        `${opt.broken ? ' 💥' + opt.broken : ''}</span>` : '';
+        (opt.broken ? `<b>💥${opt.broken}</b>` : '') + '</span>' : '';
+    const tag = opt ? 'button' : 'div';
     return `<div class="si-stripwrap">${glazier}` +
-      `<div class="si-strip${siActAttr(placeAct)}" ` +
+      `<${tag} class="si-strip" ` +
+      (opt ? `data-si-act="${opt.id}" aria-label="${escapeHtml(opt.label)}" ` : '') +
       `title="Window ${slot + 1} (${b.window_values[slot]} pts)" ` +
       `style="background-image:url(/assets/sintra/images/` +
       `sintra-strips-${p.seat}.webp);background-size:800% 200%;` +
       `background-position:${(s.col / 7 * 100).toFixed(2)}% ` +
-      `${s.side * 100}%">${panes}${ghost}</div></div>`;
+      `${s.side * 100}%">${panes}${ghost}</${tag}></div>`;
   }).join('');
   const windows = p.windows.map((w, slot) =>
     `<div class="si-window" title="Window ${slot + 1}: ` +
@@ -161,7 +165,8 @@ function siPlayer(b, p, pi, big) {
       ? siPane(x, 'si-pane-win', `win:${pi}:${slot}:${i}`)
       : '<span class="si-frame"></span>').join('') +
     `<small>${b.window_values[slot]}</small></div>`).join('');
-  return `<div class="si-player">${head}` +
+  const mine = b.is_player && b.me === pi;
+  return `<div class="si-player${mine ? ' si-mine' : ''}">${head}` +
     `<div class="si-strips">${strips}</div>` +
     `<div class="si-wall" style="background-image:url(/assets/sintra/` +
     `images/sintra-board-${b.side}-${p.seat}.webp)">` +
@@ -177,14 +182,20 @@ function siActions(b) {
   if (b.is_player === false)
     return '<p class="lobby-note">👁 Spectating — view only ' +
       '(join in Telegram to play)</p>';
-  if (!siCanAct(b)) return '<p>Waiting for the other glaziers.</p>';
+  if (!siCanAct(b)) return '';
   const pend = b.pending;
-  let hint = 'Tap a colour in a factory or the centre.';
-  if (pend && pend.stage === 'place')
-    hint = `Tap a strip at/right of your glazier for ` +
-      `${pend.count}× ${SI_EMOJI[pend.color]}.`;
-  if (pend && pend.stage === 'keep')
-    hint = 'Strip complete! Tap the pane to keep in the window.';
+  let hint = 'Pick a colour from a factory or centre.';
+  if (pend && pend.stage === 'place') {
+    hint = `${siPane(pend.color, 'si-pane-sm')} ${pend.count}× ${pend.color} · ` +
+      (siOption(b, 'place:-1') ? 'No strip reachable.' : 'Tap an outlined strip.');
+  }
+  if (pend && pend.stage === 'keep') {
+    const choices = b.pending_options.filter(o => o.kind === 'keep').map(o =>
+      `<button class="si-actbtn" data-si-act="${o.id}">` +
+      siPane(o.color) + ` <span class="si-verb">Keep </span>${o.color}</button>`).join('');
+    return `<div class="si-hint">Strip ${pend.slot + 1} complete! Keep one pane.</div>` +
+      `<div class="si-choices">${choices}</div>`;
+  }
   let html = `<div class="si-hint">${hint}</div>`;
   (b.pending_options || []).filter(o => o.kind === 'reset' || o.id === 'place:-1')
     .forEach(o => {
@@ -245,7 +256,8 @@ function siRender() {
   if (h1) h1.textContent = '🪟 Azul: Sintra' +
     (SI_.replaying
       ? ` — 🤖 ${curP.name || 'NPC'} is playing… tap to skip`
-      : b.phase === 'game_end' || b.phase === 'lobby' ? ''
+      : b.phase === 'game_end' || b.phase === 'lobby' ||
+        document.getElementById('turnBanner')?.classList.contains('show') ? ''
       : curP.name
       ? (siCanAct(b) ? ' — ▶️ your move'
                      : ` — ⏳ ${curP.name} to move`)
@@ -261,18 +273,19 @@ function siRender() {
         `${b.players[i].score}`).join(' · ') + '</b></div>';
   }
   document.getElementById('siTurn').innerHTML =
-    endBanner + seats + (lobby || b.phase === 'game_end' ? '' :
-      `<div class="si-roundline">Round ${b.round}/6 · side ` +
-      `${(b.side || 'a').toUpperCase()}</div>`);
+    endBanner + seats + (lobby || b.phase === 'game_end' ? '' : siRounds(b));
+  const main = document.getElementById('siMain');
+  // Keep the result in view until the next draft; replays follow the actor.
+  main.classList.toggle('si-palace-first', b.phase === 'draft' && !SI_.replaying &&
+    (b.pending || !siCanAct(b)));
   if (lobby) {
-    document.getElementById('siMain').innerHTML =
-      '<div class="si-cover"></div>';
+    main.innerHTML = '<div class="si-cover"></div>';
   } else {
     const me = b.me || 0;
     const order = (b.players || []).map((p, i) => i)
       .sort((x, y) => (x === b.actor ? -1 : y === b.actor ? 1
                        : x === me ? -1 : y === me ? 1 : x - y));
-    document.getElementById('siMain').innerHTML =
+    main.innerHTML =
       siFactories(b) + order.map(i =>
         siPlayer(b, b.players[i], i, i === b.actor || i === me)).join('');
   }
@@ -294,6 +307,10 @@ function siRender() {
   else hide('siRematch');
   show('siHowTo');
   show('siRulebook');
+  const prev = SI_.prevBoard;
+  if (prev && siCanAct(b) && window.matchMedia('(max-width:760px)').matches &&
+      (!prev.can_act || b.pending?.stage !== prev.pending?.stage))
+    window.scrollTo(0, 0);
   siFlights(b, flightSnaps);
   SI_.prevBoard = b;
 }
